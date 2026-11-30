@@ -41,6 +41,8 @@ assert not any(s in x for s in ("/admin/delivery/items/", "ร่างแผน
 for role in ("owner", "marketing"):
     x = login(role).get("/admin/delivery").text
     assert "ยกเลิกพื้นที่งาน" in x, role
+o = login("owner")
+assert "พื้นที่งานส่งมอบ:" in o.get("/admin/c360/uat-buyer.example-uat.test").text                      # C360 เห็นสถานะพื้นที่งาน
 buyer = login("buyer")
 assert "รอคุณอยู่" in buyer.get("/app/delivery").text
 anon = TestClient(app)

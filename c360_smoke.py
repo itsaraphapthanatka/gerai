@@ -97,6 +97,7 @@ assert {i["owner"] for i in secs["requests"]["items"]} == {"sa", "ยังไ�
 assert [i["domain"] for i in secs["overdue"]["items"]] == ["beta.co.th"] and secs["overdue"]["overdue"] == 1
 assert len(secs["context"]["items"]) == 2                                               # ยังไม่ยืนยันข้อมูลธุรกิจ
 assert [i["domain"] for i in secs["suppression"]["items"]] == ["gamma.co.th"]
+assert secs["suppression"]["overdue"] == 0                                                # คำขอหยุดติดต่อเพิ่งเข้ามา = กำหนด 1 วันทำการ ไม่ใช่เลยกำหนดทันที
 assert secs["approvals"]["items"] == [] and "ไม่มีรายการในตอนนี้" in html                 # ว่างอย่างซื่อตรง
 
 # ---------- ฝ่ายขาย: เห็นเฉพาะของตัวเอง + ยังไม่มอบหมาย ----------

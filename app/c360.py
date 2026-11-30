@@ -141,7 +141,7 @@ def today(t, now: dt.datetime | None = None) -> list[dict]:
                 continue
             w = AP.label(a["slot_start"])
             if a["status"] == "pending_confirmation":
-                out["meetings"].append(_item("meeting", f"ลูกค้าขอนัด {w} (รอยืนยัน · ยังไม่ใช่นัด)", a["updated_at"], "เช็กว่าทีมว่างแล้วกดยืนยัน หรือยกเลิกพร้อมแจ้งลูกค้า",
+                out["meetings"].append(_item("meeting", f"ลูกค้าขอนัด {w} (รอยืนยัน · ยังไม่ใช่นัด)", min(_bizday_after(a["updated_at"]), a["slot_start"] or "9999"), "เช็กว่าทีมว่างแล้วกดยืนยัน หรือยกเลิกพร้อมแจ้งลูกค้า",
                                              f"/admin/leads/{a['lead_id']}#appointment", f"appointments:{a['id']}", a, names))
             elif a["status"] == "confirmed" and (a["slot_start"] or "") <= AP._iso(AP.now() + dt.timedelta(hours=36)):
                 out["meetings"].append(_item("meeting", f"นัดคุย {w} (ยืนยันแล้ว)", a["slot_start"], "เตรียม Sales Brief ก่อนคุย",
@@ -163,13 +163,13 @@ def today(t, now: dt.datetime | None = None) -> list[dict]:
         for l in unsub:
             if sales and not lead_visible(t, l):
                 continue
-            out["suppression"].append(_item("suppression", "ขอไม่รับการติดต่อ", l["unsub_at"], "ตรวจว่าไม่มีข้อความ/ข้อเสนอค้างส่งถึงรายนี้ (รออนุมัติ · คิวงาน · แคมเปญ)",
+            out["suppression"].append(_item("suppression", "ขอไม่รับการติดต่อ", _bizday_after(l["unsub_at"]), "ตรวจว่าไม่มีข้อความ/ข้อเสนอค้างส่งถึงรายนี้ (รออนุมัติ · คิวงาน · แคมเปญ)",
                                             f"/admin/leads/{l['id']}" if sales else "/admin/marketing", f"leads:{l['id']}", l if sales else None, names,
                                             "sales" if sales else "marketing"))
         for r in withdrawn:
             if not lead_visible(t, r):
                 continue
-            out["suppression"].append(_item("suppression", "ขอให้หยุดติดต่อเรื่องคำขอแผน (ผ่าน LINE)", r["p_at"],
+            out["suppression"].append(_item("suppression", "ขอให้หยุดติดต่อเรื่องคำขอแผน (ผ่าน LINE)", _bizday_after(r["p_at"]),
                                             "ตรวจว่าไม่มีนัด/ข้อความค้าง และไม่โทรตาม", f"/admin/leads/{r['id']}#brief", f"plan_requests:{r['pid']}", r, names))
     if can(t, "agents"):
         for d in db.list_decisions("proposed", 50):
@@ -210,6 +210,21 @@ def _mask(v: str | None) -> str:
     return (v[:2] + "•" * max(3, len(v) - 4) + v[-2:]) if len(v) > 4 else "•••"
 
 
+def _delivery_brief(bid: int) -> dict | None:
+    """สถานะพื้นที่งานส่งมอบของแบรนด์ (ป้ายฝั่งทีม) · ไม่มี/ปิด flag = None"""
+    try:
+        from . import delivery
+        if not delivery.on():
+            return None
+        ws = delivery.for_brand(bid)
+        if not ws:
+            return None
+        v = delivery.view(ws["id"])
+        return {"label": v["staff_label"], "waiting": v["waiting_staff"]}
+    except Exception:
+        return None
+
+
 def view(key: str, t) -> dict | None:
     """ภาพรวมของ 1 บัญชี (ตามโดเมน) · คืน None = ไม่มีอะไรที่ผู้ดูนี้เห็นได้ (กันการเดาโดเมนของลีดที่ไม่ใช่ของตัวเอง)"""
     from . import plan_request as PR, business_context as BC, appointments as AP, report_view as RV
@@ -227,7 +242,7 @@ def view(key: str, t) -> dict | None:
         tn = db.get_tenant(b["tenant_id"])
         out["brands"].append({"id": b["id"], "name": b["name"], "domain": b["domain"], "tenant_id": b["tenant_id"],
                               "plan": (tn["plan"] if tn else None), "tenant_name": (tn["name"] if tn else None),
-                              "is_internal": bool(tn and tn["is_admin"])})
+                              "is_internal": bool(tn and tn["is_admin"]), "delivery": _delivery_brief(b["id"])})
     for l in vis_leads:
         pr = PR.latest(l["id"])
         try:

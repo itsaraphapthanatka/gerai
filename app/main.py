@@ -3361,7 +3361,7 @@ def view_content(request: Request, content_id: int):
         request, "content.html",
         {"item": item, "brand": brand, "wp": db.get_wp_connection(item["brand_id"]), "notice": None,
          "aeo": geo_content.aeo_report_item(item),
-         "hosted_url": f"{geo_content._site_url(brand)}/geo/{item['id']}"},
+         "hosted_url": f"{geo_content._site_url(brand)}/geo/{item['id']}", "dest": _publish_dest(item["brand_id"])},
     )
 
 
@@ -3504,6 +3504,15 @@ def sync_wp(request: Request, brand_id: int):
         {"brand": brand, "wp": db.get_wp_connection(brand_id), "notice": notice})
 
 
+def _publish_dest(brand_id: int) -> str | None:
+    """ปลายทางเผยแพร่ตามจริง (stage 16) — ให้หน้าคอนเทนต์บอกถูกว่ากดแล้วจะเกิดอะไร"""
+    from . import publishing
+    try:
+        return publishing.destination(brand_id) if publishing.on() else None
+    except Exception:
+        return None
+
+
 @app.post("/content/{content_id}/publish")
 def publish_content(request: Request, content_id: int, status: str = Form("draft")):
     if blk := _managed_block(request, f"/content/{content_id}"):
@@ -3541,7 +3550,7 @@ def publish_content(request: Request, content_id: int, status: str = Form("draft
         request, "content.html",
         {"item": item, "brand": brand, "wp": conn, "notice": notice,
          "aeo": geo_content.aeo_report_item(item),
-         "hosted_url": f"{geo_content._site_url(brand)}/geo/{item['id']}"},
+         "hosted_url": f"{geo_content._site_url(brand)}/geo/{item['id']}", "dest": _publish_dest(item["brand_id"])},
     )
 
 

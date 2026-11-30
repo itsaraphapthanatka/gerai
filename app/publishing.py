@@ -203,8 +203,8 @@ def review(rid: int, by: str, role: str = "customer") -> tuple[bool, list]:
 def _limit(rid: int, r: dict, item) -> None:
     """ปลายทางทำไม่ได้ → ไม่อ้างว่าเผยแพร่ · สร้างงานให้ทีมเว็บลูกค้า (ถ้ามีพื้นที่งาน)"""
     from . import delivery
-    note = f"ระบบเผยแพร่ที่ {DEST_LABEL[r['destination']]} เองไม่ได้ — ส่งเนื้อหาให้ทีมเว็บนำไปใส่"
     ws = delivery.for_brand(r["brand_id"]) if delivery.on() else None
+    note = f"ปลายทางคือ{DEST_LABEL[r['destination']]} ระบบเผยแพร่เองไม่ได้ — " + ("เพิ่มงาน \"นำเนื้อหาไปใส่เว็บ\" ในพื้นที่งานส่งมอบแล้ว" if ws else "ส่งเนื้อหาให้ทีมเว็บนำไปใส่")
     if ws:
         with db.get_conn() as c:
             delivery._add_item(c, ws["id"], "update_existing", f"นำเนื้อหา \"{(item['title'] or '')[:60]}\" ไปใส่เว็บ", target=f"content:{item['id']}",

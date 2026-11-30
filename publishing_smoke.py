@@ -171,6 +171,7 @@ n3 = len(sent)
 st, msg = PB.publish_now(cT, "owner")
 assert st == "limited" and len(sent) == n3 and db.get_content(cT)["status"] == "draft"
 assert any(i["owner"] == "customer_team" and i["target"] == f"content:{cT}" for i in D._items(ws["id"]))
+assert any("เพิ่มงาน" in (r["error"] or "") for r in PB.list_brand(brand2["id"]))   # บอกตรงว่าเกิดอะไร
 
 # ---------- ผลรายเดือน: ข้อมูลไม่พอ = ผลที่ถูกต้อง · ค่าตั้งต้นเทียบไม่ได้ ----------
 rv = RT.review(brand2["id"])

@@ -13,7 +13,9 @@
 
 {% if v.brands %}<div class="card"><h2 style="margin-top:0;font-size:16px">บัญชีลูกค้า / แบรนด์</h2>
   {% for b in v.brands %}<div>{{ b.name }} · {{ b.domain }} · แผน {{ b.plan or "—" }}{% if b.is_internal %} <span class="pill">บัญชีภายใน</span>{% endif %}
-    · <a href="/admin/customers">หน้าลูกค้า</a></div>{% endfor %}
+    · <a href="/admin/customers">หน้าลูกค้า</a>
+    {% if b.delivery %}<div style="font-size:13px">พื้นที่งานส่งมอบ: <span class="pill">{{ b.delivery.label }}</span> · <a href="/admin/delivery">เปิด</a>
+      {% if b.delivery.waiting %}<span class="muted"> · รอลูกค้า {{ b.delivery.waiting|length }} เรื่อง: {{ b.delivery.waiting|join(" · ") }}</span>{% endif %}</div>{% endif %}</div>{% endfor %}
   <p class="muted" style="font-size:12px">จับคู่จากโดเมน</p></div>{% endif %}
 
 {% if v.partner %}<div class="card" style="margin-top:12px"><b>มาจากพันธมิตร:</b> {{ v.partner.name or "—" }}
