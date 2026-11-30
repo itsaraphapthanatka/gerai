@@ -207,8 +207,21 @@ def _limit(rid: int, r: dict, item) -> None:
     note = f"ปลายทางคือ{DEST_LABEL[r['destination']]} ระบบเผยแพร่เองไม่ได้ — " + ("เพิ่มงาน \"นำเนื้อหาไปใส่เว็บ\" ในพื้นที่งานส่งมอบแล้ว" if ws else "ส่งเนื้อหาให้ทีมเว็บนำไปใส่")
     if ws:
         with db.get_conn() as c:
+            # งานเดิมของชิ้นนี้ยังไม่เสร็จ → ใช้งานเดิม บันทึกว่ามีเวอร์ชันใหม่ (ไม่สร้างงานซ้ำ)
+            open_ = c.execute(db.q("SELECT id, evidence_json FROM delivery_items WHERE workspace_id=? AND target=? "
+                                   "AND status IN ('planned','in_progress','review','blocked') ORDER BY id DESC LIMIT 1"),
+                              (ws["id"], f"content:{item['id']}")).fetchone()
+            if open_:
+                ev = (json.loads(open_["evidence_json"] or "[]") + [f"คำขอเผยแพร่ #{rid} (เวอร์ชันใหม่ — ใช้เวอร์ชันนี้)"])[-5:]
+                c.execute(db.q("UPDATE delivery_items SET evidence_json=?, updated_at=? WHERE id=?"), (json.dumps(ev, ensure_ascii=False), db.now(), open_["id"]))
+        if open_:
+            delivery.refresh(ws["id"])
+            _upd(rid, status="limited", error=note.replace("เพิ่มงาน", "อัปเดตงาน"))
+            return
+        with db.get_conn() as c:
             delivery._add_item(c, ws["id"], "update_existing", f"นำเนื้อหา \"{(item['title'] or '')[:60]}\" ไปใส่เว็บ", target=f"content:{item['id']}",
                                evidence=[f"คำขอเผยแพร่ #{rid}"], owner="customer_team", acceptance="หน้าเว็บแสดงเนื้อหาเวอร์ชันนี้", fh=ws.get("facts_hash"))
+        delivery.refresh(ws["id"])                             # งานใหม่เข้ามา → พื้นที่ที่ "รับงานแล้ว" กลับเป็น "กำลังทำ"
     _upd(rid, status="limited", error=note)
 
 

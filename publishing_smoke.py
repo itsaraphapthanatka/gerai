@@ -168,10 +168,17 @@ D.confirm_facts(ws["id"], "คุณซี")
 assert D.set_access(ws["id"], "existing_team", "ทีมเว็บ")[0]
 cT = content(brand2["id"], "หน้าบริการทีม")
 n3 = len(sent)
+D._upd(ws["id"], state="accepted")                                                    # จำลองพื้นที่งานที่ลูกค้ารับงานครบแล้ว
 st, msg = PB.publish_now(cT, "owner")
+assert D.get(ws["id"])["state"] != "accepted"                                         # มีงานใหม่ → ไม่ค้างป้าย "รับงานแล้ว" (พบตอนเดิน UAT รอบ 3)
 assert st == "limited" and len(sent) == n3 and db.get_content(cT)["status"] == "draft"
 assert any(i["owner"] == "customer_team" and i["target"] == f"content:{cT}" for i in D._items(ws["id"]))
 assert any("เพิ่มงาน" in (r["error"] or "") for r in PB.list_brand(brand2["id"]))   # บอกตรงว่าเกิดอะไร
+with db.get_conn() as c:                                                              # แก้เนื้อหาแล้วส่งซ้ำระหว่างงานเดิมยังไม่เสร็จ
+    c.execute(db.q("UPDATE content_items SET body_md=body_md || ' แก้ไข' WHERE id=?"), (cT,))
+st, msg = PB.publish_now(cT, "owner")
+mine = [i for i in D._items(ws["id"]) if i["target"] == f"content:{cT}"]
+assert st == "limited" and "อัปเดตงาน" in msg and len(mine) == 1 and len(json.loads(mine[0]["evidence_json"])) == 2   # ไม่สร้างงานซ้ำ
 
 # ---------- ผลรายเดือน: ข้อมูลไม่พอ = ผลที่ถูกต้อง · ค่าตั้งต้นเทียบไม่ได้ ----------
 rv = RT.review(brand2["id"])
