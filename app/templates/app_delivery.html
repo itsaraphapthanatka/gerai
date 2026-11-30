@@ -42,12 +42,12 @@
       {% if v.baseline.lanes %}<ul style="font-size:13px;padding-left:18px">{% for k, l in v.baseline.lanes.items() %}
         <li>{{ LN.get(k, k) }}: {{ LS.get(l.state, l.state) }}{% if l.state in ('found', 'absent', 'partial') and l.value is not none %} · {{ l.value }}{% if l.of %}/{{ l.of }}{% endif %}{% endif %}{% if l.at %} <span class="muted">({{ l.at }})</span>{% endif %}</li>{% endfor %}</ul>
       {% else %}<p class="muted">ยังไม่ได้วัด</p>{% endif %}
-      {% if admin %}<form method="post" action="/admin/delivery/{{ ws.id }}/baseline">{{ csrf_input(request) }}<button class="btn sm" type="submit">บันทึกผลวัดล่าสุดเป็นตั้งต้น</button></form>{% endif %}
+      {% if admin and can_edit %}<form method="post" action="/admin/delivery/{{ ws.id }}/baseline">{{ csrf_input(request) }}<button class="btn sm" type="submit">บันทึกผลวัดล่าสุดเป็นตั้งต้น</button></form>{% endif %}
     </div>
   </div>
 
   <h3 style="font-size:15px">4. แผนงาน {{ "✓ อนุมัติแล้ว" if v.gates.plan else "" }}</h3>
-  {% if admin %}<form method="post" action="/admin/delivery/{{ ws.id }}/plan" style="display:inline">{{ csrf_input(request) }}<button class="btn sm" type="submit">ร่างแผนจากผลตรวจ</button></form>{% endif %}
+  {% if admin and can_edit %}<form method="post" action="/admin/delivery/{{ ws.id }}/plan" style="display:inline">{{ csrf_input(request) }}<button class="btn sm" type="submit">ร่างแผนจากผลตรวจ</button></form>{% endif %}
   {% if not admin and not v.gates.plan and v.ongoing|selectattr('status', 'equalto', 'planned')|list %}<form method="post" action="/app/delivery/{{ ws.id }}/approve-plan" style="display:inline">{{ csrf_input(request) }}<button class="btn sm" type="submit">อนุมัติแผนนี้</button></form>{% endif %}
   <div style="overflow-x:auto"><table style="margin-top:8px">
     <thead><tr><th>#</th><th>งาน</th><th>ใครทำ</th><th>หลักฐาน</th><th>เกณฑ์รับงาน</th><th>สถานะ</th><th></th></tr></thead>
@@ -57,8 +57,8 @@
       <td class="muted" style="font-size:12px">{% for e in it.evidence %}{{ e }}<br>{% endfor %}</td>
       <td class="muted" style="font-size:12px">{{ it.acceptance }}</td>
       <td style="font-size:12.5px">{{ D.ITEM_STATES.get(it.status, it.status) }}{% if it.note %}<br><span class="muted">{{ it.note }}</span>{% endif %}</td>
-      <td>{% if admin %}{% for a, lb in [('start','เริ่ม'),('review','ส่งตรวจ'),('block','ติดปัญหา'),('cancel','ยกเลิก')] %}<form method="post" action="/admin/delivery/items/{{ it.id }}/{{ a }}" style="display:inline">{{ csrf_input(request) }}<button class="btn sm" type="submit">{{ lb }}</button></form>{% endfor %}
-        {% if it.status in ('in_progress', 'review') %}<form method="post" action="/admin/delivery/items/{{ it.id }}/deliver" style="margin-top:4px">{{ csrf_input(request) }}<input name="note" required maxlength="300" placeholder="สิ่งที่ส่งมอบ / ลิงก์หลักฐาน (ลูกค้าเห็น)" size="26"> <button class="btn sm" type="submit">ส่งมอบ</button></form>{% endif %}
+      <td>{% if admin %}{% if can_edit %}{% for a, lb in [('start','เริ่ม'),('review','ส่งตรวจ'),('block','ติดปัญหา'),('cancel','ยกเลิก')] %}<form method="post" action="/admin/delivery/items/{{ it.id }}/{{ a }}" style="display:inline">{{ csrf_input(request) }}<button class="btn sm" type="submit">{{ lb }}</button></form>{% endfor %}
+        {% if it.status in ('in_progress', 'review') %}<form method="post" action="/admin/delivery/items/{{ it.id }}/deliver" style="margin-top:4px">{{ csrf_input(request) }}<input name="note" required maxlength="300" placeholder="สิ่งที่ส่งมอบ / ลิงก์หลักฐาน (ลูกค้าเห็น)" size="26"> <button class="btn sm" type="submit">ส่งมอบ</button></form>{% endif %}{% else %}<span class="muted" style="font-size:12px">ดูอย่างเดียว</span>{% endif %}
         {% elif it.status in ('delivered', 'review') %}<form method="post" action="/app/delivery/items/{{ it.id }}/accept">{{ csrf_input(request) }}<button class="btn sm" type="submit">รับงานนี้</button></form>{% endif %}</td>
     </tr>{% else %}<tr><td colspan="7" class="muted">ยังไม่มีแผน — ต้องมีข้อมูลธุรกิจ สิทธิ์เข้าถึง และผลวัดตั้งต้นก่อน</td></tr>{% endfor %}</tbody></table></div>
   <p class="muted" style="font-size:12.5px">ส่งแล้ว {{ v.done|length }} · กำลังทำ/รอ {{ v.ongoing|length }}</p>
@@ -69,11 +69,11 @@
     <p><b>ไม่รวม</b></p><ul>{% for x in s.exclusions %}<li>{{ x }}</li>{% endfor %}</ul>
     <p><b>{{ "สิ่งที่ต้องได้จากลูกค้า" if admin else "สิ่งที่ต้องได้จากคุณ" }}</b></p><ul>{% for x in s.customer_inputs %}<li>{{ x }}</li>{% endfor %}</ul>
     <p>รอบแก้ {{ s.review_rounds }} รอบ · เกณฑ์รับงาน: {{ s.acceptance }} · เวลา: {{ s.timing }}</p>
-    {% if admin and v.scope.status == 'draft' %}<form method="post" action="/admin/delivery/{{ ws.id }}/accept-scope">{{ csrf_input(request) }}<input type="hidden" name="version" value="{{ v.scope.version }}"><button class="btn sm" type="submit">บันทึกว่าลูกค้ายอมรับขอบเขตเวอร์ชันนี้</button></form>{% endif %}
+    {% if admin and can_edit and v.scope.status == 'draft' %}<form method="post" action="/admin/delivery/{{ ws.id }}/accept-scope">{{ csrf_input(request) }}<input type="hidden" name="version" value="{{ v.scope.version }}"><button class="btn sm" type="submit">บันทึกว่าลูกค้ายอมรับขอบเขตเวอร์ชันนี้</button></form>{% endif %}
     {% endif %}
     {% if v.ent %}<p class="muted" style="font-size:12.5px">แพ็กเกจเดิม {{ v.ent.label }}: คอนเทนต์ {{ v.ent.content_month }} ชิ้น/เดือน (ใช้ {{ v.usage.content }}) · มอนิเตอร์ {{ v.ent.runs_month }} ครั้ง/เดือน (ใช้ {{ v.usage.runs }}) · แบรนด์ {{ v.ent.brands }}</p>{% endif %}
   </details>
-  {% if admin %}<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+  {% if admin and can_edit %}<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
     <form method="post" action="/admin/delivery/{{ ws.id }}/{{ 'unblock' if ws.blocked_reason else 'block' }}">{{ csrf_input(request) }}{% if not ws.blocked_reason %}<input name="reason" placeholder="เหตุผลที่ติด" size="20">{% endif %}<button class="btn sm" type="submit">{{ "ปลดสถานะติดปัญหา" if ws.blocked_reason else "ตั้งว่าติดปัญหา" }}</button></form>
     <form method="post" action="/admin/delivery/{{ ws.id }}/cancel">{{ csrf_input(request) }}<input name="reason" placeholder="เหตุผลยกเลิก" size="20"><button class="btn sm danger" type="submit">ยกเลิกพื้นที่งาน</button></form></div>{% endif %}
 </div>

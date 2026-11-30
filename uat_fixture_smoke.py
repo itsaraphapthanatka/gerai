@@ -36,6 +36,11 @@ for role, paths in START.items():
 for role in ("sales", "marketing"):
     x = login(role).get("/admin/revenue", follow_redirects=False)
     assert x.status_code in (302, 303, 403) or "รายได้ · ที่มา · ต้นทุน" not in x.text, role          # ไม่ใช่ฝ่ายบัญชี = ไม่เห็นเงิน
+x = login("sales").get("/admin/delivery").text                                                     # ดูอย่างเดียว = ไม่เห็นปุ่มสั่งงาน
+assert not any(s in x for s in ("/admin/delivery/items/", "ร่างแผนจากผลตรวจ", "ยกเลิกพื้นที่งาน"))
+for role in ("owner", "marketing"):
+    x = login(role).get("/admin/delivery").text
+    assert "ยกเลิกพื้นที่งาน" in x, role
 buyer = login("buyer")
 assert "รอคุณอยู่" in buyer.get("/app/delivery").text
 anon = TestClient(app)

@@ -5560,6 +5560,7 @@ def admin_delivery(request: Request, notice: str = "", error: str = ""):
         return Response("ไม่พบหน้า", status_code=404)
     views = [delivery.view(w["id"]) for w in delivery.list_all()]
     return templates.TemplateResponse(request, "app_delivery.html", {"views": views, "D": delivery, "notice": notice, "error": error, "admin": True,
+                                                                     "can_edit": staff.allowed(getattr(request.state, "staff", None), "/admin/delivery/items/0/start", "POST"),
                                                                      "offers": delivery.offer_drafts()})
 
 
