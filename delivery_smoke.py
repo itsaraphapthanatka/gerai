@@ -129,8 +129,18 @@ assert gate[0] is True and gate[1] == "draft"                                   
 
 # ---------- ส่งมอบบางส่วน ----------
 assert D.move(page["id"], "review")[0] and D.get(wid)["state"] == "review"
-assert D.move(page["id"], "deliver")[0]
-assert D.get(wid)["state"] == "in_progress"                                                    # ยังมีงานค้าง ≠ ส่งมอบแล้ว
+ok, msg = D.move(page["id"], "deliver")
+assert not ok and "หลักฐาน" in msg and D.item(page["id"])["status"] == "review"                  # ส่งมอบต้องบอกว่าส่งอะไร (พบตอนเดิน UAT)
+assert D.move(page["id"], "deliver", "หน้าใหม่ /services/warehouse ขึ้นแล้ว")[0]
+from app import retention as RT
+rv = RT.review(bid)
+assert rv["sufficient"] and rv["ai"]["state"] == "measured" and "วัดได้" in rv["verdict"]
+_orig_vis = db.list_ai_visibility
+db.list_ai_visibility = lambda *a, **k: []                                                      # ส่งงานแล้วแต่ยังไม่มีผลวัดเลย
+rv = RT.review(bid)
+assert rv["sufficient"] and "ยังไม่มีผลวัด" in rv["verdict"] and "วัดได้" not in rv["verdict"]      # ไม่บอกว่า "วัดได้" (พบตอนเดิน UAT)
+db.list_ai_visibility = _orig_vis
+assert D.get(wid)["state"] == "in_progress"                                                  # ยังมีงานค้าง ≠ ส่งมอบแล้ว
 vw = D.view(wid)
 assert len(vw["done"]) == 1 and len(vw["ongoing"]) >= 3 and any("ตรวจงาน" in w for w in vw["waiting"])
 assert any("ทีมเว็บของคุณ" in w for w in vw["waiting"])
@@ -166,6 +176,9 @@ cu.post(f"/app/delivery/{wid}/facts", data={"csrf_token": cs, "primary_service":
 assert D.get(wid)["state"] == "ready"                                                          # ยืนยันใหม่แล้ว สิทธิ์เดิมยังอยู่ แผนต้องร่างใหม่
 cu.post(f"/app/delivery/items/{page['id']}/accept", data={"csrf_token": cs})
 assert D.item(page["id"])["status"] == "accepted"
+assert "หน้าใหม่ /services/warehouse" in D.item(page["id"])["note"]                              # รับงานแล้วบันทึกสิ่งที่ส่งมอบไม่หาย
+ok, msg = D.move(links["id"], "deliver", "x")
+assert not ok and "ร่างแผนใหม่" in msg                                                           # ข้อความบอกว่าต้องทำอะไรต่อ
 other = db.create_tenant("other@x.co.th", bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode(), "Other")
 ou = TestClient(app); ou.post("/login", data={"email": "other@x.co.th", "password": "pw123456"})
 opg = ou.get("/app/delivery").text
@@ -178,6 +191,7 @@ assert apg.status_code == 200 and "Foundation Sprint" in apg.text and "ยัง
 acs = re.search(r'name="csrf_token" value="([^"]+)"', apg.text).group(1)
 adm.post(f"/admin/delivery/{wid}/cancel", data={"csrf_token": acs, "reason": "ลูกค้าขอหยุด"})
 assert D.get(wid)["state"] == "cancelled" and D.autopilot_gate(bid)[0] is False
+assert D.partner_rows(777)[0]["next"] != "กำลังดำเนินงานตามแผน"                                  # ยกเลิก/รับงานแล้ว ≠ "กำลังดำเนินงาน" (พบตอนเดิน UAT)
 F.set_enabled("delivery_v2", False)
 assert cu.get("/app/delivery").status_code == 404 and D.autopilot_gate(bid) == (True, None, "")   # ปิด flag = แบบเดิม
 print("delivery_smoke OK")

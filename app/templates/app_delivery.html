@@ -57,7 +57,8 @@
       <td class="muted" style="font-size:12px">{% for e in it.evidence %}{{ e }}<br>{% endfor %}</td>
       <td class="muted" style="font-size:12px">{{ it.acceptance }}</td>
       <td style="font-size:12.5px">{{ D.ITEM_STATES.get(it.status, it.status) }}{% if it.note %}<br><span class="muted">{{ it.note }}</span>{% endif %}</td>
-      <td>{% if admin %}{% for a, lb in [('start','เริ่ม'),('review','ส่งตรวจ'),('deliver','ส่งมอบ'),('block','ติดปัญหา'),('cancel','ยกเลิก')] %}<form method="post" action="/admin/delivery/items/{{ it.id }}/{{ a }}" style="display:inline">{{ csrf_input(request) }}<button class="btn sm" type="submit">{{ lb }}</button></form>{% endfor %}
+      <td>{% if admin %}{% for a, lb in [('start','เริ่ม'),('review','ส่งตรวจ'),('block','ติดปัญหา'),('cancel','ยกเลิก')] %}<form method="post" action="/admin/delivery/items/{{ it.id }}/{{ a }}" style="display:inline">{{ csrf_input(request) }}<button class="btn sm" type="submit">{{ lb }}</button></form>{% endfor %}
+        {% if it.status in ('in_progress', 'review') %}<form method="post" action="/admin/delivery/items/{{ it.id }}/deliver" style="margin-top:4px">{{ csrf_input(request) }}<input name="note" required maxlength="300" placeholder="สิ่งที่ส่งมอบ / ลิงก์หลักฐาน (ลูกค้าเห็น)" size="26"> <button class="btn sm" type="submit">ส่งมอบ</button></form>{% endif %}
         {% elif it.status in ('delivered', 'review') %}<form method="post" action="/app/delivery/items/{{ it.id }}/accept">{{ csrf_input(request) }}<button class="btn sm" type="submit">รับงานนี้</button></form>{% endif %}</td>
     </tr>{% else %}<tr><td colspan="7" class="muted">ยังไม่มีแผน — ต้องมีข้อมูลธุรกิจ สิทธิ์เข้าถึง และผลวัดตั้งต้นก่อน</td></tr>{% endfor %}</tbody></table></div>
   <p class="muted" style="font-size:12.5px">ส่งแล้ว {{ v.done|length }} · กำลังทำ/รอ {{ v.ongoing|length }}</p>

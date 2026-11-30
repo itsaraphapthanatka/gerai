@@ -83,8 +83,15 @@ def review(bid: int, now: dt.datetime | None = None) -> dict:
                 ai["text"] += " · ยังไม่มีครั้งก่อนที่ใช้ชุดคำถามเดียวกัน"
     biz = {"state": "unknown", "text": "ยังไม่มีข้อมูลผลทางธุรกิจ (ยอดติดต่อ/ยอดขายต้องได้จากคุณ)"}
     sufficient = bool(delivered) or ai["comparable"]
+    measured = site["state"] == "measured" or ai["state"] == "measured"
+    if not sufficient:
+        verdict = "ข้อมูลยังไม่พอสรุปในเดือนนี้"
+    elif measured:
+        verdict = "มีข้อมูลพอสรุปสิ่งที่ทำและสิ่งที่วัดได้"
+    else:                                                   # ส่งงานแล้วแต่ยังไม่ได้วัดอะไร — อย่าบอกว่า "วัดได้" (พบตอนเดิน UAT)
+        verdict = "สรุปได้เฉพาะงานที่ส่งมอบ — เดือนนี้ยังไม่มีผลวัด"
     return {"month": ym, "delivered": delivered, "site": site, "ai": ai, "business": biz, "sufficient": sufficient,
-            "verdict": "มีข้อมูลพอสรุปสิ่งที่ทำและสิ่งที่วัดได้" if sufficient else "ข้อมูลยังไม่พอสรุปในเดือนนี้", "lag": LAG_NOTE}
+            "verdict": verdict, "lag": LAG_NOTE}
 
 
 # ---------- ดูแลลูกค้าตามขั้น ไม่ใช่ตามวันอย่างเดียว ----------

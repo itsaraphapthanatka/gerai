@@ -70,6 +70,10 @@ def seed(db_path: Path) -> dict:
     # ผู้ซื้อ: จ่ายแล้ว → พื้นที่งาน
     b = db.add_lead("https://uat-buyer.example-uat.test", "uat-buyer.example-uat.test", source="audit", email="buyer@uat.test")
     db.update_lead(b, token="UATBUYER0001", audit_json=audit, audit_at=db.now(), deep_json=json.dumps(deep, ensure_ascii=False))
+    # พันธมิตรแนะนำลูกค้านี้ก่อนจ่ายเงิน (ลำดับจริง: ลิงก์แนะนำ → ตรวจเว็บ → จ่าย) ใบเสร็จจึงสร้างค่าแนะนำให้
+    pid = db.add_partner(status="active", kind="agency", name="UAT Partner", company="UAT Agency", email="partner@uat.test",
+                         code="UATP01", token=secrets.token_urlsafe(16))
+    db.update_lead(b, partner_id=pid)
     q = P.create_quote(db.get_lead(b), "pro")
     db.update_quote(q["id"] if hasattr(q, "keys") else q, status="accepted")
     P.confirm_payment(db.list_quotes(b)[0], "uat")
@@ -86,10 +90,7 @@ def seed(db_path: Path) -> dict:
         db.update_lead(lid, status=st, audit_json=audit, audit_at=db.now())
     unsub = db.add_lead("https://uat-unsub.example-uat.test", "uat-unsub.example-uat.test", source="prospect", email="unsub@uat.test")
     db.update_lead(unsub, status="unsubscribed", unsub_at=db.now())
-    # พันธมิตร
-    pid = db.add_partner(status="active", kind="agency", name="UAT Partner", company="UAT Agency", email="partner@uat.test",
-                         code="UATP01", token=secrets.token_urlsafe(16))
-    db.update_lead(b, partner_id=pid)
+    # พันธมิตร (สร้างไว้ก่อนการจ่ายเงินของผู้ซื้อแล้วด้านบน)
     logins["partner"] = {"url": f"/partner/{db.get_partner(pid)['token']}"}
     logins["visitor"] = {"url": "/audit/UATVISIT0001"}
     return logins

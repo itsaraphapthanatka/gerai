@@ -373,8 +373,9 @@ def item(iid: int) -> dict | None:
 
 def _set_item(iid: int, frm: tuple, to: str, note: str = "") -> bool:
     with db.get_conn() as c:
-        cur = c.execute(db.q(f"UPDATE delivery_items SET status=?, note=?, updated_at=? WHERE id=? AND status IN ({','.join('?' * len(frm))})"),
-                        (to, note[:300], db.now(), iid) + tuple(frm))
+        # note ว่าง = คงบันทึกเดิม (เช่น สิ่งที่ส่งมอบ) ไม่ลบทิ้งตอนเปลี่ยนสถานะ
+        cur = c.execute(db.q(f"UPDATE delivery_items SET status=?, note=COALESCE(NULLIF(?, ''), note), updated_at=? WHERE id=? AND status IN ({','.join('?' * len(frm))})"),
+                        (to, (note or "")[:300], db.now(), iid) + tuple(frm))
         return (cur.rowcount or 0) == 1
 
 
@@ -403,9 +404,12 @@ def move(iid: int, action: str, note: str = "") -> tuple[bool, str]:
     elif action == "review":
         ok = _set_item(iid, ("in_progress",), "review", note)
     elif action == "deliver":
-        ok = _set_item(iid, ("in_progress", "review"), "delivered", note)
+        if not (note or "").strip():
+            return False, "ใส่สิ่งที่ส่งมอบหรือลิงก์หลักฐานก่อนกดส่งมอบ (ลูกค้าจะเห็นข้อความนี้)"
+        ok = _set_item(iid, ("in_progress", "review"), "delivered", note.strip())
     elif action == "accept":
-        ok = _set_item(iid, ("delivered", "review"), "accepted", note)
+        prev = (it.get("note") or "").strip()                 # คงสิ่งที่ทีมส่งมอบไว้ แล้วต่อท้ายว่ารับงาน
+        ok = _set_item(iid, ("delivered", "review"), "accepted", f"{prev} · {note}" if prev and note else (note or prev))
     elif action == "block":
         ok = _set_item(iid, OPEN_ITEM, "blocked", note or "ติดปัญหา")
     elif action == "cancel":
@@ -413,7 +417,11 @@ def move(iid: int, action: str, note: str = "") -> tuple[bool, str]:
     else:
         return False, "ไม่รู้จักคำสั่ง"
     refresh(ws["id"])
-    return (True, "") if ok else (False, f"เปลี่ยนจากสถานะ \"{ITEM_STATES.get(it['status'], it['status'])}\" ไม่ได้")
+    if ok:
+        return True, ""
+    hint = {"planned": "กด \"เริ่ม\" ก่อน", "in_progress": "กด \"ส่งตรวจ\" หรือ \"ส่งมอบ\"", "review": "กด \"ส่งมอบ\" หรือให้ลูกค้ารับงาน",
+            "blocked": "กด \"เริ่ม\" เมื่อแก้ปัญหาแล้ว", "stale": "ข้อมูลธุรกิจเปลี่ยน ต้องร่างแผนใหม่"}.get(it["status"], "")
+    return False, f"เปลี่ยนจากสถานะ \"{ITEM_STATES.get(it['status'], it['status'])}\" ไม่ได้" + (f" — {hint}" if hint else "")
 
 
 # ---------- สถานะรวม ----------
@@ -529,6 +537,7 @@ def partner_rows(partner_id: int) -> list[dict]:
     for ws in list_all():
         if ws.get("lead_id") in ids:
             g = gates(ws)
-            nxt = next((GATE_LABEL[k] for k in ("facts", "access", "baseline", "plan") if not g[k]), "กำลังดำเนินงานตามแผน")
+            done_next = {"accepted": "วัดผลรอบถัดไป", "delivered": "รอลูกค้ารับงาน", "cancelled": "—"}.get(ws["state"], "กำลังดำเนินงานตามแผน")
+            nxt = next((GATE_LABEL[k] for k in ("facts", "access", "baseline", "plan") if not g[k]), done_next)
             out.append({"domain": ids[ws["lead_id"]], "state": STAFF_STATES.get(ws["state"], ws["state"]), "next": nxt})
     return out

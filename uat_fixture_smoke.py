@@ -42,6 +42,7 @@ anon = TestClient(app)
 assert anon.get(logins["visitor"]["url"]).status_code == 200
 pg = anon.get(logins["partner"]["url"]).text
 assert "uat-buyer.example-uat.test" in pg and "บริการหลัก" not in pg                                  # พันธมิตรเห็นสถานะ ไม่เห็นข้อมูลธุรกิจ
+assert "ยังไม่มี — ค่าแนะนำเกิดเมื่อ" not in pg                                                         # ผู้ซื้อที่แนะนำจ่ายแล้ว → มีค่าแนะนำ (ลำดับข้อมูลทดสอบตรงของจริง)
 paths = [r.path for r in app.routes if isinstance(r, APIRoute)]
 assert not [p for p in paths if re.search(r"(fixture|/debug|/__|/test/|uat)", p)]                       # ไม่มี route ทดสอบ/fixture
 print("uat_fixture_smoke OK")
