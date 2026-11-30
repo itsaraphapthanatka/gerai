@@ -357,7 +357,7 @@
 - สร้าง: IMPLEMENTATION_CONTRACT, CURRENT_STATE, ROUTE_MAP, DATA_CONTRACTS, TEST_BASELINE, DELIVERY_PLAN, METRIC_DICTIONARY, OWNER_ASSET_CHECKLIST, STATUS
 
 ## เทสต์
-รันล่าสุด 2026-11-30 (หลังแก้จากการเดิน UAT รอบ 2): **84/84 ผ่าน** (รอบเต็มรอบเดียว) · 2026-11-16 หลังเดินรอบ 1: 84/84 · หลัง 19: 84/84 · หลัง 18: 83/83 · หลัง 17: 82/82 · หลัง 16: 81/81 · หลัง 15: 80/80 · หลัง 14: 79/79 (ข้าม `pg_smoke.py`, `smoke_test.py`) · ครั้งแรก 2026-11-14: 63/63 (ดู TEST_BASELINE.md) · ไม่ได้รัน `smoke_test.py`, `pg_smoke.py` · ยังไม่ได้ทดสอบบน Postgres และยังไม่ได้รันแบบตัดเน็ต
+รันล่าสุด 2026-11-30 (หลังซ่อนปุ่มจากบทบาทดูอย่างเดียว): **84/84 ผ่าน** (รอบเต็มรอบเดียว) · 2026-11-30 หลังเดินรอบ 2: 84/84 · 2026-11-16 หลังเดินรอบ 1: 84/84 · หลัง 19: 84/84 · หลัง 18: 83/83 · หลัง 17: 82/82 · หลัง 16: 81/81 · หลัง 15: 80/80 · หลัง 14: 79/79 (ข้าม `pg_smoke.py`, `smoke_test.py`) · ครั้งแรก 2026-11-14: 63/63 (ดู TEST_BASELINE.md) · ไม่ได้รัน `smoke_test.py`, `pg_smoke.py` · ยังไม่ได้ทดสอบบน Postgres และยังไม่ได้รันแบบตัดเน็ต
 ไฟล์ที่เกี่ยวกับ 00S โดยตรง (ผ่านทั้งหมด): `security_00s_smoke.py`, `leads_smoke.py`, `email_i18n_smoke.py`, `bot_access_smoke.py`, `health_smoke.py`, `deep_smoke.py`, `results_smoke.py`, `image_smoke.py`, `gsc_smoke.py`, `prospect_smoke.py`, `marketing_smoke.py`, `office_smoke.py`, `partners_smoke.py`, `phase2_smoke.py`
 
 ## Blockers
