@@ -105,7 +105,9 @@ assert 'href="/en" hreflang="en"' in r.text and 'href="/?lang=th"' in r.text    
 import app.salesbot as SB
 SB.set_enabled("web", True)
 assert 'class="mk"' in fresh.get("/").text and ("chat" in fresh.get("/").text.lower())            # แชตเดิมยังอยู่เมื่อเปิดไว้
-assert 'class="mk"' not in fresh.get("/en").text                                                 # ภาษาอื่นยังเป็นหน้าเดิม
+r = fresh.get("/en")                                                                             # 2026-12-02: ภาษาอื่นเป็นหน้าใหม่ที่แปลแล้ว
+assert 'class="mk"' in r.text and '<html lang="en">' in r.text and '<link rel="canonical" href="http://testserver/en">' in r.text
+assert 'name="src" value="home-en"' in r.text and 'id="jc-box"' not in r.text and 'id="jc-box"' in TestClient(app).get("/").text   # แชตเฉพาะไทยเหมือนหน้าเดิม
 en = TestClient(app); en.cookies.set("jr_lang", "en")
 assert en.get("/", follow_redirects=False).headers.get("location") == "/en"                      # คนที่เลือกอังกฤษไว้ยังถูกพาไป /en
 r = fresh.get("/?lang=th"); assert 'class="mk"' in r.text and r.cookies.get("jr_lang") == "th"

@@ -33,7 +33,7 @@ print(f"คลังคำแปล: {len(cats)} ข้อความ · คร
 # ---- ทุก _("…") ใน template มีคำแปล ----
 CALL = re.compile(r"""_\(\s*(["'])((?:(?!\1).|\\\1)*?)\1""", re.S)
 missing = {}
-for path in glob.glob("app/templates/*.html"):
+for path in glob.glob("app/templates/*.html") + glob.glob("app/templates/mk/*.html"):
     src = open(path, encoding="utf-8").read()
     for _q, msg in CALL.findall(src):
         if THAI.search(msg) and not I.has(msg):
@@ -90,4 +90,22 @@ for url in PUBLIC:
         vis = re.sub(r"เจอ\.AI|เจอ|฿|ไทย", "", vis)
         assert not THAI.search(vis), (url, lg, re.findall(r"\S*[฀-๿]+\S*", vis)[:6])
 print(f"หน้าสาธารณะ {len(PUBLIC)} หน้า × 4 ภาษา: เปิดได้ ไม่มีไทยหลง OK")
+
+# ---- หน้าแรกชุดใหม่ (marketing_v2) 4 ภาษา: เปิด flag แล้ว /en /zh /ja /ko เป็นหน้าใหม่ที่แปลครบ · ปิด = หน้าเดิม ----
+import app.flags as F
+F.set_enabled("marketing_v2", True)
+for lg in OTHER:
+    c2 = TestClient(M.app)
+    r = c2.get(I.PATHS[lg])
+    assert r.status_code == 200 and f'<html lang="{I.HTML_LANG[lg]}">' in r.text and 'class="mk"' in r.text, lg
+    assert f'rel="canonical" href="' in r.text and r.text.count(I.PATHS[lg] + '"') >= 1 and c2.cookies.get(I.COOKIE) == lg
+    assert "/how-it-works" not in r.text and "/callback" not in r.text                          # หน้าที่ยังมีแค่ไทยไม่ลิงก์จากภาษาอื่น
+    vis = re.sub(r"<script[\s\S]*?</script>|<style[\s\S]*?</style>|<[^>]+>", " ", r.text)
+    vis = re.sub(r"เจอ\.AI|เจอ|฿|ไทย", "", vis)
+    assert not THAI.search(vis), (lg, re.findall(r"\S*[฀-๿]+\S*", vis)[:6])
+th = TestClient(M.app).get("/?lang=th").text
+assert "ลูกค้าถาม AI หาบริการแบบคุณ" in th and "/how-it-works" in th                              # หน้าไทยเหมือนเดิม
+F.set_enabled("marketing_v2", False)
+assert 'class="mk"' not in TestClient(M.app).get("/en").text                                     # ปิด flag = หน้าแรกภาษาอังกฤษเดิม
+print("หน้าแรกชุดใหม่ 4 ภาษา (flag เปิด): แปลครบ ไม่มีไทยหลง · ปิด flag = หน้าเดิม OK")
 print("ALL OK")

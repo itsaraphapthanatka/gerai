@@ -11,6 +11,8 @@
   }
   body.mk *{box-sizing:border-box}
   body.mk h1,body.mk h2,body.mk h3{line-height:1.25;letter-spacing:-.01em;text-wrap:balance;margin:0}
+  /* ญี่ปุ่น: ไม่ใช้ keep-all (ภาษาไม่มีช่องว่าง → ตัดได้แค่ที่เครื่องหมาย) · line-break:strict กัน 。、 ขึ้นต้นบรรทัด */
+  html[lang=ja] body.mk{word-break:normal;line-break:strict}
   body.mk h1{font-size:clamp(28px,5vw,44px);font-weight:700}
   body.mk h2{font-size:clamp(22px,3vw,30px);font-weight:700}
   body.mk h3{font-size:17px;font-weight:600}

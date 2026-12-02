@@ -658,29 +658,37 @@ def landing(request: Request):
     if not i18n.valid(request.query_params.get("lang")) and remembered and remembered != "th":
         return _redirect(i18n.PATHS[remembered])          # เลือกภาษาไว้แล้ว → หน้าแรกภาษานั้น (เลือกไทยคืน = /?lang=th)
     from . import flags, marketing_web
-    if flags.active("marketing_v2", request):             # หน้าแรกชุดใหม่ (stage 02) · flag ปิด = หน้าเดิมทุกอย่าง · /en /zh /ja /ko ยังเป็นหน้าเดิม
+    if flags.active("marketing_v2", request):             # หน้าแรกชุดใหม่ (stage 02) · flag ปิด = หน้าเดิมทุกอย่าง (รวม /en /zh /ja /ko)
         return _remember_home_lang(request, marketing_web.home(request), "th")
     return _landing_page(request, "th")
 
 
+def _landing_lang(request: Request, lang: str):
+    """หน้าแรกภาษาอื่น: flag marketing_v2 active = หน้าชุดใหม่ที่แปลแล้ว · ปิด = หน้าเดิม"""
+    from . import flags, marketing_web
+    if flags.active("marketing_v2", request):
+        return _remember_home_lang(request, marketing_web.home(request, lang), lang)
+    return _landing_page(request, lang)
+
+
 @app.get("/en")
 def landing_en(request: Request):
-    return _landing_page(request, "en")
+    return _landing_lang(request, "en")
 
 
 @app.get("/zh")
 def landing_zh(request: Request):
-    return _landing_page(request, "zh")
+    return _landing_lang(request, "zh")
 
 
 @app.get("/ja")
 def landing_ja(request: Request):
-    return _landing_page(request, "ja")
+    return _landing_lang(request, "ja")
 
 
 @app.get("/ko")
 def landing_ko(request: Request):
-    return _landing_page(request, "ko")
+    return _landing_lang(request, "ko")
 
 
 # หน้าแรกแบบเดิม — เก็บไว้เผื่อย้อนกลับ (ไม่ให้ Google เก็บ)

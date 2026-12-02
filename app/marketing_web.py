@@ -14,7 +14,7 @@ NOINDEX = {"X-Robots-Tag": "noindex, nofollow"}
 def _render(request: Request, name: str, ctx: dict | None = None, *, internal: bool = False):
     from .main import templates                         # อ่านตอนเรียก กัน import วน (แบบเดียวกับ crm_web)
     preview = internal or not flags.enabled("marketing_v2")
-    resp = templates.TemplateResponse(request, name, {"preview": preview, **(ctx or {})})
+    resp = templates.TemplateResponse(request, name, {"preview": preview, "lang": "th", **(ctx or {})})
     if preview:
         resp.headers.update(NOINDEX)
     return resp
@@ -34,7 +34,7 @@ def public_base(request: Request) -> str:
     return str(request.base_url).rstrip("/")
 
 
-def _home_ctx(request: Request) -> dict:
+def _home_ctx(request: Request, lang: str = "th") -> dict:
     """ข้อมูลจริงเท่านั้น: ราคาเริ่มต้นอ่านจาก billing.PLANS (ไม่พิมพ์ตัวเลขเอง) · src/ref ผ่านตัวกรองเดิมของ /audit
     SEO ต่อจากหน้าเดิม: canonical = /, hreflang ชี้หน้าภาษาอื่นเดิม, ลิงก์บทความล่าสุด"""
     from . import billing, landing_i18n as L
@@ -42,15 +42,16 @@ def _home_ctx(request: Request) -> dict:
     pro = billing.PLANS.get("pro") or {}
     base = public_base(request)
     return {"price_from": pro.get("price") or None,
-            "src": _src(request.query_params.get("src", "")) or "home",
+            "src": _src(request.query_params.get("src", "")) or ("home" if lang == "th" else f"home-{lang}"),
             "ref": _ref(request, request.query_params.get("ref", "")),
-            "canonical": base + "/",
+            "lang": lang, "og_locale": L.OG_LOCALE[lang],
+            "canonical": base + L.PATHS[lang],
             "alternates": [{"hreflang": L.HTML_LANG[c], "href": base + L.PATHS[c]} for c in L.LANGS],
             # ตัวเลือกภาษาแบบหน้าแรกเดิม: ไปหน้าแรกของภาษานั้นตรง ๆ (ไม่ใช่ ?lang= ซึ่งจะยังได้หน้าไทย)
             "home_langs": [{"name": L.NAMES[c], "href": "/?lang=th" if c == "th" else L.PATHS[c],
-                            "hreflang": L.HTML_LANG[c], "current": c == "th"} for c in L.LANGS],
+                            "hreflang": L.HTML_LANG[c], "current": c == lang} for c in L.LANGS],
             "articles": _home_articles(),
-            "show_services": _services_visible(request)}
+            "show_services": lang == "th" and _services_visible(request)}
 
 
 def _services_visible(request: Request) -> bool:
@@ -58,9 +59,10 @@ def _services_visible(request: Request) -> bool:
     return SP.SCOPE_STATUS == "confirmed" or flags.previewing("marketing_v2", request)
 
 
-def home(request: Request):
-    """หน้าแรกชุดใหม่สำหรับ / (เรียกจาก main.landing เมื่อ flag marketing_v2 active) · flag ยังไม่เปิดจริง = noindex"""
-    return _render(request, "mk/home.html", _home_ctx(request))
+def home(request: Request, lang: str = "th"):
+    """หน้าแรกชุดใหม่สำหรับ / และ /en /zh /ja /ko (เรียกจาก main เมื่อ flag marketing_v2 active) · flag ยังไม่เปิดจริง = noindex
+    ข้อความแปลจาก app/i18n/marketing.json · ลิงก์ไปหน้าที่ยังมีแค่ไทย (วิธีทำงาน บริการ อุตสาหกรรม นัดคุย) ซ่อนในภาษาอื่น"""
+    return _render(request, "mk/home.html", _home_ctx(request, lang))
 
 
 @router.get("/preview/home")

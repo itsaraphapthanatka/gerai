@@ -2,8 +2,8 @@
    ทุก macro escape ข้อความที่รับมาโดยอัตโนมัติ (Jinja autoescape) · ไม่รับ HTML ดิบจากข้อมูลภายนอก
    สถานะใช้ชื่อตาม docs/rebuild/METRIC_DICTIONARY.md: found | absent | partial | not_tested | unavailable #}
 
-{% set ST_LABEL = {"found": "พบแล้ว", "absent": "ไม่พบ (ทดสอบแล้ว)", "partial": "ได้บางส่วน",
-                   "not_tested": "ยังไม่ได้ทดสอบ", "unavailable": "ระบบไม่พร้อม"} %}
+{% set ST_LABEL = {"found": _("พบแล้ว"), "absent": _("ไม่พบ (ทดสอบแล้ว)"), "partial": _("ได้บางส่วน"),
+                   "not_tested": _("ยังไม่ได้ทดสอบ"), "unavailable": _("ระบบไม่พร้อม")} %}
 
 {% macro status(state, text=None) -%}
   {%- set s = state if state in ST_LABEL else "not_tested" -%}
@@ -40,14 +40,14 @@
 
 {% macro coverage(tested, total) -%}
   <div class="mk-cover">
-    <span class="mk-small">ความครอบคลุมของรายงานนี้: ตรวจแล้ว {{ tested }} จาก {{ total }} ส่วน</span>
+    <span class="mk-small">{{ _("ความครอบคลุมของรายงานนี้: ตรวจแล้ว {a} จาก {b} ส่วน", a=tested, b=total) }}</span>
     <div class="mk-cover-bar" style="--n:{{ total|int }}" aria-hidden="true">{% for i in range(total|int) %}<span{% if i >= tested|int %} class="no"{% endif %}></span>{% endfor %}</div>
   </div>
 {%- endmacro %}
 
 {% macro evidence(excerpt, url, captured_at, finding_state=None, finding=None, index=None, of=None) -%}
   <div class="mk-card">
-    <span class="mk-meta">{% if index %}หลักฐาน {{ index }}{% if of %} จาก {{ of }}{% endif %} · {% endif %}<span class="mk-mono">{{ url }}</span> · บันทึก {{ captured_at }}</span>
+    <span class="mk-meta">{% if index %}{% if of %}{{ _("หลักฐาน {a} จาก {b}", a=index, b=of) }}{% else %}{{ _("หลักฐาน {a}", a=index) }}{% endif %} · {% endif %}<span class="mk-mono">{{ url }}</span> · {{ _("บันทึกเมื่อ") }} {{ captured_at }}</span>
     <blockquote class="mk-quote">{{ excerpt }}</blockquote>
     {% if finding %}{{ status(finding_state or "absent", finding) }}{% endif %}
   </div>
@@ -56,14 +56,14 @@
 {% macro action(n, title, page, confidence, effort, owner, evidence_href=None, draft_href=None) -%}
   <div class="mk-card">
     <h3><span class="mk-order-n">{{ n }}</span>{{ title }}</h3>
-    <dl class="mk-facts"><dt>หน้า</dt><dd class="mk-mono">{{ page }}</dd><dt>ความมั่นใจ</dt><dd>{{ confidence }}</dd><dt>งาน</dt><dd>{{ effort }}</dd><dt>ใครทำได้</dt><dd>{{ owner }}</dd></dl>
-    {% if evidence_href or draft_href %}<div>{% if evidence_href %}<a class="mk-btn mk-btn-text" href="{{ evidence_href }}">ดูหลักฐาน</a>{% endif %}{% if draft_href %}<a class="mk-btn mk-btn-text" href="{{ draft_href }}">ดูตัวอย่างข้อความที่ปรับแล้ว</a>{% endif %}</div>{% endif %}
+    <dl class="mk-facts"><dt>{{ _("หน้า") }}</dt><dd class="mk-mono">{{ page }}</dd><dt>{{ _("ความมั่นใจ") }}</dt><dd>{{ confidence }}</dd><dt>{{ _("งาน") }}</dt><dd>{{ effort }}</dd><dt>{{ _("ใครทำได้") }}</dt><dd>{{ owner }}</dd></dl>
+    {% if evidence_href or draft_href %}<div>{% if evidence_href %}<a class="mk-btn mk-btn-text" href="{{ evidence_href }}">{{ _("ดูหลักฐาน") }}</a>{% endif %}{% if draft_href %}<a class="mk-btn mk-btn-text" href="{{ draft_href }}">{{ _("ดูตัวอย่างข้อความที่ปรับแล้ว") }}</a>{% endif %}</div>{% endif %}
   </div>
 {%- endmacro %}
 
 {% macro fact(label, value, source=None) -%}
-  <dt>{{ label }}</dt><dd>{% if value %}{{ value }}{% else %}<span class="mk-muted">ยังไม่ทราบ</span>{% endif %}
-  {%- if value and source == "confirmed" %}<span class="mk-lbl mk-lbl-confirmed">ลูกค้ายืนยัน</span>{% elif value and source == "inferred" %}<span class="mk-lbl mk-lbl-inferred">ระบบเดา</span>{% endif %}</dd>
+  <dt>{{ label }}</dt><dd>{% if value %}{{ value }}{% else %}<span class="mk-muted">{{ _("ยังไม่ทราบ") }}</span>{% endif %}
+  {%- if value and source == "confirmed" %}<span class="mk-lbl mk-lbl-confirmed">{{ _("ลูกค้ายืนยัน") }}</span>{% elif value and source == "inferred" %}<span class="mk-lbl mk-lbl-inferred">{{ _("ระบบเดา") }}</span>{% endif %}</dd>
 {%- endmacro %}
 
 {% macro empty(title, body, cta_label=None, cta_href=None) -%}
@@ -75,13 +75,13 @@
   <figure class="mk-media" style="margin:0">
     {%- if video -%}
       <video controls preload="none"{% if poster %} poster="{{ poster }}"{% endif %} style="width:100%;height:100%">
-        <source src="{{ video }}">{% if captions %}<track kind="captions" src="{{ captions }}" srclang="th" label="ไทย" default>{% endif %}
+        <source src="{{ video }}">{% if captions %}<track kind="captions" src="{{ captions }}" srclang="th" label="{{ _("ไทย") }}" default>{% endif %}
         {{ alt }}
       </video>
     {%- elif src -%}
       <img src="{{ src }}" alt="{{ alt }}" loading="lazy">
     {%- else -%}
-      <div class="mk-small mk-muted"><b style="color:var(--mk-ink)">{{ title or alt }}</b><br>ยังไม่มีวิดีโอสาธิตที่อนุมัติ</div>
+      <div class="mk-small mk-muted"><b style="color:var(--mk-ink)">{{ title or alt }}</b><br>{{ _("ยังไม่มีวิดีโอสาธิตที่อนุมัติ") }}</div>
     {%- endif -%}
     {%- if video and (title or duration) %}<figcaption class="mk-small mk-muted">{{ title }}{% if duration %} · {{ duration }}{% endif %}</figcaption>{% endif %}
   </figure>

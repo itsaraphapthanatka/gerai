@@ -1,14 +1,15 @@
 {# ท้ายหน้า: เฉพาะลิงก์ที่มีอยู่จริง · ไม่มีตัวเลขลูกค้า/โลโก้ลูกค้า/รางวัลที่ยังไม่ได้รับอนุญาต #}
+{% set _th = (lang or 'th') == 'th' %}
 <footer class="mk-foot">
   <div class="mk-wrap">
-    <span>เจอ.AI · ช่วยให้ธุรกิจถูกค้นพบในการค้นเว็บและคำตอบของ AI โดยไม่การันตีอันดับหรือผลลัพธ์</span>
+    <span>เจอ.AI · {{ _("ช่วยให้ธุรกิจถูกค้นพบในการค้นเว็บและคำตอบของ AI โดยไม่การันตีอันดับหรือผลลัพธ์") }}</span>
     <ul>
-      <li><a href="/audit">ตรวจเว็บฟรี</a></li>
-      <li><a href="/how-it-works">วิธีทำงาน</a></li>
-      {% if show_services %}<li><a href="/services">บริการ</a></li>{% endif %}
-      <li><a href="/solutions/industrial-property">อสังหาฯ เชิงพาณิชย์และอุตสาหกรรม</a></li>
-      <li><a href="/partners">พาร์ตเนอร์</a></li>
-      <li><a href="/login">เข้าสู่ระบบ</a></li>
+      <li><a href="/audit">{{ _("ตรวจเว็บฟรี") }}</a></li>
+      {% if _th %}<li><a href="/how-it-works">{{ _("วิธีทำงาน") }}</a></li>
+      {% if show_services %}<li><a href="/services">{{ _("บริการ") }}</a></li>{% endif %}
+      <li><a href="/solutions/industrial-property">{{ _("อสังหาฯ เชิงพาณิชย์และอุตสาหกรรม") }}</a></li>{% endif %}
+      <li><a href="/partners">{{ _("พาร์ตเนอร์") }}</a></li>
+      <li><a href="/login">{{ _("เข้าสู่ระบบ") }}</a></li>
     </ul>
   </div>
 </footer>
