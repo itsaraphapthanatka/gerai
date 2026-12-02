@@ -260,6 +260,26 @@
 </script>
 {% endif %}
 
+{% if managed() and delivery_on() %}
+{# ลูกค้าที่ทีมดูแลให้: เห็นแค่ 3 อย่างที่ใช้จริง (งานส่งมอบ · รายงานรายเดือน · คุยกับทีม) — การ์ดเครื่องมือ 13 ใบเป็นของทีมงาน/ลูกค้าที่ใช้เครื่องมือเอง #}
+<div class="managed-home" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:16px">
+  <a href="/app/delivery" class="quick-card">
+    <div class="qc-icon">📦</div>
+    <div class="qc-label">{{ _("พื้นที่งานส่งมอบ") }}</div>
+    <div class="qc-count">{{ _("สิ่งที่รอคุณ · กำลังทำ · เสร็จแล้ว") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/report" class="quick-card">
+    <div class="qc-icon">📄</div>
+    <div class="qc-label">{{ _("รายงานผลรายเดือน") }}</div>
+    <div class="qc-count">{{ _("ดีขึ้นหรือแย่ลง พร้อมหลักฐาน") }}</div>
+  </a>
+  <div class="quick-card">
+    <div class="qc-icon">🤝</div>
+    <div class="qc-label">{{ _("คุยกับทีม") }}</div>
+    <div class="qc-count">{{ contacts() }}</div>
+  </div>
+</div>
+{% else %}
 <!-- Quick links -->
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:16px">
   <a href="/brands/{{ brand['id'] }}/questions" class="quick-card">
@@ -347,6 +367,7 @@
   </a>
   {% endif %}
 </div>
+{% endif %}
 
 <style>
 .quick-card { display:flex;flex-direction:column;align-items:center;text-align:center;

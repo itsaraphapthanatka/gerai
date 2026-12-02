@@ -38,6 +38,20 @@ for role in ("sales", "marketing"):
     assert x.status_code in (302, 303, 403) or "รายได้ · ที่มา · ต้นทุน" not in x.text, role          # ไม่ใช่ฝ่ายบัญชี = ไม่เห็นเงิน
 x = login("sales").get("/admin/delivery").text                                                     # ดูอย่างเดียว = ไม่เห็นปุ่มสั่งงาน
 assert not any(s in x for s in ("/admin/delivery/items/", "ร่างแผนจากผลตรวจ", "ยกเลิกพื้นที่งาน"))
+x = login("sales").get("/admin/today").text                                                        # เมนูขายเรียงตามงาน: วันนี้ → ลูกค้าเข้ามา → ปิดการขาย
+assert 'href="/admin/today"' in x and 'href="/upgrade"' not in x                                   # ทีมงานไม่เห็นเมนูอัปเกรดของลูกค้า
+assert x.index("ลูกค้าเข้ามา") < x.index("ปิดการขาย") < x.index("ลูกค้าปัจจุบัน")
+assert "ทีมและระบบ" not in x                                                                       # ไม่มีสิทธิ์หมวดทีม/ระบบ = ไม่เห็นหัวข้อ
+from app import db as _db
+_db.set_setting("agency_mode", "1")                                                                 # ลูกค้าที่ทีมดูแลให้: หน้าแบรนด์เหลือ 3 อย่าง
+bc = login("buyer")
+bid = re.search(r'href="/brands/(\d+)"', bc.get("/app").text).group(1)
+x = bc.get(f"/brands/{bid}").text
+assert "พื้นที่งานส่งมอบ" in x and "รายงานผลรายเดือน" in x and "คุยกับทีม" in x
+assert f'/brands/{bid}/speed' not in x and f'/brands/{bid}/autopilot' not in x and f'href="/brands/{bid}/questions"' not in x
+x = login("owner").get(f"/brands/{bid}").text                                               # ทีมงานยังเห็นการ์ดเครื่องมือครบ
+assert f'/brands/{bid}/speed' in x
+_db.set_setting("agency_mode", "0")
 for role in ("owner", "marketing"):
     x = login(role).get("/admin/delivery").text
     assert "ยกเลิกพื้นที่งาน" in x, role

@@ -210,6 +210,8 @@ templates.env.globals["chat_on"] = lambda: (db.get_setting("salesbot_web") or "1
 from jinja2 import pass_context as _pass_ctx
 templates.env.globals["managed"] = _pass_ctx(lambda ctx: ctx.get("request") is not None and _managed(ctx["request"]))   # ลูกค้า managed: ซ่อนปุ่มลงมือทำ
 templates.env.globals["team_contact"] = lambda: _team_contact()
+templates.env.globals["c360_on"] = lambda: __import__("app.c360", fromlist=["enabled"]).enabled()       # เมนู "วันนี้" (stage 09 flag)
+templates.env.globals["delivery_on"] = lambda: __import__("app.delivery", fromlist=["on"]).on()       # เมนู/หน้าพื้นที่งานส่งมอบ (stage 15 flag)
 templates.env.globals["new_contacts_count"] = lambda req: (
     db.count_new_contacts() if req.session.get("is_admin") else 0
 )
@@ -220,7 +222,7 @@ def _staff_denied(request: Request, exc: StaffDenied):
     if exc.logout:
         request.session.clear()
         return _redirect("/login")
-    label = staff.AREAS.get(exc.area, ("",))[0]
+    label = staff.area_label(exc.area)
     if request.url.path.endswith(".json") or "application/json" in request.headers.get("accept", "") \
             or request.headers.get("x-requested-with") == "fetch":
         return JSONResponse({"ok": False, "error": "forbidden", "area": exc.area}, status_code=403)
@@ -471,7 +473,7 @@ def _brand_for(request: Request, brand_id: int):
     if not tid:
         return None
     if _is_admin(request):            # ทีมงาน: แบรนด์ลูกค้าทุกรายต้องมีสิทธิ์หมวด "ลูกค้าและผลงาน" (เปลี่ยนข้อมูล = ต้องแก้ไขได้)
-        if staff.can(_staff_row(request), "customers", "view" if request.method in ("GET", "HEAD") else "edit"):
+        if staff.can(_staff_row(request), "customers.brands", "view" if request.method in ("GET", "HEAD") else "edit"):
             return db.get_brand(brand_id)
     return db.get_brand(brand_id, tid)
 
@@ -5539,6 +5541,35 @@ async def app_delivery_facts(request: Request, wid: int):
     return _redirect("/app/delivery?" + ("notice=" + quote("ยืนยันข้อมูลแล้ว") if ok else "error=" + quote(msg)))
 
 
+@app.post("/app/delivery/{wid}/setup", dependencies=[Depends(_csrf.require_csrf)])
+async def app_delivery_setup(request: Request, wid: int):
+    """ฟอร์มเดียวของลูกค้า: ข้อมูลธุรกิจ + ผู้อนุมัติ + ใครแก้เว็บ · ไม่ผ่าน = แสดงหน้าเดิมพร้อมค่าที่กรอกไว้ (ไม่ต้องกรอกใหม่)"""
+    from . import delivery, business_context as BC
+    ws = _ws_of_tenant(request, wid)
+    if not ws:
+        return _redirect("/app/delivery")
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    lead = db.get_lead(ws["lead_id"])
+    v, err = BC.validate(form, lead)
+    msg = " · ".join(err.values()) if err else ""
+    if not msg:
+        mode = form.get("mode") or "existing_team"
+        if mode == "existing_team" and not (form.get("team_contact") or "").strip():
+            msg = "ระบุชื่อและเบอร์/อีเมลของคนที่ดูแลเว็บ"
+        elif not (form.get("approver") or "").strip():
+            msg = "ระบุผู้อนุมัติงาน"
+    if not msg:
+        cur = delivery.facts(ws)
+        if any((cur["fields"].get(k) or "") != (v.get(k) or "") for k, _ in BC.FIELDS) or not cur["confirmed"]:
+            BC.save(lead, v, "customer")
+        ok, msg = delivery.setup(wid, form.get("approver") or "", form.get("mode") or "existing_team", form.get("team_contact") or "", form.get("publish") == "1")
+        if ok:
+            return _redirect("/app/delivery?notice=" + quote("บันทึกแล้ว — ทีมเจอ.AI จะวัดผลและส่งแผนให้คุณอนุมัติ"))
+    views = [delivery.view(w["id"]) for w in delivery.list_all(_tid(request))]
+    return templates.TemplateResponse(request, "app_delivery.html", {"views": views, "D": delivery, "notice": "", "error": msg, "admin": False,
+                                                                     "prefill": {wid: form}}, status_code=400)
+
+
 @app.post("/app/delivery/{wid}/access", dependencies=[Depends(_csrf.require_csrf)])
 def app_delivery_access(request: Request, wid: int, mode: str = Form(""), team_contact: str = Form(""), publish: str = Form("")):
     from . import delivery
@@ -5596,7 +5627,9 @@ def admin_delivery_ws(request: Request, wid: int, action: str, reason: str = For
     if not _is_admin(request) or not delivery.on() or not delivery.get(wid):
         return _redirect("/login")
     ok, msg = True, ""
-    if action == "baseline":
+    if action == "prepare":
+        ok, msg = delivery.prepare(wid)
+    elif action == "baseline":
         delivery.take_baseline(wid)
     elif action == "plan":
         ok, msg = delivery.plan(wid)

@@ -57,6 +57,11 @@ def lead_lang(lead) -> str:
     return db.row_lang(lead)
 
 
+def _delivery_on() -> bool:
+    from . import delivery
+    return delivery.on()
+
+
 def _tl(lang: str):
     from . import i18n
     return lambda s, **kw: i18n.tr(s, lang, **kw)
@@ -629,7 +634,9 @@ def confirm_payment(q, who: str = "admin") -> str:
         html = mailer.wrap_html(t("บัญชีของ {dom} พร้อมแล้ว", dom=dom),
                                 "<p>" + t("ขอบคุณที่ใช้บริการเจอ.AI ครับ เรายืนยันยอดชำระตามใบเสนอราคา {number} แล้ว", number=num) + "</p>"
                                 + "<p>" + t("เข้าสู่ระบบ:") + f" <a href='{base}/login'>{base}/login</a><br>" + t("อีเมล:") + f" {_html.escape(prov['email'])}</p>{pw_line}"
-                                + "<p>" + t("ขั้นต่อไป: เปิดแบรนด์ของคุณในระบบ → หน้า \"ติดตั้ง\" เพื่อเชื่อม /geo, llms.txt และ sitemap เข้ากับเว็บ จากนั้นระบบจะคิดคำถาม วัดผล และร่างคอนเทนต์ให้ทุกสัปดาห์ (เริ่มเป็นโหมดร่าง คุณตรวจก่อนเผยแพร่ได้)") + "</p>"
+                                + "<p>" + (t("ขั้นต่อไป: กรอกข้อมูลเริ่มงานครั้งเดียวที่ {url} (ราว 1 นาที) — เราจะยังไม่แตะเว็บของคุณจนกว่าคุณบอกว่าใครเป็นคนแก้เว็บและอนุมัติแผน", url=f"<a href='{base}/app/delivery'>{base}/app/delivery</a>")
+                                           if _delivery_on() else
+                                           t("ขั้นต่อไป: เปิดแบรนด์ของคุณในระบบ → หน้า \"ติดตั้ง\" เพื่อเชื่อม /geo, llms.txt และ sitemap เข้ากับเว็บ จากนั้นระบบจะคิดคำถาม วัดผล และร่างคอนเทนต์ให้ทุกสัปดาห์ (เริ่มเป็นโหมดร่าง คุณตรวจก่อนเผยแพร่ได้)")) + "</p>"
                                 + "<p>" + t("สัญญาบริการ:") + f" <a href='{base}/q/{q['token']}/contract'>{base}/q/{q['token']}/contract</a></p>",
                                 "ข้อความนี้ส่งจากระบบของเจอ.AI", lang=lang)
         try:

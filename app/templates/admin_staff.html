@@ -22,6 +22,10 @@
   .st-grid th.lv{text-align:center;font-weight:600;font-size:12px;color:var(--cool)}
   .st-grid .ds{display:block;font-size:12px;color:var(--silver);line-height:1.45}
   .st-grid input{margin:0;width:auto}
+  .st-grid tr.st-parent td{border-bottom:none}
+  .st-grid tr.st-sub-row td{padding-top:5px;padding-bottom:5px}
+  .st-grid tr.st-sub-row td:first-child{padding-left:20px}
+  .st-sub-name{font-weight:500}
   .st-side form{margin:0 0 14px}
   .st-side label{font-size:12.5px}
   .st-pill-off{background:var(--danger-subtle);color:var(--danger-text)}
@@ -36,7 +40,7 @@
 </style>
 
 <h1>ทีมงานและสิทธิ์</h1>
-<p class="st-sub">เพิ่มบัญชีให้ทีมงานหลังบ้าน แล้วเลือกว่าแต่ละคนเห็น/แก้หมวดไหนได้ · <b>ดูได้</b> = เปิดหน้าอ่านได้แต่กดบันทึก/สั่งงานไม่ได้ · <b>แก้ไขได้</b> = ทำทุกอย่างในหมวดนั้น ·
+<p class="st-sub">เพิ่มบัญชีให้ทีมงานหลังบ้าน แล้วเลือกว่าแต่ละคนเห็น/แก้หมวดไหนได้ · หมวดขาย ลูกค้า และพันธมิตร แยกย่อยได้ (เช่น เซลส์คนหนึ่งรับลีดอย่างเดียว อีกคนปิดดีล) · <b>ดูได้</b> = เปิดหน้าอ่านได้แต่กดบันทึก/สั่งงานไม่ได้ · <b>แก้ไขได้</b> = ทำทุกอย่างในหมวดนั้น ·
   เปลี่ยนสิทธิ์หรือปิดบัญชีแล้วมีผลทันทีโดยไม่ต้องให้เขาออกจากระบบ · แจ้งเตือนและอีเมลจากเอเจนต์ส่งถึงเฉพาะคนที่เปิดเรื่องนั้นได้</p>
 {% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
 {% if error %}<div class="err">{{ error }}</div>{% endif %}
@@ -74,9 +78,22 @@
         <thead><tr><th>หมวดงาน</th>{% for lk, ll in levels.items() %}<th class="lv">{{ ll }}</th>{% endfor %}</tr></thead>
         <tbody>
         {% for ak, a in areas.items() %}
+        {% if ak in subs %}
+        {# หมวดที่แยกย่อยได้: แถวหลักกดแล้วตั้งทุกหมวดย่อยพร้อมกัน (ไม่ถูกส่งไปบันทึก) · บันทึกจริงที่หมวดย่อย #}
+        {% set _lvs = [] %}{% for sk in subs[ak] %}{% set _ = _lvs.append(m.perms[sk]) %}{% endfor %}
+        <tr class="st-parent"><td><b>{{ a[0] }}</b><span class="ds">{{ a[1] }} · ตั้งทั้งหมวด หรือปรับรายหมวดย่อยด้านล่าง</span></td>
+          {% for lk, ll in levels.items() %}<td class="lv"><input type="radio" name="grp_{{ ak }}" value="{{ lk }}" data-group="{{ ak }}" aria-label="{{ a[0] }} ทั้งหมวด: {{ ll }}" {{ 'checked' if _lvs|unique|list == [lk] }}></td>{% endfor %}
+        </tr>
+        {% for sk in subs[ak] %}{% set sa = subareas[sk] %}
+        <tr class="st-sub-row" data-parent="{{ ak }}"><td><span class="st-sub-name">↳ {{ sa[1] }}</span><span class="ds">{{ sa[2] }}</span></td>
+          {% for lk, ll in levels.items() %}<td class="lv"><input type="radio" name="lv_{{ sk }}" value="{{ lk }}" aria-label="{{ a[0] }} › {{ sa[1] }}: {{ ll }}" {{ 'checked' if m.perms[sk] == lk }}></td>{% endfor %}
+        </tr>
+        {% endfor %}
+        {% else %}
         <tr><td><b>{{ a[0] }}</b><span class="ds">{{ a[1] }}</span></td>
           {% for lk, ll in levels.items() %}<td class="lv"><input type="radio" name="lv_{{ ak }}" value="{{ lk }}" aria-label="{{ a[0] }}: {{ ll }}" {{ 'checked' if m.perms[ak] == lk }}></td>{% endfor %}
         </tr>
+        {% endif %}
         {% endfor %}
         </tbody>
       </table>
@@ -124,6 +141,17 @@
 <script>
 (function () {
   var presets = {{ presets|tojson }};
+  function syncGroups(f) {
+    f.querySelectorAll("input[data-group]").forEach(function (r) { r.checked = false; });
+    var seen = {};
+    f.querySelectorAll("tr[data-parent]").forEach(function (tr) { seen[tr.getAttribute("data-parent")] = 1; });
+    Object.keys(seen).forEach(function (g) {
+      var vals = {};
+      f.querySelectorAll('tr[data-parent="' + g + '"] input:checked').forEach(function (r) { vals[r.value] = 1; });
+      var k = Object.keys(vals);
+      if (k.length === 1) { var r = f.querySelector('input[data-group="' + g + '"][value="' + k[0] + '"]'); if (r) r.checked = true; }
+    });
+  }
   document.querySelectorAll("form[data-perms]").forEach(function (f) {
     var sel = f.querySelector("[data-role]");
     sel.addEventListener("change", function () {           // เลือกบทบาท → เติมระดับรายหมวดตามชุดสำเร็จรูป
@@ -133,6 +161,12 @@
         var r = f.querySelector('input[name="lv_' + a + '"][value="' + p[a] + '"]');
         if (r) r.checked = true;
       });
+      syncGroups(f);
+    });
+    f.addEventListener("change", function (e) {             // แถวหมวดหลัก → ตั้งทุกหมวดย่อยตาม · แก้หมวดย่อย → แถวหลักแสดงว่าตรงกันไหม
+      var g = e.target.getAttribute("data-group");
+      if (g) f.querySelectorAll('tr[data-parent="' + g + '"] input[value="' + e.target.value + '"]').forEach(function (r) { r.checked = true; });
+      else if (e.target.type === "radio") syncGroups(f);
     });
     f.addEventListener("change", function (e) {             // แก้รายหมวดเอง → บทบาทเป็น "กำหนดเอง" (ถ้าบังเอิญตรงชุด ระบบเก็บเป็นบทบาทนั้นให้)
       if (e.target.type === "radio") sel.value = "custom";

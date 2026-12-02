@@ -135,6 +135,26 @@ def kickoff_message(c: dict) -> tuple[str, str, str, str]:
     return subject, html, text, f"/brands/{b['id']}"
 
 
+def delivery_kickoff_message(c: dict) -> tuple[str, str, str, str]:
+    """อีเมลเริ่มงานเมื่อเปิด delivery_v2 — ไม่สัญญาว่าเริ่มเอง/ร่างคอนเทนต์ทันที · บอกว่าลูกค้าต้องทำ 2 อย่างและทำไม"""
+    base, t = _base(), _t(c)
+    dom = c["lead"]["domain"]
+    link = f"{base}/app/delivery"
+    subject = t("เริ่มงานกับเจอ.AI: สิ่งที่คุณต้องทำมีแค่ 2 อย่าง ({dom})", dom=dom)
+    steps = [(t("คุณ"), t("กรอกข้อมูลเริ่มงานครั้งเดียว ราว 1 นาที: บริการหลัก พื้นที่ ผู้อนุมัติงาน และใครเป็นคนแก้เว็บ")),
+             (t("ทีมเจอ.AI"), t("วัดผลตั้งต้นและร่างแผนจากผลตรวจเว็บของคุณ")),
+             (t("คุณ"), t("ดูแผนแล้วกดอนุมัติ — ไม่มีงานไหนเริ่มโดยที่คุณไม่รู้")),
+             (t("ทีมเจอ.AI"), t("ลงมือและส่งงานให้ดูในหน้าเดียวกัน · งานที่ส่งแล้ว ถ้าไม่มีความเห็นภายใน 7 วัน ถือว่ารับงาน"))]
+    why = t("ทำไมต้องกรอก: ถ้าเราเข้าใจบริการหรือพื้นที่ผิด งานทั้งเดือนจะผิดตาม และการชำระเงินไม่ได้แปลว่าเราแก้เว็บของคุณได้ — เราจะยังไม่แตะเว็บของคุณจนกว่าคุณบอกว่าใครเป็นคนแก้และอนุมัติแผน")
+    text = (t("สวัสดีครับ") + "\n\n" + t("ขอบคุณที่เลือกเจอ.AI ดูแล {dom} ครับ งานของเราเดินตามนี้", dom=dom) + "\n\n"
+            + "\n".join(f"{i}. {w}: {d}" for i, (w, d) in enumerate(steps, 1))
+            + "\n\n" + why + "\n\n" + t("เริ่มที่นี่:") + f" {link}\n" + t("ติดขัดตรงไหน ตอบอีเมลนี้ได้เลยครับ") + "\n\n" + _sign(c))
+    html = ("<p>" + t("ขอบคุณที่เลือกเจอ.AI ดูแล {dom} ครับ งานของเราเดินตามนี้", dom="<b>" + _html.escape(dom) + "</b>") + "</p><ol>"
+            + "".join(f"<li><b>{_html.escape(w)}</b> — {_html.escape(d)}</li>" for w, d in steps)
+            + "</ol><p>" + _html.escape(why) + f"</p><p><a href='{link}'>" + t("กรอกข้อมูลเริ่มงาน") + "</a> · " + t("ติดขัดตรงไหน ตอบอีเมลนี้ได้เลยครับ") + "</p>")
+    return subject, html, text, "/app/delivery"
+
+
 def install_message(c: dict, detail: str) -> tuple[str, str, str, str]:
     b, base, t = c["brand"], _base(), _t(c)
     dom = c['lead']['domain']
@@ -265,8 +285,10 @@ def kickoff(c: dict) -> str:
     from . import delivery
     if delivery.on():                              # stage 15: จ่ายแล้ว ≠ พร้อม → เปิดพื้นที่งาน รอข้อมูล/สิทธิ์ ไม่สั่ง Autopilot
         wid = delivery.open_for_quote(c["quote"])
-        _record(c, "cs_kickoff", f"เปิดพื้นที่งาน #{wid} · รอลูกค้ายืนยันข้อมูลและสิทธิ์เข้าถึง (ไม่สั่ง Autopilot)")
-        return f"เปิดพื้นที่งาน #{wid}"
+        s, h, t, l = delivery_kickoff_message(c)
+        how = _send(c, s, h, t, l)
+        _record(c, "cs_kickoff", f"เปิดพื้นที่งาน #{wid} · อีเมลเริ่มงาน (2 อย่างที่ลูกค้าต้องทำ) · {how} · รอลูกค้ากรอกข้อมูลเริ่มงาน (ไม่สั่ง Autopilot)")
+        return f"เปิดพื้นที่งาน #{wid} · {how}"
     s, h, t, l = kickoff_message(c)
     how = _send(c, s, h, t, l)
     _record(c, "cs_kickoff", f"แผน 30 วัน · {how} · สั่ง Autopilot รอบแรก")

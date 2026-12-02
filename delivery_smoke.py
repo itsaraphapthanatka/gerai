@@ -192,6 +192,77 @@ acs = re.search(r'name="csrf_token" value="([^"]+)"', apg.text).group(1)
 adm.post(f"/admin/delivery/{wid}/cancel", data={"csrf_token": acs, "reason": "ลูกค้าขอหยุด"})
 assert D.get(wid)["state"] == "cancelled" and D.autopilot_gate(bid)[0] is False
 assert D.partner_rows(777)[0]["next"] != "กำลังดำเนินงานตามแผน"                                  # ยกเลิก/รับงานแล้ว ≠ "กำลังดำเนินงาน" (พบตอนเดิน UAT)
+# ---------- แบบง่าย (รอบทดสอบเจ้าของ): ลูกค้ากรอกฟอร์มเดียว + อนุมัติแผน · ทีมกดปุ่มเดียว · รับงานอัตโนมัติ ----------
+sent = []
+mailer.send = lambda to, subj, html, **k: sent.append((to, subj, html, k.get("text", "")))
+lid3, q3 = customer("easy.co.th", "owner@easy.co.th")
+welcome = next(m for m in sent if "พร้อมแล้ว" in m[1])
+assert "/app/delivery" in welcome[2] and "ร่างคอนเทนต์ให้ทุกสัปดาห์" not in welcome[2]          # อีเมลต้อนรับไม่สัญญาว่าเริ่มเอง
+kick = next(m for m in sent if "สิ่งที่คุณต้องทำมีแค่ 2 อย่าง" in m[1])
+assert "/app/delivery" in kick[3] and "ทำไมต้องกรอก" in kick[3] and "7 วัน" in kick[3] and "แผน 30 วัน" not in kick[1]
+assert not any("แผน 30 วัน" in m[1] for m in sent)
+mailer.send = lambda *a, **k: None
+w3 = D.for_brand(q3["brand_id"])["id"]
+with db.get_conn() as cc:
+    cc.execute(db.q("UPDATE tenants SET password_hash=? WHERE id=?"), (bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode(), q3["tenant_id"]))
+eu = TestClient(app)
+assert eu.post("/login", data={"email": db.get_tenant(q3["tenant_id"])["email"], "password": "pw123456"}).status_code == 200
+pg = eu.get("/app/delivery").text
+assert "ก่อนเริ่มงาน — กรอกครั้งเดียว" in pg and "ทำไม:" in pg and f'action="/app/delivery/{w3}/setup"' in pg
+assert 'value="existing_team" checked' in pg                                                     # ค่าเริ่มต้น = ทีมเว็บเดิม (ส่วนใหญ่) ไม่ใช่ตัวเชื่อม
+assert f'action="/app/delivery/{w3}/access"' not in pg and "สิ่งที่คุณต้องทำมีแค่ 2 อย่าง" in pg
+assert 'value="wordpress"' in pg and "เชื่อมที่หน้าแบรนด์" in pg                                   # ยังไม่เชื่อม WP = พับไว้ พร้อมลิงก์ไปเชื่อม
+db.upsert_wp_connection(q3["brand_id"], "https://easy.co.th", "u", "s", "ok")
+pg = eu.get("/app/delivery").text
+assert 'value="wordpress" checked' in pg and "WordPress ที่คุณเชื่อมไว้แล้ว" in pg and "เชื่อมที่หน้าแบรนด์" not in pg   # เชื่อมแล้ว = ขึ้นข้างนอก เลือกไว้ให้
+with db.get_conn() as cc:
+    cc.execute(db.q("DELETE FROM wp_connections WHERE brand_id=?"), (q3["brand_id"],))
+pg = eu.get("/app/delivery").text
+ecs = re.search(r'name="csrf_token" value="([^"]+)"', pg).group(1)
+form = {"csrf_token": ecs, "primary_service": "ให้เช่าโกดัง", "region": "บางนา", "audience": "SME", "approver": "คุณซี", "mode": "existing_team", "team_contact": ""}
+r = eu.post(f"/app/delivery/{w3}/setup", data=form)
+assert r.status_code == 400 and "ระบุชื่อและเบอร์" in r.text and 'value="คุณซี"' in r.text and 'value="ให้เช่าโกดัง"' in r.text   # ไม่ผ่าน = ค่าที่กรอกไม่หาย
+assert 'value="existing_team" checked' in r.text and not D.gates(D.get(w3))["access"]
+r = eu.post(f"/app/delivery/{w3}/setup", data={**form, "mode": "connector"})
+assert r.status_code == 400 and 'value="connector" checked' in r.text                           # ตัวเลือกที่เลือกไว้ไม่เด้งกลับ
+r = eu.post(f"/app/delivery/{w3}/setup", data={**form, "team_contact": "คุณดี 081"}, follow_redirects=False)
+assert r.status_code == 303 and D.get(w3)["state"] == "ready"                                   # กดครั้งเดียว = ข้อมูล + ผู้อนุมัติ + ใครแก้เว็บ
+pg = eu.get("/app/delivery").text
+assert "✓ ข้อมูลเริ่มงาน" in pg and "ก่อนเริ่มงาน — กรอกครั้งเดียว" not in pg and "กำลังวัดผลและร่างแผน" in pg
+apg = adm.get("/admin/delivery").text
+assert f'action="/admin/delivery/{w3}/prepare"' in apg and "วัดผลและร่างแผน" in apg
+assert ">ร่างแผนจากผลตรวจ</button>" not in apg and "บันทึกผลวัดล่าสุดเป็นตั้งต้น</button>" not in apg       # ทีมเหลือปุ่มเดียว
+adm.post(f"/admin/delivery/{w3}/prepare", data={"csrf_token": acs})
+w = D.get(w3)
+assert w["baseline_at"] and [i for i in D._items(w3) if i["status"] == "planned"]
+apg = adm.get("/admin/delivery").text
+assert "ลูกค้ากดอนุมัติแผน (ในหน้าของลูกค้า — ทีมกดแทนไม่ได้)" in apg and "รอลูกค้าอนุมัติแผน</span>" in apg
+pg = eu.get("/app/delivery").text
+assert "แผนนี้รอคุณอนุมัติ" in pg and D.WHY["plan"] in pg
+assert D.scope(w3)["status"] == "draft"
+eu.post(f"/app/delivery/{w3}/approve-plan", data={"csrf_token": ecs})
+assert D.scope(w3)["status"] == "accepted"                                                      # อนุมัติแผน = ยอมรับขอบเขตงานด้วย ไม่ค้าง "ร่าง"
+inv = next(i for i in D._items(w3) if i["kind"] == "investigate")
+fix = next(i for i in D._items(w3) if i["kind"] == "fix_technical")
+assert D.move(inv["id"], "start")[0] and D.move(inv["id"], "deliver", "วัดแล้ว 10 คำถาม")[0]
+assert D.item(inv["id"])["status"] == "accepted" and "งานภายใน" in D.item(inv["id"])["note"]      # งานภายใน ไม่ต้องรอลูกค้ารับ
+assert D.move(fix["id"], "start")[0] and D.move(fix["id"], "deliver", "ทีมเว็บใส่ชื่อหน้าแล้ว")[0]
+assert D.item(fix["id"])["status"] == "delivered"                                               # งานที่แตะเว็บลูกค้า ยังรอลูกค้ารับ
+apg = adm.get("/admin/delivery").text
+assert f'/admin/delivery/items/{fix["id"]}/start' not in apg and f'/admin/delivery/items/{inv["id"]}/cancel' not in apg   # ส่งแล้ว = ไม่มีปุ่มที่ใช้ไม่ได้
+pg = eu.get("/app/delivery").text
+due = D.auto_accept_on(w3, D.item(fix["id"]))
+assert due and f"รับอัตโนมัติ {due}" in pg and "รับงานเองเมื่อครบ 7 วัน" in pg
+assert D.auto_accept(w3) == 0                                                                   # ยังไม่ครบกำหนด
+with db.get_conn() as cc:
+    cc.execute(db.q("UPDATE delivery_items SET updated_at=? WHERE id=?"), ((dt.datetime.now() - dt.timedelta(days=8)).isoformat(timespec="seconds"), fix["id"]))
+D.view(w3)
+assert D.item(fix["id"])["status"] == "accepted" and "รับอัตโนมัติ" in D.item(fix["id"])["note"] and "ทีมเว็บใส่ชื่อหน้าแล้ว" in D.item(fix["id"])["note"]
+with db.get_conn() as cc:                                                                       # ขอบเขตเดิมที่ไม่ได้ตกลงรับอัตโนมัติ → ไม่รับแทนลูกค้า
+    sc = D.scope(w3); body = sc["scope"]; body.pop("auto_accept_days")
+    cc.execute(db.q("UPDATE delivery_scopes SET scope_json=? WHERE id=?"), (json.dumps(body, ensure_ascii=False), sc["id"]))
+assert D.auto_accept_on(w3, {**D.item(fix["id"]), "status": "delivered"}) is None
+
 F.set_enabled("delivery_v2", False)
 assert cu.get("/app/delivery").status_code == 404 and D.autopilot_gate(bid) == (True, None, "")   # ปิด flag = แบบเดิม
 print("delivery_smoke OK")

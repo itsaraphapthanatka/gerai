@@ -231,12 +231,12 @@ def view(key: str, t) -> dict | None:
     all_leads = leads_for(key)
     vis_leads = [l for l in all_leads if lead_visible(t, l)]
     brands = brands_for(key)
-    see_cust = can(t, "customers") or can(t, "accounts")
+    see_cust = can(t, "customers.list") or can(t, "customers.brands") or can(t, "accounts")
     if not vis_leads and not (brands and see_cust):
         return None
     names = staff_names()
     out = {"key": key, "hidden_leads": len(all_leads) - len(vis_leads), "leads": [], "brands": [], "partner": None,
-           "can": {"sales": can(t, "sales"), "sales_edit": can(t, "sales", "edit"), "finance": can(t, "finance"), "customers": see_cust,
+           "can": {"sales": can(t, "sales"), "sales_edit": can(t, "sales.inbound", "edit"), "finance": can(t, "finance"), "customers": see_cust,
                    "partners": can(t, "partners")}, "matched_by": "domain"}
     for b in brands if see_cust else []:
         tn = db.get_tenant(b["tenant_id"])
@@ -274,7 +274,7 @@ def view(key: str, t) -> dict | None:
                         "actions": [a["title"] for a in vm["actions"]], "tested": vm["tested"], "total": vm["total"]}
         except Exception:
             evidence = None
-        quotes = [dict(q) for q in db.list_quotes(lead_id=l["id"], limit=10)] if can(t, "sales") else []
+        quotes = [dict(q) for q in db.list_quotes(lead_id=l["id"], limit=10)] if can(t, "sales.close") or can(t, "finance") else []
         docs = [dict(d) for d in db.list_acct_docs(lead_id=l["id"], limit=20)] if can(t, "finance") else []
         with db.get_conn() as c:
             versions = c.execute(db.q("SELECT version, created_at FROM report_versions WHERE lead_id=? ORDER BY version DESC LIMIT 5"), (l["id"],)).fetchall()
@@ -292,7 +292,7 @@ def view(key: str, t) -> dict | None:
             "context": bc, "plan": pr, "evidence": evidence, "versions": [dict(v) for v in versions],
             "events": [dict(e) for e in db.list_lead_events(l["id"], 30)],
             "appointments": [a for a in [AP.latest_for_lead(l["id"])] if a], "jobs": [dict(j) for j in jobs_],
-            "quotes": [{"number": q["number"], "package": q["package"], "status": q["status"], "net": q["net"] if can(t, "finance") or can(t, "sales") else None,
+            "quotes": [{"number": q["number"], "package": q["package"], "status": q["status"], "net": q["net"] if can(t, "finance") or can(t, "sales.close") else None,
                         "token": q["token"]} for q in quotes],
             "docs": [{"kind": d.get("kind"), "number": d.get("number"), "status": d.get("status"), "total": d.get("total")} for d in docs],
             "prefs": {"unsub_at": l["unsub_at"], "consent": bool(l["consent"]), "marketing": (mkt or {}).get("granted"),

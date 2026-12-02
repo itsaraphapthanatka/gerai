@@ -30,6 +30,18 @@ STAFF_OWNERS = {"us": "ทีมเจอ.AI", "customer_team": "ทีมเว
 ACCESS = {"connector": "ติดตั้งตัวเชื่อม /geo", "wordpress": "เชื่อม WordPress", "existing_team": "ทีมเว็บเดิมของคุณเป็นคนแก้/เผยแพร่"}
 STAFF_ACCESS = {**ACCESS, "existing_team": "ทีมเว็บเดิมของลูกค้าเป็นคนแก้/เผยแพร่"}
 OPEN_ITEM = ("planned", "in_progress", "review", "blocked")
+# งานภายในของทีม (วัดผล/รอวัดรอบถัดไป) ไม่แตะเว็บลูกค้า → ส่งแล้วถือว่าเสร็จ ไม่ต้องรอลูกค้ากดรับ
+INTERNAL_KINDS = ("investigate", "wait", "no_action")
+AUTO_ACCEPT_DAYS = 7
+# เหตุผลที่ลูกค้าต้องทำแต่ละอย่าง (แสดงบนหน้าลูกค้า · ภาษาเดียวกับคู่มือ)
+WHY = {
+    "setup": "ทำครั้งเดียวตอนเริ่ม ใช้เวลาราว 1 นาที — ถ้าเราเข้าใจบริการหรือพื้นที่ผิด งานทั้งเดือนจะผิดตาม "
+             "และเราจะไม่แก้เว็บของคุณจนกว่าคุณบอกว่าใครเป็นคนดูแลเว็บ",
+    "approver": "คนเดียวที่ตัดสินใจเรื่องงานนี้ได้ — กันงานค้างเพราะไม่รู้ว่าต้องถามใคร",
+    "access": "การชำระเงินไม่ได้แปลว่าเราแก้เว็บของคุณได้ — เลือกว่าใครเป็นคนแก้ เราจะส่งงานให้คนนั้น",
+    "plan": "ดูก่อนว่าเราจะทำอะไร ใครทำ และรับงานอย่างไร — ไม่มีงานไหนเริ่มโดยที่คุณไม่รู้ · กดอนุมัติ = ยอมรับขอบเขตงานด้านล่างด้วย",
+    "accept": "ยืนยันว่าได้รับงานชิ้นนี้แล้ว — ถ้าไม่สะดวกตอบ ระบบจะถือว่ารับงานเองเมื่อครบ {d} วันหลังส่ง",
+}
 DONE_ITEM = ("delivered", "accepted")
 MAX_TECH = 5
 
@@ -89,7 +101,9 @@ def scope_template(ent: dict) -> dict:
         "owners": {"plan": "us", "technical_fix": "ตามสิทธิ์เข้าถึง", "publish": "ผู้ที่ได้รับอนุญาตเผยแพร่", "approval": "customer"},
         "review_rounds": 2,
         "dependencies": ["ข้อมูลธุรกิจยืนยันแล้ว", "สิทธิ์เข้าถึงหรือทีมเว็บรับงาน", "วัดผลตั้งต้นแล้ว"],
-        "acceptance": "ลูกค้ากดรับงานแต่ละชิ้น หรือไม่มีความเห็นภายใน 5 วันทำการหลังส่ง (ทีมต้องบันทึกการรับงานเอง ระบบไม่ถือว่ารับอัตโนมัติ)",
+        "acceptance": f"ลูกค้ากดรับงานแต่ละชิ้น หรือไม่มีความเห็นภายใน {AUTO_ACCEPT_DAYS} วันหลังส่ง ระบบถือว่ารับงาน (แจ้งวันที่ไว้บนหน้างาน) · "
+                      "งานภายในที่ไม่แตะเว็บลูกค้า (เช่น วัดผล) ส่งแล้วถือว่าเสร็จ",
+        "auto_accept_days": AUTO_ACCEPT_DAYS,
         "timing": "เริ่มนับเวลาเมื่อได้ข้อมูล สิทธิ์ และวัดผลตั้งต้นครบ · งานรอลูกค้าไม่นับเป็นความล่าช้าของทีม",
     }
 
@@ -247,11 +261,35 @@ def set_access(wid: int, mode: str, team_contact: str = "", publish_allowed: boo
     return True, ""
 
 
+def setup(wid: int, approver: str, mode: str, team_contact: str = "", publish_allowed: bool = False) -> tuple[bool, str]:
+    """ฟอร์มเดียวของลูกค้า: ยืนยันข้อมูลธุรกิจ (บันทึกก่อนเรียก) + ผู้อนุมัติ + ใครแก้เว็บ · ตรวจทุกช่องก่อน ไม่บันทึกครึ่งๆ"""
+    if not (approver or "").strip():
+        return False, "ระบุผู้อนุมัติงาน"
+    if mode not in ACCESS:
+        return False, "เลือกว่าใครเป็นคนแก้เว็บ"
+    if mode == "existing_team" and not (team_contact or "").strip():
+        return False, "ระบุชื่อและเบอร์/อีเมลของคนที่ดูแลเว็บ"
+    ok, msg = confirm_facts(wid, approver)
+    if not ok:
+        return ok, msg
+    return set_access(wid, mode, team_contact, publish_allowed)
+
+
 def access(ws: dict) -> dict:
     return _j(ws.get("access_json"))
 
 
 # ---------- วัดผลตั้งต้น (เฉพาะที่วัดจริง) ----------
+def prepare(wid: int) -> tuple[bool, str]:
+    """ปุ่มเดียวของทีม: บันทึกผลวัดล่าสุดเป็นตั้งต้น แล้วร่างแผนทันที"""
+    g = gates(get(wid))
+    missing = [GATE_LABEL[k] for k in ("facts", "access") if not g[k]]
+    if missing:
+        return False, "ยังรอลูกค้ากรอกในหน้าของลูกค้า — ขาด: " + ", ".join(missing)
+    take_baseline(wid)
+    return plan(wid)
+
+
 def take_baseline(wid: int) -> dict:
     ws = get(wid)
     bid = ws["brand_id"]
@@ -360,6 +398,9 @@ def approve_plan(wid: int, by: str) -> tuple[bool, str]:
     if not gates(ws)["facts"]:
         return False, "ข้อมูลธุรกิจเปลี่ยน ต้องยืนยันใหม่ก่อน"
     _upd(wid, plan_approved_at=db.now(), plan_approved_by=by[:120])
+    sc = scope(wid)
+    if sc and sc["status"] == "draft":                       # อนุมัติแผน = ยอมรับขอบเขตงานเวอร์ชันที่เห็นอยู่ด้วย (ไม่ต้องกดแยก)
+        accept_scope(wid, sc["version"], by)
     refresh(wid)
     return True, ""
 
@@ -406,7 +447,9 @@ def move(iid: int, action: str, note: str = "") -> tuple[bool, str]:
     elif action == "deliver":
         if not (note or "").strip():
             return False, "ใส่สิ่งที่ส่งมอบหรือลิงก์หลักฐานก่อนกดส่งมอบ (ลูกค้าจะเห็นข้อความนี้)"
-        ok = _set_item(iid, ("in_progress", "review"), "delivered", note.strip())
+        internal = it["kind"] in INTERNAL_KINDS and it["owner"] == "us"
+        ok = _set_item(iid, ("in_progress", "review"), "accepted" if internal else "delivered",
+                       note.strip() + (" · งานภายใน ไม่ต้องรอลูกค้ารับ" if internal else ""))
     elif action == "accept":
         prev = (it.get("note") or "").strip()                 # คงสิ่งที่ทีมส่งมอบไว้ แล้วต่อท้ายว่ารับงาน
         ok = _set_item(iid, ("delivered", "review"), "accepted", f"{prev} · {note}" if prev and note else (note or prev))
@@ -458,6 +501,37 @@ def compute_state(ws: dict, items: list[dict]) -> str:
     return "in_progress"
 
 
+def _auto_days(wid: int) -> int | None:
+    """รับงานอัตโนมัติเฉพาะขอบเขตที่เขียนไว้ (auto_accept_days) — ขอบเขตเดิมที่ไม่ได้ตกลงเรื่องนี้ ไม่รับแทนลูกค้า"""
+    sc = scope(wid)
+    d = (sc or {}).get("scope", {}).get("auto_accept_days")
+    return int(d) if isinstance(d, (int, float)) and d > 0 else None
+
+
+def auto_accept_on(wid: int, it: dict) -> str | None:
+    d = _auto_days(wid)
+    if not d or it["status"] != "delivered":
+        return None
+    import datetime
+    try:
+        return (datetime.datetime.fromisoformat(str(it["updated_at"])[:19]) + datetime.timedelta(days=d)).date().isoformat()
+    except ValueError:
+        return None
+
+
+def auto_accept(wid: int) -> int:
+    """งานที่ส่งแล้วและลูกค้าไม่ตอบครบกำหนด → รับงาน พร้อมบันทึกว่ารับอัตโนมัติ"""
+    import datetime
+    today = datetime.date.today().isoformat()
+    n = 0
+    for it in _items(wid):
+        due = auto_accept_on(wid, it)
+        if due and due <= today:
+            prev = (it.get("note") or "").strip()
+            n += _set_item(it["id"], ("delivered",), "accepted", (prev + " · " if prev else "") + f"รับอัตโนมัติ (ไม่มีความเห็นใน {_auto_days(wid)} วัน)")
+    return n
+
+
 def refresh(wid: int) -> str:
     ws = get(wid)
     st = compute_state(ws, _items(wid))
@@ -496,33 +570,38 @@ def autopilot_gate(bid: int) -> tuple[bool, str | None, str]:
 # ---------- หน้าลูกค้า ----------
 def _waiting_on_customer(ws, items, g) -> list[str]:
     out = []
-    if not g["facts"]:
-        out.append("ยืนยันข้อมูลธุรกิจและระบุผู้อนุมัติงาน")
-    if not g["access"]:
-        out.append("ให้สิทธิ์เข้าถึงเว็บ หรือระบุผู้ติดต่อทีมเว็บเดิม")
+    if not (g["facts"] and g["access"]):
+        out.append("กรอกข้อมูลเริ่มงานด้านล่าง (ครั้งเดียว)")
     if g["facts"] and g["access"] and g["baseline"] and not g["plan"] and any(i["status"] == "planned" for i in items):
         out.append("ตรวจและอนุมัติแผนงาน")
     out += [f"ตรวจงาน: {i['title']}" for i in items if i["status"] in ("review", "delivered")]
-    out += [f"ทีมเว็บของคุณ: {i['title']}" for i in items if i["owner"] in ("customer_team", "customer") and i["status"] in ("planned", "in_progress")]
+    if g["plan"]:                                                     # ก่อนอนุมัติแผน ยังไม่ส่งงานให้ทีมเว็บลูกค้า
+        out += [f"ทีมเว็บของคุณ: {i['title']}" for i in items if i["owner"] in ("customer_team", "customer") and i["status"] in ("planned", "in_progress")]
     return out
 
 
 def _staff_wording(lines: list[str]) -> list[str]:
-    return [s.replace("ทีมเว็บของคุณ", "ทีมเว็บของลูกค้า") for s in lines]
+    m = {"กรอกข้อมูลเริ่มงานด้านล่าง (ครั้งเดียว)": "ลูกค้ากรอกข้อมูลเริ่มงาน (ในหน้าของลูกค้า)",
+         "ตรวจและอนุมัติแผนงาน": "ลูกค้ากดอนุมัติแผน (ในหน้าของลูกค้า — ทีมกดแทนไม่ได้)"}
+    return [m.get(s) or s.replace("ทีมเว็บของคุณ", "ทีมเว็บของลูกค้า").replace("ตรวจงาน:", "ลูกค้ารับงาน:") for s in lines]
 
 
 def view(wid: int) -> dict:
     sync_facts(wid)
+    if auto_accept(wid):
+        refresh(wid)
     ws = get(wid)
     items = _items(wid)
     g = gates(ws)
-    nxt = next((GATE_LABEL[k] for k in ("facts", "access", "baseline", "plan") if not g[k]), None)
+    nxt = ("ข้อมูลเริ่มงาน (ข้อมูลธุรกิจ + ผู้อนุมัติ + ใครแก้เว็บ)" if not (g["facts"] and g["access"])
+           else "วัดผลและร่างแผน" if not (g["baseline"] and [i for i in items if i["status"] == "planned"]) and not g["plan"]
+           else GATE_LABEL["plan"] if not g["plan"] else None)
     if not nxt:
         op = next((i for i in items if i["status"] in ("in_progress", "review", "planned", "blocked")), None)
         nxt = f"{KINDS.get(op['kind'], op['kind'])}: {op['title']}" if op else ("รับงานที่ส่งแล้ว" if ws["state"] == "delivered" else "วัดผลรอบถัดไป")
-    live = [{**i, "evidence": _j(i["evidence_json"], [])} for i in items if i["status"] not in ("cancelled",)]
+    live = [{**i, "evidence": _j(i["evidence_json"], []), "auto_on": auto_accept_on(wid, i)} for i in items if i["status"] not in ("cancelled",)]
     tenant = db.get_tenant(ws["tenant_id"]) if ws.get("tenant_id") else None
-    return {"ws": ws, "brand": db.get_brand(ws["brand_id"]), "state_label": STATES.get(ws["state"], ws["state"]),
+    return {"ws": ws, "brand": db.get_brand(ws["brand_id"]), "wp_connected": bool(db.get_wp_connection(ws["brand_id"])), "state_label": STATES.get(ws["state"], ws["state"]),
             "staff_label": STAFF_STATES.get(ws["state"], ws["state"]), "gates": g, "scope": scope(wid),
             "facts": facts(ws), "access": access(ws), "baseline": _j(ws.get("baseline_json")),
             "done": [i for i in live if i["status"] in DONE_ITEM], "ongoing": [i for i in live if i["status"] in OPEN_ITEM or i["status"] == "stale"],
