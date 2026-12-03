@@ -36,7 +36,6 @@
 {%- endmacro %}
 
 {% block content %}
-<div class="mk-night">
 {# 1 · Hero: หัวข้อ + ฟอร์มตรวจในการ์ดกระจก + ภาพคน #}
 <section class="mk-dark mk-hero" aria-labelledby="h-hero">
   <div class="mk-wrap mk-hero-grid">
@@ -235,7 +234,6 @@
     <div class="mk-glass mk-check">{{ audit_form("home-url-2", label=_("ที่อยู่เว็บไซต์ที่อยากตรวจ")) }}</div>
   </div>
 </section>
-</div>
 {% endblock %}
 {% block actbar %}<div class="mk-actbar">{{ ui.button(_("ตรวจเว็บไซต์ของฉันฟรี"), href="#home-url") }}</div>
 {# แชตถามเจอ.AI แบบเดียวกับหน้าแรกเดิม (เปิด/ปิดที่ตั้งค่า salesbot) — คงช่องทางรับลีดเดิมไว้ #}

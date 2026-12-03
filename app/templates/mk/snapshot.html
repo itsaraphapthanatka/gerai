@@ -22,7 +22,7 @@
       <li class="mk-card" style="grid-template-columns:1fr auto;align-items:center;padding:12px 14px">
         <span>{{ s.label }}</span>
         {% if s.state == "done" %}{{ ui.status("found", "เสร็จ") }}
-        {% elif s.state == "running" %}<span class="mk-st" style="color:var(--mk-ink)"><i aria-hidden="true" style="border:2px solid var(--mk-ink)"></i>กำลังทำ</span>
+        {% elif s.state == "running" %}<span class="mk-st" style="color:#fff"><i aria-hidden="true" style="border:2px solid currentColor"></i>กำลังทำ</span>
         {% elif s.state == "skipped" %}{{ ui.status("not_tested", "หมดเวลา ไม่ได้ตรวจ") }}
         {% elif s.state == "failed" %}{{ ui.status("unavailable", "ทำไม่สำเร็จ") }}
         {% else %}<span class="mk-small mk-muted">รอ</span>{% endif %}

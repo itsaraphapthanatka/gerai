@@ -178,7 +178,7 @@
   @media (min-width:900px){.mk-cta-band{grid-template-columns:1.1fr .9fr;align-items:center}}
 
   /* ---------- หน้าแรกโทนมืดทั้งหน้า (ทุกส่วนต่อจาก hero) ---------- */
-  body.mk:has(.mk-night){background:var(--mk-ink)}
+  body.mk{background:var(--mk-ink)!important}
   .mk-night{--mk-hair:rgba(244,241,236,.12);--mk-slate:#b5b0a9;--mk-found:#5fd08e;--mk-absent:#f2b562;--mk-untested:#9aa1ab;--mk-down:#ff7a6b;
     background:var(--mk-ink);color:#f4f1ec}
   .mk-night h2,.mk-night h3{color:#fff}
@@ -248,8 +248,33 @@
   /* ปรากฏตัวเมื่อเลื่อนถึง (มี JS เท่านั้น · ไม่มี JS = เห็นทุกอย่างทันที) */
   .mk-js [data-reveal]{opacity:0;transform:translateY(18px);transition:opacity .9s var(--mk-ease) var(--d,0ms),transform .9s var(--mk-ease) var(--d,0ms)}
   .mk-js [data-reveal].mk-in{opacity:1;transform:none}
-  @media (max-width:720px){body.mk:has(.mk-night) .mk-actbar{background:rgba(10,10,10,.92);border-top-color:rgba(244,241,236,.12);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-    body.mk:has(.mk-night) .mk-actbar .mk-btn-primary{background:var(--mk-coral)!important;border-color:var(--mk-coral);color:#1a0600!important}}
+  @media (max-width:720px){body.mk .mk-actbar{background:rgba(10,10,10,.92);border-top-color:rgba(244,241,236,.12);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+    body.mk .mk-actbar .mk-btn-primary{background:var(--mk-coral)!important;border-color:var(--mk-coral);color:#1a0600!important}}
+
+  /* ---------- ธีมมืดใช้ทุกหน้า: ชิ้นส่วนทั่วไป (การ์ด ฟอร์ม ปุ่ม ตาราง) ---------- */
+  .mk-night{--mk-surface:#111113;overflow-x:clip}
+  .mk-night h1{color:#fff}
+  .mk-night .mk-card{background:linear-gradient(180deg,rgba(244,241,236,.06),rgba(244,241,236,.025));border-color:rgba(244,241,236,.1)}
+  .mk-night .mk-paper .mk-card{background:#fff;border-color:#e5e7eb}
+  .mk-night .mk-btn-primary{background:var(--mk-coral)!important;border-color:var(--mk-coral);color:#1a0600!important;box-shadow:var(--mk-glow)}
+  .mk-night .mk-btn-primary:hover{background:#ff6d4d!important}
+  .mk-night .mk-btn-text{color:#fff}
+  .mk-night :focus-visible{outline-color:#fff}
+  .mk-night .mk-field input,.mk-night .mk-field select,.mk-night .mk-field textarea{background:rgba(10,10,10,.55);border-color:rgba(244,241,236,.24);color:#fff}
+  .mk-night .mk-field input::placeholder,.mk-night .mk-field textarea::placeholder{color:#8f8a84}
+  .mk-night .mk-field select option{background:#141416;color:#fff}
+  .mk-night .mk-cover-bar span{background:#f4f1ec} .mk-night .mk-paper .mk-cover-bar span{background:var(--mk-ink)}
+  .mk-night .mk-order-n{color:#ff8a6c} .mk-night .mk-paper .mk-order-n{color:var(--mk-coral-deep)}
+  .mk-night .mk-media b{color:#fff!important}
+  .mk-night .mk-skip{background:var(--mk-coral);color:#1a0600}
+  body.mk .mk-night details.rp-more>summary{color:#fff}
+  body.mk .mk-night .rp-radios label:has(input:checked){border-color:var(--mk-coral);background:rgba(255,85,48,.1)}
+  .mk-night input[type=checkbox],.mk-night input[type=radio]{accent-color:var(--mk-coral)}
+  /* แสงส้มจางที่หัวทุกหน้า ต่อเนื่องจากเมนู (หน้าแรกมี hero ทับอยู่แล้ว) */
+  .mk-night{position:relative;isolation:isolate}
+  .mk-night::before{content:"";position:absolute;z-index:-1;left:0;right:0;top:0;height:min(560px,90vh);pointer-events:none;
+    background:radial-gradient(38% 80% at 80% 0%,rgba(255,85,48,.17),transparent 70%),radial-gradient(30% 60% at 8% 0%,rgba(255,85,48,.07),transparent 70%)}
+  .mk-night section[style*="--mk-surface"]{border-block:1px solid rgba(244,241,236,.07)}
 
   /* mobile action bar: visible only on narrow screens */
   .mk-actbar{display:none}

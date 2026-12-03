@@ -18,7 +18,7 @@
 <body class="mk">
 <a class="mk-skip" href="#main">{{ _("ข้ามไปเนื้อหา") }}</a>
 {% include "mk/_nav.html" %}
-<main id="main">{% block content %}{% endblock %}</main>
+<main id="main"><div class="mk-night">{% block content %}{% endblock %}</div></main>
 {% include "mk/_footer.html" %}
 {% block actbar %}{% endblock %}
 <script>
