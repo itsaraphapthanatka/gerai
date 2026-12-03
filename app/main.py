@@ -102,6 +102,10 @@ PRIVATE_PREFIXES = ("/audit/", "/q/", "/bill/", "/doc/", "/u/", "/partner/", "/c
                     "/preview", "/chat/", "/upgrade", "/notifications", "/pay")
 
 
+# GEO_SITE_NOINDEX=1 ใช้บนเครื่อง sandbox/staging เท่านั้น — ทุกหน้า noindex + robots.txt ปิดทั้งเว็บ · ไม่ตั้ง = แบบเดิม
+SITE_NOINDEX = os.getenv("GEO_SITE_NOINDEX", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _is_private_path(path: str) -> bool:
     """"/audit/" = เฉพาะใต้ /audit/ (ไม่รวมหน้าฟอร์ม /audit) · "/app" = /app และใต้ /app/ (ไม่รวม /apple)"""
     return any(path.startswith(p) if p.endswith("/") else (path == p or path.startswith(p + "/")) for p in PRIVATE_PREFIXES)
@@ -110,6 +114,8 @@ def _is_private_path(path: str) -> bool:
 @app.middleware("http")
 async def _private_headers(request: Request, call_next):
     resp = await call_next(request)
+    if SITE_NOINDEX:                                   # sandbox/staging: ห้ามทั้งโดเมนเข้า index (กันซ้ำกับเว็บจริง)
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
     if _is_private_path(request.url.path):
         resp.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -3844,6 +3850,8 @@ def self_sitemap():
 @app.api_route("/robots.txt", methods=["GET", "HEAD"])
 def self_robots():
     """robots.txt ของโดเมนแพลตฟอร์ม — เปิดให้บอท AI และชี้ sitemap · กันหลังบ้าน/แอปลูกค้า/ลิงก์ลับ ไม่ให้ถูกค้นเจอ"""
+    if SITE_NOINDEX:
+        return PlainTextResponse("User-agent: *\nDisallow: /\n")
     b = _self_brand()
     if b:
         return PlainTextResponse(geo_content.robots_snippet(b, own_site=True, disallow=SELF_DISALLOW),

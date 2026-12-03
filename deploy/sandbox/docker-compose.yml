@@ -1,0 +1,57 @@
+# เจอ.AI SANDBOX — sandbox-geo.appreview.cloud → 127.0.0.1:9001
+# แยกจากของจริงทั้งหมด: ชื่อ container, ฐานข้อมูล, volume, เครือข่าย ไม่ใช้ร่วมกับ geo-app/geo-postgres (8095/5434)
+# รันจากโฟลเดอร์โค้ด (/website/sandbox-geo.appreview.cloud/html):
+#   docker compose -p geo-sandbox -f deploy/sandbox/docker-compose.yml --env-file .env.sandbox up -d --build
+name: geo-sandbox
+
+services:
+  geo-sb-postgres:
+    image: postgres:16
+    container_name: geo-sb-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: geo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ตั้ง POSTGRES_PASSWORD ใน .env.sandbox}
+      POSTGRES_DB: geo_sandbox
+    # ไม่เปิดพอร์ตออกเครื่องเลย — แอปเข้าผ่านเครือข่ายภายใน compose
+    volumes:
+      - geo-sb-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U geo -d geo_sandbox"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  geo-sb-app:
+    build:
+      context: ../..
+    image: geo-platform-sandbox:latest
+    container_name: geo-sb-app
+    restart: unless-stopped
+    depends_on:
+      geo-sb-postgres:
+        condition: service_healthy
+    env_file: ../../.env.sandbox
+    environment:
+      - DATABASE_URL=postgresql://geo:${POSTGRES_PASSWORD}@geo-sb-postgres:5432/geo_sandbox
+      - PDF_SERVICE_URL=http://geo-sb-pdf:3000
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    # เปิดเฉพาะ localhost ของเครื่อง — ออกเน็ตผ่าน reverse proxy / cloudflare tunnel เท่านั้น
+    ports:
+      - "127.0.0.1:9001:8095"
+    volumes:
+      - ../../uploads:/app/uploads
+      - ../../app/static/gen:/app/app/static/gen
+
+  geo-sb-pdf:
+    image: gotenberg/gotenberg:8
+    container_name: geo-sb-pdf
+    restart: unless-stopped
+    command: ["gotenberg", "--api-timeout=90s", "--chromium-disable-javascript=true"]
+    volumes:
+      - ../fonts:/usr/share/fonts/sarabun:ro
+
+volumes:
+  geo-sb-pg-data:
