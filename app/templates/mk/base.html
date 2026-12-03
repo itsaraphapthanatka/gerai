@@ -22,6 +22,10 @@
 {% include "mk/_footer.html" %}
 {% block actbar %}{% endblock %}
 <script>
+/* ปรากฏตัวเมื่อเลื่อนถึง: ใส่ mk-js ก่อน แล้วค่อยใส่ mk-in ทีละชิ้น · เบราว์เซอร์เก่า/ปิด JS = แสดงทันที */
+(function(){var els=document.querySelectorAll('[data-reveal]');if(!els.length||!('IntersectionObserver' in window))return;
+document.documentElement.classList.add('mk-js');var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('mk-in');io.unobserve(e.target);}});},{rootMargin:'0px 0px -60px 0px'});
+els.forEach(function(el){io.observe(el);});})();
 /* แถบปุ่มล่างจอ: โผล่เมื่อจุดที่มี data-actbar-anchor (ปุ่มหลักด้านบน) เลื่อนพ้นจอแล้ว · ไม่มี anchor = โผล่ตลอด */
 (function(){var bar=document.querySelector('.mk-actbar');if(!bar)return;var a=document.querySelector('[data-actbar-anchor]');
 if(!a||!('IntersectionObserver' in window)){bar.classList.add('mk-on');return;}

@@ -42,9 +42,21 @@
   .mk-nav-dark{background:var(--mk-ink);border-bottom-color:rgba(244,241,236,.1)}
   .mk-nav-dark .ds-logo{color:#fff} .mk-nav-dark a{color:#c9c4bd} .mk-nav-dark a:hover,.mk-nav-dark a[aria-current]{color:#fff}
   .mk-nav-dark .ds-lang summary{color:#c9c4bd}
-  .mk-foot{border-top:1px solid var(--mk-hair);padding-block:32px;font-size:13.5px;color:var(--mk-slate)}
-  .mk-foot .mk-wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between}
-  .mk-foot ul{list-style:none;display:flex;gap:6px 18px;flex-wrap:wrap;margin:0;padding:0}
+  /* ท้ายหน้า: พื้นเข้ม + แสงส้มจาง + ตัวอักษรแบรนด์ใหญ่จางๆ ด้านล่าง */
+  .mk-foot{position:relative;overflow:hidden;isolation:isolate;padding-top:clamp(48px,6vw,80px);font-size:14.5px;color:#bdb8b1;border-top:1px solid rgba(244,241,236,.1)}
+  .mk-foot::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(50% 70% at 10% 0%,rgba(255,85,48,.14),transparent 70%)}
+  .mk-foot .ds-logo{color:#fff;font-size:24px}
+  .mk-foot-top{display:grid;gap:36px 48px}
+  @media (min-width:860px){.mk-foot-top{grid-template-columns:1.2fr 1fr;align-items:start}}
+  .mk-foot-brand{display:grid;gap:18px;max-width:440px}
+  .mk-foot-brand p{font-family:var(--mk-serif);font-size:clamp(19px,2vw,23px);font-weight:300;line-height:1.5;color:#f4f1ec}
+  .mk-foot-links{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px}
+  .mk-foot-links a{display:inline-flex;align-items:center;gap:8px;padding:9px 0;text-decoration:none;color:#c9c4bd;transition:color .3s var(--mk-ease)}
+  .mk-foot-links a::before{content:"";width:6px;height:6px;border-radius:50%;flex:none;background:rgba(255,85,48,.55);transition:background .3s var(--mk-ease)}
+  .mk-foot-links a:hover{color:#fff} .mk-foot-links a:hover::before{background:var(--mk-coral)}
+  .mk-foot-bottom{margin-top:clamp(36px,5vw,56px);padding-block:20px;border-top:1px solid rgba(244,241,236,.1);font-size:13px;color:#8f8a84}
+  .mk-foot-mark{font-family:var(--mk-serif);font-weight:300;font-size:clamp(84px,20vw,260px);line-height:.8;letter-spacing:-.04em;text-align:center;margin-bottom:-.12em;
+    color:transparent;background:linear-gradient(180deg,rgba(255,85,48,.32),rgba(255,85,48,0) 85%);-webkit-background-clip:text;background-clip:text;-webkit-text-stroke:1px rgba(255,138,108,.18);user-select:none;pointer-events:none;white-space:nowrap}
 
   /* buttons: one primary per decision */
   .mk-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9999px;padding:14px 24px;font:600 15.5px var(--mk-sans);border:1.5px solid var(--mk-ink);cursor:pointer;text-decoration:none;line-height:1.2;transition:background .3s var(--mk-ease),box-shadow .3s var(--mk-ease)}
@@ -165,6 +177,80 @@
   .mk-cta-band::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(60% 80% at 100% 0%,rgba(255,85,48,.22),transparent 70%)}
   @media (min-width:900px){.mk-cta-band{grid-template-columns:1.1fr .9fr;align-items:center}}
 
+  /* ---------- หน้าแรกโทนมืดทั้งหน้า (ทุกส่วนต่อจาก hero) ---------- */
+  body.mk:has(.mk-night){background:var(--mk-ink)}
+  .mk-night{--mk-hair:rgba(244,241,236,.12);--mk-slate:#b5b0a9;--mk-found:#5fd08e;--mk-absent:#f2b562;--mk-untested:#9aa1ab;--mk-down:#ff7a6b;
+    background:var(--mk-ink);color:#f4f1ec}
+  .mk-night h2,.mk-night h3{color:#fff}
+  .mk-night .mk-eyebrow{color:#ff8a6c;display:inline-flex;align-items:center;gap:10px}
+  .mk-night .mk-eyebrow::before{content:"";width:22px;height:1px;background:currentColor}
+  .mk-night .mk-center .mk-eyebrow{justify-self:center}
+  .mk-night .mk-section{position:relative;isolation:isolate;overflow:hidden}
+  .mk-band{background:#111113;border-block:1px solid rgba(244,241,236,.07)}
+  .mk-glow-l::before,.mk-glow-r::before{content:"";position:absolute;z-index:-1;width:min(70vw,720px);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,rgba(255,85,48,.13),transparent);pointer-events:none}
+  .mk-glow-l::before{left:-18vw;top:6%} .mk-glow-r::before{right:-18vw;bottom:0}
+  .mk-center{justify-items:center;text-align:center;margin-inline:auto}
+  .mk-center p{margin-inline:auto}
+  .mk-split{display:grid;gap:clamp(28px,4vw,64px)}
+  @media (min-width:960px){.mk-split{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:start}.mk-sticky{position:sticky;top:32px}}
+  /* การ์ดกระจกบนพื้นเข้ม: ขอบบาง · ชี้แล้วลอยขึ้นและขอบเรืองส้ม */
+  .mk-gcard{position:relative;background:linear-gradient(180deg,rgba(244,241,236,.06),rgba(244,241,236,.025));border-color:rgba(244,241,236,.1);
+    transition:transform .5s var(--mk-ease),border-color .5s var(--mk-ease),box-shadow .5s var(--mk-ease)}
+  .mk-gcard:hover{transform:translateY(-3px);border-color:rgba(255,85,48,.4);box-shadow:0 24px 60px -30px rgba(255,85,48,.45)}
+  .mk-row-card{grid-template-columns:auto 1fr;gap:18px;align-items:start}
+  .mk-night .mk-icon{background:rgba(255,85,48,.14);color:#ff8a6c;box-shadow:inset 0 0 0 1px rgba(255,85,48,.3)}
+  /* 3 ขั้น: ตัวเลขเส้นขอบใหญ่ + จุดเรือง + เส้นเชื่อม */
+  .mk-steps-line{gap:28px}
+  .mk-steps-line li{position:relative;display:grid;gap:10px;align-content:start;padding-top:28px}
+  .mk-steps-line .mk-step-dot{position:absolute;top:0;left:0;width:12px;height:12px;border-radius:50%;background:var(--mk-coral);box-shadow:0 0 0 6px rgba(255,85,48,.15),0 0 24px rgba(255,85,48,.6)}
+  @media (min-width:760px){.mk-steps-line li::before{content:"";position:absolute;top:5px;left:22px;right:-6px;height:1px;background:linear-gradient(90deg,rgba(255,85,48,.6),rgba(244,241,236,.1))}
+    .mk-steps-line li:last-child::before{display:none}}
+  .mk-steps-line .mk-step-n{font-size:clamp(56px,7vw,84px);font-weight:300;color:transparent;-webkit-text-stroke:1px rgba(255,138,108,.8);letter-spacing:-.03em}
+  /* ตัวอย่างรายงาน: กระดาษสีอ่อนในกรอบหน้าต่าง */
+  .mk-paper{--mk-hair:#e5e7eb;--mk-slate:#45515e;--mk-found:#1c7a44;--mk-absent:#8a5a12;--mk-untested:#5f6670;--mk-down:#b42318;
+    color:var(--mk-ink);background:#fbfaf8;border-radius:28px;overflow:hidden;box-shadow:0 60px 120px -50px rgba(255,85,48,.5),0 0 0 1px rgba(244,241,236,.14);max-width:1040px;width:100%;margin-inline:auto}
+  .mk-paper h3{color:var(--mk-ink)}
+  .mk-paper-bar{display:flex;gap:7px;padding:14px 18px;background:#efece8;border-bottom:1px solid #e2ded8}
+  .mk-paper-bar i{width:11px;height:11px;border-radius:50%;background:#d6d1ca} .mk-paper-bar i:first-child{background:var(--mk-coral)}
+  .mk-paper-body{padding:clamp(16px,3vw,32px)}
+  .mk-paper .mk-card{background:#fff}
+  .mk-paper-body>.mk-grid:first-child{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+  /* ขอบเขต */
+  .mk-list{gap:12px;margin:0;padding:0;list-style:none}
+  .mk-scope-in{border-top:2px solid var(--mk-coral)}
+  .mk-scope-out{border-style:dashed}
+  /* 3 ทาง */
+  .mk-path-n{font-family:var(--mk-serif);font-size:15px;color:#ff8a6c;letter-spacing:.08em}
+  .mk-feature{background:linear-gradient(160deg,rgba(255,85,48,.2),rgba(255,85,48,.04) 60%);border-color:rgba(255,85,48,.45);box-shadow:0 30px 80px -40px rgba(255,85,48,.7)}
+  .mk-night .mk-btn-secondary{background:transparent!important;color:#fff!important;border-color:rgba(244,241,236,.5)}
+  .mk-night .mk-btn-secondary:hover{background:rgba(244,241,236,.08)!important;border-color:#fff}
+  /* เส้นเวลา 5 ขั้น: แนวตั้งบนมือถือ · แนวนอนบนจอกว้าง */
+  .mk-timeline{list-style:none;margin:0;padding:0;display:grid;gap:0;position:relative}
+  .mk-timeline li{display:grid;grid-template-columns:auto 1fr;gap:18px;padding-bottom:26px;position:relative}
+  .mk-timeline li::before{content:"";position:absolute;left:21px;top:44px;bottom:0;width:1px;background:linear-gradient(rgba(255,85,48,.55),rgba(244,241,236,.08))}
+  .mk-timeline li:last-child::before{display:none}
+  .mk-tl-n{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-family:var(--mk-serif);font-size:19px;color:#fff;background:#18181b;box-shadow:inset 0 0 0 1px rgba(255,85,48,.55),0 0 26px -6px rgba(255,85,48,.7)}
+  @media (min-width:900px){.mk-timeline{grid-template-columns:repeat(5,1fr);gap:20px}
+    .mk-timeline li{grid-template-columns:1fr;gap:14px;padding-bottom:0}
+    .mk-timeline li::before{left:54px;right:-10px;top:22px;bottom:auto;width:auto;height:1px;background:linear-gradient(90deg,rgba(255,85,48,.55),rgba(244,241,236,.08))}}
+  /* FAQ บนพื้นเข้ม */
+  .mk-faq-card{padding-block:8px}
+  .mk-night .mk-faq details:last-child{border-bottom:0}
+  .mk-night .mk-faq summary{color:#fff}
+  .mk-night .mk-faq summary::after{color:#ff8a6c;border-color:rgba(255,85,48,.4)}
+  .mk-night .mk-faq details[open] summary::after{background:var(--mk-coral);color:#1a0600;border-color:var(--mk-coral)}
+  /* แถบชวนตรวจท้ายหน้า: ลายตารางจาง + แสงส้ม */
+  .mk-night .mk-cta-band{background:#141416;border:1px solid rgba(244,241,236,.1)}
+  .mk-night .mk-cta-band::after{content:"";position:absolute;inset:0;z-index:-1;opacity:.5;
+    background-image:linear-gradient(rgba(244,241,236,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(244,241,236,.05) 1px,transparent 1px);background-size:44px 44px;
+    -webkit-mask-image:radial-gradient(70% 90% at 100% 0%,#000,transparent);mask-image:radial-gradient(70% 90% at 100% 0%,#000,transparent)}
+  .mk-night .mk-cta-band::before{background:radial-gradient(60% 90% at 100% 0%,rgba(255,85,48,.32),transparent 70%)}
+  /* ปรากฏตัวเมื่อเลื่อนถึง (มี JS เท่านั้น · ไม่มี JS = เห็นทุกอย่างทันที) */
+  .mk-js [data-reveal]{opacity:0;transform:translateY(18px);transition:opacity .9s var(--mk-ease) var(--d,0ms),transform .9s var(--mk-ease) var(--d,0ms)}
+  .mk-js [data-reveal].mk-in{opacity:1;transform:none}
+  @media (max-width:720px){body.mk:has(.mk-night) .mk-actbar{background:rgba(10,10,10,.92);border-top-color:rgba(244,241,236,.12);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+    body.mk:has(.mk-night) .mk-actbar .mk-btn-primary{background:var(--mk-coral)!important;border-color:var(--mk-coral);color:#1a0600!important}}
+
   /* mobile action bar: visible only on narrow screens */
   .mk-actbar{display:none}
   @media (max-width:720px){
@@ -177,5 +263,5 @@
     body.mk:has(.mk-actbar.mk-on) #jc-btn{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
     body.mk:has(.mk-actbar.mk-on) #jc-box{bottom:calc(138px + env(safe-area-inset-bottom,0px))}
   }
-  @media (prefers-reduced-motion:reduce){body.mk *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+  @media (prefers-reduced-motion:reduce){body.mk *{transition:none!important;animation:none!important;scroll-behavior:auto!important}.mk-js [data-reveal]{opacity:1;transform:none}}
 </style>
