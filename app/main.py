@@ -3851,7 +3851,7 @@ def self_sitemap():
 def self_robots():
     """robots.txt ของโดเมนแพลตฟอร์ม — เปิดให้บอท AI และชี้ sitemap · กันหลังบ้าน/แอปลูกค้า/ลิงก์ลับ ไม่ให้ถูกค้นเจอ"""
     if SITE_NOINDEX:
-        return PlainTextResponse("User-agent: *\nDisallow: /\n")
+        return PlainTextResponse("User-agent: *\nDisallow: /\n", headers={"Cache-Control": "public, max-age=300"})
     b = _self_brand()
     if b:
         return PlainTextResponse(geo_content.robots_snippet(b, own_site=True, disallow=SELF_DISALLOW),
