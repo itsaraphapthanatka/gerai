@@ -154,7 +154,9 @@ assert "no-store" in adm.get("/admin").headers.get("cache-control", "")
 
 # ---------- ตรวจ Origin (flag origin_check) ----------
 F.set_enabled("origin_check", False)
-assert adm.post("/admin/tasks/plan", headers={"origin": "https://evil.example"}).status_code in (200, 303)   # ปิด = แบบเดิม
+# ปิด flag แล้วก็ยังโดนกัน: main มีด่าน security.cross_site_write ที่เปิดตลอด (คุกกี้ล็อกอิน + Origin เว็บอื่น = 403)
+assert adm.post("/admin/tasks/plan", headers={"origin": "https://evil.example"}).status_code == 403
+assert adm.post("/admin/tasks/plan").status_code in (200, 303)                                    # ไม่มี Origin = ผ่าน
 F.set_enabled("origin_check", True)
 assert adm.post("/admin/tasks/plan", headers={"origin": "https://evil.example"}).status_code == 403
 assert adm.post("/admin/tasks/plan", headers={"origin": "null"}).status_code == 403

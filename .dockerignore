@@ -16,3 +16,6 @@ uploads/
 app/static/gen/
 *.log
 .env.*
+
+# ชุดสำรองข้อมูล — ห้ามเข้า image
+backups/

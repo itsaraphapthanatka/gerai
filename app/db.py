@@ -789,6 +789,11 @@ def get_conn():
 
 def _ensure_column(c, table: str, col: str, ddl: str) -> None:
     if IS_PG:
+        # ALTER ... IF NOT EXISTS ยังขอ AccessExclusiveLock แม้คอลัมน์มีอยู่แล้ว — งาน cron หลายตัวที่เริ่มนาทีเดียวกัน
+        # (เช่น --ai กับ --followup 10:00) เคย deadlock กันจนรอบตรวจ AI รายสัปดาห์ล้ม → เช็กใน catalog ก่อน ไม่มีค่อย ALTER
+        if c.execute("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+                     "AND table_name = %s AND column_name = %s", (table, col)).fetchone():
+            return
         c.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {ddl}")
     else:
         cols = [r[1] for r in c.execute(f"PRAGMA table_info({table})")]
@@ -798,6 +803,8 @@ def _ensure_column(c, table: str, col: str, ddl: str) -> None:
 
 def init_db() -> None:
     with get_conn() as c:
+        if IS_PG:   # ทีละโปรเซส: migration ของโปรเซสอื่นต้องเสร็จก่อน (ล็อกหลุดเองเมื่อจบ transaction)
+            c.execute("SELECT pg_advisory_xact_lock(7710421)")
         for stmt in _tables():
             c.execute(stmt)
         # migrations สำหรับ DB เก่า (DB ใหม่มีคอลัมน์ครบตั้งแต่ CREATE แล้ว)
@@ -863,7 +870,10 @@ def init_db() -> None:
         _ensure_column(c, "leads", "self_reported_source", "TEXT")       # stage 17: ลูกค้าบอกเองว่ารู้จักเราจากไหน (ทีมกรอก)
         _ensure_column(c, "agent_tasks", "approval_id", "INTEGER")      # stage 14: การอนุมัติที่ผูกกับงานนี้ (ตรงทุกช่อง ใช้ครั้งเดียว)
         _ensure_column(c, "leads", "opp_override", "TEXT")              # stage 11: ขั้นที่ทีมตั้งเอง (nurture) · NULL = คำนวณจากข้อมูล
-        _ensure_column(c, "leads", "lost_reason", "TEXT")               # stage 11: เหตุผลที่ไม่ได้ดีล/รอจังหวะ         # stage 09: ทีมงานที่รับผิดชอบลีด (NULL = ยังไม่มอบหมาย) · ไม่ backfill             # บัญชีที่ล็อกอินกดตรวจเว็บฟรีครั้งล่าสุด (นับเพดานต่อบัญชี) · NULL = คนทั่วไป นับต่อ IP
+        _ensure_column(c, "leads", "lost_reason", "TEXT")               # stage 11: เหตุผลที่ไม่ได้ดีล/รอจังหวะ
+        # ค้นเว็บไม่สำเร็จ ≠ ไม่โผล่: แถวที่ค้นพลาดติด error=1 และไม่นับใน SoV · questions_total = ข้อที่วัดได้จริง
+        _ensure_column(c, "run_results", "error", "INTEGER DEFAULT 0")
+        _ensure_column(c, "monitoring_runs", "questions_failed", "INTEGER DEFAULT 0")
         c.execute(f"""CREATE TABLE IF NOT EXISTS lead_contacts (
             id {_PK}, lead_id INTEGER NOT NULL, name TEXT, role TEXT, phone TEXT, email TEXT, line_id TEXT, note TEXT, created_at TEXT NOT NULL)""")
         # ทีมงานหลังบ้าน (app/staff.py): บทบาท · สิทธิ์รายหมวดถ้ากำหนดเอง (JSON) · ปิดบัญชี · ประวัติการทำงาน
@@ -1192,9 +1202,9 @@ def list_all_brands():
     with get_conn() as c:
         return c.execute(
             "SELECT b.*, t.email AS owner_email, "
-            "(SELECT brand_hits FROM monitoring_runs r WHERE r.brand_id=b.id ORDER BY r.id DESC LIMIT 1) AS last_hits, "
-            "(SELECT questions_total FROM monitoring_runs r WHERE r.brand_id=b.id ORDER BY r.id DESC LIMIT 1) AS last_total, "
-            "(SELECT share_of_voice FROM monitoring_runs r WHERE r.brand_id=b.id ORDER BY r.id DESC LIMIT 1) AS last_sov, "
+            "(SELECT brand_hits FROM monitoring_runs r WHERE r.brand_id=b.id AND r.status='done' ORDER BY r.id DESC LIMIT 1) AS last_hits, "
+            "(SELECT questions_total FROM monitoring_runs r WHERE r.brand_id=b.id AND r.status='done' ORDER BY r.id DESC LIMIT 1) AS last_total, "
+            "(SELECT share_of_voice FROM monitoring_runs r WHERE r.brand_id=b.id AND r.status='done' ORDER BY r.id DESC LIMIT 1) AS last_sov, "
             "(SELECT started_at FROM monitoring_runs r WHERE r.brand_id=b.id ORDER BY r.id DESC LIMIT 1) AS last_run_at "
             "FROM brands b JOIN tenants t ON t.id=b.tenant_id ORDER BY b.id DESC"
         ).fetchall()
@@ -1708,7 +1718,7 @@ def get_sov_impact(brand_id: int):
             q("SELECT rr.run_id, rr.question_id, rr.question, rr.brand_present, rr.position "
               "FROM run_results rr "
               "JOIN monitoring_runs mr ON mr.id=rr.run_id "
-              "WHERE mr.brand_id=? AND mr.status='done' ORDER BY rr.run_id"),
+              "WHERE mr.brand_id=? AND mr.status='done' AND COALESCE(rr.error,0)=0 ORDER BY rr.run_id"),
             (brand_id,),
         ).fetchall()
     return {
@@ -1736,7 +1746,7 @@ def get_content_gaps(brand_id: int):
         ).fetchall()
         present_map = {}
         if run:
-            for r in c.execute(q("SELECT question_id, brand_present FROM run_results WHERE run_id=?"), (run["id"],)).fetchall():
+            for r in c.execute(q("SELECT question_id, brand_present FROM run_results WHERE run_id=? AND COALESCE(error,0)=0"), (run["id"],)).fetchall():
                 if r["question_id"] is not None:
                     present_map[r["question_id"]] = bool(r["brand_present"])
     has_content, has_published = set(), set()

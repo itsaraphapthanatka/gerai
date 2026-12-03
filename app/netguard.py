@@ -1,110 +1,119 @@
-"""กันการดึง URL ที่ชี้เข้าเครือข่ายภายใน (SSRF) — ใช้กับทุกที่ที่ระบบไปเปิดเว็บที่คนนอกส่งมา
+"""กันแอปถูกใช้ยิงเข้าเครือข่ายภายใน (SSRF)
 
-ใช้งาน:
-    from . import netguard
-    with netguard.client(follow_redirects=True, timeout=20, headers=...) as c:
-        c.get(url)            # ทุก request รวมทุกจุด redirect ถูกตรวจปลายทางก่อนส่ง
-    netguard.get(url, ...)    # แทน httpx.get
+เราดึงเว็บตามที่อยู่ที่คนนอกกรอกเอง (หน้าตรวจเว็บฟรี /audit ไม่ต้องล็อกอิน) — ถ้าไม่กัน เขากรอก
+127.0.0.1, 169.254.169.254 หรือ host.docker.internal:4000 แล้วอ่านผลจากรายงานได้
 
-กติกา:
-- รับเฉพาะ http/https
-- host ที่เป็น IP ต้องเป็น IP สาธารณะ (ipaddress.is_global) — กัน 127.x, 10.x, 172.16-31.x, 192.168.x,
-  169.254.x (metadata ของ cloud), ::1, fc00::/7, fe80::/10, IPv4-mapped IPv6 ฯลฯ
-- host ที่เป็นชื่อ: resolve ก่อน ทุก address ที่ได้ต้องเป็นสาธารณะ
-- resolve ไม่ได้ → ปล่อยผ่าน (เชื่อมต่อจริงก็จะล้มเอง) — ทำให้เทสต์ที่ใช้ MockTransport กับโดเมนสมมติยังทำงาน
+สองชั้น:
+- literal_blocked(host)  ดูจากตัวหนังสืออย่างเดียว ไม่แตะเครือข่าย — ใช้ตอนรับค่าจากฟอร์ม
+- host_public(host)      resolve ชื่อจริง ทุก IP ที่ได้ต้องเป็น IP สาธารณะ — ใช้ก่อนดึงทุกครั้ง
+                         (รวมทุกจังหวะของ redirect ผ่าน client() / get() / urlopen() ด้านล่าง)
 
-ข้อจำกัดที่รู้ (ดู docs/rebuild/STATUS.md):
-- DNS rebinding: ตรวจตอน resolve แล้ว httpx resolve อีกรอบตอนต่อจริง ผู้ควบคุม DNS ที่ตอบสลับเร็วมากอาจหลุดได้
-- ปิดทั้งหมดได้ด้วย env GEO_NETGUARD=0 (สำหรับเหตุฉุกเฉินเท่านั้น)
+ชื่อที่ resolve ไม่ได้ถือว่า "ผ่าน" เพราะต่อไม่ติดอยู่แล้ว และปล่อยให้โค้ดเดิมรายงานว่าเว็บล่มตามปกติ
+ปิดทั้งหมดได้ด้วย env GEO_NETGUARD=0 (เหตุฉุกเฉินเท่านั้น)
+
+รวมสองฉบับเข้าด้วยกัน (main: SSRF #2 · branch rebuild: stage 00S/04A) — ชื่อเรียกของทั้งสองฝั่งใช้ได้:
+literal_ok = not literal_blocked · check_url = check + ตรวจ scheme · BlockedURL = BlockedHost · get() แทน httpx.get
+
+ข้อจำกัดที่รู้: ตรวจ IP ตอน resolve แล้วไลบรารี HTTP resolve อีกรอบตอนต่อจริง — DNS ที่สลับคำตอบ
+ระหว่างสองจังหวะ (DNS rebinding) ยังลอดได้ ต้องกันที่ชั้นเครือข่ายของเซิร์ฟเวอร์อีกชั้น
 """
-from __future__ import annotations
-
 import ipaddress
 import os
 import socket
-from urllib.parse import urlsplit
+import urllib.request
+from urllib.parse import urlparse
+
+# ชื่อที่ใช้กันเฉพาะในเครือข่ายภายใน — ไม่มีเว็บลูกค้าจริงอยู่ใต้ชื่อเหล่านี้
+_INTERNAL_SUFFIXES = (".internal", ".local", ".localhost", ".localdomain", ".lan", ".home", ".intranet", ".corp")
 
 
-class BlockedURL(Exception):
-    """ปลายทางไม่อนุญาต — ผู้เรียกจับเป็นข้อผิดพลาดเครือข่ายแบบเดียวกับเว็บเปิดไม่ได้"""
+class BlockedHost(OSError):
+    """ปลายทางไม่ใช่ที่อยู่สาธารณะ — เป็น OSError ให้โค้ดที่จับ "ต่อไม่ติด" อยู่แล้วจับได้เหมือนกัน"""
+
+
+BlockedURL = BlockedHost                                          # ชื่อเดิมของฝั่ง rebuild
 
 
 def enabled() -> bool:
     return (os.getenv("GEO_NETGUARD") or "1").strip().lower() not in ("0", "false", "no", "off")
 
 
-def _ip_ok(ip: ipaddress._BaseAddress) -> bool:
-    mapped = getattr(ip, "ipv4_mapped", None)
-    if mapped is not None:
-        ip = mapped
-    return bool(ip.is_global) and not ip.is_multicast
-
-
-def _parse_ip(host: str):
-    h = host.strip("[]")
+def _ip_public(addr: str) -> bool:
     try:
-        return ipaddress.ip_address(h)
+        ip = ipaddress.ip_address(addr.split("%", 1)[0])          # ตัด zone id ของ IPv6 (fe80::1%eth0)
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:                        # ::ffff:127.0.0.1 = 127.0.0.1
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+def _clean(host: str | None) -> str:
+    return (host or "").strip().strip("[]").rstrip(".").lower()
+
+
+def literal_blocked(host: str | None) -> bool:
+    """True = ห้ามดึง ดูจากตัวหนังสือ: IP ภายใน, เลขรูปแบบแปลก (127.1, 0x7f.0.0.1, 2130706433), ชื่อภายใน"""
+    h = _clean(host)
+    if not h:
+        return True
+    try:
+        ipaddress.ip_address(h.split("%", 1)[0])
+        return not _ip_public(h)
     except ValueError:
         pass
-    # รูปแบบ IPv4 แปลก ๆ ที่ระบบปฏิบัติการยอม เช่น 2130706433, 0x7f.1, 017700000001
     try:
-        return ipaddress.ip_address(socket.inet_aton(h))
-    except (OSError, ValueError):
-        return None
-
-
-def check_host(host: str) -> None:
-    """ยก BlockedURL ถ้า host ชี้ไปที่อยู่ที่ไม่ใช่สาธารณะ"""
-    host = (host or "").strip().rstrip(".").lower()
-    if not host:
-        raise BlockedURL("ไม่มีชื่อโฮสต์")
-    if host == "localhost" or host.endswith(".localhost") or host.endswith(".local") or host.endswith(".internal"):
-        raise BlockedURL(f"โฮสต์ภายใน: {host}")
-    ip = _parse_ip(host)
-    if ip is not None:
-        if not _ip_ok(ip):
-            raise BlockedURL(f"IP ไม่ใช่สาธารณะ: {ip}")
-        return
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except (socket.gaierror, UnicodeError, OSError):
-        return                                   # resolve ไม่ได้ → การเชื่อมต่อจริงก็จะล้ม
-    for info in infos:
-        addr = info[4][0].split("%")[0]
-        try:
-            a = ipaddress.ip_address(addr)
-        except ValueError:
-            raise BlockedURL(f"ที่อยู่อ่านไม่ออก: {addr}")
-        if not _ip_ok(a):
-            raise BlockedURL(f"{host} ชี้ไปที่อยู่ภายใน: {a}")
-
-
-def literal_ok(host: str) -> bool:
-    """ตรวจเร็วแบบไม่ resolve DNS: False ถ้า host เป็นชื่อภายใน หรือเป็น IP ที่ไม่ใช่สาธารณะ"""
-    if not enabled():
+        socket.inet_aton(h)            # รับรูปย่อ/ฐานแปด/ฐานสิบหกที่ ip_address ไม่รับ แต่ระบบปฏิบัติการต่อให้ได้
         return True
-    h = (host or "").strip().rstrip(".").lower()
-    if h == "localhost" or h.endswith((".localhost", ".local", ".internal")):
+    except (OSError, UnicodeError):
+        pass
+    return "." not in h or h.endswith(_INTERNAL_SUFFIXES)
+
+
+def literal_ok(host: str | None) -> bool:
+    """ตรงข้าม literal_blocked · ปิด guard = ผ่านหมด"""
+    return True if not enabled() else not literal_blocked(host)
+
+
+def host_public(host: str | None, resolve=None) -> bool:
+    """True = ดึงได้: ไม่โดน literal_blocked และทุก IP ที่ชื่อนี้ชี้ไปเป็น IP สาธารณะ"""
+    h = _clean(host)
+    if literal_blocked(h):
         return False
-    ip = _parse_ip(h)
-    return ip is None or _ip_ok(ip)
+    try:
+        infos = (resolve or socket.getaddrinfo)(h, None, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError):
+        return True                    # resolve ไม่ได้ = ต่อไม่ติดอยู่แล้ว
+    return all(_ip_public(str(i[4][0])) for i in infos)
+
+
+def url_public(url: str) -> bool:
+    try:
+        return host_public(urlparse(url if "://" in url else "https://" + url).hostname)
+    except ValueError:
+        return False
+
+
+def check(url: str) -> None:
+    if enabled() and not url_public(url):
+        raise BlockedHost(f"blocked non-public address: {urlparse(url).hostname or url[:80]}")
 
 
 def check_url(url: str) -> None:
-    """ยก BlockedURL ถ้า URL ใช้ scheme อื่น หรือชี้เข้าเครือข่ายภายใน · ไม่ทำอะไรถ้าปิด guard"""
+    """เหมือน check() และรับเฉพาะ http/https"""
     if not enabled():
         return
-    p = urlsplit(str(url))
-    if p.scheme.lower() not in ("http", "https"):
-        raise BlockedURL(f"scheme ไม่อนุญาต: {p.scheme}")
-    check_host(p.hostname or "")
+    scheme = urlparse(str(url)).scheme.lower()
+    if scheme not in ("http", "https"):
+        raise BlockedHost(f"scheme ไม่อนุญาต: {scheme or '-'}")
+    check(str(url))
 
 
 def is_public_url(url: str) -> bool:
     try:
         check_url(url)
         return True
-    except BlockedURL:
+    except BlockedHost:
         return False
 
 
@@ -113,7 +122,7 @@ def _on_request(request) -> None:
 
 
 def client(**kw):
-    """httpx.Client ที่ตรวจปลายทางทุก request (รวม redirect) · รับ kwargs เหมือน httpx.Client"""
+    """httpx.Client สำหรับดึงเว็บของคนนอก — ตรวจปลายทางก่อนส่งทุกคำขอ รวมทุกจังหวะของ redirect"""
     import httpx
     hooks = dict(kw.pop("event_hooks", None) or {})
     hooks["request"] = [_on_request] + list(hooks.get("request") or [])
@@ -124,3 +133,18 @@ def get(url: str, *, follow_redirects: bool = False, timeout=10, headers=None, *
     """แทน httpx.get สำหรับ URL จากภายนอก"""
     with client(follow_redirects=follow_redirects, timeout=timeout, headers=headers) as c:
         return c.get(url, **kw)
+
+
+class _CheckedRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_CheckedRedirects)
+
+
+def urlopen(req, timeout: float = 18):
+    """urllib.request.urlopen สำหรับดึงเว็บของคนนอก — ตรวจปลายทางและทุก redirect"""
+    check_url(req.full_url if isinstance(req, urllib.request.Request) else str(req))
+    return _opener.open(req, timeout=timeout)

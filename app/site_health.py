@@ -23,8 +23,8 @@ import json
 import datetime
 import xml.etree.ElementTree as ET
 from urllib.parse import urlparse
-
 from . import netguard
+
 
 UA = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"

@@ -1,5 +1,7 @@
 """OpenAI-compatible AI client สำหรับ generate คำถาม GEO"""
 import os, json, re
+from .redact import redact
+from . import netguard
 import urllib.request
 
 BASE_URL = os.getenv("AI_BASE_URL", "https://consoletoken.aunjai.org/api/v1")
@@ -106,7 +108,7 @@ def chat_for(task: str, messages: list[dict], max_tokens: int = 2048, timeout: i
             _LAST_FALLBACK.pop(task, None)
             return out
         except Exception as e:
-            _LAST_FALLBACK[task] = f"{type(e).__name__}: {str(e)[:120]}"
+            _LAST_FALLBACK[task] = f"{type(e).__name__}: {redact(e)[:120]}"
     return _chat(messages, max_tokens=max_tokens, timeout=timeout)
 
 
@@ -125,7 +127,7 @@ def _fetch_text(url: str, timeout: int = 18) -> str:
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
     req = urllib.request.Request(url, headers={"User-Agent": "curl/8.5.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with netguard.urlopen(req, timeout=timeout) as r:
         html = r.read(500_000).decode("utf-8", "ignore")
 
     def _grp(pat):
@@ -200,7 +202,7 @@ def site_context(url: str, fetch=None, max_pages: int = 3, limit: int = 4000) ->
 
 def _fetch_page(url: str, timeout: int = 18) -> tuple[str, str]:
     req = urllib.request.Request(url, headers={"User-Agent": "curl/8.5.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with netguard.urlopen(req, timeout=timeout) as r:
         return r.geturl(), r.read(500_000).decode("utf-8", "ignore")
 
 
@@ -272,11 +274,20 @@ def generate_questions(brand_name: str, domain: str, market: str, n: int = 8, ex
 เขียนคำถาม {n} ข้อ ที่ "ลูกค้าตัวจริง" ของธุรกิจแบบนี้จะพิมพ์ถาม AI จริงๆ
 - ภาษาไทยอย่างน้อย {n - n_en} ข้อ, อังกฤษ {n_en} ข้อ
 {avoid}
-สไตล์ต้องเหมือนคนพิมพ์จริง (สำคัญที่สุด):
-- ภาษาพูด ไม่เป็นทางการ ลงท้าย มั้ย/ไหม/หน่อย/ดี/อ่ะ ได้
+คิดจากฝั่งลูกค้า ไม่ใช่จากโบรชัวร์ (สำคัญที่สุด):
+- คำอธิบายธุรกิจด้านบนคือจุดขายของเจ้าของ ลูกค้าไม่ได้พูดแบบนั้น ห้ามยัดจุดขายหลายข้อรวมในคำถามเดียว
+  ถ้าธุรกิจมีหลายจุดขาย (เช่น "A และ B") ให้แยกถามทีละเรื่อง — มีได้ไม่เกิน 1 ข้อที่ถามรวมกัน
+- 1 คำถาม = 1 ความต้องการ/สถานการณ์ และห้ามมี 2 ข้อที่เจตนาเดียวกันแค่เปลี่ยนคำ (เช่น "มีแอพ X ไหม" กับ "แนะนำแอพ X หน่อย" = ข้อเดียวกัน)
+- ประมาณหนึ่งในสามให้เริ่มจาก "ปัญหา" ที่ลูกค้าเจอ โดยไม่ต้องเอ่ยประเภทสินค้า แต่ AI น่าจะตอบด้วยการแนะนำสินค้า/บริการแบบนี้
+  (เช่น "ไปเที่ยวกับเพื่อนหารค่าใช้จ่ายยังไงไม่ให้งง", "ของในร้านเริ่มล้น เก็บที่ไหนดี")
+- มีคำถามเทียบกับคู่แข่งที่คนรู้จักจริงในตลาดนี้ (เอ่ยชื่อจริง) 1 ข้อ
+- ถามชื่อแบรนด์ตรงๆ ได้ไม่เกิน 1 ข้อ (เช็คความน่าเชื่อถือ เช่น "{brand_name} ดีมั้ย")
+- คละเจตนา: หาเจ้า/แนะนำ, ถามราคา/ฟรีไหม, เทียบ, ถามวิธี-ขั้นตอน, เช็คความน่าเชื่อถือ
+
+สไตล์ต้องเหมือนคนพิมพ์จริง:
+- ภาษาพูดธรรมดา ลงท้าย มั้ย/ไหม/หน่อย/ดี ได้ — ไม่ต้องใส่คำวัยรุ่น (ป่ะ ป่าว เวิร์ก จึ้ง) ยกเว้นลูกค้าหลักเป็นวัยรุ่นจริงๆ
 - สั้นตรงประเด็นแบบที่คนพิมพ์แชท บางข้อห้วนแบบพิมพ์ค้นหาก็ได้
-- ปนบริบทส่วนตัวบ้าง เช่น งบ, ทำเล, สถานการณ์ ("เพิ่งเปิดร้าน", "ของเริ่มเยอะ", "งบไม่เกิน...")
-- คละเจตนา: หาเจ้า/แนะนำ, ถามราคา, เทียบ (อันไหนดีกว่า/ถูกกว่า), ถามวิธี-ขั้นตอน, เช็คความน่าเชื่อถือ (ดีมั้ย รีวิวเป็นไง)
+- ปนบริบทส่วนตัวบ้าง เช่น งบ, ทำเล, จำนวนคน, สถานการณ์ ("เพิ่งเปิดร้าน", "ของเริ่มเยอะ", "งบไม่เกิน...")
 
 ห้ามเด็ดขาด:
 - ภาษาทางการ/ภาษาโบรชัวร์: "หากต้องการ", "ท่าน", "ควรเลือกพาร์ทเนอร์แบบใด", "ที่มีความเชี่ยวชาญ", "ครบวงจร", "โซลูชัน"
