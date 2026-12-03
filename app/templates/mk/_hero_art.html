@@ -7,6 +7,26 @@
     <img class="mk-art-photo" src="/static/landing/hero-person.png?v=2" width="720" height="1374" alt="" fetchpriority="high" decoding="async">
   </picture>
 
+  {# วงโคจรผู้ช่วย AI รอบตัวคน (ตกแต่ง): ชื่อบริการเป็นตัวอักษรธรรมดา + ไอคอนกลางที่วาดเอง ไม่ใช้โลโก้/เครื่องหมายการค้าของเจ้าของ
+     ครึ่งหลังของวงอยู่ใต้ภาพคน ครึ่งหน้าอยู่บน → ดูเป็นสามมิติ · ไม่มี JS / ลดการเคลื่อนไหว = หยุดนิ่งที่ตำแหน่งเริ่ม #}
+  <div class="mk-orbit" aria-hidden="true">
+    <span class="mk-orbit-ring"></span><span class="mk-orbit-ring mk-orbit-front"></span>
+    <span class="mk-orb" data-a="200" style="left:3%;top:33%"><svg viewBox="0 0 24 24"><path d="M5 5h14v10H10l-4 4v-4H5z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg>ChatGPT</span>
+    <span class="mk-orb" data-a="320" style="left:88%;top:18%"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.6 2.5 13.4 0 16M12 4c-2.5 2.6-2.5 13.4 0 16"/></svg>Gemini</span>
+    <span class="mk-orb" data-a="80" style="left:59%;top:99%"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>Perplexity</span>
+  </div>
+  <script>
+  /* หมุนเม็ดตามวงรี: ครึ่งหน้า (sin>0) อยู่บนภาพคนและใหญ่/ชัดกว่า · ครึ่งหลังอยู่ใต้ภาพ เล็กและจางลง · หยุดเมื่อพ้นจอ */
+  (function(){var o=document.currentScript.previousElementSibling;if(!o||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var orbs=[].slice.call(o.querySelectorAll('.mk-orb')),t0=null,run=false,raf=0,P=26000;
+  function f(ts){if(t0===null)t0=ts;var b=(ts-t0)/P*360;orbs.forEach(function(e){var a=(+e.dataset.a+b)*Math.PI/180,s=Math.sin(a),k=(s+1)/2;
+    e.style.left=(50+47*Math.cos(a))+'%';e.style.top=(50+49*s)+'%';e.style.zIndex=s>0?3:0;
+    e.style.transform='translate(-50%,-50%) scale('+(.78+.27*k).toFixed(3)+')';e.style.opacity=(.5+.5*k).toFixed(3);});
+    raf=run?requestAnimationFrame(f):0;}
+  if('IntersectionObserver' in window){new IntersectionObserver(function(es){run=es[0].isIntersecting;if(run&&!raf)raf=requestAnimationFrame(f);}).observe(o);}
+  else{run=true;raf=requestAnimationFrame(f);}})();
+  </script>
+
   <div class="mk-glass mk-art-q">
     <span class="mk-art-k">{{ _("ลูกค้าถาม AI") }}</span>
     <p>{{ _("หาโกดังให้เช่าแถวบางนา มีที่ไหนน่าเชื่อถือบ้าง?") }}</p>
