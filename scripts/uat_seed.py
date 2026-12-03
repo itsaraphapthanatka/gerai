@@ -24,6 +24,7 @@ def _env(db_path: Path) -> None:
     if os.getenv("DATABASE_URL"):
         sys.exit("หยุด: มี DATABASE_URL อยู่ — UAT ใช้ SQLite แยกเท่านั้น")
     os.environ.update(SAFE_ENV)
+    os.environ.setdefault("SESSION_SECRET", secrets.token_urlsafe(48))   # แอปไม่เริ่มถ้าไม่มี (main #2) · UAT ในเครื่อง = สุ่มใหม่ทุกครั้ง
     os.environ["GEO_DB_PATH"] = str(db_path)
     for k in list(os.environ):
         if k.startswith("GEO_FLAG_"):

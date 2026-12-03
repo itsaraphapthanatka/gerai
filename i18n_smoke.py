@@ -104,7 +104,7 @@ for lg in OTHER:
     vis = re.sub(r"เจอ\.AI|เจอ|฿|ไทย", "", vis)
     assert not THAI.search(vis), (lg, re.findall(r"\S*[฀-๿]+\S*", vis)[:6])
 th = TestClient(M.app).get("/?lang=th").text
-assert "ลูกค้าถาม AI หาบริการแบบคุณ" in th and "/how-it-works" in th                              # หน้าไทยเหมือนเดิม
+assert "ให้ AI เข้าใจธุรกิจของคุณ" in th and "/how-it-works" in th                              # หน้าไทยเหมือนเดิม
 F.set_enabled("marketing_v2", False)
 assert 'class="mk"' not in TestClient(M.app).get("/en").text                                     # ปิด flag = หน้าแรกภาษาอังกฤษเดิม
 print("หน้าแรกชุดใหม่ 4 ภาษา (flag เปิด): แปลครบ ไม่มีไทยหลง · ปิด flag = หน้าเดิม OK")

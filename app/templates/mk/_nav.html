@@ -1,7 +1,7 @@
 {# เมนู: แยกทางผู้ซื้อธุรกิจ กับ ทางพาร์ตเนอร์ · ลิงก์เฉพาะ route ที่มีอยู่จริง (ดู docs/rebuild/ROUTE_MAP.md)
    ตัวเลือกภาษา: หน้าแรกใช้ home_langs (ไปหน้าแรกของภาษานั้น) · หน้าอื่นใช้ _lang.html เดิม #}
 {% set _th = (lang or 'th') == 'th' %}
-<nav class="mk-nav" aria-label="{{ _("เมนูหลัก") }}">
+<nav class="mk-nav{% if nav_dark %} mk-nav-dark{% endif %}" aria-label="{{ _("เมนูหลัก") }}">
   <div class="mk-wrap">
     {% include "_logo.html" %}
     <ul>

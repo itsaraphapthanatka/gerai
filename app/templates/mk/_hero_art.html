@@ -1,0 +1,25 @@
+{# ภาพ Header หน้าแรก: ภาพถ่ายคนจริง + การ์ดกระจก "ลูกค้าถาม AI → AI ตอบ → เว็บของคุณ"
+   ภาพ: Duy's House of Photo · Pexels License (pexels.com/photo/31268616) — ใช้เชิงพาณิชย์ได้ ไม่ต้องให้เครดิต · ตัดพื้นหลังเอง (สคริปต์ PIL)
+   การ์ดเป็น HTML ทับบนภาพ เพื่อให้แปลได้ทุกภาษา · เป็นภาพประกอบ ไม่ใช่ผลตรวจจริง ไม่มีตัวเลขหรือชื่อบริษัทจริง #}
+<figure class="mk-art" role="img" aria-label="{{ _("ภาพประกอบ: เจ้าของธุรกิจดูว่า AI ตอบลูกค้าอย่างไร และเว็บไซต์ของตัวเองให้ข้อมูลครบหรือยัง") }}">
+  <picture>
+    <source srcset="/static/landing/hero-person.webp?v=2" type="image/webp">
+    <img class="mk-art-photo" src="/static/landing/hero-person.png?v=2" width="720" height="1374" alt="" fetchpriority="high" decoding="async">
+  </picture>
+
+  <div class="mk-glass mk-art-q">
+    <span class="mk-art-k">{{ _("ลูกค้าถาม AI") }}</span>
+    <p>{{ _("หาโกดังให้เช่าแถวบางนา มีที่ไหนน่าเชื่อถือบ้าง?") }}</p>
+  </div>
+  <div class="mk-glass mk-art-a">
+    <span class="mk-art-k"><i class="mk-art-dot" aria-hidden="true"></i>{{ _("AI ตอบ") }}</span>
+    <span class="mk-art-bar" style="width:86%"></span><span class="mk-art-bar" style="width:64%"></span>
+    <span class="mk-art-hit"><i class="mk-art-dot" aria-hidden="true"></i>{{ _("ธุรกิจของคุณ") }} <em>{{ _("อ้างอิงจากเว็บของคุณ") }}</em></span>
+  </div>
+  <div class="mk-glass mk-art-c">
+    <span class="mk-art-k">{{ _("เว็บของคุณบอกครบไหม") }}</span>
+    <span class="mk-art-row"><b aria-hidden="true">✓</b>{{ _("ทำอะไร") }}</span>
+    <span class="mk-art-row"><b aria-hidden="true">✓</b>{{ _("ให้บริการที่ไหน") }}</span>
+    <span class="mk-art-row mk-art-todo"><b aria-hidden="true">○</b>{{ _("ทำไมต้องเลือกคุณ") }}</span>
+  </div>
+</figure>
