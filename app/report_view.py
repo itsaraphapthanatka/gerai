@@ -223,6 +223,7 @@ def actions(report: dict, t1: dict, ev: Evidence | None = None, limit: int = 3, 
                     "source": "ตรวจหน้าแรก", "evidence_refs": [ref], "confidence": _down(conf) if partial else conf,
                     "effort": EFFORT.get(s["key"]), "owner": "customer_web_team" if s["key"] in SERVER_SIDE else "either"})
     for a in out:
+        a["plain"] = plain_for(a.get("key"), a.get("evidence") or "")
         a["confidence_label"] = CONF_LABEL[a["confidence"]]
         a["owner_label"] = OWNER_LABEL[a["owner"]]
     return out
@@ -306,6 +307,116 @@ def draft(t1: dict, bc: dict | None, brand: str) -> dict | None:
     return {"before": {"title": (home.get("title") or "").strip() or None, "desc": (home.get("desc") or "").strip() or None},
             "after": {"title": title, "desc": desc[:160]}, "requires_fact_confirmation": True, "guessed": guessed,
             "page": _path(home.get("url") or "") if home else "/"}
+
+
+# ---------- เล่าผลเป็นภาษาธุรกิจ (หัวรายงาน + "สิ่งที่เราเห็น" + โอกาส) ----------
+# ใช้เฉพาะผลที่วัดได้จริงในรอบนี้ · ไม่มีตัวเลขยอดขาย/ลูกค้าที่เสียไป · ไม่ได้ทดสอบ = บอกตรง ๆ ว่ายังไม่รู้ (ไม่เดาว่าแย่)
+PLAIN = {   # แปลข้อที่ต้องแก้เป็นผลต่อธุรกิจ (สั้น ไม่มีศัพท์เทคนิค)
+    "robots": "ป้ายบอกทางของเว็บสั่งห้ามบอทเข้า Google และ AI จึงอ่านเว็บไม่ได้ เหมือนติดป้ายปิดร้านทั้งที่ร้านเปิด",
+    "robots_404": "ไฟล์นี้คือป้ายบอกทางสำหรับ Google และ AI ว่าควรอ่านหน้าไหน ตอนนี้ยังไม่มี ทำง่ายและควรมีไว้",
+    "ai_bots": "เว็บกันบอทของ AI ไว้ เท่ากับปิดประตูไม่ให้ ChatGPT และ AI อื่นรู้จักธุรกิจคุณ",
+    "llms": "เปรียบเหมือนแผ่นพับแนะนำธุรกิจที่เขียนไว้ให้ AI อ่านโดยเฉพาะ ช่วยให้ AI สรุปได้ถูกว่าคุณขายอะไร",
+    "csr": "เนื้อหาโหลดด้วย JavaScript ทั้งหมด บอทหลายตัวจึงเห็นหน้าเปล่า เหมือนร้านที่เปิดไฟแต่ปิดม่าน",
+    "noindex": "เว็บบอก Google ว่าอย่าเก็บหน้านี้ ลูกค้าจึงค้นไม่เจอแม้จะพิมพ์ชื่อตรง ๆ",
+    "indexed": "หน้าส่วนใหญ่ยังไม่อยู่ในระบบของ Google ลูกค้าจึงค้นไม่เจอ",
+    "sitemap": "ไม่มีสารบัญเว็บ Google และ AI ต้องเดาเองว่าเว็บมีหน้าอะไรบ้าง",
+    "robots_sitemap": "ป้ายบอกทางยังไม่ได้ชี้ไปที่สารบัญเว็บ บอทจึงหาหน้าสำคัญได้ช้าลง",
+    "canonical": "เว็บบอก Google ผิดว่าหน้าไหนเป็นหน้าหลัก คะแนนจึงไปตกที่หน้าที่ไม่ใช่",
+    "page_identity": "ทุกลิงก์แสดงเนื้อหาเดียวกัน Google และ AI จึงแยกไม่ออกว่าแต่ละหน้าพูดถึงอะไร",
+    "www": "เว็บมีสองที่อยู่ที่ไม่ได้รวมกัน คะแนนความน่าเชื่อถือจึงถูกแบ่งครึ่ง",
+    "sitemap_domain": "สารบัญเว็บชี้ไปโดเมนอื่น Google จึงไม่เชื่อทั้งไฟล์",
+    "orphan": "บางหน้าไม่มีลิงก์จากหน้าอื่น บอทจึงหาไม่เจอและให้ความสำคัญน้อย",
+    "title_missing": "หน้าไม่มีชื่อเรื่อง Google และ AI จึงไม่รู้ว่าหน้านี้ขายอะไร",
+    "dup_title": "หลายหน้าใช้ชื่อเรื่องซ้ำกัน ทำให้แยกไม่ออกว่าหน้าไหนตอบคำถามอะไร",
+    "https": "เว็บยังไม่ปลอดภัยแบบ https เบราว์เซอร์อาจเตือนลูกค้า และ Google ให้คะแนนน้อยลง",
+    "4xx": "มีลิงก์ที่เปิดแล้วเจอหน้าเสีย ลูกค้าและบอทเจอทางตัน",
+    "5xx": "บางหน้าเซิร์ฟเวอร์ล่มตอนเปิด ลูกค้าและบอทเข้าไม่ได้",
+}
+
+
+def plain_for(key: str | None, detail: str = "") -> str:
+    if key == "robots" and "404" in (detail or ""):
+        return PLAIN["robots_404"]
+    return PLAIN.get(key or "", "")
+
+
+def _kw_quote(k: str) -> str:
+    return f"“{k}”"
+
+
+def story(lead, t1: dict, t2: dict, lanes: list[dict], acts: list[dict], comp: dict | None, bc: dict | None) -> dict:
+    """หัวรายงาน + 3 สิ่งที่เราเห็น + โอกาส — ทุกประโยคอิงตัวเลขที่วัดได้รอบนี้ · tone: good | bad | unknown"""
+    dom = lead["domain"]
+    brand = (t1.get("brand") if t1.get("state") == "done" else None) or dom
+    rk = (t1.get("ranking") or {}) if t1.get("state") == "done" else {}
+    rows = [r for r in rk.get("rows") or [] if not r.get("error")]
+    miss = [r for r in rows if not (r.get("position") and r["position"] <= 10)]
+    hits = [r for r in rows if r.get("position") and r["position"] <= 10]
+    sp, rd, ai = lanes[1], lanes[0], lanes[2]
+    svc = (((bc or {}).get("fields") or {}).get("primary_service") or {}).get("value")
+    topic = svc or (rows[0].get("keyword") if rows else None)
+    rival = comp["domain"] if comp and comp.get("gaps") else None
+    hl = t1.get("health") if t1.get("state") == "done" else None
+    good_base = bool(hl and hl.get("errors") == 0)
+
+    # หัวรายงาน
+    if sp["state"] in TESTED and rows and not hits:
+        k = miss[0].get("keyword")
+        head = f"ลูกค้าที่ค้นหา {_kw_quote(k)} ยังไม่เจอ {brand}"
+        sub = ((f"แต่ {rival} อยู่หน้าแรกแล้ว " if rival else "")
+               + ("ข่าวดีคือหน้าเว็บของคุณเปิดได้ปกติ ไม่มีหน้าเสีย สิ่งที่ขวางอยู่เป็นเรื่องที่แก้ได้" if good_base
+                  else "ข่าวดีคือสิ่งที่ขวางอยู่เป็นเรื่องที่แก้ได้ และรายงานนี้บอกว่าควรเริ่มตรงไหน"))
+    elif sp["state"] in TESTED and hits:
+        head = f"ลูกค้าเริ่มเจอ {brand} บน Google แล้ว ก้าวต่อไปคือให้ AI แนะนำคุณ"
+        sub = "คนจำนวนมากเริ่มถาม ChatGPT และ AI อื่นแทนการค้นเอง ธุรกิจที่ AI เข้าใจดีจะถูกแนะนำก่อน"
+    else:
+        head = f"ลูกค้าจะเจอ {brand} ผ่าน Google และ AI ได้แค่ไหน"
+        sub = "รายงานนี้สรุปว่าเว็บของคุณพร้อมให้ Google และ AI อ่านแค่ไหน และควรเริ่มแก้ตรงไหนก่อน"
+
+    seen = []
+    # 1) Google
+    if sp["state"] in TESTED and rows:
+        if hits:
+            seen.append({"tone": "good", "k": "Google",
+                         "t": f"ติดหน้าแรก {len(hits)} จาก {len(rows)} คำค้น",
+                         "d": "ลูกค้าที่ค้นหาบางคำเริ่มเจอคุณแล้ว ยังมีคำที่คู่แข่งครองอยู่" if miss else "ลูกค้าที่ค้นหาคำเหล่านี้เจอคุณในหน้าแรก"})
+        else:
+            depth = miss[0].get("depth") or rk.get("depth") or 20
+            seen.append({"tone": "bad", "k": "Google",
+                         "t": f"ค้น {_kw_quote(miss[0].get('keyword'))} แล้วยังไม่เจอเว็บคุณ",
+                         "d": (f"ไล่ดู {depth} อันดับแรกแล้วไม่พบ ลูกค้าที่ค้นคำนี้จึงไปเจอ {rival} และเว็บอื่นแทน" if rival
+                               else f"ไล่ดู {depth} อันดับแรกแล้วไม่พบ ลูกค้าที่ค้นคำนี้จึงไปเจอเว็บอื่นแทน")})
+    # 2) ความพร้อมของเว็บ
+    if rd["state"] in TESTED:
+        n_fix = len(acts)
+        if n_fix:
+            seen.append({"tone": "bad", "k": "เว็บไซต์",
+                         "t": f"มี {n_fix} เรื่องพื้นฐานที่ทำให้ Google และ AI อ่านเว็บได้ไม่เต็มที่",
+                         "d": ("หน้าเว็บเปิดได้ปกติ ไม่มีหน้าเสีย ส่วนที่ขาดเป็นไฟล์ช่วยอ่านที่เพิ่มได้ไม่ยาก" if good_base
+                               else "แต่ละเรื่องมีหลักฐานและวิธีแก้ในรายงานนี้")})
+        else:
+            seen.append({"tone": "good", "k": "เว็บไซต์", "t": "พื้นฐานของเว็บพร้อมให้ Google และ AI อ่าน",
+                         "d": "ไม่พบเรื่องเร่งด่วนจากส่วนที่ตรวจ ขั้นต่อไปคือเนื้อหาที่ตอบคำถามลูกค้า"})
+    # 3) AI
+    if ai["state"] in TESTED:
+        m = t2.get("mentioned") or 0
+        seen.append({"tone": "good" if m else "bad", "k": "AI",
+                     "t": f"AI พูดถึง {brand} ใน {m} จาก {t2.get('asked')} คำถาม",
+                     "d": "AI เริ่มรู้จักคุณแล้ว ขยายให้ครอบคลุมคำถามที่ลูกค้าถามบ่อยได้" if m
+                          else "เมื่อลูกค้าถาม AI เรื่องที่คุณขาย AI ยังไม่แนะนำคุณ นี่คือโอกาสที่ยังเปิดอยู่"})
+    else:
+        q = f"ถามหา{topic}" if topic else "ถามหาสินค้าหรือบริการแบบคุณ"
+        seen.append({"tone": "unknown", "k": "AI",
+                     "t": f"ยังไม่รู้ว่า ChatGPT ตอบลูกค้าว่าอย่างไรเมื่อ{q}",
+                     "d": "ส่วนนี้ยังไม่ได้ทดสอบ เราถาม AI จริงและสรุปผลให้ฟรีเมื่อคุณขอแผน"})
+
+    opp = []
+    if rival:
+        opp.append(f"{rival} ติดหน้าแรกในคำที่เกี่ยวกับสินค้าหรือบริการของคุณ ลูกค้าที่ค้นคำนี้จึงเห็นคู่แข่งก่อนคุณ")
+    if acts:
+        opp.append(f"สิ่งที่ขวางอยู่ {len(acts)} เรื่องเป็นงานที่แก้ได้และวัดผลได้ ไม่ต้องทำเว็บใหม่")
+    opp.append("การปรับเว็บให้ AI อ่านยังเป็นเรื่องใหม่ ธุรกิจที่เริ่มก่อนมีโอกาสถูก AI หยิบไปแนะนำก่อนคู่แข่ง")
+    return {"head": head, "sub": sub, "seen": seen, "opp": opp, "brand": brand, "topic": topic, "rival": rival}
 
 
 STATUS_LABEL = {"completed": "ครบทุกด้าน", "partial": "ได้บางส่วน", "provider_unavailable": "บางระบบไม่พร้อม", "failed": "ตรวจไม่สำเร็จ"}
@@ -507,6 +618,7 @@ def build(lead, snap: dict | None = None, bc: dict | None = None) -> dict:
     pages = (t1.get("pages") or []) if t1.get("state") == "done" else []
     status = overall(lanes)
     brand = t1.get("brand") if t1.get("state") == "done" else None
+    comp = competitor_view(t1, t2, bc)
     return {"lanes": lanes, "tested": tested, "total": len(lanes), "actions": acts, "scope": scope,
             "running": prog["tier1"] == "running" or prog["ai"] == "running", "audit_at": (lead["audit_at"] or "")[:16].replace("T", " "),
             "brand": brand,
@@ -515,4 +627,4 @@ def build(lead, snap: dict | None = None, bc: dict | None = None) -> dict:
             "identity": {"domain": lead["domain"], "pages_checked": len(pages) or None,
                          "pages_failed": sum(1 for p in pages if not p.get("status") or p["status"] >= 400) if pages else None},
             "summary": summary(lanes, status), "evidence": ev.items, "ai_tests": tests,
-            "competitor": competitor_view(t1, t2, bc), "draft": draft(t1, bc, brand or lead["domain"]), "methodology": METHODOLOGY}
+            "competitor": comp, "story": story(lead, t1, t2, lanes, acts, comp, bc), "draft": draft(t1, bc, brand or lead["domain"]), "methodology": METHODOLOGY}

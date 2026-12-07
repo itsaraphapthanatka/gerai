@@ -213,11 +213,22 @@ def score_lead(lead) -> dict | None:
     return score_audit(rep, lead_ai(lead)) if rep else None
 
 
+ROBOTS_MISSING = "ไม่มีไฟล์ robots.txt (เปิดแล้วไม่พบ) บอทยังเข้าเว็บได้ แต่ไม่มีป้ายบอกทางไปยังหน้าสำคัญและ sitemap"
+
+
+def _explain(c: dict) -> str:
+    """คำอธิบายข้อที่ตก · robots.txt ที่ไม่มีอยู่ (404/คืน HTML) ไม่ได้กันบอท — ใช้คำอธิบายที่ตรงกับข้อเท็จจริง"""
+    d = c.get("detail") or ""
+    if c.get("key") == "robots" and ("404" in d or "ไม่มีไฟล์จริง" in d):
+        return ROBOTS_MISSING
+    return EXPLAIN.get(c.get("key"), "")
+
+
 def public_summary(report: dict, limit: int = 3) -> list[dict]:
     """ข้อที่ตกเรียงจากหนักไปเบา สำหรับหน้าผลตรวจที่คนนอกอ่าน"""
     fails = sorted([c for c in (report.get("checks") or []) if c.get("status") == "fail" and c.get("key") not in PUBLIC_IGNORE],
                    key=lambda c: -WEIGHTS.get(c.get("key"), 5))
-    return [{"key": c.get("key"), "label": c.get("label") or "", "why": EXPLAIN.get(c.get("key"), ""),
+    return [{"key": c.get("key"), "label": c.get("label") or "", "why": _explain(c),
              "detail": c.get("detail") or ""} for c in fails[:limit]]
 
 

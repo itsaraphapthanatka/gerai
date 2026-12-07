@@ -4,7 +4,7 @@
    ตัวเลขทุกตัวมาจาก app/report_view.py · ช่องที่ไม่ได้ทดสอบ/ระบบไม่พร้อม ไม่มีตัวเลข (ไม่แสดง 0)
    ตารางละเอียดเดิมทั้งหมดอยู่ที่ ?view=full #}
 {% block title %}ผลตรวจ {{ lead["domain"] }} · เจอ.AI{% endblock %}
-{% block head %}<style>
+{% block head %}{% include "mk/_report_styles.html" %}<style>
   body.mk .rp-num{font-size:30px;font-weight:700;letter-spacing:-.5px;line-height:1.1;font-variant-numeric:tabular-nums}
   body.mk .rp-note{border-left:3px solid var(--mk-slate);padding:2px 0 2px 10px}
   body.mk .rp-note.down{border-color:var(--mk-down)}
@@ -37,36 +37,82 @@
   {%- endfor %}
 {%- endmacro %}
 {% block content %}
-<section class="mk-wrap mk-section mk-stack" style="gap:14px;padding-bottom:8px" aria-labelledby="h-rp">
-  <span class="mk-eyebrow">รายงานตรวจเว็บ</span>
-  <h1 id="h-rp" style="font-size:clamp(26px,4.5vw,38px);overflow-wrap:anywhere">ผลตรวจ {{ lead["domain"] }}</h1>
-  <p class="mk-muted mk-small">ตรวจเมื่อ {{ vm.audit_at or "—" }}{% if vm.identity and vm.identity.pages_checked %} · อ่านได้ {{ vm.identity.pages_checked }} หน้า{% if vm.identity.pages_failed %} (เปิดไม่ได้ {{ vm.identity.pages_failed }} หน้า){% endif %}{% endif %}{% if vm.summary %} · สถานะรายงาน: {{ vm.summary.status_label }}{% endif %} · ข้อมูล ณ วันที่ตรวจ ใช้ประกอบการตัดสินใจ ไม่ใช่การรับประกันอันดับหรือผลลัพธ์</p>
-  {% if snap and snap.state == "partial" %}<p class="rp-note mk-small" role="note">ตรวจได้บางส่วน: หมดเวลาก่อนตรวจครบ ส่วนที่ไม่ได้ตรวจไม่นับเป็นไม่ผ่าน · {% for s in snap.steps if s.state == "skipped" %}{{ s.label }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
-  {% if vm.running %}<p class="rp-note mk-small" role="status" id="rp-running">กำลังตรวจส่วนที่เหลือเบื้องหลัง หน้านี้จะโหลดผลใหม่เองเมื่อเสร็จ (ถ้ายังไม่ได้พิมพ์ในฟอร์ม) · <a href="/audit/{{ lead['token'] }}">โหลดใหม่</a></p>{% endif %}
+{% set st = vm.story %}
+{# หัวรายงาน: บอกผลเป็นภาษาธุรกิจก่อน (อิงตัวเลขที่วัดได้รอบนี้เท่านั้น) · ตัวเลขดิบอยู่ด้านล่างและในรายงานฉบับเต็ม #}
+<section class="mk-hero rp-hero" aria-labelledby="h-rp">
+  <div class="mk-wrap rp-hero-grid">
+    <div class="mk-stack" style="gap:20px">
+      <span class="mk-eyebrow-pill">รายงานตรวจเว็บ · <span class="rp-dom">{{ lead["domain"] }}</span></span>
+      <h1 id="h-rp">{{ st.head }}</h1>
+      <p class="rp-lede">{{ st.sub }}</p>
+      <div class="rp-acts">
+        {% if plan_on and not plan %}{{ ui.button("ขอแผนแก้ฟรีจากทีมเจอ.AI", href="#plan") }}{% endif %}
+        <a class="mk-btn mk-btn-text ghost" href="/audit/{{ lead['token'] }}?view=full">ดูรายงานฉบับเต็ม →</a>
+      </div>
+      <p class="rp-meta">ตรวจเมื่อ {{ vm.audit_at or "—" }}{% if vm.identity and vm.identity.pages_checked %} · อ่านได้ {{ vm.identity.pages_checked }} หน้า{% if vm.identity.pages_failed %} (เปิดไม่ได้ {{ vm.identity.pages_failed }} หน้า){% endif %}{% endif %}{% if vm.summary %} · สถานะรายงาน: {{ vm.summary.status_label }}{% endif %} · ข้อมูล ณ วันที่ตรวจ ใช้ประกอบการตัดสินใจ ไม่ใช่การรับประกันอันดับหรือผลลัพธ์</p>
+      {% if snap and snap.state == "partial" %}<p class="rp-note mk-small" role="note">ตรวจได้บางส่วน: หมดเวลาก่อนตรวจครบ ส่วนที่ไม่ได้ตรวจไม่นับเป็นไม่ผ่าน · {% for s in snap.steps if s.state == "skipped" %}{{ s.label }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      {% if vm.running %}<p class="rp-note mk-small" role="status" id="rp-running">กำลังตรวจส่วนที่เหลือเบื้องหลัง หน้านี้จะโหลดผลใหม่เองเมื่อเสร็จ (ถ้ายังไม่ได้พิมพ์ในฟอร์ม) · <a href="/audit/{{ lead['token'] }}">โหลดใหม่</a></p>{% endif %}
+    </div>
+    <aside class="rp-board" aria-label="ผลตรวจ {{ lead['domain'] }} แยก 4 ด้าน" data-reveal>
+      <div class="rp-board-h"><b>ผลตรวจ 4 ด้าน</b><span>{{ vm.audit_at[:10] if vm.audit_at else "" }}</span></div>
+      <div>
+      {% for x in vm.lanes %}
+        <div class="rp-lane">
+          <span class="rp-lane-t">{{ x.title }}</span>
+          {% if x.value %}<span class="rp-lane-v">{{ x.value }}</span>{% else %}<span class="rp-lane-v none">—</span>{% endif %}
+          <span>{{ ui.status(x.state, x.label) }}</span>
+        </div>
+      {% endfor %}
+      </div>
+      {{ ui.coverage(vm.tested, vm.total) }}
+    </aside>
+  </div>
 </section>
 
-{% if vm.summary %}
-{# stage 05-full: สรุปจากผลที่วัดได้จริง + ข้อจำกัด + ขั้นต่อไปตามสถานะจริง #}
-<section class="mk-wrap mk-stack" style="gap:12px;padding-bottom:24px" id="summary" aria-labelledby="h-sum">
-  <div class="mk-grid">
-    <div class="mk-card mk-stack" style="gap:8px">
-      <h2 id="h-sum" style="font-size:18px;margin:0">สรุป</h2>
-      {% if vm.summary.lines %}<ul class="rp-list mk-small">{% for t in vm.summary.lines %}<li>{{ t }}</li>{% endfor %}</ul>
-      {% else %}<span class="mk-small mk-muted">ยังไม่มีส่วนที่ตรวจสำเร็จ จึงยังสรุปไม่ได้</span>{% endif %}
-      {% if vm.summary.uncertainty %}<b class="mk-small">ข้อจำกัดของผลนี้</b>
-      <ul class="rp-list mk-small mk-muted">{% for t in vm.summary.uncertainty %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+{% if st.seen %}
+{# สิ่งที่เราเห็น: 3 ข้อ แปลผลเป็นภาษาธุรกิจ · โทน ดีแล้ว / ต้องแก้ / ยังไม่รู้ (ไม่ได้ทดสอบ ≠ แย่) #}
+<section class="mk-section mk-glow-l" id="summary" aria-labelledby="h-seen" style="padding-top:clamp(24px,4vw,48px)">
+  <div class="mk-wrap mk-stack" style="gap:clamp(24px,3vw,36px)">
+    <div class="mk-head mk-stack" style="gap:12px" data-reveal>
+      <span class="mk-eyebrow">สรุปให้เข้าใจใน 1 นาที</span>
+      <h2 class="rp-h2" id="h-seen">สิ่งที่เราเห็นจากการตรวจ</h2>
     </div>
-    {% if vm.next %}
+    <div class="rp-seen">
+      {% for x in st.seen %}
+      <article class="mk-card mk-gcard" data-reveal style="--d:{{ loop.index0 * 90 }}ms">
+        <span class="rp-tone {{ x.tone }}"><i aria-hidden="true">{{ "✓" if x.tone == "good" else ("!" if x.tone == "bad" else "?") }}</i>{{ x.k }} · {{ "ดีแล้ว" if x.tone == "good" else ("ต้องแก้" if x.tone == "bad" else "ยังไม่รู้") }}</span>
+        <h3>{{ x.t }}</h3>
+        <p class="mk-muted">{{ x.d }}</p>
+      </article>
+      {% endfor %}
+    </div>
+    {% if vm.summary and vm.summary.uncertainty %}<p class="rp-fine" style="margin:0">ข้อจำกัดของผลนี้: {{ vm.summary.uncertainty|join(" · ") }}</p>{% endif %}
+    {% if vm.next and vm.next.key != "request_plan" %}
     <div class="mk-card mk-stack" style="gap:8px" id="next-step" data-step="{{ vm.next.key }}">
       <span class="mk-eyebrow">ขั้นต่อไป</span>
-      <b>{{ vm.next.title }}</b>
+      <b style="color:#fff">{{ vm.next.title }}</b>
       <span class="mk-small">{{ vm.next.text }}</span>
       <div>{{ ui.button(vm.next.title, href=vm.next.href, kind="secondary") }}</div>
     </div>
-    {% endif %}
+    {% elif vm.next %}<span hidden id="next-step" data-step="{{ vm.next.key }}"></span>{% endif %}
   </div>
 </section>
 {% endif %}
+
+{# โอกาส: ทำไมเรื่องนี้สำคัญ + GEO คืออะไร (ภาษาง่าย ไม่มีตัวเลขสมมติ) #}
+<section class="mk-section mk-band" id="opportunity" aria-labelledby="h-opp">
+  <div class="mk-wrap mk-split">
+    <div class="mk-head mk-sticky mk-stack" style="gap:16px" data-reveal>
+      <span class="mk-eyebrow">โอกาสของ {{ st.brand }}</span>
+      <h2 class="rp-h2" id="h-opp">ลูกค้าเริ่มถาม AI ก่อนตัดสินใจซื้อ</h2>
+      <p class="rp-geo">เวลาลูกค้าถาม ChatGPT, Gemini หรือ Perplexity ว่า{% if st.topic %} “{{ st.topic }} ที่ไหนดี”{% else %}ควรซื้อจากที่ไหน{% endif %} AI จะไปอ่านเว็บต่าง ๆ แล้ว<b>แนะนำธุรกิจที่ข้อมูลชัดและน่าเชื่อถือที่สุด</b> การปรับเว็บให้ AI เข้าใจและหยิบไปแนะนำเรียกว่า <b>GEO (Generative Engine Optimization)</b> ซึ่งเป็นสิ่งที่เจอ.AI ทำให้</p>
+    </div>
+    <ol class="rp-opp" style="margin:0;padding:0">
+      {% for t in st.opp %}<li data-reveal style="--d:{{ loop.index0 * 90 }}ms">{{ t }}</li>{% endfor %}
+      {% if vm.competitor %}{% for f in vm.competitor.facts %}<li data-reveal>{{ f }}<span class="rp-fine" style="grid-column:2">เป็นสิ่งที่สังเกตได้ในรอบนี้ ไม่ได้บอกสาเหตุ และไม่ได้แปลว่าคู่แข่งได้ลูกค้ามากกว่า</span></li>{% endfor %}{% endif %}
+    </ol>
+  </div>
+</section>
 
 {% if ctx_on and bc %}
 {# stage 04B: ข้อมูลธุรกิจที่รายงานใช้ — แยกลูกค้ายืนยัน / ระบบเดา / ยังไม่ทราบ · แก้ได้ (บันทึกเป็นเวอร์ชันใหม่) · ทำงานได้โดยไม่ต้องมี JS (<details>) #}
@@ -101,8 +147,58 @@
 </section>
 {% endif %}
 
-<section class="mk-wrap mk-stack" style="gap:14px" aria-labelledby="h-lanes">
-  <h2 id="h-lanes" style="font-size:20px">ภาพรวม 4 ด้าน</h2>
+<section class="mk-section mk-glow-r" aria-labelledby="h-act">
+  <div class="mk-wrap mk-stack" style="gap:clamp(24px,3vw,36px)">
+    <div class="mk-head mk-stack" style="gap:12px" data-reveal>
+      <span class="mk-eyebrow">เริ่มตรงนี้</span>
+      <h2 class="rp-h2" id="h-act">สิ่งที่ควรทำก่อน{% if vm.actions %}: {{ vm.actions|length }} เรื่องที่แก้แล้วเห็นผล{% endif %}</h2>
+      {% if vm.actions %}<p class="rp-sub">เรียงจากเรื่องที่กระทบการถูกค้นเจอมากที่สุด ทุกข้อมีหลักฐานจากเว็บจริง ส่งให้ทีมเว็บของคุณทำต่อได้ทันที หรือให้เจอ.AI ช่วย</p>{% endif %}
+    </div>
+  {% if vm.actions %}
+  <div class="mk-stack" style="gap:16px">
+    {% for a in vm.actions %}
+    <article class="mk-card rp-act" data-reveal style="--d:{{ loop.index0 * 90 }}ms">
+      <div class="rp-act-h"><span class="rp-act-n" aria-hidden="true">0{{ loop.index }}</span>
+        <div class="mk-stack" style="gap:6px"><h3><span class="mk-order-n" hidden>{{ loop.index }}</span>{{ a.title }}</h3>{% if a.why %}<span class="mk-small mk-muted">{{ a.why }}</span>{% endif %}</div></div>
+      {% if a.plain %}<p class="rp-plain"><b>ทำไมสำคัญ</b>{{ a.plain }}</p>{% endif %}
+      <div class="rp-chips">
+        <span class="rp-chip">หน้า <b class="mk-mono">{{ a.page or "—" }}</b></span>
+        {% if a.evidence %}<span class="rp-chip">หลักฐาน <b>{{ a.evidence }}</b></span>{% endif %}
+        <span class="rp-chip">มาจาก <b>{{ a.source }}</b></span>
+        {% if a.confidence_label %}<span class="rp-chip">ความมั่นใจ <b>{{ a.confidence_label }}</b></span>
+        <span class="rp-chip">งานโดยประมาณ <b>{{ a.effort or "ประเมินหลังดูระบบเว็บ" }}</b></span>
+        <span class="rp-chip">ใครทำได้ <b>{{ a.owner_label }}</b></span>{% endif %}
+      </div>
+      {% if a.evidence_refs %}<details class="rp-more" data-ev="action"><summary>ดูหลักฐาน</summary><div class="mk-stack" style="gap:8px;margin-top:6px">{{ ev_list(a.evidence_refs, vm.evidence) }}</div></details>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% elif vm.lanes[0].state in ("found", "absent", "partial") %}
+  {{ ui.empty("ยังไม่พบข้อที่ต้องแก้ด่วนจากส่วนที่ตรวจ", "ขั้นต่อไปคือทำให้ AI พูดถึงแบรนด์คุณ ซึ่งต้องมีเนื้อหาที่ตอบคำถามจริงของลูกค้า") }}
+  {% else %}
+  {{ ui.empty("ยังสรุปสิ่งที่ควรทำไม่ได้", "ต้องตรวจเว็บได้ก่อน ลองตรวจใหม่เมื่อเว็บเปิดได้", "ตรวจใหม่", "/audit") }}
+  {% endif %}
+  <p class="mk-small"><a href="/audit/{{ lead['token'] }}?view=full">ดูตารางรายละเอียดทั้งหมด (อันดับ คำถาม AI ปัญหารายหน้า)</a></p>
+  </div>
+</section>
+
+{% if vm.draft %}
+{# ตัวอย่างประกอบ 1 ชิ้น — สร้างจากข้อมูลธุรกิจเท่านั้น ไม่ใช่ข้อความพร้อมใช้ #}
+<section class="mk-wrap mk-stack" style="gap:12px;padding-bottom:24px" id="draft" aria-labelledby="h-draft">
+  <h2 id="h-draft" style="font-size:20px">ตัวอย่าง: ชื่อหน้าและคำอธิบายหน้าแรกที่บอกชัดว่าทำอะไร</h2>
+  <p class="mk-small mk-muted" style="margin:0">ตัวอย่างประกอบเท่านั้น สร้างจากข้อมูลธุรกิจด้านบน ไม่ได้เติมข้อเท็จจริงใหม่ ต้องตรวจให้ตรงกับธุรกิจจริงก่อนใช้{% if vm.draft.guessed %} · ส่วนที่ระบบเดา ({{ vm.draft.guessed|join(", ") }}) ต้องยืนยันก่อน{% endif %}</p>
+  <div class="rp-ba">
+    <div class="mk-card"><span class="mk-eyebrow">ตอนนี้ ({{ vm.draft.page }})</span>
+      <dl class="mk-facts mk-small"><dt>ชื่อหน้า</dt><dd>{{ vm.draft.before.title or "ไม่มี" }}</dd><dt>คำอธิบาย</dt><dd>{{ vm.draft.before.desc or "ไม่มี" }}</dd></dl></div>
+    <div class="mk-card"><span class="mk-eyebrow">ตัวอย่างที่ปรับแล้ว</span>
+      <dl class="mk-facts mk-small"><dt>ชื่อหน้า</dt><dd>{{ vm.draft.after.title }}</dd><dt>คำอธิบาย</dt><dd>{{ vm.draft.after.desc }}</dd></dl></div>
+  </div>
+</section>
+{% endif %}
+
+<section class="mk-wrap mk-stack" style="gap:14px;padding-bottom:clamp(32px,5vw,56px)" aria-labelledby="h-lanes">
+  <span class="mk-eyebrow">สำหรับคนที่อยากดูละเอียด</span>
+  <h2 class="rp-h2" id="h-lanes">ภาพรวม 4 ด้าน: ตัวเลขที่วัดได้และวิธีวัด</h2>
   <div class="mk-grid">
     {% for x in vm.lanes %}
     <div class="mk-card" id="lane-{{ x.key }}">
@@ -133,44 +229,6 @@
   <p class="mk-small mk-muted">"ยังไม่ได้ทดสอบ" และ "ระบบไม่พร้อม" ไม่ใช่ผลว่าไม่ผ่าน และไม่นับเป็นศูนย์ · การปรากฏในผลค้นเว็บวัดจาก Google ไม่ใช่จากคำตอบของ AI</p>
 </section>
 
-<section class="mk-wrap mk-section mk-stack" style="gap:14px" aria-labelledby="h-act">
-  <h2 id="h-act" style="font-size:20px">สิ่งที่ควรทำก่อน</h2>
-  {% if vm.actions %}
-  <div class="mk-stack" style="gap:10px">
-    {% for a in vm.actions %}
-    <div class="mk-card">
-      <h3 style="font-size:16px"><span class="mk-order-n">{{ loop.index }}</span>{{ a.title }}</h3>
-      {% if a.why %}<span class="mk-small">{{ a.why }}</span>{% endif %}
-      <dl class="mk-facts"><dt>หน้า</dt><dd class="mk-mono">{{ a.page or "—" }}</dd>{% if a.evidence %}<dt>หลักฐาน</dt><dd>{{ a.evidence }}</dd>{% endif %}<dt>มาจาก</dt><dd>{{ a.source }}</dd>
-        {% if a.confidence_label %}<dt>ความมั่นใจ</dt><dd>{{ a.confidence_label }}</dd>
-        <dt>งานโดยประมาณ</dt><dd>{{ a.effort or "ประเมินหลังดูระบบเว็บ" }}{% if a.effort %} <span class="mk-meta">(ประมาณ)</span>{% endif %}</dd>
-        <dt>ใครทำได้</dt><dd>{{ a.owner_label }}</dd>{% endif %}</dl>
-      {% if a.evidence_refs %}<details class="rp-more" data-ev="action"><summary>ดูหลักฐาน</summary><div class="mk-stack" style="gap:8px;margin-top:6px">{{ ev_list(a.evidence_refs, vm.evidence) }}</div></details>{% endif %}
-    </div>
-    {% endfor %}
-  </div>
-  {% elif vm.lanes[0].state in ("found", "absent", "partial") %}
-  {{ ui.empty("ยังไม่พบข้อที่ต้องแก้ด่วนจากส่วนที่ตรวจ", "ขั้นต่อไปคือทำให้ AI พูดถึงแบรนด์คุณ ซึ่งต้องมีเนื้อหาที่ตอบคำถามจริงของลูกค้า") }}
-  {% else %}
-  {{ ui.empty("ยังสรุปสิ่งที่ควรทำไม่ได้", "ต้องตรวจเว็บได้ก่อน ลองตรวจใหม่เมื่อเว็บเปิดได้", "ตรวจใหม่", "/audit") }}
-  {% endif %}
-  <p class="mk-small"><a href="/audit/{{ lead['token'] }}?view=full">ดูตารางรายละเอียดทั้งหมด (อันดับ คำถาม AI ปัญหารายหน้า)</a></p>
-</section>
-
-{% if vm.draft %}
-{# ตัวอย่างประกอบ 1 ชิ้น — สร้างจากข้อมูลธุรกิจเท่านั้น ไม่ใช่ข้อความพร้อมใช้ #}
-<section class="mk-wrap mk-stack" style="gap:12px;padding-bottom:24px" id="draft" aria-labelledby="h-draft">
-  <h2 id="h-draft" style="font-size:20px">ตัวอย่าง: ชื่อหน้าและคำอธิบายหน้าแรกที่บอกชัดว่าทำอะไร</h2>
-  <p class="mk-small mk-muted" style="margin:0">ตัวอย่างประกอบเท่านั้น สร้างจากข้อมูลธุรกิจด้านบน ไม่ได้เติมข้อเท็จจริงใหม่ ต้องตรวจให้ตรงกับธุรกิจจริงก่อนใช้{% if vm.draft.guessed %} · ส่วนที่ระบบเดา ({{ vm.draft.guessed|join(", ") }}) ต้องยืนยันก่อน{% endif %}</p>
-  <div class="rp-ba">
-    <div class="mk-card"><span class="mk-eyebrow">ตอนนี้ ({{ vm.draft.page }})</span>
-      <dl class="mk-facts mk-small"><dt>ชื่อหน้า</dt><dd>{{ vm.draft.before.title or "ไม่มี" }}</dd><dt>คำอธิบาย</dt><dd>{{ vm.draft.before.desc or "ไม่มี" }}</dd></dl></div>
-    <div class="mk-card"><span class="mk-eyebrow">ตัวอย่างที่ปรับแล้ว</span>
-      <dl class="mk-facts mk-small"><dt>ชื่อหน้า</dt><dd>{{ vm.draft.after.title }}</dd><dt>คำอธิบาย</dt><dd>{{ vm.draft.after.desc }}</dd></dl></div>
-  </div>
-</section>
-{% endif %}
-
 {% if vm.ai_tests %}
 <section class="mk-wrap mk-stack" style="gap:12px;padding-bottom:24px" id="ai-tests" aria-labelledby="h-ai">
   <h2 id="h-ai" style="font-size:20px">คำถามที่ใช้ทดสอบ AI และผลรายข้อ</h2>
@@ -193,7 +251,6 @@
 <section class="mk-wrap mk-stack" style="gap:12px;padding-bottom:24px" id="competitor" aria-labelledby="h-comp">
   <h2 id="h-comp" style="font-size:20px">เทียบกับ {{ vm.competitor.domain }}{% if vm.competitor.source == "inferred" %} <span class="mk-lbl mk-lbl-inferred">ระบบเลือก</span>{% else %} <span class="mk-lbl mk-lbl-confirmed">ลูกค้าเลือก</span>{% endif %}</h2>
   <div class="mk-card mk-stack" style="gap:8px">
-    <ul class="rp-list mk-small">{% for f in vm.competitor.facts %}<li>{{ f }}</li>{% endfor %}</ul>
     {% if vm.competitor.gaps %}<span class="mk-small"><b>คำค้นที่ {{ vm.competitor.domain }} ติดหน้าแรก แต่เว็บคุณไม่ติด:</b> {{ vm.competitor.gaps|join(", ") }}</span>{% endif %}
     <span class="mk-meta">เป็นสิ่งที่สังเกตได้ในรอบนี้เท่านั้น ไม่ได้บอกสาเหตุ และไม่ได้แปลว่าคู่แข่งได้ลูกค้ามากกว่า</span>
   </div>
@@ -232,7 +289,8 @@
   {% endif %}
 </section>
 
-<section class="mk-wrap mk-section mk-stack" style="gap:16px" id="plan" aria-labelledby="h-plan">
+<section class="mk-section mk-band" id="plan" aria-labelledby="h-plan">
+<div class="mk-wrap mk-stack" style="gap:16px">
   {% if plan_on and plan %}
     <h2 id="h-plan" style="font-size:22px">ได้รับคำขอแผนแล้ว</h2>
     <div class="mk-card" role="status">
@@ -242,8 +300,18 @@
       <span class="mk-small">ทีมเจอ.AI จะติดต่อกลับภายใน 1 วันทำการ เพื่อพาดูรายงานนี้และสรุปว่าควรแก้อะไรก่อน ยังไม่มีการนัดเวลา ทีมจะถามเวลาที่สะดวกตอนติดต่อกลับ</span>
     </div>
   {% elif plan_on %}
-    <h2 id="h-plan" style="font-size:22px">ขอแผนแก้จากทีมเจอ.AI</h2>
-    <p class="mk-muted">ไม่มีค่าใช้จ่าย ทีมจะติดต่อกลับภายใน 1 วันทำการ พาดูรายงานนี้ และสรุปว่าควรแก้อะไรก่อน ราคาและขอบเขตงานคุยกันหลังจากนั้น</p>
+  <div class="rp-plan">
+    <div class="mk-stack mk-sticky" style="gap:18px">
+      <span class="mk-eyebrow-pill">ฟรี · ไม่มีข้อผูกมัด</span>
+      <h2 class="rp-h2" id="h-plan">ขอแผนแก้จากทีมเจอ.AI</h2>
+      <p class="rp-sub">ให้ AI รู้จักและแนะนำ {{ st.brand }} เริ่มจากคุยกับทีมเรา ไม่มีค่าใช้จ่าย ทีมจะติดต่อกลับภายใน 1 วันทำการ พาดูรายงานนี้ และสรุปว่าควรแก้อะไรก่อน ราคาและขอบเขตงานคุยกันหลังจากนั้น</p>
+      <ul class="rp-get">
+        <li>ผลทดสอบว่า AI ตอบลูกค้าว่าอย่างไร เมื่อถามหาสินค้าหรือบริการแบบคุณ</li>
+        <li>ลำดับงานแก้ที่เหมาะกับเว็บของคุณ พร้อมเวลาโดยประมาณ</li>
+        <li>คำแนะนำว่าทีมเว็บของคุณทำเองได้แค่ไหน และส่วนไหนให้เราช่วย</li>
+      </ul>
+    </div>
+    <div class="rp-formcard mk-stack" style="gap:16px">
     {% if line_on and not errors %}
     <div class="mk-card mk-stack" style="gap:10px" id="plan-line">
       <b>เร็วที่สุด: คุยต่อใน LINE ไม่ต้องกรอกฟอร์ม</b>
@@ -282,6 +350,8 @@
       </div>
       <div class="full">{{ ui.button("ส่งคำขอแผน", type="submit") }}</div>
     </form>
+    </div>
+  </div>
   {% elif lead["consent"] %}
     <h2 id="h-plan" style="font-size:22px">รับเรื่องแล้ว</h2>
     <p>ทีมเจอ.AI จะติดต่อกลับภายใน 1 วันทำการ ขอบคุณครับ</p>
@@ -296,6 +366,7 @@
       <div class="full">{{ ui.button("ส่งแผนแก้ให้ฉัน", type="submit") }}</div>
     </form>
   {% endif %}
+</div>
 </section>
 {% if an_on %}
 <script>
@@ -316,3 +387,4 @@ setTimeout(poll,4000);})();
 </script>
 {% endif %}
 {% endblock %}
+{% block actbar %}{% if plan_on and not plan %}<div class="mk-actbar">{{ ui.button("ขอแผนแก้ฟรี", href="#plan") }}</div>{% endif %}{% endblock %}

@@ -999,6 +999,11 @@ def audit_result(request: Request, token: str, sent: int = 0, replied: int = 0, 
         lead = db.get_lead(lead["id"])
     if view != "full" and _i18n.lang_of(request) == "th" and _flags.active("report_v2", request):
         return _report_v2(request, lead, snap, bc_saved=bool(ctx))          # stage 05: รายงาน 4 ช่อง (ตารางละเอียดเดิมอยู่ที่ ?view=full)
+    if _flags.active("report_v2", request):                     # รายงานฉบับเต็มหน้าตาเดียวกับหน้าแรก (ข้อมูล/ข้อความเหมือนเดิม) · flag ปิด = หน้าเดิม
+        resp = templates.TemplateResponse(request, "mk/report_full.html",
+                                          {**_audit_result_ctx(lead, sent=bool(sent), replied=bool(replied)), "snap": snap, "preview": True})
+        resp.headers.update({"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"})
+        return resp
     return templates.TemplateResponse(request, "audit_result.html", {**_audit_result_ctx(lead, sent=bool(sent), replied=bool(replied)), "snap": snap})
 
 

@@ -1,0 +1,292 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui %}
+{# รายงานฉบับเต็ม (?view=full) ธีมเดียวกับหน้าแรก — flag report_v2 · ปิด flag = audit_result.html เดิม
+   ข้อมูล/ตรรกะเหมือน audit_result.html ทุกอย่าง (ตัวเลขชุดเดียวกัน ข้อความชุดเดียวกัน แปลได้ทุกภาษา) เปลี่ยนแค่หน้าตา #}
+{% block title %}{{ _("รายงาน AI SEO {domain}", domain=lead["domain"]) }} · เจอ.AI{% endblock %}
+{% block head %}{% include "mk/_report_styles.html" %}<style>
+  .rf-kpis{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  @media (min-width:900px){.rf-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .rf-kpi{border-radius:20px;padding:18px 18px 16px;display:grid;gap:8px;align-content:start;text-decoration:none;color:inherit;
+    background:linear-gradient(180deg,rgba(244,241,236,.07),rgba(244,241,236,.02));border:1px solid rgba(244,241,236,.1);position:relative;overflow:hidden}
+  .rf-kpi::after{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;border-radius:2px;background:rgba(244,241,236,.14)}
+  .rf-kpi.good::after{background:var(--mk-found)} .rf-kpi.bad::after{background:var(--mk-coral)} .rf-kpi.mid::after{background:var(--mk-absent)}
+  .rf-kpi b{font-family:var(--mk-serif);font-weight:400;font-size:clamp(36px,4.4vw,52px);line-height:1;color:#fff;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .rf-kpi b small{font-family:var(--mk-sans);font-size:15px;color:#9b958e;margin-left:2px}
+  .rf-kpi.good b{color:var(--mk-found)} .rf-kpi.bad b{color:#ff8a6c} .rf-kpi.mid b{color:var(--mk-absent)}
+  .rf-kpi span{font-size:13.5px;color:#b5b0a9;line-height:1.5}
+  a.rf-kpi{border-style:dashed;border-color:rgba(255,138,108,.45);transition:transform .3s var(--mk-ease),border-color .3s}
+  a.rf-kpi:hover{transform:translateY(-3px);border-color:var(--mk-coral)}
+  .rf-note{display:flex;gap:10px;align-items:center;border-radius:14px;padding:12px 16px;background:rgba(255,85,48,.1);border:1px solid rgba(255,85,48,.25);color:#ffb29e;font-size:14px}
+  .rf-note.run::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;border:2px solid var(--mk-coral);border-right-color:transparent;animation:rfspin 1s linear infinite}
+  @keyframes rfspin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.rf-note.run::before{animation:none}}
+  .rf-hl{display:grid;gap:12px}
+  .rf-hl div{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;color:#e9e4dd;line-height:1.65}
+  .rf-hl div::before{content:"";width:8px;height:8px;margin-top:9px;border-radius:50%;background:var(--mk-coral);box-shadow:0 0 0 5px rgba(255,85,48,.14)}
+  .rf-hl b{color:#fff;font-weight:600}
+  /* แท็บ: ปุ่มแคปซูล */
+  .rf-tabs{display:inline-flex;gap:4px;padding:5px;border-radius:9999px;background:rgba(244,241,236,.05);border:1px solid rgba(244,241,236,.1);max-width:100%;overflow-x:auto}
+  /* _ds.html ทาปุ่มทุกปุ่มเป็นสีดำ → ต้อง !important */
+  body.mk .rf-tabs button{font:inherit;font-size:14.5px;font-weight:600;border:0!important;background:transparent!important;color:#b5b0a9!important;padding:10px 18px;border-radius:9999px;cursor:pointer;white-space:nowrap;box-shadow:none!important;transition:background .2s,color .2s}
+  body.mk .rf-tabs button:hover{color:#fff!important;background:rgba(244,241,236,.06)!important}
+  body.mk .rf-tabs button.on{background:var(--mk-coral)!important;color:#1a0600!important;box-shadow:var(--mk-glow)!important}
+  .rp-tw th.n{width:52px}
+  .rf-pane{display:none}.rf-pane.on{display:grid;gap:14px}
+  .rf-pane h3{font-size:clamp(17px,1.7vw,20px);color:#fff;margin-top:12px}
+  /* ป้ายอันดับ/ระดับ/ผล บนพื้นเข้ม */
+  .pos{display:inline-block;min-width:40px;text-align:center;border-radius:9px;padding:3px 9px;font-weight:700;font-size:13px}
+  .p1{background:rgba(95,208,142,.2);color:#7ee2a8}.p2{background:rgba(95,208,142,.12);color:#5fd08e}.p3{background:rgba(242,181,98,.15);color:#f2b562}.p4{background:rgba(255,122,107,.14);color:#ff8f82}
+  .rp-tw td.me{background:rgba(255,85,48,.16);color:#ffb29e;font-weight:700}.rp-tw td.cp{background:rgba(242,181,98,.08);color:#f2d3a6}
+  .sev{display:inline-block;border-radius:9999px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+  .sev.Error{background:rgba(255,122,107,.15);color:#ff8f82}.sev.Warning{background:rgba(242,181,98,.15);color:#f2b562}.sev.Notice{background:rgba(244,241,236,.07);color:#b5b0a9}
+  .grp{font-size:11.5px;color:#8f8a84;white-space:nowrap;text-transform:uppercase;letter-spacing:.04em}
+  .tick{font-weight:700}.tick.c{color:var(--mk-found)}.tick.n{color:#ff8a6c}.tick.x{color:#5f5a55}
+  .muted{color:#8f8a84}
+  .rf-big{display:flex;gap:clamp(18px,3vw,40px);align-items:flex-end;flex-wrap:wrap}
+  .rf-big .score{font-family:var(--mk-serif);font-size:clamp(64px,8vw,96px);font-weight:300;line-height:.9;color:#fff;letter-spacing:-.03em}
+  .rf-big .score small{font-family:var(--mk-sans);font-size:20px;color:#9b958e}
+  .rf-big .s{font-size:13px;color:#b5b0a9}.rf-big .s b{display:block;font-family:var(--mk-serif);font-weight:400;font-size:32px;color:#fff;line-height:1.1}
+  table.fix{table-layout:fixed;min-width:640px}table.fix td{overflow-wrap:anywhere}
+  table.fix col.c1{width:44px}table.fix col.c3{width:44%}table.fix col.c4{width:96px}
+  @media (max-width:640px){
+    table.fix,table.fix tbody{display:block;width:100%;min-width:0;table-layout:auto} table.fix colgroup{display:none} table.fix tr:first-child{display:none}
+    table.fix tr{display:grid;grid-template-columns:28px 1fr auto;gap:2px 10px;padding:12px 12px;border-bottom:1px solid rgba(244,241,236,.07)}
+    table.fix td{display:block;border:0;padding:0;min-width:0;white-space:normal}
+    table.fix td.fx{grid-column:2 / 4;color:#b5b0a9;font-size:13.5px;margin-top:4px}
+    table.fix td:last-child{grid-column:3;grid-row:1}
+  }
+  /* ฟอร์มใน CTA */
+  .rf-form{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  .rf-form input[type=text],.rf-form input[type=email]{font:inherit;font-size:15px;padding:14px 16px;border-radius:14px;border:1px solid rgba(244,241,236,.2);background:rgba(10,10,10,.6);color:#fff;min-width:0}
+  .rf-form input::placeholder{color:#8f8a84}
+  .rf-form input:focus{outline:2px solid var(--mk-coral);outline-offset:1px;border-color:transparent}
+  .rf-form .full{grid-column:1/-1}
+  .rf-form label.consent{font-size:13px;color:#cfc9c1;display:flex;gap:10px;align-items:flex-start;line-height:1.55}
+  .rf-form label.consent input{margin-top:3px;width:18px;height:18px;flex:none}
+  .rf-form .mk-btn{justify-content:center}
+  @media (max-width:640px){.rf-form{grid-template-columns:1fr}}
+  .rf-ok{border-radius:16px;padding:16px 18px;background:rgba(95,208,142,.1);border:1px solid rgba(95,208,142,.3);color:#a8ecc4}
+  .rf-ok a{color:#fff}
+  .rf-err{border-radius:12px;padding:10px 14px;background:rgba(255,122,107,.12);color:#ff8f82;font-size:14px}
+  .rf-hp{position:absolute;left:-9999px;opacity:0}
+</style>{% endblock %}
+{% block content %}
+{% set rk = deep.ranking if deep else None %}
+{% set hlth = deep.health if deep else None %}
+{% set comps = (rk.competitors|map(attribute='domain')|list)[:3] if rk else [] %}
+{% set eng = ('ChatGPT' if ai.engine == 'chatgpt' else ai.engine) if ai else '' %}
+{% macro posclass(p) %}{% if not p %}p4{% elif p <= 5 %}p1{% elif p <= 10 %}p2{% elif p <= 20 %}p3{% else %}p4{% endif %}{% endmacro %}
+
+{# 1 · หัวรายงาน + ตัวเลขหลัก 4 ช่อง #}
+<section class="mk-hero rp-hero" aria-labelledby="h-rf">
+  <div class="mk-wrap mk-stack" style="gap:clamp(22px,3vw,32px)">
+    <div class="mk-stack" style="gap:16px">
+      <span class="mk-eyebrow-pill">{{ _("รายงาน AI SEO") }}</span>
+      <h1 id="h-rf">{{ _("ผลตรวจ {domain}", domain=lead['domain']) }}</h1>
+      <p class="rp-meta" style="font-size:14px">{{ _("ตรวจเมื่อ {at}", at=(lead['audit_at'] or '')[:16].replace('T',' ')) }}{% if deep %} · {{ _("ไต่เว็บ {n} หน้า", n=deep.crawl.n) }} · {{ _("อันดับ Google ประเทศไทย") }}{% endif %}{% if ai %} · {{ _("ถาม {engine} {n} คำถาม", engine=eng, n=ai.asked) }}{% endif %}</p>
+      {%- if snap and snap.state == "partial" %}<p class="rp-note mk-small" role="note">{{ _("ตรวจได้บางส่วน: หมดเวลาก่อนตรวจครบ ส่วนที่ไม่ได้ตรวจไม่นับเป็นไม่ผ่าน") }} · {% for s in snap.steps if s.state == "skipped" %}{{ s.label }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      {%- if snap and snap.state in ("completed", "partial") and not snap.home_ok %}<p class="rp-note down mk-small" role="note">{{ _("เปิดหน้าแรกของเว็บนี้ไม่ได้ระหว่างตรวจ ผลส่วนใหญ่จึงยังสรุปไม่ได้ ลองตรวจใหม่อีกครั้งเมื่อเว็บเปิดได้") }}</p>{% endif %}
+    </div>
+
+    <div class="rf-kpis">
+      {% if rk and rk.get('ok', rk.n) %}<div class="rf-kpi {{ 'good' if rk.page1 else 'bad' }}" data-reveal><b>{{ rk.page1 }}<small>/{{ rk.n }}</small></b><span>{{ _("keyword ติดหน้าแรก Google") }}</span></div>
+      {% else %}<div class="rf-kpi" data-reveal><b>…</b><span>{{ _("keyword ติดหน้าแรก Google") }}</span></div>{% endif %}
+      {% if ai %}<div class="rf-kpi {{ 'good' if ai.mentioned else 'bad' }}" data-reveal style="--d:80ms"><b>{{ ai.mentioned }}<small>/{{ ai.asked }}</small></b><span>{{ _("คำถามที่ AI เอ่ยถึงคุณ") }}{% if ai.comp_mentions %} · {{ _("คู่แข่งสูงสุด {n}", n=ai.comp_mentions.values()|max) }}{% endif %}</span></div>
+      {% else %}<a class="rf-kpi" href="#ai" data-reveal style="--d:80ms" onclick="var b=document.querySelector('[data-t=ai]');if(b)b.click();"><b style="font-size:{{ '44px' if progress.ai == 'running' else '28px' }};line-height:1.15">{{ '…' if progress.ai == 'running' else _("ยังไม่วัด") }}</b><span>{{ _("กำลังถาม ChatGPT 20 คำถาม") if progress.ai == 'running' else _("AI เอ่ยถึงคุณไหม — วัดฟรีเมื่อขอแผนแก้") }}</span></a>{% endif %}
+      {% if hlth %}<div class="rf-kpi {{ 'good' if hlth.score >= benchmark else ('mid' if hlth.score >= 60 else 'bad') }}" data-reveal style="--d:160ms"><b>{{ hlth.score }}<small>/100</small></b><span>Site health (Benchmark {{ benchmark }})</span></div>
+      {% else %}<div class="rf-kpi {{ 'bad' if score.n_fail else 'good' }}" data-reveal style="--d:160ms"><b>{{ score.n_ok }}<small>/{{ score.n_checked }}</small></b><span>{{ _("ข้อที่ผ่าน (หน้าแรก)") }}</span></div>{% endif %}
+      {% set n_urgent = (deep.issues|selectattr('severity','equalto','Error')|list|length if deep else 0) %}
+      <div class="rf-kpi {{ 'bad' if (n_urgent or score.n_fail) else 'good' }}" data-reveal style="--d:240ms"><b>{{ n_urgent if deep else score.n_fail }}</b><span>{{ _("ปัญหาที่ควรแก้ด่วน") }}</span></div>
+    </div>
+
+    {% if progress.tier1 == 'running' %}<div class="rf-note run" id="prog">{{ _("กำลังไต่เว็บทั้งเว็บและเช็กอันดับ Google (ราว 2 นาที) — หน้านี้จะอัปเดตเอง") }}</div>
+    {% elif progress.ai == 'running' %}<div class="rf-note run" id="prog">{{ _("กำลังถาม ChatGPT 20 คำถามที่ลูกค้าของคุณถาม (ราว 3 นาที) — หน้านี้จะอัปเดตเอง") }}</div>{% endif %}
+  </div>
+</section>
+
+{# 2 · สรุปสำคัญ + ข้อที่ขวางมากที่สุด #}
+<section class="mk-section mk-glow-l" aria-labelledby="h-block" style="padding-top:clamp(16px,3vw,32px)">
+  <div class="mk-wrap mk-split">
+    <div class="mk-stack mk-sticky" style="gap:18px">
+      {% if highlights %}
+      <div class="mk-card mk-gcard" data-reveal style="gap:14px">
+        <span class="mk-eyebrow">{{ _("สรุปสำคัญ") }}</span>
+        <div class="rf-hl">{% for h in highlights %}<div><span><b>{{ h.k|tr }}:</b> {{ h.v|tr }}</span></div>{% endfor %}</div>
+      </div>
+      {% endif %}
+    </div>
+    <div class="mk-stack" style="gap:16px">
+      {% if summary %}
+      <h2 class="rp-h2" id="h-block">{{ _("ข้อที่ขวาง Google และ AI มากที่สุด") }}</h2>
+      {% for s in summary %}
+      <article class="mk-card rp-act" data-reveal style="--d:{{ loop.index0 * 90 }}ms">
+        <div class="rp-act-h"><span class="rp-act-n" aria-hidden="true">0{{ loop.index }}</span>
+          <div class="mk-stack" style="gap:6px"><h3>{{ s.label|tr }}</h3><span class="mk-muted">{{ s.why|tr }}</span>
+          {% if s.detail %}<span class="rp-fine">{{ (s.detail|tr)[:160] }}</span>{% endif %}</div></div>
+      </article>
+      {% endfor %}
+      {% else %}
+      <h2 class="rp-h2" id="h-block">{{ _("หน้าแรกผ่านทุกข้อที่ตรวจ") }}</h2>
+      <p class="rp-sub">{{ _('ขั้นต่อไปคือทำให้ AI "เอ่ยถึง" เมื่อลูกค้าถาม ซึ่งต้องมีคอนเทนต์ที่ตอบคำถามจริงของลูกค้าและมีหน้าให้ AI อ่าน') }}</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{# 3 · ตารางละเอียด 3 แท็บ #}
+<section class="mk-section mk-band" aria-label="Ranking · AI Visibility · Site Audit">
+  <div class="mk-wrap mk-stack" style="gap:20px">
+  {% set t0 = "ranking" if deep else "audit" %}
+  <div><div class="rf-tabs" role="tablist"><button data-t="ranking" role="tab" class="{{ 'on' if t0 == 'ranking' }}">Ranking</button><button data-t="ai" role="tab">AI Visibility</button><button data-t="audit" role="tab" class="{{ 'on' if t0 == 'audit' }}">Site Audit</button></div></div>
+
+  <section class="rf-pane{{ ' on' if t0 == 'ranking' }}" id="p-ranking">
+    {% if rk and rk.rows %}
+    <h3>{{ _("อันดับ Google ของ keyword ที่ลูกค้าใช้หา") }}</h3>
+    <div class="rp-tw"><table>
+      <tr><th>Keyword</th><th>{{ _("อันดับ") }}</th><th>{{ _("หน้าที่ติดอันดับ") }}</th></tr>
+      {% for r in rk.rows %}<tr><td>{{ r.keyword }}</td><td>{% if r.error %}<span class="muted">{{ _("ค้นไม่สำเร็จ") }}</span>{% else %}<span class="pos {{ posclass(r.position) }}">{{ r.position if r.position else _("ไม่ติด {n}", n=(r.depth or rk.depth)) }}</span>{% endif %}</td><td class="rp-urls">{{ r.url|urlpath(50) if r.url else '—' }}</td></tr>{% endfor %}
+    </table></div>
+    <p class="rp-fine">{{ _("ติดหน้าแรก {n} จาก {total} คำ", n=rk.page1, total=rk.n) }} · {{ _("สี: 1–5 · 6–10 · 11–20 · ไม่ติด {n} อันดับแรก", n=(rk.rows|map(attribute='depth')|select|min if rk.rows|map(attribute='depth')|select|list else rk.depth)) }} · {{ _("วัด ณ วันที่ตรวจครั้งเดียว ไม่ใช่ค่าเฉลี่ย · คำค้นเลือกจากสินค้า/บริการที่เว็บคุณเขียนไว้") }}</p>
+    <h3>{{ _("ใครติด Top 10 ในแต่ละ keyword") }}</h3>
+    <div class="rp-hint">{{ _("เลื่อนตารางไปทางขวาเพื่อดู keyword อื่น →") }}</div>
+    <div class="rp-tw"><table>
+      <tr><th class="n">#</th>{% for r in rk.rows %}<th>{{ r.keyword }}</th>{% endfor %}</tr>
+      {% for i in range(10) %}<tr><td class="num">{{ i + 1 }}</td>{% for r in rk.rows %}{% set d = r.top[i] if r.top|length > i else '' %}<td class="{{ 'me' if d and (d == lead['domain'] or d.endswith('.' ~ lead['domain'])) else ('cp' if d in comps else '') }}">{{ d }}</td>{% endfor %}</tr>{% endfor %}
+    </table></div>
+    <p class="rp-fine">{% if rk.competitors %}{{ _("คู่แข่งหลักบน Google:") }} {% for c in rk.competitors[:3] %}<b style="color:#fff">{{ c.domain }}</b> {{ _("({n} คำ)", n=c.hits) }}{{ ' · ' if not loop.last }}{% endfor %} — {{ _("ไม่นับแพลตฟอร์มอย่าง YouTube, Facebook, Wikipedia เพราะไม่ใช่คู่แข่งทางธุรกิจ") }}{% else %}{{ _("ไม่มีเว็บธุรกิจที่ติดเกิน 1 คำ") }}{% endif %}{% if rk.page1 == 0 %} · {{ _("แบรนด์คุณยังไม่ติด Top 10 ในคำไหนเลย") }}{% endif %}</p>
+    {% elif progress.tier1 == 'running' %}<p class="rp-sub">{{ _("กำลังเช็กอันดับ…") }}</p>
+    {% else %}<p class="rp-sub">{{ _("ยังไม่มีข้อมูลอันดับ") }}</p>{% endif %}
+  </section>
+
+  <section class="rf-pane" id="p-ai">
+    {% if ai %}
+    <h3>{{ _("20 คำถามที่ลูกค้าถาม AI — ใครถูกเอ่ยถึง") }}</h3>
+    <div class="rp-tw"><table>
+      <tr><th class="n">#</th><th>{{ _("คำถาม") }}</th><th>{{ _("คุณ") }}</th>{% for c in ai.competitors %}<th>{{ c }}</th>{% endfor %}</tr>
+      {% for r in ai.rows %}<tr><td class="num">{{ loop.index }}</td><td>{{ r.prompt }}</td>
+        {% if r.error %}<td colspan="{{ 1 + ai.competitors|length }}" class="muted">{{ _("ถามไม่สำเร็จ") }}</td>
+        {% else %}<td>{% if r.cited %}<span class="tick c">{{ _("อ้างอิง ✓") }}</span>{% elif r.named %}<span class="tick n">{{ _("เอ่ยชื่อ") }}</span>{% else %}<span class="tick x">–</span>{% endif %}</td>
+        {% for c in ai.competitors %}{% set v = r.competitors.get(c) %}<td>{% if v == 'cited' %}<span class="tick c">{{ _("อ้างอิง") }}</span>{% elif v == 'named' %}<span class="tick n">{{ _("เอ่ยชื่อ") }}</span>{% else %}<span class="tick x">–</span>{% endif %}</td>{% endfor %}{% endif %}</tr>{% endfor %}
+    </table></div>
+    <p class="rp-fine">{{ _("แบรนด์คุณถูกเอ่ยถึง {mentioned} จาก {asked} คำถาม · เว็บคุณถูกอ้างอิงเป็นแหล่งข้อมูล {cited} ครั้ง · ถาม {engine} พร้อมค้นเว็บ วันที่ {date} · คู่แข่งคือ 3 เว็บธุรกิจที่ติด Top 10 บน Google มากที่สุด", mentioned=ai.mentioned, asked=ai.asked, cited=ai.cited, engine=eng, date=(ai.at or '')[:10]) }}</p>
+    {% if ai.top_sources %}<h3>{{ _("AI อ้างอิงเว็บของใครบ่อยที่สุด") }}</h3>
+    <div class="rp-tw"><table><tr><th>{{ _("เว็บที่ถูกอ้างอิง") }}</th><th>{{ _("จำนวนคำถาม") }}</th></tr>{% for s in ai.top_sources %}<tr><td class="{{ 'me' if s.domain == lead['domain'] else ('cp' if s.domain in ai.competitors else '') }}">{{ s.domain }}</td><td class="num">{{ s.n }}</td></tr>{% endfor %}</table></div>
+    <p class="rp-fine">{{ _("หน้าที่ AI อ้างอิงคือช่องทางที่ลูกค้าเห็นแบรนด์จาก AI — เว็บที่ถูกอ้างบ่อยมักมีบทความที่ตอบคำถามตรง ๆ") }}</p>{% endif %}
+    <h3>{{ _("URL ของคุณที่ AI อ้างอิง") }}</h3>
+    {% if ai.our_urls %}<div class="rp-tw"><table>{% for u in ai.our_urls %}<tr><td class="rp-urls">{{ u.url }}</td><td class="num">{{ u.n }}</td></tr>{% endfor %}</table></div>{% else %}<p class="rp-sub">{{ _("ยังไม่มี — AI ยังไม่หยิบหน้าไหนของเว็บคุณไปตอบ") }}</p>{% endif %}
+    {% if ai.comp_urls %}<h3>{{ _("URL ของคู่แข่งที่ AI อ้างอิง") }}</h3>
+    <div class="rp-tw"><table>{% for c, us in ai.comp_urls.items() %}{% for u in us %}<tr><td class="grp">{{ c }}</td><td class="rp-urls">{{ u.url }}</td><td class="num">{{ u.n }}</td></tr>{% endfor %}{% endfor %}</table></div>{% endif %}
+    {% elif progress.ai == 'running' %}
+    <p class="rp-sub">{{ _("กำลังถาม ChatGPT 20 คำถามที่ลูกค้าของคุณถามจริง (ราว 3 นาที)…") }}</p>
+    {% elif ai_state.get('state') == 'queued' %}
+    <p class="rp-sub">{{ _("วันนี้คิวผลวัด AI เต็มแล้ว ทีมเจอ.AI จะวัดให้และส่งผลภายใน 1 วันทำการ") }}</p>
+    {% else %}
+    <div class="mk-card mk-gcard" style="gap:12px;max-width:760px">
+      <h3 style="margin:0">{{ _("AI พูดถึงใครเมื่อลูกค้าถามเรื่องธุรกิจคุณ") }}</h3>
+      <p class="mk-muted">{{ _('เราจะถาม ChatGPT จริง 20 คำถามที่ลูกค้าของคุณพิมพ์ เช่น "{kw} ที่ไหนดี" แล้วดูว่า AI เอ่ยชื่อคุณหรือคู่แข่ง และอ้างอิงเว็บใคร', kw=(deep.keywords[0] if deep and deep.keywords else _("บริการแบบคุณ"))) }} — {{ _("กรอกช่องทางติดต่อด้านล่าง ระบบจะวัดให้ทันที") if not sent else _("กดนัดคุยด้านล่าง ระบบจะวัดให้ทันที") }}</p>
+      <div><a class="mk-btn mk-btn-primary" href="#plan">{{ _("ส่งแผนแก้ให้ฉัน") }}</a></div>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="rf-pane{{ ' on' if t0 == 'audit' }}" id="p-audit">
+    {% if deep %}
+    <div class="rf-big"><div class="score">{{ hlth.score }}<small>/100</small></div>
+      <div class="s"><b>{{ hlth.errors }}</b>Errors</div><div class="s"><b>{{ hlth.warnings }}</b>Warnings</div><div class="s"><b>{{ hlth.urls }}</b>{{ _("URL ที่ไต่") }}</div></div>
+    <p class="rp-fine">{{ _("สูงกว่า Benchmark {b}/100", b=benchmark) if hlth.score >= benchmark else _("ต่ำกว่า Benchmark {b}/100", b=benchmark) }} · {{ _("คะแนน = สัดส่วน URL ที่ไม่มี Error (Warning หักได้ไม่เกิน 10) · Error คือสิ่งที่ Google และ AI เจอแล้วอาจข้ามหน้านั้นไป") }}{% if deep.crawl.truncated %} · {{ _("ไต่ครบเพดาน {n} หน้า เว็บยังมีหน้ามากกว่านี้", n=deep.crawl.n) }}{% endif %}{% if deep.crawl.blocked %} · {{ _("ข้าม {n} หน้าที่ robots.txt ห้าม", n=deep.crawl.blocked) }}{% endif %}</p>
+    {% if deep.issues %}
+    <h3>{{ _("ปัญหาที่พบบ่อย") }}</h3>
+    <div class="rp-tw"><table><tr><th>{{ _("ปัญหา") }}</th><th>{{ _("พบ") }}</th><th>{{ _("ระดับ") }}</th></tr>
+      {% for i in deep.issues %}<tr><td>{{ i.label|tr }}</td><td class="num">{{ i.count }}</td><td><span class="sev {{ i.severity }}">{{ i.severity }}</span></td></tr>{% endfor %}</table></div>
+    <h3>{{ _("ปัญหาและวิธีแก้ เรียงตามความสำคัญ") }}</h3>
+    <div class="rp-tw"><table class="fix"><colgroup><col class="c1"><col><col class="c3"><col class="c4"></colgroup><tr><th>#</th><th>{{ _("ปัญหา · URL") }}</th><th>{{ _("วิธีแก้") }}</th><th>{{ _("ระดับ") }}</th></tr>
+      {% for i in deep.issues %}<tr><td class="num">{{ loop.index }}</td><td><div class="grp">{{ i.group }}</div>{{ i.label|tr }}<div class="rp-urls">{% for u in i.urls[:3] %}{{ u|urlpath(56) }}{{ ' · ' if not loop.last }}{% endfor %}{% set nu = i.n_urls or i.urls|length %}{% if nu > 3 %} · {{ _("และอีก {n} หน้า", n=nu - 3) }}{% endif %}</div>{% if i.key == 'alt_missing' and i.count != nu %}<div class="rp-urls">{{ _("รูปไม่ซ้ำ {n} รูป", n="{:,}".format(i.count)) }}</div>{% endif %}</td><td class="fx">{{ i.fix|tr }}</td><td><span class="sev {{ i.severity }}">{{ i.severity }}</span></td></tr>{% endfor %}</table></div>
+    <p class="rp-fine">{{ _("เริ่มจากกลุ่ม Crawl & Index ก่อน — ถ้า Google เก็บหน้าไม่ได้ งานอื่นไม่มีผล · ลำดับ: Crawl & Index → On-page core → Content → Schema & links → Media & speed") }}</p>
+    {% else %}<p class="rp-sub">{{ _("ไม่พบปัญหาในหน้าที่ไต่") }}</p>{% endif %}
+    {% elif progress.tier1 == 'running' %}<p class="rp-sub">{{ _("กำลังไต่เว็บ…") }}</p>
+    {% else %}<p class="rp-sub">{{ _("ยังไม่มีผลไต่เว็บทั้งเว็บ") }}</p>{% endif %}
+    <h3>{{ _("ตรวจหน้าแรก {n} ข้อ (สิ่งที่บอท AI เห็น)", n=score.n_checked) }}</h3>
+    <div class="rp-tw"><table><tr><th>{{ _("ข้อ") }}</th><th>{{ _("ผล") }}</th></tr>{% for c in report.checks %}{% if c.key not in ('freshness','wp') %}{% set ours = c.key in ('sitemap','connector') and c.status != 'ok' %}<tr><td>{{ c.label|tr }}{% if ours %}<div class="rp-urls">{{ _("ตัวเชื่อมที่เจอ.AI ติดตั้งให้เมื่อเริ่มใช้บริการ — ตอนนี้ยังไม่มีเป็นเรื่องปกติ") }}</div>{% elif c.detail and c.status != 'ok' %}<div class="rp-urls">{{ (c.detail|tr)[:140] }}</div>{% endif %}</td><td><span class="sev {{ 'Notice' if ours else ('Error' if c.status == 'fail' else ('Warning' if c.status == 'warn' else 'Notice')) }}">{{ _("ติดตั้งให้") if ours else (_("ผ่าน") if c.status == 'ok' else (_("ต้องแก้") if c.status == 'fail' else _("ควรดู"))) }}</span></td></tr>{% endif %}{% endfor %}</table></div>
+  </section>
+  </div>
+</section>
+
+{# 4 · สิ่งที่เจอ.AI ทำให้ — เส้นขั้นตอนแบบหน้าแรก #}
+<section class="mk-section" aria-labelledby="h-we">
+  <div class="mk-wrap mk-stack" style="gap:clamp(28px,4vw,44px)">
+    <div class="mk-head mk-center" data-reveal><h2 class="rp-h2" id="h-we">{{ _("สิ่งที่เจอ.AI ทำให้") }}</h2></div>
+    <ol class="mk-steps mk-steps-line">
+      {% for t, d in [(_("แก้สิ่งที่ขวางบอท"), _("ติดตั้งหน้า /geo, llms.txt และ sitemap สำหรับ AI บนโดเมนของคุณ แก้ robots, canonical และ index ให้ Google อ่านได้")),
+                       (_("คิดคำถามที่ลูกค้าถาม AI แล้วเขียนคำตอบให้"), _("วัดทุกสัปดาห์ว่าแบรนด์คุณโผล่ใน ChatGPT, Gemini, Perplexity และ Google AI หรือยัง แล้วเขียนคอนเทนต์ปิดช่องว่างให้อัตโนมัติ")),
+                       (_("รายงานผลจริงทุกเดือน"), _("ตัวเลขจาก Search Console และการถาม AI จริง ไม่ใช่ตัวเลขประมาณ"))] %}
+      <li data-reveal style="--d:{{ loop.index0 * 120 }}ms"><span class="mk-step-dot" aria-hidden="true"></span><span class="mk-step-n">0{{ loop.index }}</span><h3>{{ t }}</h3><p class="mk-muted">{{ d }}</p></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+{# 5 · ขอแผนแก้ / สถานะหลังส่ง — แถบใหญ่แบบหน้าแรก #}
+<section class="mk-wrap" style="padding-bottom:clamp(40px,6vw,72px)" id="plan" aria-labelledby="h-plan">
+  {% if sent %}
+    {% if replied or lead['status'] in ('replied', 'call', 'met', 'quoted') %}
+    <div class="rf-ok" role="status">{{ _("รับเรื่องแล้ว ทีมเจอ.AI จะติดต่อกลับเพื่อนัดคุย 30 นาทีภายในวันทำการนี้ พาดูผลตรวจของคุณและวางแผนที่เหมาะกับธุรกิจ") }}</div>
+    {% elif lead['status'] == 'won' %}
+    <div class="rf-ok" role="status">{{ _("คุณเป็นลูกค้าของเจอ.AI แล้ว เข้าสู่ระบบได้ที่") }} <a href="/login">/login</a></div>
+    {% elif lead['status'] == 'unsubscribed' %}
+    <div class="rf-ok" role="status">{{ _("เราบันทึกว่าคุณไม่ต้องการรับการติดต่อแล้ว") }}</div>
+    {% else %}
+    <div class="mk-stack" style="gap:16px">
+    <div class="rf-ok" role="status">{{ _("รับเรื่องแล้ว ทีมเจอ.AI จะส่งแผนแก้ให้ภายใน 1 วันทำการ ขอบคุณครับ") }}</div>
+    <div class="mk-dark mk-cta-band" data-reveal>
+      <div class="mk-stack" style="gap:14px">
+        <h2 id="h-plan" class="rp-h2">{{ _("นัดคุย 30 นาทีกับทีมเรา") }}</h2>
+        <p class="mk-muted">{{ _("ทีมเราจะพาดูผลตรวจนี้ทีละข้อ ตอบคำถาม และสรุปว่าควรแก้อะไรก่อน — ไม่มีค่าใช้จ่าย ราคาและขอบเขตงานสรุปให้หลังคุยกัน") }}</p>
+      </div>
+      <form method="post" action="/audit/{{ lead['token'] }}/reply" class="rf-form">
+        <input class="full" type="text" name="message" placeholder="{{ _("วันเวลาที่สะดวก หรือเรื่องที่อยากคุย (ไม่บังคับ)") }}" maxlength="500" aria-label="{{ _("วันเวลาที่สะดวก หรือเรื่องที่อยากคุย (ไม่บังคับ)") }}">
+        <input class="rf-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button class="mk-btn mk-btn-primary full" type="submit">{{ _("นัดคุย 30 นาทีกับทีมเรา") }}</button>
+      </form>
+    </div>
+    </div>
+    {% endif %}
+  {% else %}
+  <div class="mk-dark mk-cta-band" data-reveal>
+    <div class="mk-stack" style="gap:14px">
+      <span class="mk-eyebrow-pill">{{ _("ตรวจฟรี · ไม่ต้องสมัคร") }}</span>
+      <h2 id="h-plan" class="rp-h2">{{ _("ให้ทีมเจอ.AI ส่งแผนแก้ + ผลวัด AI 20 คำถามให้ฟรี") }}</h2>
+      <p class="mk-muted">{{ _("บอกช่องทางติดต่อ ระบบจะถาม ChatGPT 20 คำถามที่ลูกค้าของคุณถามจริงและเพิ่มผลไว้ในหน้านี้ แล้วเราส่งลำดับการแก้ให้ อยากคุยกับทีมเรากดนัดได้ในขั้นถัดไป ไม่ส่งซ้ำถ้าไม่ตอบ") }}</p>
+    </div>
+    <form method="post" action="/audit/{{ lead['token'] }}/contact" class="rf-form">
+      {% if error %}<div class="rf-err full" role="alert">{{ error|tr }}</div>{% endif %}
+      <input type="text" name="name" placeholder="{{ _("ชื่อ (ไม่บังคับ)") }}" aria-label="{{ _("ชื่อ (ไม่บังคับ)") }}" maxlength="120" autocomplete="name">
+      <input type="email" name="email" placeholder="{{ _("อีเมล") }}" aria-label="{{ _("อีเมล") }}" maxlength="160" autocomplete="email">
+      <input class="full" type="text" name="contact" placeholder="{{ _("LINE ID หรือเบอร์โทร (ถ้าไม่ใช้อีเมล)") }}" aria-label="{{ _("LINE ID หรือเบอร์โทร (ถ้าไม่ใช้อีเมล)") }}" maxlength="160">
+      <input class="rf-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="consent full"><input type="checkbox" name="consent" value="1"> <span>{{ _('ยินยอมให้เจอ.AI ติดต่อกลับเรื่องผลตรวจนี้ และเก็บช่องทางติดต่อไว้เพื่อการนี้เท่านั้น ยกเลิกได้ทุกเมื่อโดยตอบกลับว่า "ไม่รับ"') }}</span></label>
+      <button class="mk-btn mk-btn-primary full" type="submit">{{ _("ส่งแผนแก้ให้ฉัน") }}</button>
+    </form>
+  </div>
+  {% endif %}
+  <p class="rp-fine" style="margin-top:22px">{{ _("ข้อมูล ณ วันที่ตรวจ ใช้ประกอบการตัดสินใจ ไม่ใช่การรับประกันอันดับหรือผลลัพธ์") }} · {{ _("ตรวจใหม่ได้ที่") }} <a href="/audit" style="color:#fff">{{ _("ตรวจเว็บฟรี") }}</a> · {{ _("รายงานโดยเจอ.AI") }}</p>
+</section>
+<script>
+(function(){
+  var K=['ranking','ai','audit'], tabs=document.querySelectorAll('.rf-tabs button');
+  function show(t){ if(K.indexOf(t)<0) t='{{ "ranking" if deep else "audit" }}';
+    tabs.forEach(function(b){ var on=b.getAttribute('data-t')===t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on?'true':'false'); });
+    K.forEach(function(k){ document.getElementById('p-'+k).classList.toggle('on', k===t); }); }
+  tabs.forEach(function(b){ b.addEventListener('click', function(){ var t=b.getAttribute('data-t'); history.replaceState(null,'','#'+t); show(t); }); });
+  show(location.hash.slice(1));
+  var start={t:'{{ progress.tier1 }}', a:'{{ progress.ai }}'};
+  if(start.t==='running'||start.a==='running'){
+    var poll=function(){ fetch('/audit/{{ lead["token"] }}/progress',{cache:'no-store'}).then(function(r){return r.json();}).then(function(p){
+      if(p.tier1!==start.t||p.ai!==start.a){ location.reload(); } else { setTimeout(poll,5000); } }).catch(function(){ setTimeout(poll,10000); }); };
+    setTimeout(poll,5000);
+  }
+})();
+</script>
+{% endblock %}
+{% block actbar %}{% if not sent %}<div class="mk-actbar">{{ ui.button(_("ส่งแผนแก้ให้ฉัน"), href="#plan") }}</div>{% endif %}
+{# แชตขายตอบเป็นภาษาไทยเท่านั้น — แสดงเฉพาะหน้าไทย #}
+{% if chat_on() and ui_lang() == 'th' %}{% with chat_token = lead["token"] %}{% include "_chat_widget.html" %}{% endwith %}{% endif %}{% endblock %}
