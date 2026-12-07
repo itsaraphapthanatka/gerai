@@ -48,7 +48,13 @@ def lead_visible(t, lead) -> bool:
     if not can(t, "sales"):
         return False
     owner = lead["owner_staff_id"] if "owner_staff_id" in lead.keys() else None
-    return not scoped(t) or owner in (None, t["id"])
+    if not scoped(t):
+        return True
+    if owner is None and "partner_id" in lead.keys() and lead["partner_id"]:   # ลีดของตัวแทนขาย (flag sales_agents) = ไม่เห็น เว้นแต่เจ้าของมอบหมายให้
+        from . import agents
+        if agents.handles(lead):
+            return False
+    return owner in (None, t["id"])
 
 
 def staff_names() -> dict:

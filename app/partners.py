@@ -11,7 +11,7 @@ import json
 import re
 import secrets
 
-from . import db, office
+from . import agents, db, office
 
 SEGMENTS = ["รับทำเว็บไซต์", "บริษัทรับทำ SEO", "เอเจนซี่การตลาดออนไลน์", "รับทำเว็บ WordPress", "digital marketing agency"]
 DAILY_DEFAULT, DAILY_MAX = 5, 15
@@ -362,6 +362,8 @@ def accrue(receipt) -> int | None:
     """เรียกจากฝ่ายบัญชีทุกครั้งที่ออกใบเสร็จ"""
     from . import execs
     lead = db.get_lead(receipt["lead_id"]) if receipt["lead_id"] else None
+    if agents.handles(lead):                              # ตัวแทนขาย (flag sales_agents): ค่าคอม 2 ชั้นใน commission_lines แทน
+        return agents.accrue(receipt)
     if not lead or not lead["partner_id"] or db.commission_for_receipt(receipt["id"]):
         return None
     p = db.get_partner(lead["partner_id"])
@@ -381,6 +383,7 @@ def accrue(receipt) -> int | None:
 
 
 def void_for_receipt(receipt) -> None:
+    agents.void_for_receipt(receipt)                      # ค่าคอมตัวแทนทั้ง 2 ชั้น (ไม่มี = ไม่ทำอะไร)
     c = db.commission_for_receipt(receipt["id"])
     if c and c["status"] in ("pending", "approved"):
         db.update_commission(c["id"], status="void", note=f"{c['note'] or ''} · ใบเสร็จถูกยกเลิก")
@@ -388,7 +391,7 @@ def void_for_receipt(receipt) -> None:
 
 def approve_due(now: dt.datetime | None = None) -> int:
     now = now or dt.datetime.now()
-    n = 0
+    n = agents.approve_due(now)
     for c in db.list_commissions(status="pending"):
         r = db.get_acct_doc(c["receipt_id"]) if c["receipt_id"] else None
         if r and r["status"] == "void":

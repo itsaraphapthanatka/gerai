@@ -1,0 +1,800 @@
+"""ตัวแทนขายอิสระ (ฟรีแลนซ์) — ต่อยอดระบบพาร์ตเนอร์ (app/partners.py) · ทุกอย่างอยู่หลัง flag `sales_agents` (ปิด = แบบเดิม)
+
+· ตัวแทน = แถวใน partners ที่ kind='agent' · สมัคร → เจ้าของอนุมัติ (decision partner_apply เดิม) → ได้รหัส /p/<code> + หน้า /s/<slug>
+· หน้า sale page ของใครของมัน: ลิงก์แรกได้ (คุกกี้ jr_ref ไม่ถูกทับ · ลีดผูกครั้งแรกผ่าน partners.attribute เดิม) ล็อก 90 วัน
+· ค่าคอม 2 ชั้น (commission_lines): ชั้น 1 คนขาย · ชั้น 2 หัวหน้าทีมของคนขาย (จากยอดขายจริงเท่านั้น ไม่มีชั้น 3 ไม่มีค่าสมัคร)
+  ใบเสร็จถูกยกเลิก = โมฆะทั้งสองชั้น · รอพ้นช่วงคืนเงินก่อนถึงกำหนดจ่าย · จ่ายแล้วหัก ณ ที่จ่าย 3%
+· หัวหน้าทีมเห็นสรุปของลูกทีม (จำนวน/ยอด) ไม่เห็นชื่อเว็บ เบอร์ อีเมลลูกค้าของลูกทีม (PDPA)
+· แชตบอทบนหน้า sale page: บันทึกติด partner_id · แจ้งตัวแทนเจ้าของหน้า · เพดานข้อความต่อวันต่อหน้า (เกิน = ไม่เรียก AI)
+· อคาเดมี่: บทเรียน + แบบทดสอบ · บทบังคับ (กติกา/PDPA) ต้องผ่านก่อนหน้า sale page จะเปิด
+· ข้อความแนะนำตัวและรูปที่ตัวแทนแก้ ต้องรอผู้ดูแลอนุมัติก่อนขึ้นหน้า"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import io
+import json
+import re
+import secrets
+
+from . import db
+
+FLAG = "sales_agents"
+TEMPLATES = {"clean": "เรียบ อ่านง่าย", "story": "เล่าเรื่อง มีรูปใหญ่", "bold": "เด่น ตัวหนังสือใหญ่"}
+INDUSTRIES = {
+    "clinic": "คลินิก ความงาม สุขภาพ",
+    "food": "ร้านอาหาร คาเฟ่",
+    "hotel": "โรงแรม ที่พัก ท่องเที่ยว",
+    "property": "อสังหาฯ โรงงาน คลังสินค้า",
+    "education": "โรงเรียน คอร์สเรียน ติวเตอร์",
+    "pro": "บริการมืออาชีพ (กฎหมาย บัญชี ที่ปรึกษา)",
+    "shop": "ร้านค้าออนไลน์ สินค้า",
+    "home": "ช่าง รับเหมา บริการบ้าน",
+}
+INDUSTRY_LINK = {"property": "/solutions/industrial-property"}
+LINE_STATUS_TH = {"pending": "รอถึงกำหนด", "approved": "ถึงกำหนดจ่าย", "paid": "จ่ายแล้ว", "void": "ยกเลิก"}
+WHT_PCT = 3.0
+PHOTO_MAX = 2 * 1024 * 1024
+PHOTO_TYPES = {b"\x89PNG\r\n\x1a\n": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}
+DISCLOSURE = "ตัวแทนอิสระของเจอ.AI (ไม่ใช่พนักงาน) · ราคาและสัญญาออกโดยเจอ.AI เท่านั้น · ไม่มีการการันตีอันดับหรือผลลัพธ์"
+HOOKS = {"llm": None}                                 # เทสต์ฉีดโมเดลปลอมได้
+
+
+# ---------- ตั้งค่า ----------
+def on(request=None) -> bool:
+    from . import flags
+    return flags.active(FLAG, request)
+
+
+def _num(key: str, default: float) -> float:
+    try:
+        v = db.get_setting(key)
+        return float(v) if v not in (None, "") else default
+    except ValueError:
+        return default
+
+
+def lock_days() -> int:
+    return int(_num("agent_lock_days", 90))
+
+
+def agent_pct() -> float:
+    from . import partners
+    return _num("agent_pct", partners.pct())
+
+
+def override_pct() -> float:
+    return _num("agent_override_pct", 5)
+
+
+def override_mode() -> str:
+    """extra = บริษัทจ่ายชั้น 2 เพิ่ม (ค่าเริ่มต้น) · deduct = หักจากชั้น 1 ของลูกทีม"""
+    return "deduct" if db.get_setting("agent_override_mode") == "deduct" else "extra"
+
+
+def chat_daily() -> int:
+    return int(_num("agent_chat_daily", 40))
+
+
+def ai_daily() -> int:
+    return int(_num("agent_ai_daily", 20))
+
+
+def settings() -> dict:
+    return {"agent_pct": agent_pct(), "override_pct": override_pct(), "override_mode": override_mode(), "lock_days": lock_days(),
+            "chat_daily": chat_daily(), "ai_daily": ai_daily(), "wht": WHT_PCT}
+
+
+def save_settings(**kw) -> None:
+    lim = {"agent_pct": (0, 50), "agent_override_pct": (0, 20), "agent_lock_days": (7, 365), "agent_chat_daily": (0, 500), "agent_ai_daily": (0, 200)}
+    for k, (lo, hi) in lim.items():
+        v = kw.get(k)
+        if v not in (None, ""):
+            try:
+                db.set_setting(k, f"{max(lo, min(hi, float(v))):g}")
+            except ValueError:
+                pass
+    if kw.get("agent_override_mode") in ("extra", "deduct"):
+        db.set_setting("agent_override_mode", kw["agent_override_mode"])
+
+
+# ---------- ตัวแทน ----------
+def _get(p, k, default=None):
+    try:
+        return p[k] if k in p.keys() and p[k] is not None else default
+    except Exception:
+        return default
+
+
+def is_agent(p) -> bool:
+    return bool(p) and _get(p, "kind") == "agent"
+
+
+def name_of(p) -> str:
+    return _get(p, "display_name") or _get(p, "name") or _get(p, "company") or "ตัวแทน"
+
+
+def _slugify(name: str) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:24] or "agent"
+    for _ in range(30):
+        s = f"{base}-{secrets.randbelow(900) + 100}"
+        if not db.find_partner(slug=s):
+            return s
+    return secrets.token_hex(5)
+
+
+def by_slug(slug: str):
+    slug = (slug or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9-]{3,40}", slug):
+        return None
+    p = db.find_partner(slug=slug)
+    return p if is_agent(p) else None
+
+
+def by_invite(code: str):
+    code = (code or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", code):
+        return None
+    p = db.find_partner(invite_code=code)
+    return p if is_agent(p) and _get(p, "is_team_lead") and p["status"] == "active" else None
+
+
+def page_url(p) -> str:
+    from . import partners
+    return f"{partners._base()}/s/{p['slug']}"
+
+
+def dash_url(p) -> str:
+    from . import partners
+    return f"{partners._base()}/agent/{p['token']}"
+
+
+def apply(name: str, email: str, phone: str, line_id: str = "", industries: list[str] | None = None, team_code: str = "",
+          note: str = "") -> tuple[str, int | None]:
+    """สมัครเป็นตัวแทน (ตรง หรือผ่านลิงก์ชวนของหัวหน้าทีม) → เจ้าของอนุมัติทุกคน · คืน (ข้อผิดพลาด, decision id)"""
+    from . import partners
+    lead = by_invite(team_code) if team_code else None
+    if team_code and not lead:
+        return "ลิงก์ชวนนี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากหัวหน้าทีม", None
+    err, did = partners.apply(name, "", email, phone, "", "", src=("ชวนโดยหัวหน้าทีม " + name_of(lead)) if lead else "สมัครตัวแทนขาย")
+    if err:
+        return err, None
+    p = db.find_partner(email=(email or "").strip().lower())
+    inds = [i for i in (industries or []) if i in INDUSTRIES][:3]
+    db.update_partner(p["id"], kind="agent", slug=_get(p, "slug") or _slugify(name if re.search(r"[A-Za-z0-9]", name or "") else (email or "").split("@")[0]), line_id=(line_id or "").strip()[:60] or None,
+                      display_name=(name or "").strip()[:80], template=_get(p, "template") or "clean", industries=",".join(inds) or None,
+                      **({"team_lead_id": lead["id"]} if lead else {}))
+    if did:
+        d = db.get_decision(did)
+        extra = f"\nสมัครเป็นตัวแทนขาย (ฟรีแลนซ์)" + (f" · ทีมของ {name_of(lead)}" if lead else "") + (f"\nหมายเหตุ: {note[:300]}" if note else "")
+        if d is not None:
+            with db.get_conn() as c:
+                c.execute(db.q("UPDATE decisions SET title=?, proposal=? WHERE id=?"),
+                          (f"รับตัวแทนขาย {name.strip()[:60]}", (d["proposal"] or "") + extra, did))
+    return "", did
+
+
+def set_team_lead(pid: int, on_: bool, who: str) -> str:
+    p = db.get_partner(pid)
+    if not is_agent(p):
+        return "ไม่ใช่ตัวแทน"
+    if on_ and _get(p, "team_lead_id"):
+        return "ลูกทีมเป็นหัวหน้าทีมซ้อนไม่ได้ (ไม่เกิน 2 ชั้น) — ย้ายออกจากทีมเดิมก่อน"
+    db.update_partner(pid, is_team_lead=1 if on_ else 0, invite_code=_get(p, "invite_code") or secrets.token_urlsafe(9))
+    from . import partners
+    partners._record(pid, ("ตั้งเป็นหัวหน้าทีม" if on_ else "ยกเลิกหัวหน้าทีม") + f" ({who})")
+    return "ตั้งเป็นหัวหน้าทีมแล้ว" if on_ else "ยกเลิกหัวหน้าทีมแล้ว"
+
+
+def move_member(pid: int, lead_id: int | None, who: str) -> str:
+    p = db.get_partner(pid)
+    lead = db.get_partner(lead_id) if lead_id else None
+    if not is_agent(p):
+        return "ไม่ใช่ตัวแทน"
+    if lead is not None and (not is_agent(lead) or not _get(lead, "is_team_lead") or lead["id"] == pid):
+        return "ย้ายไปได้เฉพาะหัวหน้าทีม"
+    if lead is not None and _get(p, "is_team_lead"):
+        return "หัวหน้าทีมเป็นลูกทีมของคนอื่นไม่ได้ (ไม่เกิน 2 ชั้น)"
+    db.update_partner(pid, team_lead_id=lead["id"] if lead else None)
+    from . import partners
+    partners._record(pid, f"ย้ายทีม → {name_of(lead) if lead else 'ไม่มีทีม'} ({who})")
+    return "ย้ายทีมแล้ว"
+
+
+def members(p) -> list:
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM partners WHERE team_lead_id=? AND kind='agent' ORDER BY id"), (p["id"],)).fetchall()
+
+
+def list_agents() -> list:
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM partners WHERE kind='agent' ORDER BY id DESC")).fetchall()
+
+
+# ---------- โปรไฟล์ + อนุมัติข้อความ/รูป ----------
+def update_profile(p, display_name: str = "", phone: str | None = None, line_id: str | None = None, bio: str = "", template: str = "",
+                   industries: list[str] | None = None) -> str:
+    """None = ไม่แก้ช่องนั้น · ฟอร์มแดชบอร์ดส่งทุกช่อง (ว่าง = ลบเบอร์/LINE)"""
+    from . import partners
+    f = {}
+    if display_name.strip():
+        f["display_name"] = display_name.strip()[:80]
+    if phone is not None:
+        f["phone"] = re.sub(r"[^0-9+\- ]", "", phone)[:20] or None
+    if line_id is not None:
+        f["line_id"] = re.sub(r"[^A-Za-z0-9@._\-]", "", line_id)[:40] or None
+    if template in TEMPLATES:
+        f["template"] = template
+    if industries is not None:
+        f["industries"] = ",".join([i for i in industries if i in INDUSTRIES][:3]) or None
+    bio = (bio or "").strip()[:600]
+    msg = "บันทึกแล้ว"
+    if bio and bio != (_get(p, "bio") or ""):
+        if partners.FORBIDDEN.search(bio):
+            return "ข้อความมีคำที่ห้ามใช้ (การันตี/อันดับ 1/100%) — แก้แล้วส่งใหม่"
+        f.update(bio_pending=bio, bio_status="pending")
+        msg = "บันทึกแล้ว · ข้อความแนะนำตัวรอผู้ดูแลอนุมัติก่อนขึ้นหน้า"
+    db.update_partner(p["id"], **f)
+    return msg
+
+
+def save_photo(p, data: bytes) -> str:
+    if not data:
+        return "ยังไม่ได้เลือกรูป"
+    if len(data) > PHOTO_MAX:
+        return "รูปใหญ่เกิน 2 MB"
+    ext = next((e for sig, e in PHOTO_TYPES.items() if data.startswith(sig)), None)
+    if ext == "webp" and data[8:12] != b"WEBP":
+        ext = None
+    if not ext:
+        return "รองรับเฉพาะ JPG PNG WEBP"
+    from pathlib import Path
+    d = Path(__file__).resolve().parent / "static" / "gen" / "agents"
+    d.mkdir(parents=True, exist_ok=True)
+    name = f"{secrets.token_hex(10)}.{ext}"
+    (d / name).write_bytes(data)
+    db.update_partner(p["id"], photo_pending=f"/static/gen/agents/{name}")
+    return "อัปโหลดแล้ว · รูปรอผู้ดูแลอนุมัติก่อนขึ้นหน้า"
+
+
+def review(pid: int, what: str, ok: bool, who: str) -> str:
+    from . import partners
+    p = db.get_partner(pid)
+    if not is_agent(p):
+        return "ไม่ใช่ตัวแทน"
+    if what == "bio" and _get(p, "bio_pending"):
+        db.update_partner(pid, **({"bio": p["bio_pending"]} if ok else {}), bio_pending=None, bio_status="approved" if ok else "rejected")
+    elif what == "photo" and _get(p, "photo_pending"):
+        db.update_partner(pid, **({"photo": p["photo_pending"]} if ok else {}), photo_pending=None)
+    else:
+        return "ไม่มีรายการรออนุมัติ"
+    partners._record(pid, f"{'อนุมัติ' if ok else 'ไม่อนุมัติ'}{'ข้อความแนะนำตัว' if what == 'bio' else 'รูป'} ({who})")
+    return "อนุมัติแล้ว" if ok else "ไม่อนุมัติ — แจ้งตัวแทนให้แก้"
+
+
+def pending_reviews() -> list:
+    return [p for p in list_agents() if _get(p, "bio_pending") or _get(p, "photo_pending")]
+
+
+# ---------- หน้า sale page ----------
+def live(p) -> bool:
+    """หน้าเปิดให้ลูกค้าเห็นได้: ตัวแทนที่อนุมัติแล้ว + ผ่านบทบังคับในอคาเดมี่"""
+    return is_agent(p) and p["status"] == "active" and gate_passed(p["id"])
+
+
+def first_ref(cookie_code: str):
+    """ลิงก์แรกได้: คุกกี้เดิมยังชี้พาร์ตเนอร์/ตัวแทนที่ active อยู่ = ไม่ทับ"""
+    if not cookie_code:
+        return None
+    p = db.find_partner(code=cookie_code)
+    return p if p and p["status"] == "active" else None
+
+
+def page_ctx(p) -> dict:
+    inds = [i for i in (_get(p, "industries") or "").split(",") if i in INDUSTRIES]
+    return {"agent": p, "name": name_of(p), "photo": _get(p, "photo"), "bio": _get(p, "bio") if _get(p, "bio_status") in ("approved", None) else None,
+            "line_id": _get(p, "line_id"), "phone": _get(p, "phone"), "template": _get(p, "template") if _get(p, "template") in TEMPLATES else "clean",
+            "industries": [{"key": i, "label": INDUSTRIES[i], "href": INDUSTRY_LINK.get(i)} for i in inds], "disclosure": DISCLOSURE,
+            "code": p["code"]}
+
+
+# ---------- ลีดของใครของมัน ----------
+def own_leads(p) -> list:
+    return db.leads_of_partner(p["id"])
+
+
+def lead_is_agents(lead) -> bool:
+    """ลีดนี้เป็นของตัวแทนขาย (ฝ่ายขายภายในไม่เห็น เว้นแต่ได้รับมอบหมาย)"""
+    pid = _get(lead, "partner_id")
+    return bool(pid) and is_agent(db.get_partner(pid))
+
+
+def transfer_lead(lead_id: int, to_pid: int | None, reason: str, who: str) -> str:
+    """ผู้จัดการโอนลีดระหว่างตัวแทน (ต้องมีเหตุผล · บันทึกในประวัติลีด)"""
+    lead = db.get_lead(lead_id)
+    to = db.get_partner(to_pid) if to_pid else None
+    if not lead:
+        return "ไม่พบลีด"
+    if len((reason or "").strip()) < 5:
+        return "ใส่เหตุผลการโอน"
+    if to is not None and (not is_agent(to) or to["status"] != "active"):
+        return "โอนได้เฉพาะตัวแทนที่ใช้งานอยู่"
+    old = db.get_partner(lead["partner_id"]) if lead["partner_id"] else None
+    db.update_lead(lead_id, partner_id=to["id"] if to else None)
+    db.add_lead_event(lead_id, "partner_ref", f"โอนลีดจาก {name_of(old) if old else '—'} → {name_of(to) if to else 'ไม่มีตัวแทน'} · เหตุผล: {reason.strip()[:200]}", who)
+    return "โอนลีดแล้ว"
+
+
+def _receipts(lead_ids: list[int]) -> float:
+    tot = 0.0
+    for lid in lead_ids:
+        tot += sum(float(r["subtotal"] or 0) for r in db.list_acct_docs("receipt", lead_id=lid, limit=500) if r["status"] != "void")
+    return round(tot, 2)
+
+
+def team_summary(p) -> list[dict]:
+    """มุมมองหัวหน้าทีม: ตัวเลขของลูกทีมแต่ละคน · ไม่มีชื่อเว็บ เบอร์ อีเมลลูกค้า"""
+    out = []
+    for m in members(p):
+        ls = own_leads(m)
+        ln = lines(m["id"], level=1)
+        out.append({"name": name_of(m), "status": m["status"], "leads": len(ls), "won": sum(1 for l in ls if l["status"] == "won"),
+                    "sales": _receipts([l["id"] for l in ls]), "commission": round(sum(x["amount"] for x in ln if x["status"] != "void"), 2),
+                    "gate": gate_passed(m["id"]), "chats": chat_count(m["id"])})
+    return out
+
+
+# ---------- ค่าคอม 2 ชั้น ----------
+def handles(lead) -> bool:
+    """ใบเสร็จของลีดนี้คิดค่าคอมแบบตัวแทน (flag เปิดสำหรับทุกคน + ลีดผูกกับตัวแทน)"""
+    from . import flags
+    return flags.enabled(FLAG) and lead is not None and lead_is_agents(lead)
+
+
+def _add_line(**f) -> int:
+    cols = ["created_at"] + list(f)
+    with db.get_conn() as c:
+        cur = c.execute(db.q(f"INSERT INTO commission_lines({','.join(cols)}) VALUES({','.join('?' * len(cols))}) RETURNING id"),
+                        tuple([db.now()] + list(f.values())))
+        return cur.fetchone()["id"]
+
+
+def lines(pid: int | None = None, status: str | None = None, level: int | None = None, receipt_id: int | None = None) -> list:
+    sql, args = "SELECT * FROM commission_lines WHERE 1=1", []
+    for col, v in (("partner_id", pid), ("status", status), ("level", level), ("receipt_id", receipt_id)):
+        if v is not None:
+            sql += f" AND {col}=?"
+            args.append(v)
+    with db.get_conn() as c:
+        return c.execute(db.q(sql + " ORDER BY id DESC"), tuple(args)).fetchall()
+
+
+def _set_line(lid: int, **f) -> None:
+    with db.get_conn() as c:
+        c.execute(db.q(f"UPDATE commission_lines SET {', '.join(f'{k}=?' for k in f)} WHERE id=?"), tuple(f.values()) + (lid,))
+
+
+def accrue(receipt) -> int | None:
+    """ใบเสร็จ 1 ใบ → ชั้น 1 (คนขาย) + ชั้น 2 (หัวหน้าทีมของคนขาย ถ้ามี) · ซ้ำไม่ได้ · พ้นช่วงเดือนแรก ๆ = ไม่มี"""
+    from . import execs, partners
+    lead = db.get_lead(receipt["lead_id"]) if receipt["lead_id"] else None
+    if not lead or not lead["partner_id"] or lines(receipt_id=receipt["id"]):
+        return None
+    p = db.get_partner(lead["partner_id"])
+    if not is_agent(p) or p["status"] not in ("active", "paused"):
+        return None
+    first = [r for r in db.list_acct_docs("receipt", lead_id=lead["id"], limit=500) if r["status"] != "void"]
+    start = min((r["created_at"] for r in first), default=receipt["created_at"])
+    if (dt.datetime.fromisoformat(receipt["created_at"][:19]) - dt.datetime.fromisoformat(start[:19])).days > partners.months() * 31:
+        return None
+    base = float(receipt["subtotal"])
+    eligible = (dt.datetime.fromisoformat(receipt["created_at"][:19]) + dt.timedelta(days=int(execs.MANDATE["refund_days"]))).isoformat(timespec="seconds")
+    l1_pct, l2_pct = agent_pct(), override_pct()
+    tl = db.get_partner(_get(p, "team_lead_id")) if _get(p, "team_lead_id") else None
+    if tl is not None and (not is_agent(tl) or tl["status"] not in ("active", "paused") or tl["id"] == p["id"]):
+        tl = None
+    if tl is not None and override_mode() == "deduct":
+        l1_pct = max(0.0, l1_pct - l2_pct)
+    common = dict(receipt_id=receipt["id"], lead_id=lead["id"], base=base, status="pending", eligible_at=eligible, note=receipt["number"])
+    lid = _add_line(partner_id=p["id"], level=1, pct=l1_pct, amount=round(base * l1_pct / 100, 2), **common)
+    partners._record(p["id"], f"ค่าคอมชั้น 1 {base * l1_pct / 100:,.2f} บาท ({receipt['number']})")
+    if tl is not None and l2_pct > 0:
+        _add_line(partner_id=tl["id"], level=2, pct=l2_pct, amount=round(base * l2_pct / 100, 2), **common)
+        partners._record(tl["id"], f"ค่าคอมชั้น 2 (ทีม) {base * l2_pct / 100:,.2f} บาท จากยอดขายของ {name_of(p)} ({receipt['number']})")
+    return lid
+
+
+def void_for_receipt(receipt) -> int:
+    n = 0
+    for x in lines(receipt_id=receipt["id"]):
+        if x["status"] in ("pending", "approved"):
+            _set_line(x["id"], status="void", note=f"{x['note'] or ''} · ใบเสร็จถูกยกเลิก")
+            n += 1
+    return n
+
+
+def approve_due(now: dt.datetime | None = None) -> int:
+    now = now or dt.datetime.now()
+    n = 0
+    for x in lines(status="pending"):
+        r = db.get_acct_doc(x["receipt_id"]) if x["receipt_id"] else None
+        if r and r["status"] == "void":
+            _set_line(x["id"], status="void")
+            continue
+        if x["eligible_at"] and dt.datetime.fromisoformat(x["eligible_at"][:19]) <= now:
+            _set_line(x["id"], status="approved")
+            n += 1
+    return n
+
+
+def totals(pid: int) -> dict:
+    ls = lines(pid)
+    s = lambda st, lv=None: round(sum(x["amount"] for x in ls if x["status"] == st and (lv is None or x["level"] == lv)), 2)
+    due = s("approved")
+    return {"pending": s("pending"), "approved": due, "paid": s("paid"), "l1": s("approved", 1) + s("pending", 1) + s("paid", 1),
+            "l2": s("approved", 2) + s("pending", 2) + s("paid", 2), "due_wht": round(due * WHT_PCT / 100, 2),
+            "due_net": round(due - due * WHT_PCT / 100, 2)}
+
+
+def mark_paid(pid: int, who: str) -> str:
+    from . import partners
+    due = lines(pid, "approved")
+    if not due:
+        return "ไม่มีค่าคอมที่ถึงกำหนดจ่าย"
+    gross = round(sum(x["amount"] for x in due), 2)
+    for x in due:
+        _set_line(x["id"], status="paid", paid_at=db.now(), wht=round(x["amount"] * WHT_PCT / 100, 2))
+    wht = round(gross * WHT_PCT / 100, 2)
+    partners._record(pid, f"จ่ายค่าคอม {gross:,.2f} บาท หัก ณ ที่จ่าย {wht:,.2f} โอนสุทธิ {gross - wht:,.2f} ({len(due)} รายการ) โดย {who}")
+    return f"บันทึกจ่ายแล้ว: ค่าคอม {gross:,.2f} · หัก ณ ที่จ่าย {WHT_PCT:g}% {wht:,.2f} · โอนสุทธิ {gross - wht:,.2f} บาท"
+
+
+# ---------- แชตบอทของใครของมัน ----------
+def chat_count(pid: int, since: str | None = None) -> int:
+    with db.get_conn() as c:
+        if since:
+            return c.execute(db.q("SELECT COUNT(*) AS n FROM sales_chats WHERE partner_id=? AND created_at>=?"), (pid, since)).fetchone()["n"]
+        return c.execute(db.q("SELECT COUNT(*) AS n FROM sales_chats WHERE partner_id=?"), (pid,)).fetchone()["n"]
+
+
+def chats_of(pid: int, limit: int = 100) -> list:
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM sales_chats WHERE partner_id=? ORDER BY id DESC LIMIT ?"), (pid, limit)).fetchall()
+
+
+def _today() -> str:
+    return dt.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+
+
+def agent_facts(p) -> list[str]:
+    inds = [INDUSTRIES[i] for i in (_get(p, "industries") or "").split(",") if i in INDUSTRIES]
+    f = [f"คุณกำลังคุยแทน {name_of(p)} ตัวแทนอิสระของเจอ.AI (ไม่ใช่พนักงาน) — ราคาและสัญญาออกโดยเจอ.AI",
+         f"ติดต่อ {name_of(p)} ได้ที่" + (f" LINE {p['line_id']}" if _get(p, "line_id") else "") + (f" โทร {p['phone']}" if _get(p, "phone") else "")
+         + ("" if (_get(p, "line_id") or _get(p, "phone")) else " ช่องทางบนหน้านี้")]
+    if inds:
+        f.append(f"{name_of(p)} ดูแลธุรกิจกลุ่ม: " + " · ".join(inds))
+    if _get(p, "bio") and _get(p, "bio_status") in ("approved", None):
+        f.append(f"แนะนำตัว: {p['bio'][:300]}")
+    return f
+
+
+def handoff_text(p) -> str:
+    how = (f" ทาง LINE {p['line_id']}" if _get(p, "line_id") else "") + (f" หรือโทร {p['phone']}" if _get(p, "phone") else "")
+    return f"รับเรื่องแล้วครับ {name_of(p)} จะติดต่อกลับเร็วที่สุด" + (f" หรือทักได้เลย{how}" if how else "") + " · ทิ้งเบอร์หรือ LINE ไว้ในช่องด้านล่างก็ได้ครับ"
+
+
+def chat(p, visitor: str, text: str, llm=None) -> dict:
+    """คำถามจากหน้า sale page ของตัวแทน p → คำตอบ (ในนามผู้ช่วยของตัวแทน) · บันทึกติด partner_id · แจ้งตัวแทนเจ้าของหน้า
+    · เกินเพดานต่อวันของหน้านี้ = ไม่เรียก AI ชี้ไปช่องทางของตัวแทนแทน"""
+    from . import salesbot
+    q = (text or "").strip()[:1000]
+    if not q:
+        return {"answer": "", "id": None}
+    if chat_count(p["id"], _today()) >= chat_daily():
+        return {"answer": f"วันนี้ผู้ช่วยตอบครบโควตาแล้วครับ ทัก {name_of(p)} โดยตรงได้เลย" + (f" LINE {p['line_id']}" if _get(p, "line_id") else "")
+                + (f" โทร {p['phone']}" if _get(p, "phone") else ""), "id": None, "limited": True}
+    res = salesbot.answer(q, None, "web", llm or HOOKS["llm"], lang="th", add_call=False, agent=p)
+    if res.get("intent") and not res.get("escalate"):
+        res = {**res, "escalate": salesbot.WANTS_CALL}
+    with db.get_conn() as c:
+        cid = c.execute(db.q("INSERT INTO sales_chats(created_at,channel,user_ref,lead_id,question,answer,escalated,reason,source,lang,partner_id) "
+                             "VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING id"),
+                        (db.now(), "agent", (visitor or "")[:120], None, q, res["answer"][:2000], 1 if res.get("escalate") else 0,
+                         (res.get("escalate") or "")[:200], res.get("source") or "", "th", p["id"])).fetchone()["id"]
+    if res.get("escalate"):
+        _notify_agent(p, f"💬 ลูกค้าบนหน้าของคุณ{'อยากคุย' if res['escalate'] in (salesbot.WANTS_HUMAN, salesbot.WANTS_CALL) else 'ถามเรื่องที่ต้องให้คุณตอบ (' + res['escalate'] + ')'}: {q[:160]}")
+        if res["escalate"] not in (salesbot.WANTS_HUMAN, salesbot.WANTS_CALL):
+            from . import pipeline                                    # ราคาพิเศษ สัญญา ร้องเรียน → เจ้าของรู้ด้วย
+            pipeline.alert_admins(f"💬 ลูกค้าบนหน้าตัวแทน {name_of(p)} ถาม ({res['escalate']}): {q[:160]}", f"/admin/sales-agents/{p['id']}", "lead")
+    return {"answer": res["answer"], "id": cid, "escalate": res.get("escalate")}
+
+
+def chat_contact(p, chat_id: int, contact: str) -> bool:
+    """ผู้เยี่ยมชมทิ้งช่องทางติดต่อ → แจ้งตัวแทนเจ้าของหน้าเท่านั้น (แชตของหน้าอื่นแก้ไม่ได้)"""
+    contact = (contact or "").strip()[:200]
+    with db.get_conn() as c:
+        row = c.execute(db.q("SELECT * FROM sales_chats WHERE id=?"), (chat_id,)).fetchone()
+        if not row or row["partner_id"] != p["id"] or not contact:
+            return False
+        c.execute(db.q("UPDATE sales_chats SET contact=? WHERE id=?"), (contact, chat_id))
+    _notify_agent(p, f"📇 ลูกค้าบนหน้าของคุณทิ้งช่องทางติดต่อ: {contact} · คำถาม: {row['question'][:120]}")
+    return True
+
+
+NOTIFY = []                                          # เทสต์อ่านได้ว่าแจ้งใคร
+
+
+def _notify_agent(p, text: str) -> None:
+    from . import partners, mailer
+    partners._record(p["id"], text)
+    NOTIFY.append((p["id"], text))
+    try:
+        if p["email"] and mailer.is_deliverable(p["email"]) and mailer.config():
+            mailer.send_plain(p["email"], "เจอ.AI: มีลูกค้าทักจากหน้าของคุณ", f"{text}\n\nดูในแดชบอร์ด: {dash_url(p)}")
+    except Exception:
+        pass
+
+
+# ---------- อคาเดมี่ ----------
+RULES_QUIZ = [
+    {"q": "ลูกค้าถามว่า \"ทำแล้วติดอันดับ 1 ใน ChatGPT ไหม\" ควรตอบอย่างไร",
+     "options": ["การันตีติดแน่นภายใน 30 วัน", "บอกว่าไม่มีใครการันตีได้ แต่เราวัดผลให้เห็นทุกสัปดาห์จากการถาม AI จริง", "บอกว่าถ้าจ่ายรายปีจะการันตีให้"],
+     "answer": 1},
+    {"q": "ข้อใดทำได้ตาม PDPA",
+     "options": ["ซื้อรายชื่ออีเมลมาส่งข้อเสนอ", "ส่งชื่อลูกค้าเข้าระบบเฉพาะคนที่ยินยอมให้ติดต่อแล้ว", "แชร์เบอร์ลูกค้าให้เพื่อนตัวแทนช่วยโทร"],
+     "answer": 1},
+    {"q": "ใครเป็นคนออกใบเสนอราคาและสัญญา",
+     "options": ["ตัวแทนตั้งราคาเองได้", "หัวหน้าทีม", "เจอ.AI เท่านั้น ตัวแทนส่งต่อให้ทีม"],
+     "answer": 2},
+    {"q": "ค่าคอมของหัวหน้าทีมมาจากอะไร",
+     "options": ["ค่าสมัครของลูกทีม", "ยอดขายจริงของลูกทีมเท่านั้น", "จำนวนคนที่ชวนเข้าทีม"],
+     "answer": 1},
+]
+SEED = [
+    (1, "GEO คืออะไร ทำไมธุรกิจต้องสนใจ", "ลูกค้าเริ่มถาม ChatGPT, Gemini และ Google AI ก่อนเลือกร้าน · AI แนะนำได้เมื่อเว็บบอกชัดว่าทำอะไร ที่ไหน เหมาะกับใคร · อธิบายด้วยภาษาลูกค้า ไม่ใช้ศัพท์เทคนิค", None, 0),
+    (2, "เลือกอุตสาหกรรมที่จะโฟกัส", "เลือก 1–3 กลุ่มที่คุณรู้จักคนเยอะและเข้าใจปัญหา · หน้า sale page และผู้ช่วยแชตจะปรับตามกลุ่มที่เลือก · เริ่มจากกลุ่มที่ลูกค้าค้นหาก่อนซื้อ เช่น คลินิก ที่พัก บริการมืออาชีพ", None, 0),
+    (3, "หาลูกค้าและทำตลาด", "โพสต์ความรู้สั้น ๆ ในโซเชียลพร้อมลิงก์ตรวจเว็บฟรีของคุณ · ทักคนที่รู้จักก่อน · ห้ามสแปม ห้ามซื้อรายชื่อ · ใช้คลังสื่อและ AI ช่วยร่างในหน้าเครื่องมือ", None, 0),
+    (4, "ใช้รายงานตรวจเว็บเปิดบทสนทนา", "ให้ลูกค้าตรวจเว็บผ่านลิงก์ของคุณ · อ่านหน้า \"สิ่งที่เราเห็นจากการตรวจ\" ให้ฟังใน 5 นาที · ชี้ 2–3 ข้อที่แก้ได้เร็ว · ชวนกดขอแผนแก้ฟรี", None, 0),
+    (5, "ตอบข้อโต้แย้งที่เจอบ่อย", "\"แพง\" → เทียบกับค่าโฆษณาที่จ่ายทุกเดือน · \"ยังไม่จำเป็น\" → ชวนดูรายงานว่าคู่แข่งโผล่ใน AI แล้วหรือยัง · \"เคยทำ SEO แล้ว\" → GEO ต่อยอด ไม่ทับกัน · ห้ามสัญญาผลลัพธ์", None, 0),
+    (6, "ปิดการขาย", "ขอนัดคุย 30 นาทีกับทีมเจอ.AI · ส่งต่อทีมทำใบเสนอราคาตามขอบเขตงาน · ติดตามภายใน 3 วัน · ค่าคอมเกิดเมื่อลูกค้าชำระและพ้นช่วงคืนเงิน", None, 0),
+    (7, "กติกา จริยธรรม PDPA ค่าคอมและภาษี (บทบังคับ)", "ห้ามการันตีอันดับ/ผลลัพธ์ · ส่งข้อมูลลูกค้าเฉพาะที่ยินยอม · ราคาและสัญญาออกโดยเจอ.AI · ค่าคอมจากยอดขายจริงเท่านั้น ไม่มีค่าสมัคร · หัก ณ ที่จ่าย 3% ทุกครั้งที่จ่าย · ต้องตอบถูกทุกข้อจึงเปิดหน้า sale page ได้", RULES_QUIZ, 1),
+]
+
+
+def seed_academy() -> int:
+    with db.get_conn() as c:
+        if c.execute(db.q("SELECT COUNT(*) AS n FROM academy_lessons")).fetchone()["n"]:
+            return 0
+        for m, title, summary, quiz, req in SEED:
+            c.execute(db.q("INSERT INTO academy_lessons(created_at,module,ord,title,summary,quiz_json,required,published) VALUES(?,?,?,?,?,?,?,1)"),
+                      (db.now(), m, 0, title, summary, json.dumps(quiz, ensure_ascii=False) if quiz else None, req))
+    return len(SEED)
+
+
+def lessons(published_only: bool = True) -> list:
+    seed_academy()
+    with db.get_conn() as c:
+        sql = "SELECT * FROM academy_lessons" + (" WHERE published=1" if published_only else "") + " ORDER BY module, ord, id"
+        return c.execute(db.q(sql)).fetchall()
+
+
+def lesson(lid: int):
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM academy_lessons WHERE id=?"), (lid,)).fetchone()
+
+
+def quiz_of(l) -> list:
+    try:
+        return json.loads(l["quiz_json"]) if l and l["quiz_json"] else []
+    except ValueError:
+        return []
+
+
+def progress(pid: int) -> dict:
+    with db.get_conn() as c:
+        return {r["lesson_id"]: r for r in c.execute(db.q("SELECT * FROM academy_progress WHERE partner_id=?"), (pid,)).fetchall()}
+
+
+def _set_progress(pid: int, lid: int, passed: bool, score: int | None) -> None:
+    with db.get_conn() as c:
+        row = c.execute(db.q("SELECT id, passed FROM academy_progress WHERE partner_id=? AND lesson_id=?"), (pid, lid)).fetchone()
+        if row:
+            if not row["passed"]:                                   # ผ่านแล้วไม่ถอยกลับ
+                c.execute(db.q("UPDATE academy_progress SET passed=?, score=?, at=? WHERE id=?"), (1 if passed else 0, score, db.now(), row["id"]))
+        else:
+            c.execute(db.q("INSERT INTO academy_progress(partner_id,lesson_id,passed,score,at) VALUES(?,?,?,?,?)"),
+                      (pid, lid, 1 if passed else 0, score, db.now()))
+
+
+def submit_lesson(pid: int, lid: int, answers: list[int] | None = None) -> tuple[bool, int, int]:
+    """บทไม่มีแบบทดสอบ = กดเรียนจบได้ · มีแบบทดสอบ = ต้องถูกทุกข้อ · คืน (ผ่าน, ถูก, ทั้งหมด)"""
+    l = lesson(lid)
+    if not l or not l["published"]:
+        return False, 0, 0
+    qz = quiz_of(l)
+    if not qz:
+        _set_progress(pid, lid, True, None)
+        return True, 0, 0
+    answers = list(answers or [])
+    right = sum(1 for i, q in enumerate(qz) if i < len(answers) and answers[i] == q.get("answer"))
+    ok = right == len(qz)
+    _set_progress(pid, lid, ok, right)
+    return ok, right, len(qz)
+
+
+def gate_passed(pid: int) -> bool:
+    req = [l["id"] for l in lessons() if l["required"]]
+    pr = progress(pid)
+    return all(pr.get(i) is not None and pr[i]["passed"] for i in req)
+
+
+def course_view(pid: int) -> dict:
+    ls, pr = lessons(), progress(pid)
+    rows = [{"l": l, "done": bool(pr.get(l["id"]) and pr[l["id"]]["passed"]), "quiz": bool(l["quiz_json"])} for l in ls]
+    done = sum(1 for r in rows if r["done"])
+    return {"rows": rows, "done": done, "total": len(rows), "gate": gate_passed(pid), "certified": bool(rows) and done == len(rows)}
+
+
+def embed_url(url: str | None) -> str | None:
+    """ฝังได้เฉพาะ YouTube / Vimeo (แปลงเป็น URL สำหรับ iframe) · อย่างอื่น = ไม่ฝัง"""
+    u = (url or "").strip()
+    m = re.match(r"https://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/)([A-Za-z0-9_-]{6,20})", u)
+    if m:
+        return f"https://www.youtube-nocookie.com/embed/{m.group(1)}"
+    m = re.match(r"https://(?:www\.|player\.)?vimeo\.com/(?:video/)?(\d{5,12})", u)
+    if m:
+        return f"https://player.vimeo.com/video/{m.group(1)}"
+    return None
+
+
+def save_lesson(lid: int | None, module: int, title: str, video_url: str, summary: str, quiz_text: str, required: bool, published: bool) -> str:
+    """quiz_text: ข้อละบรรทัด `คำถาม | ตัวเลือก1 | *ตัวเลือกถูก | ตัวเลือก3` (ดอกจัน = ข้อถูก) · ว่าง = ไม่มีแบบทดสอบ"""
+    title = (title or "").strip()[:160]
+    if not title:
+        return "ใส่ชื่อบทเรียน"
+    if video_url.strip() and not embed_url(video_url):
+        return "วิดีโอต้องเป็นลิงก์ YouTube หรือ Vimeo (https)"
+    quiz = []
+    for line in (quiz_text or "").splitlines():
+        parts = [x.strip() for x in line.split("|") if x.strip()]
+        if len(parts) < 3:
+            continue
+        opts = [o.lstrip("*").strip() for o in parts[1:]]
+        ans = next((i for i, o in enumerate(parts[1:]) if o.startswith("*")), None)
+        if ans is None:
+            return f"ข้อ \"{parts[0][:40]}\" ยังไม่ได้ใส่ * หน้าตัวเลือกที่ถูก"
+        quiz.append({"q": parts[0], "options": opts, "answer": ans})
+    vals = (int(module or 1), title, video_url.strip() or None, (summary or "").strip()[:4000], json.dumps(quiz, ensure_ascii=False) if quiz else None,
+            1 if required else 0, 1 if published else 0)
+    with db.get_conn() as c:
+        if lid:
+            c.execute(db.q("UPDATE academy_lessons SET module=?, title=?, video_url=?, summary=?, quiz_json=?, required=?, published=? WHERE id=?"), vals + (lid,))
+        else:
+            c.execute(db.q("INSERT INTO academy_lessons(created_at,module,title,video_url,summary,quiz_json,required,published) VALUES(?,?,?,?,?,?,?,?)"),
+                      (db.now(),) + vals)
+    return "บันทึกบทเรียนแล้ว"
+
+
+def quiz_to_text(l) -> str:
+    return "\n".join(" | ".join([q["q"]] + [("*" if i == q.get("answer") else "") + o for i, o in enumerate(q.get("options", []))]) for q in quiz_of(l))
+
+
+# ---------- เครื่องมือขาย ----------
+def qr_data_uri(url: str) -> str:
+    import qrcode
+    img = qrcode.make(url)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def assets(active_only: bool = True) -> list:
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM agent_assets" + (" WHERE active=1" if active_only else "") + " ORDER BY id DESC")).fetchall()
+
+
+def asset_for(a, p) -> dict:
+    """ใส่ลิงก์และชื่อของตัวแทนลงในสื่อให้อัตโนมัติ"""
+    fill = lambda s: (s or "").replace("{link}", page_url(p)).replace("{name}", name_of(p))
+    return {"id": a["id"], "title": a["title"], "kind": a["kind"], "body": fill(a["body"]), "url": a["url"]}
+
+
+def save_asset(aid: int | None, title: str, kind: str, body: str, url: str, active: bool) -> str:
+    title = (title or "").strip()[:160]
+    if not title:
+        return "ใส่ชื่อสื่อ"
+    url = (url or "").strip()
+    if url and not url.startswith(("https://", "/static/")):
+        return "ลิงก์ไฟล์ต้องเป็น https:// หรือไฟล์ใน /static/"
+    from . import partners
+    if partners.FORBIDDEN.search(body or ""):
+        return "ข้อความมีคำที่ห้ามใช้ (การันตี/อันดับ 1/100%)"
+    vals = (title, kind if kind in ("text", "file") else "text", (body or "")[:4000], url or None, 1 if active else 0)
+    with db.get_conn() as c:
+        if aid:
+            c.execute(db.q("UPDATE agent_assets SET title=?, kind=?, body=?, url=?, active=? WHERE id=?"), vals + (aid,))
+        else:
+            c.execute(db.q("INSERT INTO agent_assets(created_at,title,kind,body,url,active) VALUES(?,?,?,?,?,?)"), (db.now(),) + vals)
+    return "บันทึกสื่อแล้ว"
+
+
+def _ai_used_today(pid: int) -> int:
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT COUNT(*) AS n FROM agent_ai_log WHERE partner_id=? AND created_at>=?"), (pid, _today())).fetchone()["n"]
+
+
+def _ai_take(pid: int, kind: str) -> bool:
+    if _ai_used_today(pid) >= ai_daily():
+        return False
+    with db.get_conn() as c:
+        c.execute(db.q("INSERT INTO agent_ai_log(partner_id,kind,created_at) VALUES(?,?,?)"), (pid, kind, db.now()))
+    return True
+
+
+def _llm(llm):
+    llm = llm or HOOKS["llm"]
+    if llm is None:
+        from . import ai_client
+        llm = lambda m: ai_client.chat_for("salesbot", m, max_tokens=900, json_mode=True)
+    return llm
+
+
+CHANNELS = {"line": "ทัก LINE ครั้งแรก", "post": "โพสต์ Facebook/โซเชียล", "email": "อีเมลแนะนำตัว"}
+
+
+def draft(p, industry: str, channel: str, llm=None) -> dict:
+    """AI ช่วยร่างข้อความทัก/โพสต์ — ตัวแทนแก้และส่งเอง (ระบบไม่ส่งแทน) · เกินโควตา/ผิดกติกา = แม่แบบ"""
+    from . import partners
+    ind = INDUSTRIES.get(industry, "ธุรกิจทั่วไป")
+    ch = CHANNELS.get(channel, CHANNELS["line"])
+    tpl = (f"สวัสดีครับ ผม{name_of(p)} ตัวแทนของเจอ.AI ช่วงนี้ลูกค้ากลุ่ม{ind}เริ่มถาม ChatGPT หรือ Google AI ก่อนเลือกร้าน "
+           f"เลยอยากชวนลองตรวจเว็บฟรีว่า AI เข้าใจธุรกิจของคุณแค่ไหน ใช้เวลาไม่นาน ไม่ต้องสมัคร: {page_url(p)}")
+    if not _ai_take(p["id"], "draft"):
+        return {"text": tpl, "source": "template (ครบโควตา AI วันนี้)"}
+    prompt = (f"เขียนข้อความภาษาไทยสำหรับ{ch} ไม่เกิน 80 คำ เป็นกันเอง โดย {name_of(p)} ตัวแทนอิสระของเจอ.AI ถึงเจ้าของธุรกิจกลุ่ม{ind}\n"
+              "ข้อเท็จจริงที่ใช้ได้เท่านั้น: เจอ.AI ช่วยให้เว็บธุรกิจถูก ChatGPT/Gemini/Google AI หยิบไปตอบ · ตรวจเว็บฟรี ไม่ต้องสมัคร · "
+              f"ลิงก์ {page_url(p)}\nห้ามการันตีผลหรืออันดับ ห้ามใส่ตัวเลขหรือราคา · ตอบ JSON {{\"text\": \"...\"}}")
+    try:
+        raw = _llm(llm)([{"role": "user", "content": prompt}])
+        m = re.search(r"\{[\s\S]*\}", raw or "")
+        txt = str((json.loads(m.group(0)) if m else {}).get("text") or "").strip()
+        if len(txt) < 30 or partners.FORBIDDEN.search(txt) or re.search(r"\d{2,}", txt.replace(page_url(p), "")):
+            raise ValueError("ไม่ผ่านกติกา")
+        if page_url(p) not in txt:
+            txt += f"\n{page_url(p)}"
+        return {"text": txt[:1200], "source": "ai"}
+    except Exception as e:
+        return {"text": tpl, "source": f"template ({type(e).__name__})"}
+
+
+def roleplay(p, industry: str, history: list[dict], llm=None) -> dict:
+    """ฝึกขาย: AI เล่นเป็นเจ้าของธุรกิจกลุ่มที่เลือก · ส่ง "ขอคะแนน" = ให้คะแนน 1–10 พร้อมคำแนะนำ · ใช้โควตา AI ร่วมกับการร่างข้อความ"""
+    ind = INDUSTRIES.get(industry, "ธุรกิจทั่วไป")
+    hist = [h for h in (history or []) if h.get("role") in ("agent", "customer") and str(h.get("text") or "").strip()][-12:]
+    if not hist:
+        return {"reply": f"(ลูกค้า: เจ้าของ{ind}) สวัสดีครับ มีอะไรให้ช่วยครับ", "score": None}
+    if not _ai_take(p["id"], "roleplay"):
+        return {"reply": "วันนี้ใช้โควตาฝึกกับ AI ครบแล้ว พรุ่งนี้ฝึกต่อได้", "score": None, "limited": True}
+    want_score = "ขอคะแนน" in hist[-1]["text"]
+    convo = "\n".join(f"{'ตัวแทน' if h['role'] == 'agent' else 'ลูกค้า'}: {str(h['text'])[:400]}" for h in hist)
+    if want_score:
+        prompt = (f"บทสนทนาฝึกขายบริการ GEO (เจอ.AI) ระหว่างตัวแทนกับเจ้าของ{ind}:\n{convo}\n\n"
+                  "ให้คะแนนตัวแทน 1-10 ดูจาก: ฟังและถามคำถาม · อธิบายด้วยภาษาง่าย · ไม่การันตีผล · ชวนตรวจเว็บฟรีหรือนัดคุย · "
+                  'ตอบ JSON {"score": 7, "tips": ["...", "..."]} คำแนะนำภาษาไทยไม่เกิน 3 ข้อ')
+    else:
+        prompt = (f"คุณคือเจ้าของ{ind}ที่ยุ่งและสงสัย ตัวแทนขายบริการ GEO ของเจอ.AI กำลังคุยกับคุณ ตอบสั้น ๆ 1-2 ประโยคแบบคนจริง "
+                  f"มีข้อโต้แย้งบ้าง (แพง ยังไม่จำเป็น เคยทำ SEO แล้ว)\n{convo}\n" + 'ตอบ JSON {"reply": "..."}')
+    try:
+        raw = _llm(llm)([{"role": "user", "content": prompt}])
+        m = re.search(r"\{[\s\S]*\}", raw or "")
+        d = json.loads(m.group(0)) if m else {}
+        if want_score:
+            sc = max(1, min(10, int(d.get("score"))))
+            tips = [str(t)[:200] for t in (d.get("tips") or [])][:3]
+            return {"reply": "คะแนน " + str(sc) + "/10" + ("\n• " + "\n• ".join(tips) if tips else ""), "score": sc}
+        r = str(d.get("reply") or "").strip()
+        if not r:
+            raise ValueError("ว่าง")
+        return {"reply": r[:500], "score": None}
+    except Exception:
+        return {"reply": "(ระบบฝึกตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง)", "score": None}

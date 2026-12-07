@@ -885,6 +885,28 @@ def init_db() -> None:
         # ประวัติการแก้ไข (app/staff_audit.py): ทำอะไร · กับแถวไหน (ตาราง:id) · ค่าก่อน→หลัง (JSON) · ฟอร์มที่ส่ง (ซ่อนรหัส) · ok/error/denied
         for col in ("action", "target", "target_label", "changes", "form", "status"):
             _ensure_column(c, "staff_log", col, "TEXT")
+        # ตัวแทนขาย (app/agents.py · flag sales_agents): พาร์ตเนอร์ kind='agent' + หน้า sale page + ทีม 1 ชั้น · เพิ่มอย่างเดียว
+        for col, ddl in (("team_lead_id", "INTEGER"), ("is_team_lead", "INTEGER DEFAULT 0"), ("slug", "TEXT"), ("invite_code", "TEXT"),
+                         ("display_name", "TEXT"), ("line_id", "TEXT"), ("photo", "TEXT"), ("photo_pending", "TEXT"),
+                         ("bio", "TEXT"), ("bio_pending", "TEXT"), ("bio_status", "TEXT"), ("template", "TEXT"), ("industries", "TEXT")):
+            _ensure_column(c, "partners", col, ddl)
+        _ensure_column(c, "sales_chats", "partner_id", "INTEGER")        # แชตจากหน้า sale page ของตัวแทนคนไหน (แยกของใครของมัน)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS commission_lines (
+            id {_PK}, created_at TEXT NOT NULL, receipt_id INTEGER NOT NULL, lead_id INTEGER, partner_id INTEGER NOT NULL,
+            level INTEGER NOT NULL, base REAL NOT NULL DEFAULT 0, pct REAL NOT NULL DEFAULT 0, amount REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending', eligible_at TEXT, paid_at TEXT, wht REAL, note TEXT)""")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_commission_lines ON commission_lines(receipt_id, partner_id, level)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS academy_lessons (
+            id {_PK}, created_at TEXT NOT NULL, module INTEGER NOT NULL, ord INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL,
+            video_url TEXT, summary TEXT, quiz_json TEXT, required INTEGER NOT NULL DEFAULT 0, published INTEGER NOT NULL DEFAULT 1)""")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS academy_progress (
+            id {_PK}, partner_id INTEGER NOT NULL, lesson_id INTEGER NOT NULL, passed INTEGER NOT NULL DEFAULT 0, score INTEGER, at TEXT NOT NULL)""")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_academy_progress ON academy_progress(partner_id, lesson_id)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_assets (
+            id {_PK}, created_at TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'text', body TEXT, url TEXT,
+            active INTEGER NOT NULL DEFAULT 1)""")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_ai_log (
+            id {_PK}, partner_id INTEGER NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL)""")
         # สร้าง embed_key ให้แบรนด์เก่าที่ยังไม่มี
         import secrets as _s
         rows = c.execute(q("SELECT id FROM brands WHERE embed_key IS NULL")).fetchall()
@@ -2455,7 +2477,10 @@ def leads_with_arm(prefix: str):
 
 # ---------- ฝ่ายพันธมิตร ----------
 PARTNER_FIELDS = {"status", "kind", "name", "company", "email", "phone", "website", "domain", "clients", "code", "touches",
-                  "last_contacted_at", "replied_at", "applied_at", "activated_at", "payout", "notes", "source", "lang"}
+                  "last_contacted_at", "replied_at", "applied_at", "activated_at", "payout", "notes", "source", "lang",
+                  # ตัวแทนขาย (app/agents.py)
+                  "team_lead_id", "is_team_lead", "slug", "invite_code", "display_name", "line_id", "photo", "photo_pending",
+                  "bio", "bio_pending", "bio_status", "template", "industries"}
 
 
 def add_partner(**f) -> int:

@@ -63,6 +63,12 @@ async def _staff_guard(request: Request):
         target = db.get_tenant(int(m.group(1)))
         if target and target["is_admin"]:
             deny = "staff"
+    m = re.match(r"/admin/leads/(\d+)(/|$)", path)     # ฝ่ายขาย (scoped) เปิด/แก้ลีดที่ไม่ใช่ของตัวเองไม่ได้ ทุก route ย่อย
+    if deny is None and m:
+        from . import c360
+        lead = db.get_lead(int(m.group(1)))
+        if lead and not c360.lead_visible(t, lead):
+            deny = "sales"
     if deny is not None:
         staff_audit.denied(t["id"], request)
         raise StaffDenied(deny)
@@ -1138,6 +1144,10 @@ def admin_leads(request: Request, status: str = "", notice: str = ""):
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
     all_rows = db.list_leads(None, 5000)
+    from . import c360
+    t = _staff_row(request)
+    if c360.scoped(t):                                    # ฝ่ายขายเห็นเฉพาะลีดที่ยังไม่มอบหมายหรือของตัวเอง (เหมือนหน้า Today)
+        all_rows = [l for l in all_rows if c360.lead_visible(t, l)]
     cmap = leads.customer_map()
     rows = []
     for l in all_rows:
@@ -3868,7 +3878,7 @@ def self_geo_article(request: Request, cid: int):
 
 # หน้าในโดเมนของเจอ.AI ที่ไม่ควรถูกค้นเจอ (หลังบ้าน · แอปลูกค้า · ลิงก์ลับที่มี token)
 SELF_DISALLOW = ("/admin", "/app$", "/app/", "/brands", "/account", "/upgrade", "/notifications", "/q/", "/contract", "/bill/",
-                 "/doc/", "/audit/", "/u/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/")
+                 "/doc/", "/audit/", "/u/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/", "/s/", "/agent/", "/join/")
 
 
 def _self_summary() -> str:
@@ -4862,6 +4872,9 @@ def partner_dashboard(request: Request, token: str, notice: str = ""):
     p = db.find_partner(token=token)
     if not p or p["status"] not in ("active", "paused"):
         return _redirect("/partners")
+    from . import agents
+    if agents.is_agent(p) and agents.on(request):         # ตัวแทนขาย → แดชบอร์ดตัวแทน
+        return _redirect(f"/agent/{token}")
     return _partner_dash(request, p, notice)
 
 
@@ -5807,3 +5820,7 @@ app.include_router(_staff_router)
 # ---------- หน้าเว็บสาธารณะชุดใหม่ หลัง flag marketing_v2 (app/marketing_web.py · เทมเพลต app/templates/mk/) ----------
 from .marketing_web import router as _mk_router   # noqa: E402
 app.include_router(_mk_router)
+
+# ---------- ตัวแทนขายอิสระ หลัง flag sales_agents (app/agents_web.py · logic app/agents.py) ----------
+from .agents_web import router as _agents_router   # noqa: E402
+app.include_router(_agents_router)

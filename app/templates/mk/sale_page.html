@@ -1,0 +1,94 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui with context %}
+{# หน้า sale page ของตัวแทนขายอิสระ (flag sales_agents) — แม่แบบ clean/story/bold · noindex เสมอ
+   ฟอร์มส่งเข้า /audit เดิม (src=agent · ref = รหัสของลิงก์แรก) · แชตตอบในนามผู้ช่วยของตัวแทน บันทึกแยกต่อหน้า
+   ข้อความแนะนำตัว/รูป แสดงเฉพาะที่ผู้ดูแลอนุมัติแล้ว · ป้าย "ตัวแทนอิสระ" + คำเตือนมาตรฐานเสมอ #}
+{% set nav_dark = True %}
+{% block title %}{{ name }} · ตัวแทนเจอ.AI{% endblock %}
+{% block meta %}<meta name="theme-color" content="#0a0a0a"><meta name="csrf-token" content="{{ csrf_token(request) }}">{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+
+{% block content %}
+<div class="ag-t-{{ template }}">
+<section class="mk-dark ag-hero" aria-labelledby="h-ag">
+  <div class="mk-wrap ag-hero-grid">
+    <div class="mk-stack" style="gap:22px">
+      <div class="ag-person">
+        {% if photo %}<img class="ag-avatar" src="{{ photo }}" alt="รูปของ {{ name }}" width="76" height="76">
+        {% else %}<span class="ag-avatar" aria-hidden="true">{{ name[:1] }}</span>{% endif %}
+        <div><b>{{ name }}</b><span class="ag-badge">ตัวแทนอิสระของเจอ.AI</span></div>
+      </div>
+      <h1 id="h-ag">ให้ AI แนะนำธุรกิจของคุณ<br><em>ก่อนลูกค้าจะถามหาคู่แข่ง</em></h1>
+      {% if bio %}<p class="ag-bio">{{ bio }}</p>
+      {% else %}<p class="ag-lede">ลูกค้าหลายคนถาม ChatGPT, Gemini หรือ Google AI ก่อนเลือกร้าน ผม/ดิฉันช่วยตรวจให้ฟรีว่า AI เข้าใจธุรกิจของคุณแค่ไหน แล้วพาทีมเจอ.AI มาช่วยแก้</p>{% endif %}
+      {% if industries %}<div class="ag-chips" aria-label="กลุ่มธุรกิจที่ดูแล">{% for i in industries %}{% if i.href %}<a class="ag-chip" href="{{ i.href }}">{{ i.label }}</a>{% else %}<span class="ag-chip">{{ i.label }}</span>{% endif %}{% endfor %}</div>{% endif %}
+      <div class="ag-contact">
+        {% if line_id %}{{ ui.button("ทัก LINE " ~ name, href="https://line.me/ti/p/~" ~ line_id, kind="secondary") }}{% endif %}
+        {% if phone %}{{ ui.button("โทร " ~ phone, href="tel:" ~ phone|replace(" ", ""), kind="secondary") }}{% endif %}
+      </div>
+    </div>
+    <div class="mk-glass mk-check" style="padding:clamp(18px,2.6vw,28px)">
+      <form class="mk-stack" method="post" action="/audit" style="gap:14px" data-actbar-anchor>
+        <h2 style="font-size:22px;color:#fff">ตรวจเว็บไซต์ของคุณฟรี</h2>
+        {{ ui.field("ag-url", "ที่อยู่เว็บไซต์ของคุณ", name="url", placeholder="example.co.th", help="ไม่ต้องสมัคร เห็นผลภายในไม่กี่นาที", required=True, autocomplete="url") }}
+        <input class="mk-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <input type="hidden" name="src" value="{{ src }}"><input type="hidden" name="ref" value="{{ ref }}">
+        <div>{{ ui.button("ตรวจเว็บไซต์ของฉันฟรี", type="submit") }}</div>
+        <p class="ag-fine">รายงานส่งให้คุณ และ {{ name }} จะเห็นว่าคุณตรวจผ่านหน้านี้ เพื่อช่วยอธิบายผลให้</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="mk-section" style="padding-block:clamp(36px,5vw,64px)">
+  <div class="mk-wrap mk-stack" style="gap:22px">
+    <span class="mk-eyebrow">ทำไมต้องสนใจตอนนี้</span>
+    <div class="ag-why">
+      <div class="mk-card"><h3>ลูกค้าถาม AI ก่อนค้นหา</h3><p class="mk-muted">คำถามอย่าง "ร้านไหนดีแถวนี้" ถูกถามกับผู้ช่วย AI มากขึ้น AI ตอบจากข้อมูลบนเว็บที่อ่านเข้าใจง่าย</p></div>
+      <div class="mk-card"><h3>เว็บต้องบอกให้ชัด</h3><p class="mk-muted">ทำอะไร ที่ไหน เหมาะกับใคร ราคาประมาณไหน ถ้าเว็บไม่บอก AI ก็แนะนำไม่ได้</p></div>
+      <div class="mk-card"><h3>วัดผลได้จริงทุกสัปดาห์</h3><p class="mk-muted">ทีมเจอ.AI ถาม AI ด้วยคำถามจริงของลูกค้าคุณ แล้วรายงานว่าถูกแนะนำหรือยัง ไม่การันตีอันดับ</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="mk-section" style="padding-block:clamp(20px,4vw,48px) clamp(40px,6vw,80px)" aria-labelledby="h-chat">
+  <div class="mk-wrap ag-grid2">
+    <div class="ag-box">
+      <h2 id="h-chat">ถามผู้ช่วยของ {{ name }}</h2>
+      <p class="mk-muted mk-small">ผู้ช่วย AI ตอบจากข้อมูลบริการของเจอ.AI เรื่องราคาพิเศษ สัญญา หรืออยากคุยกับคน จะส่งต่อให้ {{ name }} ติดต่อกลับ</p>
+      <div class="ag-chat" id="ag-chat" data-slug="{{ slug }}">
+        <div class="ag-log" id="ag-log" aria-live="polite"><div class="ag-msg bot">สวัสดีครับ ผู้ช่วยของ {{ name }} ยินดีตอบคำถามเรื่องการทำให้ AI แนะนำธุรกิจของคุณครับ</div></div>
+        <form class="ag-row" id="ag-ask"><label class="mk-skip" for="ag-q">คำถาม</label><input id="ag-q" maxlength="500" placeholder="พิมพ์คำถาม เช่น ราคาเริ่มต้นเท่าไร" autocomplete="off"><button class="mk-btn mk-btn-primary" type="submit">ส่ง</button></form>
+        <form class="mk-stack" id="ag-contact" style="gap:8px" hidden>
+          <label class="mk-small" for="ag-c">ทิ้งเบอร์หรือ LINE ให้ {{ name }} ติดต่อกลับ</label>
+          <div class="ag-row"><input id="ag-c" maxlength="120" placeholder="เบอร์โทร หรือ LINE ID"><button class="mk-btn mk-btn-primary" type="submit">ส่ง</button></div>
+          <label class="mk-small" style="display:flex;gap:8px"><input type="checkbox" id="ag-ok"> ยินยอมให้ {{ name }} และทีมเจอ.AI ติดต่อกลับเรื่องนี้</label>
+        </form>
+      </div>
+    </div>
+    <div class="ag-box">
+      <h2>ทำงานกับเราอย่างไร</h2>
+      <ol class="mk-list" style="display:grid;gap:10px;padding-left:20px;color:#e6e1da">
+        <li>ตรวจเว็บฟรี ดูว่า AI เข้าใจธุรกิจของคุณแค่ไหน</li>
+        <li>คุยกับ {{ name }} และทีมเจอ.AI ประมาณครึ่งชั่วโมง พาดูรายงาน</li>
+        <li>เจอ.AI ส่งใบเสนอราคาพร้อมขอบเขตงานและสัญญา</li>
+        <li>ทีมเจอ.AI ลงมือแก้ และรายงานผลทุกเดือน</li>
+      </ol>
+      <p class="ag-fine">{{ disclosure }}</p>
+    </div>
+  </div>
+</section>
+</div>
+<script>
+(function(){
+  var box=document.getElementById('ag-chat');if(!box||!window.fetch)return;
+  var slug=box.getAttribute('data-slug'),log=document.getElementById('ag-log'),tok=document.querySelector('meta[name=csrf-token]').content,last=null;
+  function add(t,cls){var d=document.createElement('div');d.className='ag-msg '+cls;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;}
+  function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':tok},body:JSON.stringify(b),credentials:'same-origin'}).then(function(r){return r.json();});}
+  document.getElementById('ag-ask').addEventListener('submit',function(e){e.preventDefault();var i=document.getElementById('ag-q'),q=i.value.trim();if(!q)return;i.value='';add(q,'me');
+    post('/s/'+slug+'/chat',{q:q}).then(function(r){add(r.answer||'ขออภัย ตอบไม่ได้ตอนนี้','bot');last=r.id;if(r.ask_contact&&r.id)document.getElementById('ag-contact').hidden=false;}).catch(function(){add('ส่งไม่สำเร็จ ลองใหม่อีกครั้ง','bot');});});
+  document.getElementById('ag-contact').addEventListener('submit',function(e){e.preventDefault();var c=document.getElementById('ag-c').value.trim();if(!c||!last)return;
+    post('/s/'+slug+'/contact',{id:last,contact:c,consent:document.getElementById('ag-ok').checked}).then(function(r){if(r.ok){add('ส่งช่องทางติดต่อแล้ว จะติดต่อกลับเร็วที่สุดครับ','bot');document.getElementById('ag-contact').hidden=true;}else{add(r.error||'ส่งไม่สำเร็จ','bot');}});});
+})();
+</script>
+{% endblock %}

@@ -193,6 +193,14 @@ assert sales_a.get("/admin/staff/identity", follow_redirects=False).status_code 
 
 # ---------- ลิงก์หลังบ้านเดิมยังใช้ได้ ----------
 assert owner.get(f"/admin/leads/{la}").status_code == 200
+# ---------- /admin/leads เดิม: ฝ่ายขายเห็นเฉพาะลีดของตัวเอง/ยังไม่มอบหมาย (ช่องโหว่เดิม) ----------
+la_owner = db.get_lead(la)["owner_staff_id"]
+other, mine = (sales_b, sales_a) if la_owner == sa_id else (sales_a, sales_b)
+assert other.get(f"/admin/leads/{la}").status_code == 403
+assert mine.get(f"/admin/leads/{la}").status_code == 200
+href = f'href="/admin/leads/{la}"'
+assert href not in other.get("/admin/leads").text and href in mine.get("/admin/leads").text
+assert href in owner.get("/admin/leads").text
 F.set_enabled("customer360", False)
 assert owner.get("/admin/today").status_code == 404
 print("c360_smoke OK")

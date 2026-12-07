@@ -1,0 +1,288 @@
+"""ทดสอบตัวแทนขายอิสระ (flag sales_agents): flag ปิด = 404 · สมัครผ่านลิงก์ชวนหัวหน้าทีม → เจ้าของอนุมัติ · บทบังคับก่อนเปิด sale page
+· ลิงก์แรกได้ (คุกกี้ไม่ถูกทับ) · ลีดของใครของมัน · หัวหน้าทีมไม่เห็นชื่อเว็บลูกค้าของลูกทีม · ฝ่ายขายภายในไม่เห็นลีดตัวแทน
+· ค่าคอม 2 ชั้น / หัวหน้าขายเองไม่มีชั้น 2 / ยกเลิกใบเสร็จ = โมฆะทั้งคู่ / หัก ณ ที่จ่าย · แชตแยกต่อหน้า + เพดานต่อวัน (ไม่เรียก AI)
+· ข้อความ/รูปรออนุมัติ · ความคืบหน้าบทเรียนแยกต่อคน · AI ร่างข้อความ/ฝึกขายมีโควตา · ไม่ยิงเครือข่าย · DB ชั่วคราว"""
+import os, re, json, tempfile, datetime as dt
+os.environ.pop("DATABASE_URL", None)
+os.environ["GEO_DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="geo-smoke-agents-"), "smoke.db")
+os.environ["LITELLM_BASE_URL"] = ""
+os.environ["AI_BASE_URL"] = "http://127.0.0.1:9"
+os.environ["GEO_DEEP_AUDIT"] = "0"
+for k in list(os.environ):
+    if k.startswith("GEO_FLAG_"):
+        os.environ.pop(k)
+import bcrypt
+from fastapi.testclient import TestClient
+import app.db as db
+import app.flags as F
+import app.agents as AG
+import app.partners as PT
+import app.pipeline as P
+import app.accounting as ACC
+import app.execs as X
+import app.main as M
+from app.main import app
+
+db.init_db()
+P.alert_admins = lambda *a, **kw: None
+ALERTS = []
+P.alert_admins = lambda *a, **kw: ALERTS.append(a[0] if a else "")
+PW = bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode()
+
+
+def staff(email, role):
+    tid = db.create_tenant(email, PW, email.split("@")[0], is_admin=True)
+    db.set_staff(tid, role)
+    cl = TestClient(app)
+    assert cl.post("/login", data={"email": email, "password": "pw123456"}).status_code == 200
+    return tid, cl
+
+
+def csrf_of(html):
+    return re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
+
+
+def meta_csrf(html):
+    return re.search(r'name="csrf-token" content="([^"]+)"', html).group(1)
+
+
+own_id, owner = staff("owner@t.test", "owner")
+sa_id, sales = staff("sa@t.test", "sales")
+
+# ---------- flag ปิด = 404 ----------
+F.set_enabled("sales_agents", False)
+anon = TestClient(app)
+for path in ("/s/someone-123", "/join/abcdefgh", "/agent/" + "x" * 24):
+    assert anon.get(path).status_code == 404, path
+assert owner.get("/admin/sales-agents").status_code == 404 and owner.get("/admin/academy").status_code == 404
+F.set_enabled("sales_agents", True)
+print("flag off → 404 OK")
+
+# ---------- สมัคร + อนุมัติ + หัวหน้าทีม ----------
+err, _ = AG.apply("Lead Somchai", "lead@agents.test", "0811111111", "leadline", ["clinic"])
+assert not err
+L = db.find_partner(email="lead@agents.test")
+assert L["kind"] == "agent" and L["status"] == "applied" and L["slug"]
+html = owner.get("/admin/sales-agents").text
+assert "Lead Somchai" in html
+r = owner.post("/admin/sales-agents/activate", data={"pid": L["id"]}, follow_redirects=False)
+assert r.status_code == 403                                               # ไม่มี CSRF
+owner.post("/admin/sales-agents/activate", data={"pid": L["id"], "csrf_token": csrf_of(html)})
+owner.post("/admin/sales-agents/lead-on", data={"pid": L["id"], "csrf_token": csrf_of(html)})
+L = db.get_partner(L["id"])
+assert L["status"] == "active" and L["code"] and L["is_team_lead"] and L["invite_code"]
+
+# สมัครเข้าทีมผ่านลิงก์ชวน (เจ้าของอนุมัติทุกคน)
+jc = TestClient(app)
+page = jc.get(f"/join/{L['invite_code']}")
+assert page.status_code == 200 and "Lead Somchai" in page.text and page.headers.get("x-robots-tag", "").startswith("noindex")
+assert jc.get("/join/notarealcode").status_code == 404
+r = jc.post(f"/join/{L['invite_code']}", data={"csrf_token": csrf_of(page.text), "name": "Agent Anan", "email": "a@agents.test", "phone": "0822222222",
+                                               "industries": ["hotel", "food"], "agree": "1"})
+assert "ได้รับใบสมัครแล้ว" in r.text
+A1 = db.find_partner(email="a@agents.test")
+assert A1["kind"] == "agent" and A1["team_lead_id"] == L["id"] and A1["status"] == "applied" and A1["industries"] == "hotel,food"
+assert any(d["kind"] == "partner_apply" and "ตัวแทนขาย" in d["title"] for d in db.list_decisions("proposed", 50))
+PT.activate(A1, "owner")
+err, _ = AG.apply("Agent Bee", "b@agents.test", "0833333333")
+B = db.find_partner(email="b@agents.test"); PT.activate(B, "owner")
+A1, B, L = db.get_partner(A1["id"]), db.get_partner(B["id"]), db.get_partner(L["id"])
+assert AG.set_team_lead(A1["id"], True, "t").startswith("ลูกทีมเป็นหัวหน้าทีมซ้อนไม่ได้")      # ไม่เกิน 2 ชั้น
+print("apply via team link → owner approves · team lead · max 2 levels OK")
+
+# ---------- บทบังคับก่อนเปิดหน้า + ความคืบหน้าแยกต่อคน ----------
+assert anon.get(f"/s/{A1['slug']}").status_code == 404                  # ยังไม่ผ่านบทบังคับ
+req = next(l for l in AG.lessons() if l["required"])
+ac = TestClient(app)
+lp = ac.get(f"/agent/{A1['token']}/lesson/{req['id']}")
+assert lp.status_code == 200 and "แบบทดสอบ" in lp.text
+wrong = {f"q{i}": "0" for i in range(len(AG.quiz_of(req)))}
+ac.post(f"/agent/{A1['token']}/lesson/{req['id']}", data={**wrong, "csrf_token": csrf_of(lp.text)})
+assert not AG.gate_passed(A1["id"])
+right = {f"q{i}": str(q["answer"]) for i, q in enumerate(AG.quiz_of(req))}
+ac.post(f"/agent/{A1['token']}/lesson/{req['id']}", data={**right, "csrf_token": csrf_of(lp.text)})
+assert AG.gate_passed(A1["id"]) and not AG.gate_passed(B["id"]) and not AG.gate_passed(L["id"])
+AG.submit_lesson(B["id"], req["id"], [q["answer"] for q in AG.quiz_of(req)])
+AG.submit_lesson(L["id"], req["id"], [q["answer"] for q in AG.quiz_of(req)])
+first_lesson = AG.lessons()[0]
+AG.submit_lesson(B["id"], first_lesson["id"])
+assert AG.course_view(B["id"])["done"] == 2 and AG.course_view(A1["id"])["done"] == 1
+print("mandatory lesson gate · wrong answers fail · per-person progress OK")
+
+# ---------- หน้า sale page + ลิงก์แรกได้ ----------
+v = TestClient(app)
+r = v.get(f"/s/{A1['slug']}")
+assert r.status_code == 200 and "Agent Anan" in r.text and "ตัวแทนอิสระของเจอ.AI" in r.text
+assert "noindex" in r.headers.get("x-robots-tag", "") and 'name="robots" content="noindex' in r.text
+ck = r.headers.get("set-cookie", "")
+assert "jr_ref=" + A1["code"] in ck and f"Max-Age={90 * 86400}" in ck
+assert f'name="ref" value="{A1["code"]}"' in r.text
+r2 = v.get(f"/s/{B['slug']}")                                             # มีคุกกี้ของ A อยู่แล้ว
+assert "jr_ref" not in r2.headers.get("set-cookie", "") and f'name="ref" value="{A1["code"]}"' in r2.text
+# ตรวจเว็บผ่านหน้า (ตัดการตรวจจริงทิ้ง ไม่ยิงเครือข่าย)
+def fake_audit(lid, site, ip=""):
+    tok = "TK" + str(lid)
+    db.update_lead(lid, token=tok, audit_json=json.dumps({"ok": True, "checks": []}), audit_at=db.now())
+    return tok
+M._run_lead_audit = fake_audit
+v.post("/audit", data={"url": "https://hotel-anan.co.th", "src": "agent", "ref": A1["code"]})
+la = db.find_lead_by_domain("hotel-anan.co.th")
+assert la["partner_id"] == A1["id"]
+lb_id = db.add_lead("https://bee-shop.co.th", "bee-shop.co.th", source="audit"); PT.attribute(lb_id, B["code"])
+ll_id = db.add_lead("https://lead-clinic.co.th", "lead-clinic.co.th", source="audit"); PT.attribute(ll_id, L["code"])
+assert not PT.attribute(la["id"], B["code"])                              # ครั้งแรกเท่านั้น
+print("sale page · disclosure · noindex · 90-day cookie · first link wins · lead attributed OK")
+
+# ---------- ใครเห็นอะไร ----------
+da = TestClient(app).get(f"/agent/{A1['token']}").text
+db_ = TestClient(app).get(f"/agent/{B['token']}").text
+dl = TestClient(app).get(f"/agent/{L['token']}").text
+assert "hotel-anan.co.th" in da and "bee-shop.co.th" not in da
+assert "bee-shop.co.th" in db_ and "hotel-anan.co.th" not in db_
+assert "ทีมของคุณ" in dl and "Agent Anan" in dl and "hotel-anan.co.th" not in dl and "lead-clinic.co.th" in dl   # หัวหน้าทีมไม่เห็นชื่อเว็บลูกค้าของลูกทีม
+assert "ทีมของคุณ" not in da
+assert TestClient(app).get("/partner/" + A1["token"], follow_redirects=False).headers["location"].endswith(f"/agent/{A1['token']}")
+assert sales.get(f"/admin/leads/{la['id']}").status_code == 403           # ฝ่ายขายภายในไม่เห็นลีดตัวแทน
+assert f'href="/admin/leads/{la["id"]}"' not in sales.get("/admin/leads").text
+assert owner.get(f"/admin/leads/{la['id']}").status_code == 200
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE leads SET owner_staff_id=? WHERE id=?"), (sa_id, la["id"]))
+assert sales.get(f"/admin/leads/{la['id']}").status_code == 200           # เจ้าของมอบหมายให้ช่วยปิด = เห็น
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE leads SET owner_staff_id=NULL WHERE id=?"), (la["id"],))
+print("own leads only · team lead sees counts not customer sites · internal sales hidden unless assigned OK")
+
+# ---------- ค่าคอม 2 ชั้น ----------
+X.set_mandate("refund_days", 7)
+
+
+def pay(lead_id):
+    q = P.create_quote(db.get_lead(lead_id), "pro", 0, False, cycle="month")
+    db.update_quote(q["id"], status="claimed")
+    P.confirm_payment(db.get_quote(q["id"]), "owner")
+    return db.list_acct_docs("receipt", lead_id=lead_id)[0]
+
+
+rc = pay(la["id"])
+ls = AG.lines(receipt_id=rc["id"])
+l1 = next(x for x in ls if x["level"] == 1); l2 = next(x for x in ls if x["level"] == 2)
+assert l1["partner_id"] == A1["id"] and l1["amount"] == round(rc["subtotal"] * AG.agent_pct() / 100, 2)
+assert l2["partner_id"] == L["id"] and l2["amount"] == round(rc["subtotal"] * 5 / 100, 2) and len(ls) == 2
+assert db.commission_for_receipt(rc["id"]) is None                       # ตัวแทนไม่ใช้ตารางค่าแนะนำแบบเดิม
+rl = pay(ll_id)
+assert [x["level"] for x in AG.lines(receipt_id=rl["id"])] == [1]         # หัวหน้าทีมขายเอง = ชั้น 1 อย่างเดียว
+rb = pay(lb_id)
+assert len(AG.lines(receipt_id=rb["id"])) == 1                            # ไม่มีทีม = ไม่มีชั้น 2
+ACC.void(rb, "ทดสอบยกเลิก")
+assert all(x["status"] == "void" for x in AG.lines(receipt_id=rb["id"]))
+assert AG.approve_due(dt.datetime.now() + dt.timedelta(days=6)) == 0
+assert PT.approve_due(dt.datetime.now() + dt.timedelta(days=8)) >= 3
+assert all(x["status"] == "approved" for x in AG.lines(receipt_id=rc["id"]))
+t = AG.totals(A1["id"])
+assert t["due_wht"] == round(t["approved"] * 0.03, 2)
+html = owner.get("/admin/sales-agents").text
+assert sales.post("/admin/sales-agents/paid", data={"pid": A1["id"]}, follow_redirects=False).status_code == 403   # ฝ่ายขายจ่ายเงินไม่ได้
+sh = sales.get("/admin/sales-agents").text                                                                       # ฝ่ายขายดูรายชื่อได้ แต่ไม่เห็นลีด/แชตของตัวแทน
+assert "Agent Anan" in sh and "hotel-anan.co.th" not in sh
+assert "hotel-anan.co.th" not in sales.get(f"/admin/sales-agents/{A1['id']}").text and "hotel-anan.co.th" in owner.get(f"/admin/sales-agents/{A1['id']}").text
+msg = AG.mark_paid(A1["id"], "owner")
+assert "หัก ณ ที่จ่าย" in msg and all(x["status"] == "paid" and x["wht"] == round(x["amount"] * 0.03, 2) for x in AG.lines(A1["id"]))
+# ยกเลิกใบเสร็จที่มี 2 ชั้น = โมฆะทั้งคู่
+la2 = db.add_lead("https://hotel-two.co.th", "hotel-two.co.th", source="audit"); PT.attribute(la2, A1["code"])
+r3 = pay(la2); assert len(AG.lines(receipt_id=r3["id"])) == 2
+ACC.void(r3, "คืนเงิน")
+assert [x["status"] for x in AG.lines(receipt_id=r3["id"])] == ["void", "void"]
+# ตั้งแบบหักจากลูกทีม
+db.set_setting("agent_override_mode", "deduct")
+la3 = db.add_lead("https://hotel-three.co.th", "hotel-three.co.th", source="audit"); PT.attribute(la3, A1["code"])
+r4 = pay(la3); x1 = next(x for x in AG.lines(receipt_id=r4["id"]) if x["level"] == 1)
+assert x1["pct"] == AG.agent_pct() - 5
+db.set_setting("agent_override_mode", "extra")
+print("2-tier commission · lead sells = no tier 2 · void cascades · approve after refund window · WHT 3% · deduct mode OK")
+
+# ---------- แชตของใครของมัน ----------
+calls = []
+
+
+def fake_llm(msgs):
+    calls.append(msgs[0]["content"])
+    return json.dumps({"answer": "เจอ.AI ช่วยให้ AI แนะนำธุรกิจของคุณได้ครับ ลองตรวจเว็บฟรีก่อน", "needs_human": False})
+
+
+AG.HOOKS["llm"] = fake_llm
+vc = TestClient(app)
+sp = vc.get(f"/s/{A1['slug']}").text
+tok = meta_csrf(sp)
+assert vc.post(f"/s/{A1['slug']}/chat", json={"q": "บริการนี้คืออะไร"}).status_code == 403    # ไม่มี CSRF header
+r = vc.post(f"/s/{A1['slug']}/chat", json={"q": "บริการนี้คืออะไร"}, headers={"X-CSRF-Token": tok}).json()
+assert "เจอ.AI" in r["answer"] and "ผู้ช่วยของ Agent Anan" in calls[-1]
+AG.NOTIFY.clear()
+r = vc.post(f"/s/{A1['slug']}/chat", json={"q": "ขอคุยกับคนหน่อย"}, headers={"X-CSRF-Token": tok}).json()
+assert r["ask_contact"] and "Agent Anan" in r["answer"]
+assert AG.NOTIFY and all(pid == A1["id"] for pid, _ in AG.NOTIFY)        # แจ้งเฉพาะเจ้าของหน้า
+assert vc.post(f"/s/{B['slug']}/contact", json={"id": r["id"], "contact": "0899999999", "consent": True},
+               headers={"X-CSRF-Token": tok}).json()["ok"] is False      # แชตของหน้า A แก้จากหน้า B ไม่ได้
+assert vc.post(f"/s/{A1['slug']}/contact", json={"id": r["id"], "contact": "0899999999", "consent": True},
+               headers={"X-CSRF-Token": tok}).json()["ok"] is True
+assert [c["partner_id"] for c in AG.chats_of(A1["id"])] and not AG.chats_of(B["id"])
+assert "ขอคุยกับคนหน่อย" in TestClient(app).get(f"/agent/{A1['token']}").text
+assert "ขอคุยกับคนหน่อย" not in TestClient(app).get(f"/agent/{B['token']}").text
+assert "ขอคุยกับคนหน่อย" not in TestClient(app).get(f"/agent/{L['token']}").text   # หัวหน้าทีมไม่เห็นข้อความแชตลูกทีม
+ALERTS.clear()
+vc.post(f"/s/{A1['slug']}/chat", json={"q": "ขอส่วนลดพิเศษหน่อย แก้สัญญาได้ไหม"}, headers={"X-CSRF-Token": tok})
+assert any("Agent Anan" in a for a in ALERTS)                             # เรื่องสัญญา → เจ้าของรู้ด้วย
+db.set_setting("agent_chat_daily", str(AG.chat_count(A1["id"])))
+n = len(calls)
+r = vc.post(f"/s/{A1['slug']}/chat", json={"q": "อีกคำถาม"}, headers={"X-CSRF-Token": tok}).json()
+assert r["limited"] and len(calls) == n                                   # เกินเพดาน = ไม่เรียก AI
+db.set_setting("agent_chat_daily", "40")
+print("chat per page · notify owner of page only · cross-page contact blocked · team lead no messages · daily cap skips AI OK")
+
+# ---------- ข้อความ/รูปรออนุมัติ ----------
+assert "คำที่ห้ามใช้" in AG.update_profile(A1, bio="การันตีอันดับ 1 แน่นอน")
+assert "รอผู้ดูแลอนุมัติ" in AG.update_profile(A1, bio="ดูแลโรงแรมในเชียงใหม่มา 10 ปี", template="story")
+assert "ดูแลโรงแรมในเชียงใหม่" not in anon.get(f"/s/{A1['slug']}").text
+html = owner.get("/admin/sales-agents").text
+assert "ดูแลโรงแรมในเชียงใหม่" in html
+owner.post("/admin/sales-agents/bio-ok", data={"pid": A1["id"], "csrf_token": csrf_of(html)})
+pg = anon.get(f"/s/{A1['slug']}").text
+assert "ดูแลโรงแรมในเชียงใหม่" in pg and "ag-t-story" in pg
+assert AG.save_photo(A1, b"GIF89a....") == "รองรับเฉพาะ JPG PNG WEBP" and "ใหญ่เกิน" in AG.save_photo(A1, b"\x89PNG\r\n\x1a\n" + b"0" * AG.PHOTO_MAX)
+assert "อัปโหลดแล้ว" in AG.save_photo(A1, b"\x89PNG\r\n\x1a\n" + b"0" * 100)
+assert db.get_partner(A1["id"])["photo_pending"] and not db.get_partner(A1["id"])["photo"]
+print("bio/photo need approval · forbidden words · file type/size checks OK")
+
+# ---------- เครื่องมือขาย ----------
+AG.HOOKS["llm"] = lambda m: json.dumps({"text": "สวัสดีครับ ลองตรวจเว็บฟรีดูไหมครับ ว่า AI เข้าใจธุรกิจโรงแรมของคุณแค่ไหน"})
+d = AG.draft(db.get_partner(A1["id"]), "hotel", "line")
+assert d["source"] == "ai" and AG.page_url(A1) in d["text"]
+AG.HOOKS["llm"] = lambda m: json.dumps({"text": "การันตีติดอันดับ 1 ภายใน 30 วัน " + "x" * 20})
+assert AG.draft(db.get_partner(A1["id"]), "hotel", "line")["source"].startswith("template")
+AG.HOOKS["llm"] = lambda m: json.dumps({"reply": "แพงไปไหม", "score": 8, "tips": ["ถามคำถามมากขึ้น"]})
+assert AG.roleplay(A1, "hotel", [{"role": "agent", "text": "สวัสดีครับ"}])["reply"] == "แพงไปไหม"
+assert AG.roleplay(A1, "hotel", [{"role": "agent", "text": "ขอคะแนน"}])["score"] == 8
+db.set_setting("agent_ai_daily", "0")
+assert "โควตา" in AG.draft(A1, "hotel", "line")["source"]
+db.set_setting("agent_ai_daily", "20")
+tl = TestClient(app).get(f"/agent/{A1['token']}/tools").text
+assert "data:image/png;base64," in tl and "คลังสื่อ" in tl
+AG.save_asset(None, "ข้อความทักทาย", "text", "ตรวจเว็บฟรีกับ {name}: {link}", "", True)
+assert AG.page_url(A1) in TestClient(app).get(f"/agent/{A1['token']}/tools").text
+assert AG.embed_url("https://youtu.be/abcDEF12345") == "https://www.youtube-nocookie.com/embed/abcDEF12345" and AG.embed_url("https://evil.test/v.mp4") is None
+html = owner.get("/admin/academy").text
+assert "กติกา" in html
+assert "YouTube" in AG.save_lesson(None, 8, "ทดลอง", "https://evil.test/x", "", "", False, True)
+print("QR · asset library with agent link · AI draft rules + quota · roleplay · video embed allowlist OK")
+
+# ---------- พาร์ตเนอร์เดิมไม่กระทบ ----------
+err, _ = PT.apply("Agency X", "Agency X Co", "x@agency.test", "", "https://agency-x.co.th", "")
+ax = db.find_partner(email="x@agency.test"); PT.activate(ax, "owner")
+assert not AG.is_agent(db.get_partner(ax["id"]))
+lx = db.add_lead("https://client-x.co.th", "client-x.co.th", source="audit"); PT.attribute(lx, db.get_partner(ax["id"])["code"])
+rx = pay(lx)
+assert db.commission_for_receipt(rx["id"]) and not AG.lines(receipt_id=rx["id"])
+print("existing partners still use single-tier commission OK")
+
+F.set_enabled("sales_agents", False)
+assert anon.get(f"/s/{A1['slug']}").status_code == 404
+print("agents_smoke OK")
