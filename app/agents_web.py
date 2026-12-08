@@ -53,7 +53,10 @@ def _agent(request: Request, token: str, api: bool = False):
 
 def _admin(request: Request) -> str:
     from .main import _is_admin
-    if not _is_admin(request):
+    if not _is_admin(request):                      # ยังไม่เข้าระบบ → ไปหน้าเข้าสู่ระบบ เหมือนหน้าหลังบ้านอื่น
+        if request.method in ("GET", "HEAD"):
+            from .main import _tid
+            raise HTTPException(status_code=303, headers={"Location": "/app" if _tid(request) else "/login"})
         raise HTTPException(status_code=404)
     return request.session.get("email") or "admin"
 

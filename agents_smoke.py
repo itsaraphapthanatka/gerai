@@ -320,6 +320,10 @@ html = owner.get("/admin/sales-agents").text
 r = owner.post("/admin/sales-agents/login-link", data={"pid": B["id"], "csrf_token": csrf_of(html)}, follow_redirects=False)
 assert r.status_code == 200 and "/agent/login/" in r.text and "login" not in r.headers.get("location", "")
 assert sales.post("/admin/sales-agents/login-link", data={"pid": B["id"]}, follow_redirects=False).status_code == 403
+for u in ("/admin/sales-agents", "/admin/academy"):                                         # ยังไม่เข้าระบบแอดมิน → ไปหน้าเข้าสู่ระบบ (ไม่ใช่ 404)
+    r = TestClient(app).get(u, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login", (u, r.status_code)
+assert TestClient(app).post("/admin/sales-agents/login-link", data={"pid": B["id"]}, follow_redirects=False).status_code in (403, 404)
 mc.post("/agent/logout", data={"csrf_token": csrf_of(mc.get(f"/agent/{A1['token']}").text)})
 assert mc.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 303
 assert cA.post(f"/agent/{B['token']}/draft", json={}, headers={"X-CSRF-Token": "x"}).status_code in (401, 403)
