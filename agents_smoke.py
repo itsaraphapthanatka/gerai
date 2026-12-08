@@ -46,6 +46,17 @@ def meta_csrf(html):
     return re.search(r'name="csrf-token" content="([^"]+)"', html).group(1)
 
 
+def login_as(p):
+    """ผู้ดูแลออกลิงก์ใช้ครั้งเดียว → กดยืนยัน → ได้ session ของตัวแทนคนนั้น"""
+    cl = TestClient(app)
+    tok = AG.issue_login(p["id"], "test").rsplit("/", 1)[1]
+    page = cl.get(f"/agent/login/{tok}")
+    assert "เข้าสู่ระบบ" in page.text
+    r = cl.post(f"/agent/login/{tok}", data={"csrf_token": csrf_of(page.text)}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith(f"/agent/{p['token']}")
+    return cl
+
+
 own_id, owner = staff("owner@t.test", "owner")
 sa_id, sales = staff("sa@t.test", "sales")
 
@@ -93,7 +104,8 @@ print("apply via team link → owner approves · team lead · max 2 levels OK")
 # ---------- บทบังคับก่อนเปิดหน้า + ความคืบหน้าแยกต่อคน ----------
 assert anon.get(f"/s/{A1['slug']}").status_code == 404                  # ยังไม่ผ่านบทบังคับ
 req = next(l for l in AG.lessons() if l["required"])
-ac = TestClient(app)
+assert TestClient(app).get(f"/agent/{A1['token']}", follow_redirects=False).headers["location"] == "/agent/login"   # ต้องเข้าสู่ระบบก่อน
+ac = login_as(A1)
 lp = ac.get(f"/agent/{A1['token']}/lesson/{req['id']}")
 assert lp.status_code == 200 and "แบบทดสอบ" in lp.text
 wrong = {f"q{i}": "0" for i in range(len(AG.quiz_of(req)))}
@@ -134,9 +146,11 @@ assert not PT.attribute(la["id"], B["code"])                              # ค�
 print("sale page · disclosure · noindex · 90-day cookie · first link wins · lead attributed OK")
 
 # ---------- ใครเห็นอะไร ----------
-da = TestClient(app).get(f"/agent/{A1['token']}").text
-db_ = TestClient(app).get(f"/agent/{B['token']}").text
-dl = TestClient(app).get(f"/agent/{L['token']}").text
+cA, cB, cL = ac, login_as(B), login_as(L)
+da = cA.get(f"/agent/{A1['token']}").text
+db_ = cB.get(f"/agent/{B['token']}").text
+dl = cL.get(f"/agent/{L['token']}").text
+assert cB.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 303          # session ของ B เปิดแดชบอร์ด A ไม่ได้
 assert "hotel-anan.co.th" in da and "bee-shop.co.th" not in da
 assert "bee-shop.co.th" in db_ and "hotel-anan.co.th" not in db_
 assert "ทีมของคุณ" in dl and "Agent Anan" in dl and "hotel-anan.co.th" not in dl and "lead-clinic.co.th" in dl   # หัวหน้าทีมไม่เห็นชื่อเว็บลูกค้าของลูกทีม
@@ -225,9 +239,9 @@ assert vc.post(f"/s/{B['slug']}/contact", json={"id": r["id"], "contact": "08999
 assert vc.post(f"/s/{A1['slug']}/contact", json={"id": r["id"], "contact": "0899999999", "consent": True},
                headers={"X-CSRF-Token": tok}).json()["ok"] is True
 assert [c["partner_id"] for c in AG.chats_of(A1["id"])] and not AG.chats_of(B["id"])
-assert "ขอคุยกับคนหน่อย" in TestClient(app).get(f"/agent/{A1['token']}").text
-assert "ขอคุยกับคนหน่อย" not in TestClient(app).get(f"/agent/{B['token']}").text
-assert "ขอคุยกับคนหน่อย" not in TestClient(app).get(f"/agent/{L['token']}").text   # หัวหน้าทีมไม่เห็นข้อความแชตลูกทีม
+assert "ขอคุยกับคนหน่อย" in cA.get(f"/agent/{A1['token']}").text
+assert "ขอคุยกับคนหน่อย" not in cB.get(f"/agent/{B['token']}").text
+assert "ขอคุยกับคนหน่อย" not in cL.get(f"/agent/{L['token']}").text   # หัวหน้าทีมไม่เห็นข้อความแชตลูกทีม
 ALERTS.clear()
 vc.post(f"/s/{A1['slug']}/chat", json={"q": "ขอส่วนลดพิเศษหน่อย แก้สัญญาได้ไหม"}, headers={"X-CSRF-Token": tok})
 assert any("Agent Anan" in a for a in ALERTS)                             # เรื่องสัญญา → เจ้าของรู้ด้วย
@@ -264,15 +278,52 @@ assert AG.roleplay(A1, "hotel", [{"role": "agent", "text": "ขอคะแน�
 db.set_setting("agent_ai_daily", "0")
 assert "โควตา" in AG.draft(A1, "hotel", "line")["source"]
 db.set_setting("agent_ai_daily", "20")
-tl = TestClient(app).get(f"/agent/{A1['token']}/tools").text
+tl = cA.get(f"/agent/{A1['token']}/tools").text
 assert "data:image/png;base64," in tl and "คลังสื่อ" in tl
 AG.save_asset(None, "ข้อความทักทาย", "text", "ตรวจเว็บฟรีกับ {name}: {link}", "", True)
-assert AG.page_url(A1) in TestClient(app).get(f"/agent/{A1['token']}/tools").text
+assert AG.page_url(A1) in cA.get(f"/agent/{A1['token']}/tools").text
 assert AG.embed_url("https://youtu.be/abcDEF12345") == "https://www.youtube-nocookie.com/embed/abcDEF12345" and AG.embed_url("https://evil.test/v.mp4") is None
 html = owner.get("/admin/academy").text
 assert "กติกา" in html
 assert "YouTube" in AG.save_lesson(None, 8, "ทดลอง", "https://evil.test/x", "", "", False, True)
 print("QR · asset library with agent link · AI draft rules + quota · roleplay · video embed allowlist OK")
+
+# ---------- เข้าสู่ระบบด้วยลิงก์ใช้ครั้งเดียว ----------
+import app.mailer as MAILER
+assert AG.request_login("nobody@agents.test") == "unknown" and AG.request_login(A1["email"]) == "nomail"   # ยังไม่ตั้ง SMTP = ไม่ออกลิงก์
+lc = TestClient(app)
+pg = lc.get("/agent/login").text
+r1 = lc.post("/agent/login", data={"email": "nobody@agents.test", "csrf_token": csrf_of(pg)}).text
+r2 = lc.post("/agent/login", data={"email": A1["email"], "csrf_token": csrf_of(pg)}).text
+assert "ถ้าอีเมลนี้เป็นตัวแทน" in r1 and "ถ้าอีเมลนี้เป็นตัวแทน" in r2                          # ไม่บอกว่ามีอีเมลนี้ในระบบไหม
+sent = []
+MAILER.config = lambda: {"smtp_host": "x", "smtp_from": "x"}; MAILER.is_deliverable = lambda e: True
+MAILER.send = lambda to, subj, html, text="", attachments=(): sent.append((to, text))
+AG.MAILS.clear()
+assert AG.request_login(A1["email"]) == "sent" and sent and sent[0][0] == A1["email"]
+url = AG.MAILS[-1][1]; tok = url.rsplit("/", 1)[1]
+assert tok not in json.dumps([dict(r) for r in db.get_conn().__enter__().execute("SELECT token_hash FROM agent_login_tokens").fetchall()])   # เก็บเฉพาะ hash
+mc = TestClient(app)
+cp = mc.get(f"/agent/login/{tok}")
+assert AG.login_valid(tok)                                                                # เปิดลิงก์ (GET) ยังไม่ใช้ลิงก์
+mc.post(f"/agent/login/{tok}", data={"csrf_token": csrf_of(cp.text)})
+assert mc.get(f"/agent/{A1['token']}").status_code == 200
+assert "ใช้ไปแล้วหรือหมดอายุ" in TestClient(app).get(f"/agent/login/{tok}").text           # ใช้ซ้ำไม่ได้
+AG.request_login(A1["email"]); AG.request_login(A1["email"])
+assert AG.request_login(A1["email"]) == "limited"                                          # 3 ครั้ง/ชั่วโมง
+old_tok = AG.issue_login(A1["id"], "t").rsplit("/", 1)[1]; AG.issue_login(A1["id"], "t")
+assert not AG.login_valid(old_tok)                                                         # ออกใหม่ = ลิงก์เดิมใช้ไม่ได้
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE agent_login_tokens SET expires_at=? WHERE used_at IS NULL"), ("2000-01-01T00:00:00",))
+assert not AG.login_valid(AG.MAILS[-1][1].rsplit("/", 1)[1])                               # หมดอายุ
+html = owner.get("/admin/sales-agents").text
+r = owner.post("/admin/sales-agents/login-link", data={"pid": B["id"], "csrf_token": csrf_of(html)}, follow_redirects=False)
+assert r.status_code == 200 and "/agent/login/" in r.text and "login" not in r.headers.get("location", "")
+assert sales.post("/admin/sales-agents/login-link", data={"pid": B["id"]}, follow_redirects=False).status_code == 403
+mc.post("/agent/logout", data={"csrf_token": csrf_of(mc.get(f"/agent/{A1['token']}").text)})
+assert mc.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 303
+assert cA.post(f"/agent/{B['token']}/draft", json={}, headers={"X-CSRF-Token": "x"}).status_code in (401, 403)
+print("magic link: same message for unknown email · hash only · GET confirm then POST · one-time · rate limit · expiry · admin-issued link · logout OK")
 
 # ---------- พาร์ตเนอร์เดิมไม่กระทบ ----------
 err, _ = PT.apply("Agency X", "Agency X Co", "x@agency.test", "", "https://agency-x.co.th", "")

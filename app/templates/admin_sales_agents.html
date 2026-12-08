@@ -5,6 +5,10 @@
 <h1>ตัวแทนขาย (ฟรีแลนซ์)</h1>
 <p class="muted">ตัวแทนมีหน้า sale page ของตัวเอง ลีดผูกกับลิงก์แรก {{ s.lock_days }} วัน · ค่าคอมชั้น 1 {{ "%g"|format(s.agent_pct) }}% · ชั้น 2 หัวหน้าทีม {{ "%g"|format(s.override_pct) }}% ({{ "บริษัทจ่ายเพิ่ม" if s.override_mode == 'extra' else "หักจากชั้น 1" }}) จากยอดขายจริงเท่านั้น · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}% · หน้า sale page เปิดเมื่อผ่านบทบังคับในอคาเดมี่ · <a class="link" href="/admin/academy">จัดการอคาเดมี่และคลังสื่อ</a></p>
 {% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% if login_link %}<div class="card" style="margin:10px 0;border:2px solid var(--coral,#ff5530)">
+  <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ออกใหม่ = ลิงก์เก่าที่ยังไม่ใช้ใช้ไม่ได้)
+  <div style="display:flex;gap:6px;margin-top:8px"><input id="ll" readonly value="{{ login_link.url }}" style="flex:1;padding:6px 8px;border-radius:8px;border:1px solid var(--border)" onclick="this.select()">
+  <button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('ll').value);this.textContent='คัดลอกแล้ว'">คัดลอก</button></div></div>{% endif %}
 
 {% if reviews %}
 <div class="card" style="margin:12px 0">
@@ -33,6 +37,7 @@
     <td>{{ "{:,.0f}".format(r.tot.pending) }} / <b>{{ "{:,.0f}".format(r.tot.approved) }}</b> / {{ "{:,.0f}".format(r.tot.paid) }}</td>
     <td style="display:flex;gap:4px;flex-wrap:wrap">
       {% if a.status == 'applied' %}<form method="post" action="/admin/sales-agents/activate">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn sm" type="submit">อนุมัติ</button></form>{% endif %}
+      {% if a.status in ('active', 'paused') %}<form method="post" action="/admin/sales-agents/login-link">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn ghost sm" type="submit">ออกลิงก์เข้าสู่ระบบ</button></form>{% endif %}
       {% if a.status in ('active', 'paused') %}<form method="post" action="/admin/sales-agents/pause">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn ghost sm" type="submit">{{ "พัก" if a.status == 'active' else "เปิด" }}</button></form>{% endif %}
       {% if not a.team_lead_id %}<form method="post" action="/admin/sales-agents/{{ 'lead-off' if a.is_team_lead else 'lead-on' }}">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn ghost sm" type="submit">{{ "เลิกหัวหน้าทีม" if a.is_team_lead else "ตั้งเป็นหัวหน้าทีม" }}</button></form>{% endif %}
       {% if not a.is_team_lead %}<form method="post" action="/admin/sales-agents/move" style="display:flex;gap:4px">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}">

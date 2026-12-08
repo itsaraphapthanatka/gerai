@@ -18,6 +18,7 @@
     <a href="{{ base }}" {% if tab == 'home' %}aria-current="page"{% endif %}>ภาพรวม</a>
     <a href="{{ base }}/academy" {% if tab == 'academy' %}aria-current="page"{% endif %}>อคาเดมี่ ({{ course.done }}/{{ course.total }})</a>
     <a href="{{ base }}/tools" {% if tab == 'tools' %}aria-current="page"{% endif %}>เครื่องมือขาย</a>
+    <form method="post" action="/agent/logout" style="margin-left:auto">{{ csrf_input(request) }}<button class="mk-btn mk-btn-text ghost" type="submit">ออกจากระบบ</button></form>
   </nav>
   {% if notice %}<div class="ag-note" role="status">{{ notice }}</div>{% endif %}
   {% if not gate %}<div class="ag-warn">หน้า sale page ของคุณยังไม่เปิด — เรียนบท "กติกา จริยธรรม PDPA" ในอคาเดมี่ให้ผ่านก่อน <a class="link" style="color:inherit" href="{{ base }}/academy">ไปเรียน →</a></div>{% endif %}

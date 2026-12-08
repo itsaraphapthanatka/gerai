@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import hashlib
 import io
 import json
 import re
@@ -798,3 +799,95 @@ def roleplay(p, industry: str, history: list[dict], llm=None) -> dict:
         return {"reply": r[:500], "score": None}
     except Exception:
         return {"reply": "(ระบบฝึกตอบไม่ได้ตอนนี้ ลองใหม่อีกครั้ง)", "score": None}
+
+
+# ---------- เข้าสู่ระบบด้วยลิงก์ใช้ครั้งเดียว ----------
+LOGIN_TTL_MIN = 15                 # ลิงก์ทางอีเมล
+ISSUED_TTL_HOURS = 24              # ลิงก์ที่ผู้ดูแลออกให้ส่งทาง LINE
+LOGIN_PER_HOUR = 3
+SESSION_KEY = "agent_id"
+MAILS = []                         # เทสต์อ่านลิงก์ที่ "ส่ง" ได้
+
+
+def _hash(tok: str) -> str:
+    return hashlib.sha256((tok or "").encode()).hexdigest()
+
+
+def _can_login(p) -> bool:
+    return is_agent(p) and p["status"] in ("active", "paused")
+
+
+def _new_login(p, via: str, minutes: int) -> str:
+    tok = secrets.token_urlsafe(32)
+    exp = (dt.datetime.now() + dt.timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    with db.get_conn() as c:
+        c.execute(db.q("INSERT INTO agent_login_tokens(partner_id,token_hash,via,created_at,expires_at) VALUES(?,?,?,?,?)"),
+                  (p["id"], _hash(tok), via, db.now(), exp))
+    from . import partners
+    return f"{partners._base()}/agent/login/{tok}"
+
+
+def request_login(email: str) -> str:
+    """ตัวแทนขอลิงก์เข้าสู่ระบบทางอีเมล · คืนสถานะภายใน (sent|unknown|limited|nomail) — หน้าเว็บแสดงข้อความเดียวกันทุกกรณี (ไม่บอกว่ามีอีเมลนี้ไหม)"""
+    from . import mailer
+    p = db.find_partner(email=(email or "").strip().lower()) if "@" in (email or "") else None
+    if not _can_login(p):
+        return "unknown"
+    since = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat(timespec="seconds")
+    with db.get_conn() as c:
+        n = c.execute(db.q("SELECT COUNT(*) AS n FROM agent_login_tokens WHERE partner_id=? AND via='email' AND created_at>=?"),
+                      (p["id"], since)).fetchone()["n"]
+    if n >= LOGIN_PER_HOUR:
+        return "limited"
+    if not (mailer.config() and mailer.is_deliverable(p["email"])):
+        return "nomail"
+    url = _new_login(p, "email", LOGIN_TTL_MIN)
+    text = (f"สวัสดีครับ {name_of(p)}\n\nกดลิงก์นี้เพื่อเข้าแดชบอร์ดตัวแทนเจอ.AI (ใช้ได้ครั้งเดียว ภายใน {LOGIN_TTL_MIN} นาที):\n{url}\n\n"
+            "ถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง")
+    MAILS.append((p["email"], url))
+    import html as _html
+    try:
+        mailer.send(p["email"], "ลิงก์เข้าสู่ระบบตัวแทนเจอ.AI",
+                    mailer.wrap_html("เข้าสู่ระบบตัวแทนเจอ.AI", "<p>" + _html.escape(text).replace("\n", "<br>") + "</p>"), text=text)
+    except Exception:
+        return "nomail"
+    return "sent"
+
+
+def issue_login(pid: int, who: str) -> str | None:
+    """ผู้ดูแลออกลิงก์เข้าสู่ระบบให้ตัวแทน (ส่งเองทาง LINE) — ใช้ครั้งเดียว 24 ชม. · ลิงก์เดิมที่ยังไม่ใช้ถูกยกเลิก"""
+    p = db.get_partner(pid)
+    if not _can_login(p):
+        return None
+    with db.get_conn() as c:
+        c.execute(db.q("UPDATE agent_login_tokens SET used_at=? WHERE partner_id=? AND via='admin' AND used_at IS NULL"), (db.now(), pid))
+    from . import partners
+    partners._record(pid, f"ออกลิงก์เข้าสู่ระบบ ({who})")
+    return _new_login(p, "admin", ISSUED_TTL_HOURS * 60)
+
+
+def _login_row(tok: str):
+    if not tok or len(tok) < 20:
+        return None
+    with db.get_conn() as c:
+        r = c.execute(db.q("SELECT * FROM agent_login_tokens WHERE token_hash=?"), (_hash(tok),)).fetchone()
+    if not r or r["used_at"] or r["expires_at"] < dt.datetime.now().isoformat(timespec="seconds"):
+        return None
+    return r
+
+
+def login_valid(tok: str) -> bool:
+    return _login_row(tok) is not None
+
+
+def consume_login(tok: str):
+    """ใช้ลิงก์ (ครั้งเดียว) → แถวตัวแทน หรือ None"""
+    r = _login_row(tok)
+    if not r:
+        return None
+    with db.get_conn() as c:
+        cur = c.execute(db.q("UPDATE agent_login_tokens SET used_at=? WHERE id=? AND used_at IS NULL"), (db.now(), r["id"]))
+        if getattr(cur, "rowcount", 1) == 0:
+            return None
+    p = db.get_partner(r["partner_id"])
+    return p if _can_login(p) else None

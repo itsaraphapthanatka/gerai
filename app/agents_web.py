@@ -39,10 +39,15 @@ def _go(url: str, notice: str = "") -> RedirectResponse:
     return RedirectResponse(url + (("&" if "?" in url else "?") + "notice=" + quote(notice) if notice else ""), status_code=303)
 
 
-def _agent(token: str):
+def _agent(request: Request, token: str, api: bool = False):
+    """แดชบอร์ดตัวแทน: ต้องเข้าสู่ระบบด้วยลิงก์ใช้ครั้งเดียวแล้ว (session) และเป็นเจ้าของแดชบอร์ดนี้ · token ใน URL เป็นแค่ที่อยู่ ไม่ใช่รหัสผ่าน"""
     p = db.find_partner(token=token) if token and len(token) >= 16 else None
-    if not A.is_agent(p) or p["status"] not in ("active", "paused", "applied"):
+    if not A.is_agent(p) or p["status"] not in ("active", "paused"):
         _404()
+    if request.session.get(A.SESSION_KEY) != p["id"]:
+        if api:
+            raise HTTPException(status_code=401, detail="เข้าสู่ระบบก่อน")
+        raise HTTPException(status_code=303, headers={"Location": "/agent/login"})
     return p
 
 
@@ -142,6 +147,54 @@ def join_submit(request: Request, code: str, name: str = Form(""), email: str = 
     return _render(request, "mk/agent_join.html", {**ctx, "error": err, "done": not err})
 
 
+# ---------- เข้าสู่ระบบตัวแทน (ลิงก์ใช้ครั้งเดียวทางอีเมล / ผู้ดูแลออกให้) ----------
+LOGIN_SENT = "ถ้าอีเมลนี้เป็นตัวแทนที่ใช้งานอยู่ เราส่งลิงก์เข้าสู่ระบบให้แล้ว (ใช้ได้ครั้งเดียว ภายใน 15 นาที) · ไม่ได้รับ ขอลิงก์จากผู้ดูแลทาง LINE ได้"
+
+
+@router.get("/agent/login")
+def agent_login_page(request: Request):
+    _need(request)
+    return _render(request, "mk/agent_login.html", {"state": "form"})
+
+
+@router.post("/agent/login", dependencies=CSRF)
+def agent_login_request(request: Request, email: str = Form("")):
+    _need(request)
+    A.request_login(email)                                # ข้อความเดียวกันทุกกรณี ไม่บอกว่ามีอีเมลนี้ในระบบไหม
+    return _render(request, "mk/agent_login.html", {"state": "sent", "msg": LOGIN_SENT})
+
+
+@router.get("/agent/login/{tok}")
+def agent_login_confirm(request: Request, tok: str):
+    """หน้ายืนยัน (ปุ่ม) — ไม่ใช้ลิงก์ตอน GET กันระบบสแกนอีเมลกดลิงก์แทนเจ้าของ"""
+    _need(request)
+    return _render(request, "mk/agent_login.html", {"state": "confirm" if A.login_valid(tok) else "invalid", "tok": tok})
+
+
+@router.post("/agent/login/{tok}", dependencies=CSRF)
+def agent_login_use(request: Request, tok: str):
+    _need(request)
+    p = A.consume_login(tok)
+    if not p:
+        return _render(request, "mk/agent_login.html", {"state": "invalid"})
+    request.session[A.SESSION_KEY] = p["id"]
+    return _go(f"/agent/{p['token']}")
+
+
+@router.get("/agent/me")
+def agent_me(request: Request):
+    _need(request)
+    p = db.get_partner(request.session.get(A.SESSION_KEY) or 0)
+    return _go(f"/agent/{p['token']}" if A._can_login(p) else "/agent/login")
+
+
+@router.post("/agent/logout", dependencies=CSRF)
+def agent_logout(request: Request):
+    _need(request)
+    request.session.pop(A.SESSION_KEY, None)
+    return _go("/agent/login")
+
+
 # ---------- แดชบอร์ดตัวแทน ----------
 def _dash_ctx(p) -> dict:
     is_lead = bool(A._get(p, "is_team_lead"))
@@ -158,7 +211,7 @@ def _dash_ctx(p) -> dict:
 @router.get("/agent/{token}")
 def agent_home(request: Request, token: str, notice: str = ""):
     _need(request)
-    p = _agent(token)
+    p = _agent(request, token)
     return _render(request, "mk/agent_dash.html", {**_dash_ctx(p), "tab": "home", "notice": notice})
 
 
@@ -166,7 +219,7 @@ def agent_home(request: Request, token: str, notice: str = ""):
 async def agent_profile(request: Request, token: str, display_name: str = Form(""), phone: str = Form(""), line_id: str = Form(""),
                         bio: str = Form(""), template: str = Form(""), industries: list[str] = Form([]), photo: UploadFile | None = File(None)):
     _need(request)
-    p = _agent(token)
+    p = _agent(request, token)
     msg = A.update_profile(p, display_name, phone, line_id, bio, template, industries)
     if photo is not None and photo.filename:
         data = await photo.read(A.PHOTO_MAX + 1)
@@ -177,14 +230,14 @@ async def agent_profile(request: Request, token: str, display_name: str = Form("
 @router.get("/agent/{token}/academy")
 def agent_academy(request: Request, token: str, notice: str = ""):
     _need(request)
-    p = _agent(token)
+    p = _agent(request, token)
     return _render(request, "mk/agent_dash.html", {**_dash_ctx(p), "tab": "academy", "notice": notice})
 
 
 @router.get("/agent/{token}/lesson/{lid}")
 def agent_lesson(request: Request, token: str, lid: int, notice: str = ""):
     _need(request)
-    p = _agent(token)
+    p = _agent(request, token)
     l = A.lesson(lid)
     if not l or not l["published"]:
         _404()
@@ -196,7 +249,7 @@ def agent_lesson(request: Request, token: str, lid: int, notice: str = ""):
 @router.post("/agent/{token}/lesson/{lid}", dependencies=CSRF)
 async def agent_lesson_submit(request: Request, token: str, lid: int):
     _need(request)
-    p = _agent(token)
+    p = _agent(request, token)
     form = await request.form()
     l = A.lesson(lid)
     n = len(A.quiz_of(l)) if l else 0
@@ -219,7 +272,7 @@ async def agent_lesson_submit(request: Request, token: str, lid: int):
 @router.get("/agent/{token}/tools")
 def agent_tools(request: Request, token: str, notice: str = ""):
     _need(request)
-    p = _agent(token)
+    p = _agent(request, token)
     ctx = _dash_ctx(p)
     url = ctx["page_url"] or ""
     return _render(request, "mk/agent_dash.html", {**ctx, "tab": "tools", "notice": notice, "qr": A.qr_data_uri(url) if url else "",
@@ -229,7 +282,7 @@ def agent_tools(request: Request, token: str, notice: str = ""):
 @router.post("/agent/{token}/draft", dependencies=CSRF)
 async def agent_draft(request: Request, token: str):
     _need(request)
-    p = _agent(token)
+    p = _agent(request, token, api=True)
     try:
         body = await request.json()
     except Exception:
@@ -240,7 +293,7 @@ async def agent_draft(request: Request, token: str):
 @router.post("/agent/{token}/roleplay", dependencies=CSRF)
 async def agent_roleplay(request: Request, token: str):
     _need(request)
-    p = _agent(token)
+    p = _agent(request, token, api=True)
     try:
         body = await request.json()
     except Exception:
@@ -254,6 +307,10 @@ async def agent_roleplay(request: Request, token: str):
 def admin_agents(request: Request, notice: str = ""):
     _need(request)
     _admin(request)
+    return _agents_page(request, notice)
+
+
+def _agents_page(request: Request, notice: str = "", login_link: dict | None = None):
     rows = []
     names = {}
     ags = A.list_agents()
@@ -265,7 +322,8 @@ def admin_agents(request: Request, notice: str = ""):
     leads_ = [] if _scoped(request) else [l for l in db.list_leads(None, 5000) if l["partner_id"] and l["partner_id"] in names]
     return _render(request, "admin_sales_agents.html", {"rows": rows, "reviews": A.pending_reviews(), "s": A.settings(), "notice": notice,
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
-                                                        "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH})
+                                                        "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
+                                                        "login_link": login_link})
 
 
 @router.get("/admin/sales-agents/{pid}")
@@ -313,6 +371,11 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         A.save_settings(agent_pct=agent_pct, agent_override_pct=agent_override_pct, agent_override_mode=agent_override_mode,
                         agent_lock_days=agent_lock_days, agent_chat_daily=agent_chat_daily, agent_ai_daily=agent_ai_daily)
         note = "บันทึกการตั้งค่าแล้ว"
+    elif action == "login-link" and p:
+        url = A.issue_login(p["id"], who)
+        if not url:
+            return _go("/admin/sales-agents", "ตัวแทนนี้ยังไม่ได้อนุมัติหรือถูกพักไว้")
+        return _agents_page(request, "", login_link={"name": A.name_of(p), "url": url, "hours": A.ISSUED_TTL_HOURS})   # แสดงในหน้า ไม่ใส่ใน URL
     elif action == "paid" and p:
         note = A.mark_paid(p["id"], who)
     else:
