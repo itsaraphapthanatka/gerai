@@ -201,29 +201,40 @@
   <nav>
     <span class="section-label">{{ _("หลัก") }}</span>
     <a href="/app" class="{{ 'active' if _path == '/app' }}"><span class="icon">🏠</span> {{ _("หน้าหลัก") }}</a>
+    {% if not request.session.get('is_admin') %}  {# อัปเกรด/แพ็กเกจ = เมนูของลูกค้า ทีมงานไม่ต้องเห็น #}
     <a href="/upgrade" class="{{ 'active' if _path == '/upgrade' }}"><span class="icon">⭐</span> {{ _("แพ็กเกจและการชำระเงิน") if managed() else _("อัปเกรดแผน", _ns="app") }}</a>
+    {% endif %}
     <a href="/account/password" class="{{ 'active' if _path == '/account/password' }}"><span class="icon">🔑</span> {{ _("รหัสผ่าน") }}</a>
-    {% if request.session.get('is_admin') %}  {# เมนูหลังบ้านโชว์เฉพาะหมวดที่ทีมงานคนนี้ดูได้ (app/staff.py) #}
+    {% if request.session.get('is_admin') %}  {# เมนูหลังบ้านโชว์เฉพาะหมวดที่ทีมงานคนนี้ดูได้ (app/staff.py) · เรียงตามลำดับงาน #}
+    <span class="section-label">{{ _("งานของฉัน") }}</span>
+    {% if c360_on() %}<a href="/admin/today" class="{{ 'active' if _path.startswith('/admin/today') or _path.startswith('/admin/c360') }}"><span class="icon">☀️</span> {{ _("วันนี้") }}</a>{% endif %}
     <a href="/admin" class="{{ 'active' if _path == '/admin' }}"><span class="icon">⚙️</span> {{ _("ผู้ดูแลระบบ") }}</a>
-    {% if can(request, 'sales') %}{% set _nc = new_contacts_count(request) %}
+    {% if can(request, 'sales') %}
+    {% if can(request, 'sales.inbound') %}<span class="section-label">{{ _("ลูกค้าเข้ามา") }}</span>{% endif %}
+    {% if can(request, 'sales.inbound') %}<a href="/admin/contacts" class="{{ 'active' if _path.startswith('/admin/contacts') }}"><span class="icon">📩</span> {{ _("ผู้ติดต่อ") }}</a>{% endif %}
+    {% if can(request, 'sales.inbound') %}<a href="/admin/leads" class="{{ 'active' if _path.startswith('/admin/leads') }}"><span class="icon">🎯</span> {{ _("ลูกค้าเป้าหมาย") }}</a>{% endif %}
+    {% if can(request, 'sales.inbound') %}<a href="/admin/salesbot" class="{{ 'active' if _path.startswith('/admin/salesbot') }}"><span class="icon">💬</span> {{ _("ตอบแชตขาย") }}</a>{% endif %}
+    {% if can(request, 'sales.inbound') %}<a href="/admin/inbox" class="{{ 'active' if _path.startswith('/admin/inbox') }}"><span class="icon">📥</span> {{ _("อีเมลตอบกลับ") }}</a>{% endif %}
+    {% if can(request, 'sales.close') %}<span class="section-label">{{ _("ปิดการขาย") }}</span>{% endif %}
+    {% if can(request, 'sales.close') %}<a href="/admin/calls" class="{{ 'active' if _path.startswith('/admin/calls') }}"><span class="icon">📞</span> {{ _("โทรปิดดีล") }}</a>{% endif %}
+    {% if can(request, 'sales.close') %}{% set _nc = new_contacts_count(request) %}
     <a href="/admin/deals" class="{{ 'active' if _path.startswith('/admin/deals') }}"><span class="icon">🗂️</span> {{ _("ดีล") }}{% if _nc %}<span class="menu-badge">{{ _nc }}</span>{% endif %}</a>{% endif %}
-    {% if can(request, 'customers') %}<a href="/admin/customers" class="{{ 'active' if _path.startswith('/admin/customers') }}"><span class="icon">💼</span> {{ _("ลูกค้า") }}</a>{% endif %}
-    {% if can(request, 'sales') %}<a href="/admin/contacts" class="{{ 'active' if _path.startswith('/admin/contacts') }}"><span class="icon">📩</span> {{ _("ผู้ติดต่อ") }}</a>{% endif %}
-    {% if can(request, 'sales') %}<a href="/admin/leads" class="{{ 'active' if _path.startswith('/admin/leads') }}"><span class="icon">🎯</span> {{ _("ลูกค้าเป้าหมาย") }}</a>{% endif %}
+    {% endif %}
+    {% if can(request, 'customers') or can(request, 'partners') %}<span class="section-label">{{ _("ลูกค้าปัจจุบัน") }}</span>{% endif %}
+    {% if can(request, 'customers.list') %}<a href="/admin/customers" class="{{ 'active' if _path.startswith('/admin/customers') }}"><span class="icon">💼</span> {{ _("ลูกค้า") }}</a>{% endif %}
+    {% if can(request, 'customers.results') %}<a href="/admin/results" class="{{ 'active' if _path.startswith('/admin/results') }}"><span class="icon">📈</span> {{ _("ผลลัพธ์ลูกค้า") }}</a>{% endif %}
+    {% if delivery_on() and can(request, 'customers.delivery') %}<a href="/admin/delivery" class="{{ 'active' if _path.startswith('/admin/delivery') }}"><span class="icon">📦</span> {{ _("งานส่งมอบ") }}</a>{% endif %}
+    {% if can(request, 'partners.program') %}<a href="/admin/partners" class="{{ 'active' if _path.startswith('/admin/partners') }}"><span class="icon">🤝</span> {{ _("พันธมิตร") }}</a>{% endif %}
+    {% if can(request, 'agents') or can(request, 'finance') or can(request, 'marketing') or can(request, 'settings') or can(request, 'staff') %}<span class="section-label">{{ _("ทีมและระบบ") }}</span>{% endif %}
     {% if can(request, 'agents') %}<a href="/admin/decisions" class="{{ 'active' if _path.startswith('/admin/decisions') }}"><span class="icon">🧭</span> {{ _("การตัดสินใจ") }}</a>{% endif %}
     {% if can(request, 'agents') %}<a href="/admin/office" class="{{ 'active' if _path.startswith('/admin/office') }}"><span class="icon">🏢</span> {{ _("ออฟฟิศ") }}</a>{% endif %}
-    {% if can(request, 'sales') %}<a href="/admin/calls" class="{{ 'active' if _path.startswith('/admin/calls') }}"><span class="icon">📞</span> {{ _("โทรปิดดีล") }}</a>{% endif %}
-    {% if can(request, 'finance') %}<a href="/admin/accounting" class="{{ 'active' if _path.startswith('/admin/accounting') }}"><span class="icon">🧾</span> {{ _("บัญชี") }}</a>{% endif %}
-    {% if can(request, 'customers') %}<a href="/admin/results" class="{{ 'active' if _path.startswith('/admin/results') }}"><span class="icon">📈</span> {{ _("ผลลัพธ์ลูกค้า") }}</a>{% endif %}
-    {% if can(request, 'sales') %}<a href="/admin/salesbot" class="{{ 'active' if _path.startswith('/admin/salesbot') }}"><span class="icon">💬</span> {{ _("ตอบแชตขาย") }}</a>{% endif %}
-    {% if can(request, 'partners') %}<a href="/admin/partners" class="{{ 'active' if _path.startswith('/admin/partners') }}"><span class="icon">🤝</span> {{ _("พันธมิตร") }}</a>{% endif %}
     {% if can(request, 'agents') %}<a href="/admin/ceo" class="{{ 'active' if _path.startswith('/admin/ceo') }}"><span class="icon">💬</span> {{ _("สั่งงาน CEO") }}</a>{% endif %}
     {% if can(request, 'agents') %}<a href="/admin/tasks" class="{{ 'active' if _path.startswith('/admin/tasks') }}"><span class="icon">📋</span> {{ _("งานที่ CEO แจก") }}</a>{% endif %}
-    {% if can(request, 'sales') %}<a href="/admin/inbox" class="{{ 'active' if _path.startswith('/admin/inbox') }}"><span class="icon">📥</span> {{ _("อีเมลตอบกลับ") }}</a>{% endif %}
-    {% if can(request, 'marketing') %}<a href="/admin/deliverability" class="{{ 'active' if _path.startswith('/admin/deliverability') }}"><span class="icon">📬</span> {{ _("การส่งอีเมล") }}</a>{% endif %}
-    {% if can(request, 'marketing') %}<a href="/admin/marketing" class="{{ 'active' if _path.startswith('/admin/marketing') }}"><span class="icon">📣</span> {{ _("การตลาด") }}</a>{% endif %}
     {% if can(request, 'agents') %}<a href="/admin/skills" class="{{ 'active' if _path.startswith('/admin/skills') }}"><span class="icon">🎓</span> {{ _("ทักษะเอเจนต์") }}</a>{% endif %}
+    {% if can(request, 'finance') %}<a href="/admin/accounting" class="{{ 'active' if _path.startswith('/admin/accounting') }}"><span class="icon">🧾</span> {{ _("บัญชี") }}</a>{% endif %}
+    {% if can(request, 'marketing') %}<a href="/admin/marketing" class="{{ 'active' if _path.startswith('/admin/marketing') }}"><span class="icon">📣</span> {{ _("การตลาด") }}</a>{% endif %}
     {% if can(request, 'marketing') %}<a href="/admin/email" class="{{ 'active' if _path.startswith('/admin/email') }}"><span class="icon">📧</span> {{ _("อีเมล", _ns="app") }}</a>{% endif %}
+    {% if can(request, 'marketing') %}<a href="/admin/deliverability" class="{{ 'active' if _path.startswith('/admin/deliverability') }}"><span class="icon">📬</span> {{ _("การส่งอีเมล") }}</a>{% endif %}
     {% if can(request, 'settings') %}<a href="/admin/settings" class="{{ 'active' if _path == '/admin/settings' }}"><span class="icon">🏦</span> {{ _("ตั้งค่า") }}</a>{% endif %}
     {% if can(request, 'staff') %}<a href="/admin/staff" class="{{ 'active' if _path.startswith('/admin/staff') }}"><span class="icon">👥</span> {{ _("ทีมงานและสิทธิ์") }}</a>{% endif %}
     {% endif %}
@@ -238,7 +249,12 @@
           <span class="icon">🏷️</span>
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ b['name'] }}</span>
         </a>
-        {% if _path.startswith('/brands/' ~ _bid) %}
+        {% if _path.startswith('/brands/' ~ _bid) and managed() and delivery_on() %}
+        <div class="sub-nav">
+          <a href="/app/delivery"><span class="icon">📦</span> {{ _("พื้นที่งานส่งมอบ") }}</a>
+          <a href="/brands/{{ b['id'] }}/report" class="{{ 'active' if _path == '/brands/' ~ _bid ~ '/report' }}"><span class="icon">📄</span> {{ _("รายงานผลรายเดือน") }}</a>
+        </div>
+        {% elif _path.startswith('/brands/' ~ _bid) %}
         <div class="sub-nav">
           <a href="/brands/{{ b['id'] }}/questions" class="{{ 'active' if _path == '/brands/' ~ _bid ~ '/questions' }}"><span class="icon">❓</span> {{ _("คำถาม", _ns="app") }}</a>
           <a href="/brands/{{ b['id'] }}/monitor" class="{{ 'active' if _path == '/brands/' ~ _bid ~ '/monitor' }}"><span class="icon">📡</span> {{ _("มอนิเตอร์") }}</a>

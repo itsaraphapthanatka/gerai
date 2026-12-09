@@ -1,0 +1,40 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui with context %}
+{# สมัครเป็นตัวแทนขายในทีมของหัวหน้าทีม (flag sales_agents) — ไม่มีค่าสมัคร · เจ้าของอนุมัติทุกคน #}
+{% set nav_dark = True %}
+{% block title %}สมัครเป็นตัวแทนเจอ.AI · ทีมของ {{ lead_name }}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark ag-hero">
+  <div class="mk-wrap ag-hero-grid">
+    <div class="mk-stack" style="gap:18px">
+      <span class="ag-badge">ชวนโดย {{ lead_name }}</span>
+      <h1>เป็นตัวแทนอิสระของ<br><em>เจอ.AI</em></h1>
+      <p class="ag-lede">แนะนำบริการให้ธุรกิจที่คุณรู้จัก ได้ค่าคอมเมื่อลูกค้าชำระเงินจริงเท่านั้น ไม่มีค่าสมัคร ไม่ต้องซื้อสินค้า มีคอร์สสอนขายและเครื่องมือให้ใช้ฟรี</p>
+      <ul class="mk-trust"><li>ทีมเจอ.AI อนุมัติผู้สมัครทุกคน</li><li>เรียนบทกติกาและ PDPA ก่อนเปิดหน้าขาย</li><li>ราคาและสัญญาออกโดยเจอ.AI</li></ul>
+    </div>
+    <div class="mk-glass mk-check" style="padding:clamp(18px,2.6vw,28px)">
+      {% if done %}
+        <div class="ag-note">ได้รับใบสมัครแล้ว ทีมเจอ.AI จะตรวจและส่งอีเมลพร้อมลิงก์แดชบอร์ดเมื่ออนุมัติ</div>
+      {% else %}
+      <form class="mk-stack" method="post" action="/join/{{ code }}" style="gap:14px">
+        {{ csrf_input(request) }}
+        {% if error %}<div class="ag-err" role="alert">{{ error }}</div>{% endif %}
+        {{ ui.field("j-name", "ชื่อที่จะแสดงบนหน้าขาย", name="name", value=form.name or "", required=True) }}
+        {{ ui.field("j-email", "อีเมล", name="email", type="email", value=form.email or "", required=True, autocomplete="email") }}
+        {{ ui.field("j-phone", "เบอร์โทร", name="phone", value=form.phone or "", autocomplete="tel") }}
+        {{ ui.field("j-line", "LINE ID (ไม่บังคับ)", name="line_id", value=form.line_id or "") }}
+        <fieldset class="mk-stack" style="gap:8px;border:0;padding:0;margin:0"><legend class="mk-small" style="color:#fff;font-weight:600">กลุ่มธุรกิจที่อยากโฟกัส (เลือกได้ 3)</legend>
+          <div class="ag-check">{% for k, v in industries.items() %}<label><input type="checkbox" name="industries" value="{{ k }}"> {{ v }}</label>{% endfor %}</div></fieldset>
+        <input class="mk-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <details class="mk-small" style="color:#d9d4cd"><summary style="cursor:pointer;color:#ff8a6c">อ่านสัญญาตัวแทนอิสระ ฉบับที่ {{ contract.version }}</summary>
+          <div style="white-space:pre-line;max-height:280px;overflow:auto;margin-top:8px;padding:12px;border-radius:12px;background:rgba(255,255,255,.04);line-height:1.7" tabindex="0">{{ contract.text }}</div></details>
+        <label class="mk-small" style="display:flex;gap:8px;color:#e6e1da"><input type="checkbox" name="agree" value="1" required> ยอมรับสัญญาตัวแทนอิสระฉบับที่ {{ contract.version }}: ไม่การันตีอันดับหรือผลลัพธ์ · ส่งข้อมูลลูกค้าเฉพาะที่ยินยอม · ไม่สแปม · เป็นตัวแทนอิสระ ไม่ใช่พนักงาน</label>
+        <div>{{ ui.button("ส่งใบสมัคร", type="submit") }}</div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% include "mk/_email_clean.html" %}
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui with context %}
+{# เข้าสู่ระบบตัวแทนขาย (flag sales_agents) — ไม่มีรหัสผ่าน: ลิงก์ใช้ครั้งเดียวทางอีเมล หรือที่ผู้ดูแลออกให้
+   state: form | sent | confirm (ต้องกดปุ่มเอง กันระบบสแกนอีเมลใช้ลิงก์แทน) | invalid #}
+{% set nav_dark = True %}
+{% block title %}เข้าสู่ระบบตัวแทน · เจอ.AI{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark ag-hero">
+  <div class="mk-wrap" style="max-width:560px">
+    <div class="mk-glass mk-check mk-stack" style="padding:clamp(20px,3vw,32px);gap:16px">
+      <span class="ag-badge">ตัวแทนอิสระของเจอ.AI</span>
+      <h1 style="font-size:clamp(26px,4vw,36px);color:#fff">เข้าสู่ระบบตัวแทน</h1>
+      {% if state == 'form' %}
+        <p class="mk-muted">กรอกอีเมลที่ใช้สมัคร เราจะส่งลิงก์เข้าสู่ระบบให้ (ไม่ต้องใช้รหัสผ่าน)</p>
+        <form class="mk-stack" method="post" action="/agent/login" style="gap:14px">
+          {{ csrf_input(request) }}
+          {{ ui.field("al-email", "อีเมล", name="email", type="email", required=True, autocomplete="email") }}
+          <div>{{ ui.button("ส่งลิงก์เข้าสู่ระบบ", type="submit") }}</div>
+        </form>
+      {% elif state == 'sent' %}
+        <div class="ag-note" role="status">{{ msg }}</div>
+        <p class="mk-small mk-muted"><a class="link" style="color:#ff8a6c" href="/agent/login">กรอกอีเมลอีกครั้ง</a></p>
+      {% elif state == 'confirm' %}
+        <p class="mk-muted">กดปุ่มด้านล่างเพื่อเข้าแดชบอร์ดของคุณ ลิงก์นี้ใช้ได้ครั้งเดียว</p>
+        <form method="post" action="/agent/login/{{ tok }}">{{ csrf_input(request) }}<div>{{ ui.button("เข้าสู่ระบบ", type="submit") }}</div></form>
+      {% else %}
+        <div class="ag-err" role="alert">ลิงก์นี้ใช้ไปแล้วหรือหมดอายุ ขอลิงก์ใหม่ได้เลย</div>
+        <div>{{ ui.button("ขอลิงก์ใหม่", href="/agent/login") }}</div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% include "mk/_email_clean.html" %}
+{% endblock %}

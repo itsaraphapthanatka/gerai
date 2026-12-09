@@ -1,0 +1,30 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui with context %}
+{# บทเรียนอคาเดมี่ (flag sales_agents) — วิดีโอฝังเฉพาะ YouTube(nocookie)/Vimeo · แบบทดสอบต้องถูกทุกข้อ #}
+{% set nav_dark = True %}
+{% set base = "/agent/" ~ p.token %}
+{% block title %}{{ l.title }} · อคาเดมี่เจอ.AI{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
+<div class="mk-wrap mk-stack" style="gap:22px;max-width:860px">
+  <a class="link" style="color:#ff8a6c" href="{{ base }}/academy">← กลับไปหน้าอคาเดมี่</a>
+  <span class="ag-badge">บทที่ {{ l.module }}{% if l.required %} · บังคับ{% endif %}{% if done %} · เรียนแล้ว{% endif %}</span>
+  <h1 style="font-size:clamp(26px,4vw,40px);color:#fff">{{ l.title }}</h1>
+  {% if notice %}<div class="{{ 'ag-note' if done else 'ag-warn' }}" role="status">{{ notice }}</div>{% endif %}
+  {% if embed %}<div class="ag-frame"><iframe src="{{ embed }}" title="วิดีโอ: {{ l.title }}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>{% endif %}
+  {% if l.summary %}<div class="ag-box"><h2>สรุป</h2><p class="ag-bio">{{ l.summary }}</p></div>{% endif %}
+  <form class="ag-box" method="post" action="{{ base }}/lesson/{{ l.id }}">
+    {{ csrf_input(request) }}
+    {% if quiz %}
+      <h2>แบบทดสอบ</h2>
+      {% for q in quiz %}{% set qi = loop.index0 %}<fieldset class="ag-q" style="border:0"><legend style="color:#fff;font-weight:600">{{ loop.index }}. {{ q.q }}</legend>
+        {% for o in q.options %}<label><input type="radio" name="q{{ qi }}" value="{{ loop.index0 }}" required> {{ o }}</label>{% endfor %}</fieldset>{% endfor %}
+      <div>{{ ui.button("ส่งคำตอบ", type="submit") }}</div>
+    {% else %}
+      <div>{{ ui.button("เรียนจบบทนี้แล้ว" if not done else "บันทึกอีกครั้ง", type="submit") }}</div>
+    {% endif %}
+  </form>
+</div>
+</section>
+{% endblock %}

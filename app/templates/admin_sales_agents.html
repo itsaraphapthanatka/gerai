@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}ตัวแทนขาย — เจอ.AI{% endblock %}
+{% block content %}
+{% set inp = "padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:13px" %}
+<h1>ตัวแทนขาย (ฟรีแลนซ์)</h1>
+<p class="muted">ตัวแทนมีหน้า sale page ของตัวเอง ลีดผูกกับลิงก์แรก {{ s.lock_days }} วัน · ค่าคอมชั้น 1 {{ "%g"|format(s.agent_pct) }}% · ชั้น 2 หัวหน้าทีม {{ "%g"|format(s.override_pct) }}% ({{ "บริษัทจ่ายเพิ่ม" if s.override_mode == 'extra' else "หักจากชั้น 1" }}) จากยอดขายจริงเท่านั้น · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}% · หน้า sale page เปิดเมื่อผ่านบทบังคับในอคาเดมี่ · <a class="link" href="/admin/academy">จัดการอคาเดมี่และคลังสื่อ</a></p>
+{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% if login_link %}<div class="card" style="margin:10px 0;border:2px solid var(--coral,#ff5530)">
+  <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ออกใหม่ = ลิงก์เก่าที่ยังไม่ใช้ใช้ไม่ได้)
+  <div style="display:flex;gap:6px;margin-top:8px"><input id="ll" readonly value="{{ login_link.url }}" style="flex:1;padding:6px 8px;border-radius:8px;border:1px solid var(--border)" onclick="this.select()">
+  <button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('ll').value);this.textContent='คัดลอกแล้ว'">คัดลอก</button></div></div>{% endif %}
+
+{% if reviews %}
+<div class="card" style="margin:12px 0">
+  <h3 style="margin-top:0">รออนุมัติข้อความ/รูป ({{ reviews|length }})</h3>
+  {% for r in reviews %}
+  <div style="border-top:1px solid var(--border);padding:10px 0;display:grid;gap:6px">
+    <b>{{ r.display_name or r.name }}</b>
+    {% if r.bio_pending %}<div style="white-space:pre-line;font-size:13.5px;background:var(--surface,#f7f8fa);padding:8px;border-radius:8px">{{ r.bio_pending }}</div>
+      <div style="display:flex;gap:6px">{% for act, lb in [('bio-ok', 'อนุมัติข้อความ'), ('bio-no', 'ไม่อนุมัติ')] %}<form method="post" action="/admin/sales-agents/{{ act }}">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ r.id }}"><button class="btn sm {{ '' if act.endswith('ok') else 'ghost' }}" type="submit">{{ lb }}</button></form>{% endfor %}</div>{% endif %}
+    {% if r.photo_pending %}<div style="display:flex;gap:10px;align-items:flex-end">
+      <img src="{{ r.photo_pending }}" alt="รูปรออนุมัติ" style="width:96px;height:96px;object-fit:cover;border-radius:50%">
+      {% if r.photo_ai and r.photo_pending == r.photo_ai and r.photo_orig %}<figure style="margin:0;font-size:12px;color:#6b6b6b"><img src="{{ r.photo_orig }}" alt="รูปต้นฉบับ" style="width:56px;height:56px;object-fit:cover;border-radius:50%;display:block">ต้นฉบับ</figure>
+      <span class="muted" style="font-size:12px">AI แต่งชุดให้ · เทียบหน้ากับต้นฉบับก่อนอนุมัติ</span>{% endif %}</div>
+      <div style="display:flex;gap:6px">{% for act, lb in [('photo-ok', 'อนุมัติรูป'), ('photo-no', 'ไม่อนุมัติ')] %}<form method="post" action="/admin/sales-agents/{{ act }}">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ r.id }}"><button class="btn sm {{ '' if act.endswith('ok') else 'ghost' }}" type="submit">{{ lb }}</button></form>{% endfor %}</div>{% endif %}
+  </div>{% endfor %}
+</div>
+{% endif %}
+
+<table class="tbl" style="width:100%;font-size:13.5px">
+  <thead><tr><th>ตัวแทน</th><th>สถานะ</th><th>ทีม</th><th>บทบังคับ</th><th>ลีด</th><th>แชต</th><th>ค่าคอม (รอ/ถึงกำหนด/จ่ายแล้ว)</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set a = r.a %}
+  <tr>
+    <td><a class="link" href="/admin/sales-agents/{{ a.id }}">{{ r.name }}</a><div class="muted" style="font-size:12px">{{ a.email }}{% if a.slug %} · /s/{{ a.slug }}{% endif %}</div></td>
+    <td>{{ {'applied': 'รออนุมัติ', 'active': 'ใช้งาน', 'paused': 'พักไว้'}.get(a.status, a.status) }}</td>
+    <td>{% if a.is_team_lead %}<b>หัวหน้าทีม</b>{% elif r.lead %}ทีม {{ r.lead }}{% else %}—{% endif %}</td>
+    <td>{% if not r.contract %}<span class="muted" title="ยังไม่ยอมรับสัญญาฉบับปัจจุบัน">สัญญา: ยัง</span><br>{% endif %}{% if a.gate_waived %}ยกเว้น<form method="post" action="/admin/sales-agents/gate-require">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn ghost sm" type="submit">ยกเลิกยกเว้น</button></form>
+      {% elif r.gate %}ผ่าน{% else %}ยัง
+      <form method="post" action="/admin/sales-agents/gate-waive" style="display:flex;gap:4px;margin-top:4px">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}">
+        <input name="reason" required maxlength="200" placeholder="เหตุผล" style="{{ inp }};width:110px"><button class="btn ghost sm" type="submit" title="เปิดหน้าให้โดยไม่ต้องรอบทบังคับ">เปิดหน้าให้เลย</button></form>{% endif %}</td>
+    <td>{{ r.leads }}</td><td>{{ r.chats }}</td>
+    <td>{{ "{:,.0f}".format(r.tot.pending) }} / <b>{{ "{:,.0f}".format(r.tot.approved) }}</b> / {{ "{:,.0f}".format(r.tot.paid) }}</td>
+    <td style="display:flex;gap:4px;flex-wrap:wrap">
+      {% if a.status == 'applied' %}<form method="post" action="/admin/sales-agents/activate">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn sm" type="submit">อนุมัติ</button></form>{% endif %}
+      {% if a.status in ('active', 'paused') %}<form method="post" action="/admin/sales-agents/login-link">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn ghost sm" type="submit">ออกลิงก์เข้าสู่ระบบ</button></form>{% endif %}
+      {% if a.status in ('active', 'paused') %}<form method="post" action="/admin/sales-agents/pause">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn ghost sm" type="submit">{{ "พัก" if a.status == 'active' else "เปิด" }}</button></form>{% endif %}
+      {% if not a.team_lead_id %}<form method="post" action="/admin/sales-agents/{{ 'lead-off' if a.is_team_lead else 'lead-on' }}">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn ghost sm" type="submit">{{ "เลิกหัวหน้าทีม" if a.is_team_lead else "ตั้งเป็นหัวหน้าทีม" }}</button></form>{% endif %}
+      {% if not a.is_team_lead %}<form method="post" action="/admin/sales-agents/move" style="display:flex;gap:4px">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}">
+        <select name="to" style="{{ inp }}"><option value="">ไม่มีทีม</option>{% for h in heads %}<option value="{{ h.id }}" {% if a.team_lead_id == h.id %}selected{% endif %}>ทีม {{ h.display_name or h.name }}</option>{% endfor %}</select><button class="btn ghost sm" type="submit">ย้าย</button></form>{% endif %}
+      {% if r.tot.approved %}<form method="post" action="/admin/sales-agents/paid" onsubmit="return confirm('บันทึกว่าโอนค่าคอม {{ "{:,.2f}".format(r.tot.due_net) }} บาท (หลังหัก ณ ที่จ่าย) แล้ว?')">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn sm" type="submit">จ่ายแล้ว {{ "{:,.0f}".format(r.tot.due_net) }}</button></form>{% endif %}
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="8" class="muted">ยังไม่มีตัวแทน</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:16px">
+  <form class="card" method="post" action="/admin/sales-agents/add" style="display:grid;gap:8px">
+    {{ csrf_input(request) }}<h3 style="margin:0">เพิ่มตัวแทนเอง</h3>
+    <input name="name" placeholder="ชื่อ" required style="{{ inp }}"><input name="email" type="email" placeholder="อีเมล" required style="{{ inp }}"><input name="phone" placeholder="เบอร์โทร" style="{{ inp }}">
+    <button class="btn sm" type="submit">เพิ่ม (แล้วกดอนุมัติในตาราง)</button>
+  </form>
+  <form class="card" method="post" action="/admin/sales-agents/transfer" style="display:grid;gap:8px">
+    {{ csrf_input(request) }}<h3 style="margin:0">โอนลีดระหว่างตัวแทน</h3>
+    <select name="lead_id" required style="{{ inp }}">{% for l in agent_leads %}<option value="{{ l.id }}">{{ l.domain }} — {{ names.get(l.partner_id) }}</option>{% endfor %}</select>
+    <select name="to" style="{{ inp }}"><option value="">ไม่มีตัวแทน (ทีมขายภายใน)</option>{% for r in rows if r.a.status == 'active' %}<option value="{{ r.a.id }}">{{ r.name }}</option>{% endfor %}</select>
+    <input name="reason" placeholder="เหตุผล (บันทึกในประวัติลีด)" required minlength="5" style="{{ inp }}">
+    <button class="btn sm" type="submit">โอนลีด</button>
+  </form>
+  <form class="card" method="post" action="/admin/sales-agents/settings" style="display:grid;gap:8px;font-size:13px">
+    {{ csrf_input(request) }}<h3 style="margin:0">ตั้งค่า</h3>
+    <label>ค่าคอมชั้น 1 (%) <input name="agent_pct" value="{{ '%g'|format(s.agent_pct) }}" style="{{ inp }};width:70px"></label>
+    <label>ค่าคอมชั้น 2 หัวหน้าทีม (%) <input name="agent_override_pct" value="{{ '%g'|format(s.override_pct) }}" style="{{ inp }};width:70px"></label>
+    <label>ชั้น 2 <select name="agent_override_mode" style="{{ inp }}"><option value="extra" {% if s.override_mode == 'extra' %}selected{% endif %}>บริษัทจ่ายเพิ่ม</option><option value="deduct" {% if s.override_mode == 'deduct' %}selected{% endif %}>หักจากชั้น 1 ของลูกทีม</option></select></label>
+    <label>ล็อกลีดกับลิงก์แรก (วัน) <input name="agent_lock_days" value="{{ s.lock_days }}" style="{{ inp }};width:70px"></label>
+    <label>แชต AI ต่อหน้าต่อวัน <input name="agent_chat_daily" value="{{ s.chat_daily }}" style="{{ inp }};width:70px"></label>
+    <label>AI ร่างข้อความ/ฝึกขาย ต่อคนต่อวัน <input name="agent_ai_daily" value="{{ s.ai_daily }}" style="{{ inp }};width:70px"></label>
+    <button class="btn ghost sm" type="submit">บันทึก</button>
+  </form>
+</div>
+
+<form class="card" method="post" action="/admin/sales-agents/contract" style="display:grid;gap:8px;font-size:13px;margin-top:12px">
+  {{ csrf_input(request) }}<h3 style="margin:0">สัญญาตัวแทนอิสระ — ฉบับที่ {{ contract.version }}{% if contract.draft %} <span class="muted">(ร่างตั้งต้นของระบบ — ให้ทนายตรวจก่อนบังคับใช้)</span>{% endif %}</h3>
+  <p class="muted" style="margin:0">แก้ข้อความ = ขึ้นฉบับใหม่ ตัวแทนทุกคนต้องกดยอมรับใหม่ในแดชบอร์ด · ระบบเก็บว่าใครยอมรับฉบับไหน เมื่อไหร่ จาก IP ไหน · ยอมรับแล้ว {{ contract_count }} / {{ rows|length }} คน</p>
+  <textarea name="text" rows="10" style="{{ inp }};width:100%">{{ contract.text }}</textarea>
+  <label><input type="checkbox" name="required" value="1" {% if contract.required %}checked{% endif %}> บังคับยอมรับก่อนหน้า sale page เปิด (หน้าของคนที่ยังไม่ยอมรับจะปิดทันที)</label>
+  <div><button class="btn ghost sm" type="submit">บันทึกสัญญา</button></div>
+</form>
+
+<h2 style="margin-top:20px">รายการค่าคอมล่าสุด</h2>
+{% if can(request, "partners.payouts", "edit") %}<form method="get" action="/admin/sales-agents/pnd3.csv" style="display:flex;gap:6px;align-items:center;margin:6px 0 10px">
+  <label for="pnd3-m" class="muted" style="font-size:13px">ส่งออกสำหรับ ภ.ง.ด.3 (ค่าคอมที่จ่ายในเดือน)</label>
+  <input id="pnd3-m" type="month" name="month" required style="{{ inp }}"><button class="btn ghost sm" type="submit">ดาวน์โหลด CSV</button></form>{% endif %}
+<table class="tbl" style="width:100%;font-size:13px"><thead><tr><th>เมื่อ</th><th>ตัวแทน</th><th>ใบเสร็จ</th><th>ชั้น</th><th>ยอดก่อน VAT</th><th>%</th><th>ค่าคอม</th><th>สถานะ</th></tr></thead><tbody>
+{% for x in lines %}<tr><td>{{ x.created_at[:10] }}</td><td>{{ names.get(x.partner_id, x.partner_id) }}</td><td>{{ x.note }}</td><td>{{ x.level }}</td><td>{{ "{:,.2f}".format(x.base) }}</td><td>{{ "%g"|format(x.pct) }}</td><td>{{ "{:,.2f}".format(x.amount) }}</td><td>{{ lst.get(x.status, x.status) }}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">ยังไม่มี</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

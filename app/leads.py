@@ -15,7 +15,7 @@ STATUS_LABEL = dict(STATUSES)
 PIPELINE = ["new", "contacted", "replied", "call", "met", "quoted", "won"]
 NO_CONTACT = {"unsubscribed", "won", "lost"}                      # สถานะที่ห้ามส่งข้อความทักซ้ำ (ไม่ส่งซ้ำถ้าไม่ตอบ · เลิกติดต่อเมื่อขอ)
 SOURCES = {"audit": "ตรวจเว็บฟรี", "import": "นำเข้า", "manual": "เพิ่มเอง", "line": "LINE OA", "prospect": "หาเอง", "email": "อีเมลเข้ามาเอง"}
-EVENT_LABEL = {"audit": "ตรวจเว็บ", "score": "คะแนนโอกาส", "contacted": "ส่งข้อความทัก", "opened": "เปิดอ่านผลตรวจจากอีเมล",
+EVENT_LABEL = {"agent_note": "โน้ตจากตัวแทน", "agent_status": "ตัวแทนอัปเดตสถานะ", "agent_quote": "🧾 ตัวแทนขอใบเสนอราคา", "audit": "ตรวจเว็บ", "score": "คะแนนโอกาส", "contacted": "ส่งข้อความทัก", "opened": "เปิดอ่านผลตรวจจากอีเมล",
                "replied": "ตอบกลับ", "wants_call": "🔥 อยากนัดคุย", "quote_sent": "ส่งใบเสนอราคา", "quote_viewed": "ลูกค้าเปิดดูใบเสนอราคา",
                "quote_accepted": "ลูกค้ายืนยันรับข้อเสนอ", "payment_claimed": "ลูกค้าแจ้งชำระเงิน", "paid": "ยืนยันยอดเข้า",
                "provisioned": "เปิดบัญชีและแบรนด์", "won": "ปิดดีล", "lost": "ปิดเป็นไม่สนใจ", "unsubscribed": "ขอไม่รับการติดต่อ",
@@ -67,6 +67,21 @@ EXPLAIN = {
     "sitemap_domain": "sitemap อ้าง URL โดเมนอื่น Google ตีตกทั้งไฟล์",
     "wp": "ตัวเชื่อม WordPress ไม่ตอบ",
 }
+
+
+def reusable_for(lead, *, ip: str | None = None, line_user_id: str | None = None) -> bool:
+    """ใช้ลีด/ผลตรวจเดิมของโดเมนนี้ให้ผู้ขอคนนี้ได้ไหม — ได้เฉพาะเมื่อเป็นคนเดียวกันแน่ ๆ
+    เดิมระบบใช้ลีดล่าสุดของโดเมนให้ใครก็ได้ที่พิมพ์โดเมนเดียวกัน → คนนอกได้ลิงก์รายงาน (และข้อมูลติดต่อ/ผล AI) ของลีดคนอื่น
+    · LINE: ต้องเป็น LINE user เดิม
+    · เว็บ: IP เดิม + ลีดยังเป็นผู้มาตรวจนิรนาม (ยังไม่ให้ช่องทางติดต่อ ไม่ได้ผูก LINE ไม่ได้ยินยอม)"""
+    if not lead:
+        return False
+    if line_user_id is not None:
+        return bool(line_user_id) and (lead["line_user_id"] or "") == line_user_id
+    if ip is not None:
+        anonymous = not (lead["name"] or lead["email"] or lead["contact"] or lead["line_user_id"] or lead["consent"])
+        return bool(ip) and (lead["ip"] or "") == ip and (lead["source"] or "") == "audit" and anonymous
+    return False
 
 
 def normalize_url(raw: str | None) -> str | None:
@@ -198,11 +213,22 @@ def score_lead(lead) -> dict | None:
     return score_audit(rep, lead_ai(lead)) if rep else None
 
 
+ROBOTS_MISSING = "ไม่มีไฟล์ robots.txt (เปิดแล้วไม่พบ) บอทยังเข้าเว็บได้ แต่ไม่มีป้ายบอกทางไปยังหน้าสำคัญและ sitemap"
+
+
+def _explain(c: dict) -> str:
+    """คำอธิบายข้อที่ตก · robots.txt ที่ไม่มีอยู่ (404/คืน HTML) ไม่ได้กันบอท — ใช้คำอธิบายที่ตรงกับข้อเท็จจริง"""
+    d = c.get("detail") or ""
+    if c.get("key") == "robots" and ("404" in d or "ไม่มีไฟล์จริง" in d):
+        return ROBOTS_MISSING
+    return EXPLAIN.get(c.get("key"), "")
+
+
 def public_summary(report: dict, limit: int = 3) -> list[dict]:
     """ข้อที่ตกเรียงจากหนักไปเบา สำหรับหน้าผลตรวจที่คนนอกอ่าน"""
     fails = sorted([c for c in (report.get("checks") or []) if c.get("status") == "fail" and c.get("key") not in PUBLIC_IGNORE],
                    key=lambda c: -WEIGHTS.get(c.get("key"), 5))
-    return [{"key": c.get("key"), "label": c.get("label") or "", "why": EXPLAIN.get(c.get("key"), ""),
+    return [{"key": c.get("key"), "label": c.get("label") or "", "why": _explain(c),
              "detail": c.get("detail") or ""} for c in fails[:limit]]
 
 

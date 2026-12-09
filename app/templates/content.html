@@ -70,6 +70,13 @@
     <button class="ghost sm" type="submit" name="status" value="draft">{{ _("บันทึกเป็นร่าง") }}</button>
     <span class="muted" style="font-size:12px">— {{ wp['site_url'] }}{% if wp['mode'] == 'connector' %} · {{ _("ผ่าน Connector (พร้อม schema)") }}{% endif %}</span>
   </form>
+  {% elif dest == 'existing_page' %}
+  <div class="muted" style="font-size:12.5px;line-height:1.6;margin-bottom:10px">
+    💡 {{ _("เว็บนี้ทีมเว็บเดิมเป็นคนแก้และเผยแพร่ — ระบบไม่เผยแพร่เอง กดแล้วจะเพิ่มงาน “นำเนื้อหาไปใส่เว็บ” ในพื้นที่งานส่งมอบให้ทีมเว็บ") }}
+  </div>
+  <form method="post" action="/content/{{ item['id'] }}/publish" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button class="alt" type="submit" name="status" value="publish">📨 {{ _("ส่งให้ทีมเว็บนำไปใส่") }}</button>
+  </form>
   {% else %}
   <div class="muted" style="font-size:12.5px;line-height:1.6;margin-bottom:10px">
     💡 {{ _("เว็บนี้ไม่ได้เชื่อม WordPress — เผยแพร่แล้วบทความจะขึ้นเป็น<b>หน้า hosted</b> (เนื้อหา + schema ที่ AI อ่านได้) ที่")|safe }} <code>{{ hosted_url }}</code>

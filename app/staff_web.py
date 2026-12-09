@@ -36,7 +36,7 @@ def staff_page(request: Request):
     team = [{"t": t, "role": staff.role_key(t), "role_label": staff.role_label(t), "perms": staff.perms(t),
              "me": t["id"] == request.session.get("tenant_id")} for t in rows]
     return _m().templates.TemplateResponse(request, "admin_staff.html", {
-        "team": team, "areas": staff.AREAS, "roles": staff.ROLES, "levels": staff.LEVEL_LABEL,
+        "team": team, "areas": staff.AREAS, "subs": staff.SUBS_OF, "subareas": staff.SUBAREAS, "roles": staff.ROLES, "levels": staff.LEVEL_LABEL,
         "presets": staff.role_presets(), "log": [staff_audit.view(r) for r in db.list_staff_log(15)],
         "notice": request.query_params.get("notice"), "error": request.query_params.get("error"), "min_pw": MIN_PW})
 
@@ -89,7 +89,7 @@ async def staff_perms(request: Request, tid: int):
     if not t or not t["is_admin"]:
         return _back(error="ไม่พบบัญชีทีมงานนี้")
     form = await request.form()
-    levels = {a: form.get("lv_" + a) for a in staff.AREAS if form.get("lv_" + a)}
+    levels = {a: form.get("lv_" + a) for a in list(staff.AREAS) + list(staff.SUBAREAS) if form.get("lv_" + a)}
     role, perms_json = staff.normalize(form.get("role") or "", levels)
     after = {**dict(t), "staff_role": role, "staff_perms": perms_json}
     if staff.is_owner(t) and not staff.is_owner(after) and _owners_left(tid) == 0:

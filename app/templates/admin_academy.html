@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}อคาเดมี่ตัวแทน — เจอ.AI{% endblock %}
+{% block content %}
+{% set inp = "padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:13px;width:100%" %}
+<p><a class="link" href="/admin/sales-agents">← ตัวแทนขาย</a></p>
+<h1>อคาเดมี่ตัวแทน + คลังสื่อ</h1>
+<p class="muted">วิดีโอฝังจาก YouTube (ตั้งเป็น unlisted) หรือ Vimeo เท่านั้น ไม่เก็บไฟล์วิดีโอบนเซิร์ฟเวอร์ · บท "บังคับ" ต้องผ่านแบบทดสอบครบทุกข้อก่อนหน้า sale page ของตัวแทนจะเปิด</p>
+{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+
+<table class="tbl" style="width:100%;font-size:13.5px"><thead><tr><th>บท</th><th>ชื่อ</th><th>วิดีโอ</th><th>แบบทดสอบ</th><th>บังคับ</th><th>เผยแพร่</th><th></th></tr></thead><tbody>
+{% for l in lessons %}<tr><td>{{ l.module }}</td><td>{{ l.title }}</td><td>{{ "มี" if l.video_url else "—" }}</td><td>{{ "มี" if l.quiz_json else "—" }}</td><td>{{ "บังคับ" if l.required else "" }}</td><td>{{ "เผยแพร่" if l.published else "ซ่อน" }}</td><td><a class="link" href="/admin/academy?edit={{ l.id }}">แก้</a></td></tr>{% endfor %}
+</tbody></table>
+
+<form class="card" method="post" action="/admin/academy/lesson" style="display:grid;gap:8px;margin-top:14px">
+  {{ csrf_input(request) }}<input type="hidden" name="lid" value="{{ cur.id if cur else 0 }}">
+  <h3 style="margin:0">{{ "แก้บทเรียน" if cur else "เพิ่มบทเรียน" }}</h3>
+  <label>บทที่ <input name="module" type="number" min="1" max="99" value="{{ cur.module if cur else 1 }}" style="{{ inp }};width:80px"></label>
+  <label>ชื่อบทเรียน <input name="title" value="{{ cur.title if cur else '' }}" required style="{{ inp }}"></label>
+  <label>ลิงก์วิดีโอ YouTube/Vimeo <input name="video_url" value="{{ cur.video_url or '' if cur else '' }}" placeholder="https://youtu.be/..." style="{{ inp }}"></label>
+  <label>สรุปเนื้อหา <textarea name="summary" rows="5" style="{{ inp }}">{{ cur.summary or '' if cur else '' }}</textarea></label>
+  <label>แบบทดสอบ (ข้อละบรรทัด: คำถาม | ตัวเลือก | *ตัวเลือกที่ถูก | ตัวเลือก) <textarea name="quiz" rows="5" style="{{ inp }}">{{ quiz_text }}</textarea></label>
+  <label><input type="checkbox" name="required" value="1" {% if cur and cur.required %}checked{% endif %}> บทบังคับ (ต้องผ่านก่อนเปิดหน้า sale page)</label>
+  <label><input type="checkbox" name="published" value="1" {% if not cur or cur.published %}checked{% endif %}> เผยแพร่</label>
+  <button class="btn sm" type="submit">บันทึก</button>
+</form>
+
+<h2 style="margin-top:20px">คลังสื่อ</h2>
+<p class="muted">ข้อความใส่ <code>{link}</code> และ <code>{name}</code> ได้ ระบบเติมลิงก์และชื่อของตัวแทนแต่ละคนให้ · ไฟล์ใส่เป็นลิงก์ https:// หรือ /static/</p>
+<table class="tbl" style="width:100%;font-size:13.5px"><thead><tr><th>ชื่อ</th><th>ชนิด</th><th>ใช้งาน</th><th></th></tr></thead><tbody>
+{% for a in assets %}<tr><td>{{ a.title }}</td><td>{{ "ข้อความ" if a.kind == 'text' else "ไฟล์" }}</td><td>{{ "ใช้" if a.active else "ซ่อน" }}</td><td><a class="link" href="/admin/academy?asset={{ a.id }}">แก้</a></td></tr>{% else %}<tr><td colspan="4" class="muted">ยังไม่มี</td></tr>{% endfor %}
+</tbody></table>
+<form class="card" method="post" action="/admin/academy/asset" style="display:grid;gap:8px;margin-top:10px">
+  {{ csrf_input(request) }}<input type="hidden" name="aid" value="{{ cur_a.id if cur_a else 0 }}">
+  <h3 style="margin:0">{{ "แก้สื่อ" if cur_a else "เพิ่มสื่อ" }}</h3>
+  <input name="title" placeholder="ชื่อสื่อ" value="{{ cur_a.title if cur_a else '' }}" required style="{{ inp }}">
+  <select name="kind" style="{{ inp }}"><option value="text" {% if not cur_a or cur_a.kind == 'text' %}selected{% endif %}>ข้อความพร้อมใช้</option><option value="file" {% if cur_a and cur_a.kind == 'file' %}selected{% endif %}>ไฟล์ (โบรชัวร์ สไลด์ แบนเนอร์)</option></select>
+  <textarea name="body" rows="4" placeholder="ข้อความ เช่น ลองตรวจเว็บฟรีที่ {link}" style="{{ inp }}">{{ cur_a.body or '' if cur_a else '' }}</textarea>
+  <input name="url" placeholder="ลิงก์ไฟล์ (ถ้ามี)" value="{{ cur_a.url or '' if cur_a else '' }}" style="{{ inp }}">
+  <label><input type="checkbox" name="active" value="1" {% if not cur_a or cur_a.active %}checked{% endif %}> ใช้งาน</label>
+  <button class="btn sm" type="submit">บันทึก</button>
+</form>
+{% endblock %}

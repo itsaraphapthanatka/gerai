@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} — ตัวแทนขาย{% endblock %}
+{% block content %}
+<p><a class="link" href="/admin/sales-agents">← ตัวแทนทั้งหมด</a></p>
+<h1>{{ name }}</h1>
+<p class="muted">{{ p.email }} · {{ p.phone or '—' }} · LINE {{ p.line_id or '—' }} · {% if page_url %}<a class="link" href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a>{% endif %} · {{ "หน้าเปิดอยู่" if live else "หน้ายังไม่เปิด" }} · อคาเดมี่ {{ course.done }}/{{ course.total }}{% if is_lead %} · หัวหน้าทีม{% endif %}</p>
+{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% if hidden %}<p class="muted">ลีดและแชตของตัวแทนแสดงเฉพาะผู้จัดการ/เจ้าของ (ฝ่ายขายภายในไม่เห็นลีดของตัวแทน)</p>{% endif %}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0">
+  {% for lb, v in [('ลีด', leads_full|length), ('รอพ้นช่วงคืนเงิน', "{:,.0f}".format(tot.pending)), ('ถึงกำหนดจ่าย', "{:,.0f}".format(tot.approved)), ('จ่ายแล้ว', "{:,.0f}".format(tot.paid)), ('ชั้น 1 รวม', "{:,.0f}".format(tot.l1)), ('ชั้น 2 รวม', "{:,.0f}".format(tot.l2))] %}
+  <div class="card"><div class="muted" style="font-size:12px">{{ lb }}</div><div style="font-size:20px;font-weight:700">{{ v }}</div></div>{% endfor %}
+</div>
+<h2>ข้อมูลรับเงิน</h2>
+{% if not payout_any %}<p class="muted">ตัวแทนยังไม่ได้กรอกข้อมูลรับเงิน</p>
+{% elif payout_full %}<p>{{ payout_full.holder }} · {{ payout_full.bank }} <b>{{ payout_full.account }}</b> · เลขภาษี {{ payout_full.tax_id }}<br><span class="muted">{{ payout_full.address }}</span></p>
+{% else %}<p>{{ payout.holder }} · {{ payout.bank }} {{ payout.account }} <span class="muted">(เลขเต็มเห็นเฉพาะฝ่ายจ่ายเงิน)</span></p>{% endif %}
+<h2>ลีด</h2>
+<table class="tbl" style="width:100%;font-size:13.5px"><thead><tr><th>เว็บ</th><th>สถานะ</th><th>เมื่อ</th></tr></thead><tbody>
+{% for l in leads_full %}<tr><td><a class="link" href="/admin/leads/{{ l.id }}">{{ l.domain }}</a></td><td>{{ l.status }}</td><td>{{ (l.created_at or '')[:10] }}</td></tr>{% else %}<tr><td colspan="3" class="muted">ยังไม่มี</td></tr>{% endfor %}</tbody></table>
+{% if team %}<h2>ลูกทีม</h2>
+<table class="tbl" style="width:100%;font-size:13.5px"><thead><tr><th>ชื่อ</th><th>ลีด</th><th>ปิดได้</th><th>ยอดขาย</th><th>บทบังคับ</th></tr></thead><tbody>
+{% for m in team %}<tr><td>{{ m.name }}</td><td>{{ m.leads }}</td><td>{{ m.won }}</td><td>{{ "{:,.0f}".format(m.sales) }}</td><td>{{ "ผ่าน" if m.gate else "ยัง" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+<h2>แชตบนหน้า sale page</h2>
+<table class="tbl" style="width:100%;font-size:13px"><thead><tr><th>เมื่อ</th><th>คำถาม</th><th>คำตอบ</th><th>ส่งต่อ</th><th>ติดต่อกลับ</th></tr></thead><tbody>
+{% for c in chats %}<tr><td>{{ c.created_at[5:16]|replace('T', ' ') }}</td><td>{{ c.question }}</td><td style="white-space:pre-line">{{ c.answer }}</td><td>{{ c.reason or '' }}</td><td>{{ c.contact or '' }}</td></tr>{% else %}<tr><td colspan="5" class="muted">ยังไม่มี</td></tr>{% endfor %}</tbody></table>
+<h2>บันทึก</h2>
+<pre style="white-space:pre-wrap;font-size:12.5px">{{ p.notes or '' }}</pre>
+{% endblock %}

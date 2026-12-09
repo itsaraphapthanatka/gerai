@@ -1,0 +1,84 @@
+{# สไตล์ร่วมของหน้ารายงาน (สรุป mk/report.html + ฉบับเต็ม mk/report_full.html) — ธีมมืดชุดเดียวกับหน้าแรก
+   ไม่มีตัวเลขเปอร์เซ็นต์ใน HTML นอก <style> (snapshot_smoke) · สีสถานะใช้ตัวแปร --mk-found/--mk-absent/--mk-untested ของธีมมืด #}
+<style>
+  /* หัวรายงาน: คำตัดสินแบบภาษาคน + การ์ดผลรวมด้านขวา */
+  .rp-hero{padding-block:clamp(36px,6vw,80px) clamp(40px,6vw,76px)}
+  .rp-hero-grid{display:grid;gap:clamp(28px,4vw,56px);align-items:center}
+  @media (min-width:980px){.rp-hero-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}}
+  .rp-hero h1{font-size:clamp(30px,5vw,54px);line-height:1.15;letter-spacing:-.02em;color:#fff;overflow-wrap:anywhere;text-wrap:balance}
+  .rp-hero h1 em{font-style:normal;color:var(--mk-coral)}
+  .rp-lede{font-size:clamp(16px,1.6vw,19px);color:#d9d4cd;max-width:56ch;line-height:1.7}
+  .rp-meta{font-size:13px;color:#9b958e}
+  .rp-acts{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .rp-dom{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+
+  /* การ์ดผลรวม 4 ด้าน (แผงกระจก) */
+  .rp-board{border-radius:24px;padding:clamp(18px,2.4vw,26px);display:grid;gap:14px;
+    background:linear-gradient(180deg,rgba(244,241,236,.07),rgba(244,241,236,.02));border:1px solid rgba(244,241,236,.12);
+    box-shadow:0 40px 80px -40px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.06);position:relative;isolation:isolate;overflow:hidden}
+  .rp-board::before{content:"";position:absolute;inset:-1px;z-index:-1;background:radial-gradient(70% 60% at 100% 0%,rgba(255,85,48,.18),transparent 70%)}
+  .rp-board-h{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:#b5b0a9}
+  .rp-board-h b{color:#fff;font-size:15px}
+  .rp-lane{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid rgba(244,241,236,.08)}
+  .rp-lane:first-of-type{border-top:0}
+  .rp-lane-t{font-weight:600;color:#f4f1ec;font-size:14.5px}
+  .rp-lane-v{font-family:var(--mk-serif);font-size:26px;font-weight:400;color:#fff;line-height:1;font-variant-numeric:tabular-nums;text-align:right}
+  .rp-lane-v.none{font-family:var(--mk-sans);font-size:13px;color:#9aa1ab}
+
+  /* สิ่งที่เราเห็น: การ์ดพร้อมป้ายโทน */
+  .rp-seen{display:grid;gap:16px}
+  @media (min-width:900px){.rp-seen{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .rp-seen .mk-card{gap:12px;align-content:start}
+  .rp-tone{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;letter-spacing:.03em;padding:5px 11px 5px 6px;border-radius:9999px;justify-self:start}
+  .rp-tone i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;color:#111}
+  .rp-tone.good{background:rgba(95,208,142,.12);color:var(--mk-found)} .rp-tone.good i{background:var(--mk-found)}
+  .rp-tone.bad{background:rgba(255,85,48,.14);color:#ff8a6c} .rp-tone.bad i{background:var(--mk-coral)}
+  .rp-tone.unknown{background:rgba(154,161,171,.14);color:#b8bec7} .rp-tone.unknown i{background:#9aa1ab}
+  .rp-seen h3{font-size:clamp(17px,1.6vw,20px);line-height:1.45;color:#fff}
+
+  /* โอกาส */
+  .rp-opp{display:grid;gap:14px;counter-reset:o}
+  .rp-opp li{list-style:none;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;padding:18px 20px;border-radius:18px;
+    background:rgba(244,241,236,.04);border:1px solid rgba(244,241,236,.09);color:#e9e4dd;line-height:1.65}
+  .rp-opp li::before{counter-increment:o;content:counter(o);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
+    background:rgba(255,85,48,.16);color:#ff9a80;font-weight:700;font-size:14px}
+  .rp-geo{font-size:clamp(15px,1.4vw,17px);color:#d9d4cd;line-height:1.75}
+  .rp-geo b{color:#fff}
+
+  /* สิ่งที่ควรทำ */
+  .rp-act{display:grid;gap:14px}
+  .rp-act-h{display:flex;gap:14px;align-items:flex-start}
+  .rp-act-n{flex:none;font-family:var(--mk-serif);font-size:44px;line-height:.9;color:transparent;-webkit-text-stroke:1px rgba(255,138,108,.85)}
+  .rp-act h3{font-size:clamp(17px,1.6vw,20px);color:#fff}
+  .rp-plain{border-left:2px solid var(--mk-coral);padding:4px 0 4px 14px;color:#e9e4dd;line-height:1.65}
+  .rp-plain b{color:#ff9a80;font-weight:600;margin-right:4px}
+  .rp-chips{display:flex;gap:8px;flex-wrap:wrap}
+  .rp-chip{font-size:12.5px;padding:5px 11px;border-radius:9999px;background:rgba(244,241,236,.06);border:1px solid rgba(244,241,236,.1);color:#cfc9c1}
+  .rp-chip b{color:#fff;font-weight:600}
+
+  /* หัวข้อของส่วน */
+  .rp-h2{font-size:clamp(24px,3.2vw,36px);line-height:1.25;color:#fff;letter-spacing:-.01em}
+  .rp-sub{color:#b5b0a9;max-width:62ch}
+
+  /* แผนจากทีม */
+  .rp-plan{display:grid;gap:clamp(24px,4vw,48px)}
+  @media (min-width:980px){.rp-plan{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:start}}
+  .rp-get{display:grid;gap:12px;margin:0;padding:0}
+  .rp-get li{list-style:none;display:flex;gap:12px;align-items:flex-start;color:#e9e4dd;line-height:1.6}
+  .rp-get li::before{content:"✓";flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(255,85,48,.16);color:#ff9a80;font-weight:700;font-size:13px}
+  .rp-formcard{border-radius:24px;padding:clamp(20px,3vw,32px);background:#141416;border:1px solid rgba(244,241,236,.1);box-shadow:0 40px 80px -40px rgba(0,0,0,.9)}
+
+  /* ตารางบนพื้นเข้ม */
+  .mk-night .rp-tbl th,.mk-night .rp-tbl td{border-bottom-color:rgba(244,241,236,.08)}
+  .mk-night .rp-tbl th{color:#b5b0a9;font-weight:600;font-size:12.5px}
+  .rp-tw{overflow-x:auto;border:1px solid rgba(244,241,236,.1);border-radius:16px;background:rgba(244,241,236,.025)}
+  .rp-tw table{border-collapse:collapse;width:100%;font-size:14px}
+  .rp-tw th,.rp-tw td{padding:11px 14px;text-align:left;border-bottom:1px solid rgba(244,241,236,.07);vertical-align:top}
+  .rp-tw th{font-size:12.5px;font-weight:600;color:#a9a39b;background:rgba(244,241,236,.035);white-space:nowrap}
+  .rp-tw tr:last-child td{border-bottom:0}
+  .rp-tw td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .rp-fine{color:#9b958e;font-size:13px;line-height:1.65}
+  .rp-urls{font-size:12.5px;color:#a9a39b;overflow-wrap:anywhere;margin-top:3px}
+  .rp-hint{display:none;font-size:12.5px;color:#9b958e}
+  @media (max-width:640px){.rp-hint{display:block}}
+</style>

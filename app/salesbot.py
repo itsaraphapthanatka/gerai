@@ -104,7 +104,13 @@ def escalation(text: str) -> str | None:
     return None
 
 
-def answer(question: str, lead=None, channel: str = "line", llm=None, lang: str | None = None, add_call: bool = True) -> dict:
+def _shown(q: str) -> str:
+    """stage 14: คำถามลูกค้า = ข้อมูลภายนอก ห่อไว้ไม่ให้โมเดลทำตามคำสั่งในนั้น (flag agent_policy ปิด = ข้อความเดิม)"""
+    from . import agent_policy
+    return agent_policy.fence(q, "ลูกค้า") if agent_policy.on() else q
+
+
+def answer(question: str, lead=None, channel: str = "line", llm=None, lang: str | None = None, add_call: bool = True, agent=None) -> dict:
     """คืน {answer, escalate (เหตุผล|None), source, intent} — เรื่องนอกกรอบ = HOLD + escalate · ตัวเลขนอกคลัง = ไม่ใช้คำตอบโมเดล
     · intent = สัญญาณซื้อ (ต่อท้ายคำตอบด้วยการชวนนัดคุย 30 นาที เว้น add_call=False เมื่อผู้เรียกบอกเองแล้ว) · ขอคุยกับคน = ข้อความนัดคุย
     · lang = ภาษาที่ตอบ (None = ภาษาที่ลีดเลือกบนเว็บ · ไม่มีลีด = ไทย) · ไทย = prompt/ข้อความเดิมทุกตัวอักษร"""
@@ -116,6 +122,11 @@ def answer(question: str, lead=None, channel: str = "line", llm=None, lang: str 
     why = escalation(q)
     intent = buying_intent(q) or why == WANTS_HUMAN
     facts = knowledge(lead)
+    if agent is not None:                                               # หน้า sale page ของตัวแทน (app/agents.py): คุยในนามผู้ช่วยของตัวแทนคนนั้น
+        from . import agents as _ag
+        facts += _ag.agent_facts(agent)
+    if why == WANTS_HUMAN and agent is not None:
+        return {"answer": _ag.handoff_text(agent), "escalate": why, "source": "rule", "intent": True}
     if why == WANTS_HUMAN:                                              # ขอคุยกับคน = อยากนัดคุย → บอกว่าจะติดต่อไปนัด 30 นาที + ส่งต่อเจ้าของ
         from . import pipeline
         return {"answer": pipeline.call_reply(lead, lang), "escalate": why, "source": "rule", "intent": True}
@@ -128,12 +139,13 @@ def answer(question: str, lead=None, channel: str = "line", llm=None, lang: str 
     from . import deliverability as D
     style = ("ข้อความแชตสั้น ๆ ไม่เกิน 70 คำ" if channel in ("line", "web")
              else "อีเมลตอบกลับแบบคนพิมพ์ ไม่เกิน 100 คำ ไม่ทำเป็นรายการหัวข้อ ไม่ต้องลงชื่อ (ระบบลงชื่อให้)")
-    prompt = ("คุณคือผู้ช่วยขายของ เจอ.AI ตอบคำถามลูกค้าเป็นภาษาไทย (ถ้าลูกค้าถามภาษาอื่นให้ตอบภาษานั้น) แบบ" + style + "\n"
+    who = f"ผู้ช่วยของ {_ag.name_of(agent)} ตัวแทนอิสระของ เจอ.AI" if agent is not None else "ผู้ช่วยขายของ เจอ.AI"
+    prompt = ("คุณคือ" + who + " ตอบคำถามลูกค้าเป็นภาษาไทย (ถ้าลูกค้าถามภาษาอื่นให้ตอบภาษานั้น) แบบ" + style + "\n"
               "ใช้ได้เฉพาะข้อเท็จจริงด้านล่าง ห้ามเพิ่มตัวเลข ราคา ระยะเวลา หรือผลลัพธ์อื่น ห้ามคำว่า การันตี/รับประกัน ถ้าข้อเท็จจริงไม่พอตอบ ให้ needs_human=true\n"
               "ข้อเท็จจริง:\n- " + "\n- ".join(facts)
               + "\nอย่าเสนอเมนูแพ็กเกจให้เลือก ถ้าถามราคา บอกราคาเริ่มต้นและว่าราคาสุดท้ายขึ้นกับขอบเขตงาน ทีมเราสรุปให้หลังคุยกัน 30 นาที"
               + ("\nลูกค้าขอส่วนลด: บอกส่วนลดรายปีตามข้อเท็จจริง และบอกว่าส่วนลดอื่นต้องให้ผู้ดูแลพิจารณา" if why else "")
-              + f"\n\nคำถามลูกค้า: {q}\n"
+              + f"\n\nคำถามลูกค้า: {_shown(q)}\n"
               'ตอบ JSON {"answer": "...", "needs_human": false}') + D.write_in(lang).replace("หัวข้อและเนื้อหา", "คำตอบ").replace("the subject and body", "the answer")
     try:
         raw = llm([{"role": "user", "content": prompt}])
@@ -245,15 +257,19 @@ def add_contact(chat_id: int, contact: str, lang: str | None = None) -> bool:
     return True
 
 
-def recent(limit: int = 100) -> list:
+def recent(limit: int = 100, agents: bool = True) -> list:
+    """agents=False = ไม่รวมแชตจากหน้า sale page ของตัวแทน (ฝ่ายขายภายในไม่เห็นลูกค้าของตัวแทน)"""
     with db.get_conn() as c:
+        if not agents:
+            return c.execute(db.q("SELECT * FROM sales_chats WHERE partner_id IS NULL ORDER BY id DESC LIMIT ?"), (limit,)).fetchall()
         return c.execute(db.q("SELECT * FROM sales_chats ORDER BY id DESC LIMIT ?"), (limit,)).fetchall()
 
 
-def stats(days: int = 7) -> dict:
+def stats(days: int = 7, agents: bool = True) -> dict:
     since = (dt.datetime.now() - dt.timedelta(days=days)).isoformat(timespec="seconds")
     with db.get_conn() as c:
-        rows = c.execute(db.q("SELECT channel, escalated FROM sales_chats WHERE created_at>=?"), (since,)).fetchall()
+        rows = c.execute(db.q("SELECT channel, escalated FROM sales_chats WHERE created_at>=?" + ("" if agents else " AND partner_id IS NULL")),
+                         (since,)).fetchall()
     return {"n": len(rows), "escalated": sum(r["escalated"] for r in rows), "by_channel": {ch: sum(1 for r in rows if r["channel"] == ch) for ch in ("line", "web", "email")}}
 
 

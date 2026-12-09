@@ -1,0 +1,145 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui with context %}
+{# หน้า sale page ของตัวแทนขายอิสระ (flag sales_agents) — หน้าตาชุดเดียวกับหน้าแรก (mk/home.html) · noindex เสมอ
+   hero: ป้ายตัวแทน + หัวข้อหน้าแรก + ตัวแทน (ชื่อ ติดต่อ) + ฟอร์มตรวจ · ภาพ = รูปตัวแทนที่อนุมัติแล้ว (ไม่มี = วงตัวอักษร ไม่ใช้รูปคนอื่น)
+   → ส่วนกลางหน้าแรก (_home_value) → รู้จักตัวแทน → ทำงานกับเราอย่างไร · แชตลอย = ผู้ช่วย AI ของตัวแทนคนนี้ (บันทึกแยกต่อหน้า)
+   ฟอร์มส่งเข้า /audit เดิม (src=agent · ref = รหัสของลิงก์แรก) · ข้อความ/รูปแสดงเฉพาะที่อนุมัติแล้ว · ป้าย "ตัวแทนอิสระ" + คำเตือนมาตรฐานเสมอ #}
+{% set nav_dark = True %}
+{% block title %}{{ name }} · ตัวแทนเจอ.AI{% endblock %}
+{% block meta %}<meta name="theme-color" content="#0a0a0a"><meta name="csrf-token" content="{{ csrf_token(request) }}">{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+
+{% macro audit_form(fid, anchor=False) -%}
+<form class="mk-stack" method="post" action="/audit" style="gap:14px"{% if anchor %} data-actbar-anchor{% endif %}{% if owner_preview %} onsubmit="return false"{% endif %}>
+  {{ ui.field(fid, "ที่อยู่เว็บไซต์ของคุณ", name="url", placeholder="example.co.th", help="ไม่ต้องสมัคร ไม่ต้องกรอกเบอร์โทรหรืออีเมลก่อนเห็นผล", required=True, autocomplete="url") }}
+  <input class="mk-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <input type="hidden" name="src" value="{{ src }}"><input type="hidden" name="ref" value="{{ ref }}">
+  <div>{{ ui.button("ตรวจเว็บไซต์ของฉันฟรี", type="submit", disabled_reason=("ใช้ได้เมื่อหน้าเปิดแล้ว" if owner_preview else None), id=fid ~ "-go") }}</div>
+</form>
+{%- endmacro %}
+
+{% block content %}
+{% if owner_preview %}
+<div class="mk-wrap" role="status" style="padding-top:14px"><div class="ag-badge" style="display:block;padding:12px 16px;border-radius:14px;font-size:14px;line-height:1.6">
+  ตัวอย่างเฉพาะคุณ — ลูกค้ายังเห็นหน้านี้ไม่ได้ · {{ owner_preview }} · ฟอร์มและแชตใช้ได้เมื่อหน้าเปิดแล้ว</div></div>
+{% endif %}
+<div class="ag-t-{{ template }}">
+
+{# 1 · Hero แบบหน้าแรก #}
+<section class="mk-dark mk-hero" aria-labelledby="h-hero">
+  <div class="mk-wrap mk-hero-grid">
+    <div class="mk-stack" style="gap:22px">
+      <span class="mk-eyebrow-pill">ตัวแทนอิสระของเจอ.AI · ตรวจฟรี</span>
+      <h1 id="h-hero">ให้ AI เข้าใจธุรกิจของคุณ<br><em>ก่อนลูกค้าจะถาม</em></h1>
+      <p class="mk-lead mk-muted">ลูกค้าหลายคนถาม AI ก่อนเลือกผู้ให้บริการ AI จะแนะนำได้ก็ต่อเมื่อเว็บไซต์ของคุณบอกชัดว่าทำอะไร ที่ไหน และเหมาะกับใคร ใส่ที่อยู่เว็บด้านล่าง แล้ว {{ name }} จะช่วยอธิบายผลให้</p>
+      <div class="ag-who">
+        <b>{{ name }}</b>
+        {% if line_id %}{{ ui.button("ทัก LINE", href="https://line.me/ti/p/~" ~ line_id, kind="secondary") }}{% endif %}
+        {% if phone %}{{ ui.button("โทร " ~ phone, href="tel:" ~ phone|replace(" ", ""), kind="secondary") }}{% endif %}
+        <button class="mk-btn mk-btn-secondary outline" type="button" data-open-chat>ถามผู้ช่วย AI</button>
+      </div>
+      <div class="mk-glass mk-check">{{ audit_form("ag-url", anchor=True) }}</div>
+      <ul class="mk-trust">
+        <li>อ่านเฉพาะหน้าเว็บที่เปิดสาธารณะ</li>
+        <li>ทุกข้อมีหลักฐานจากหน้าเว็บจริง</li>
+        <li>ไม่การันตีอันดับ บอกตามที่ตรวจเจอ</li>
+      </ul>
+    </div>
+    {% set art_agent = {"name": name, "photo": photo} %}
+    {% include "mk/_hero_art.html" %}
+  </div>
+</section>
+
+{# 2–4 · ส่วนเดียวกับหน้าแรก #}
+{% include "mk/_home_value.html" %}
+
+{# 5 · รู้จักตัวแทน #}
+<section class="mk-section mk-glow-r" aria-labelledby="h-agent">
+  <div class="mk-wrap mk-split">
+    <div class="mk-head" data-reveal>
+      <span class="mk-eyebrow">ตัวแทนที่ดูแลคุณ</span>
+      <h2 id="h-agent">{{ name }}</h2>
+      {% if industries %}<div class="ag-chips" aria-label="กลุ่มธุรกิจที่ดูแล">{% for i in industries %}{% if i.href %}<a class="ag-chip" href="{{ i.href }}">{{ i.label }}</a>{% else %}<span class="ag-chip">{{ i.label }}</span>{% endif %}{% endfor %}</div>{% endif %}
+    </div>
+    <div class="mk-stack" style="gap:18px">
+      <article class="mk-card mk-gcard" data-reveal>
+        {% if bio %}<p class="ag-bio">{{ bio }}</p>
+        {% else %}<p class="mk-muted">ช่วยตรวจให้ฟรีว่า AI เข้าใจธุรกิจของคุณแค่ไหน อธิบายผลให้เข้าใจง่าย แล้วพาทีมเจอ.AI มาช่วยแก้ถ้าคุณต้องการ</p>{% endif %}
+      </article>
+      <article class="mk-card mk-gcard" data-reveal style="--d:90ms">
+        <h3>ทำงานกับเราอย่างไร</h3>
+        <ol class="mk-list" style="display:grid;gap:10px;padding-left:20px;margin:0">
+          <li>ตรวจเว็บฟรี ดูว่า AI เข้าใจธุรกิจของคุณแค่ไหน</li>
+          <li>คุยกับ {{ name }} และทีมเจอ.AI ประมาณครึ่งชั่วโมง พาดูรายงาน</li>
+          <li>เจอ.AI ส่งใบเสนอราคาพร้อมขอบเขตงานและสัญญา</li>
+          <li>ทีมเจอ.AI ลงมือแก้ และรายงานผลทุกเดือน</li>
+        </ol>
+      </article>
+    </div>
+  </div>
+</section>
+
+{# 6 · ชวนตรวจอีกครั้ง #}
+<section class="mk-wrap" aria-labelledby="h-cta" style="padding-bottom:clamp(40px,6vw,80px)">
+  <div class="mk-glass mk-check mk-stack" style="gap:16px;padding:clamp(20px,3vw,32px)">
+    <h2 id="h-cta">ตรวจเว็บไซต์ของคุณฟรีตอนนี้</h2>
+    {{ audit_form("ag-url2") }}
+    <p class="ag-fine">{{ disclosure }}</p>
+  </div>
+</section>
+</div>
+{% endblock %}
+
+{% block actbar %}<div class="mk-actbar">{{ ui.button("ตรวจเว็บไซต์ของฉันฟรี", href="#ag-url") }}</div>
+{# ผู้ช่วย AI ของตัวแทนคนนี้ — ตอบในนามผู้ช่วยของ {{ name }} · ขอคุยกับคน = ทิ้งช่องทางติดต่อให้ตัวแทนคนนี้ #}
+<button id="agc-btn" type="button" aria-controls="agc-box"><span class="d"></span>ถามผู้ช่วยของ {{ name }}</button>
+<div id="agc-box" role="dialog" aria-label="แชตกับผู้ช่วยของ {{ name }}" data-slug="{{ slug }}"{% if owner_preview %} data-preview="1"{% endif %}>
+  <div id="agc-head">{% if photo %}<img src="{{ photo }}" alt="">{% else %}<span class="m" aria-hidden="true">{{ name[:1] }}</span>{% endif %}
+    <div><b>ผู้ช่วย AI ของ {{ name }}</b><small>ตอบทันที · เรื่องเฉพาะส่งต่อให้ {{ name }}</small></div><button type="button" id="agc-x" aria-label="ปิด">×</button></div>
+  <div id="agc-log" aria-live="polite">
+    <div class="agc-m agc-b">สวัสดีครับ ผมเป็นผู้ช่วย AI ของ {{ name }} ถามเรื่องราคา ขั้นตอน หรือการทำให้ AI แนะนำธุรกิจของคุณได้เลยครับ{% if owner_preview %} (หน้าตัวอย่าง: แชตยังไม่ทำงาน){% endif %}</div>
+    <div class="agc-sug">{% for s in ['ราคาเริ่มต้นเท่าไร', 'ต่างจาก SEO ยังไง', 'ขอคุยกับ ' ~ name] %}<button type="button">{{ s }}</button>{% endfor %}</div>
+  </div>
+  <form id="agc-form"><input id="agc-q" maxlength="500" placeholder="พิมพ์คำถาม…" autocomplete="off" aria-label="คำถาม"><button type="submit">ส่ง</button></form>
+</div>
+<script>
+(function(){
+  var box=document.getElementById('agc-box');if(!box)return;
+  var slug=box.dataset.slug,log=document.getElementById('agc-log'),q=document.getElementById('agc-q'),busy=false,preview=!!box.dataset.preview,
+      tok=(document.querySelector('meta[name=csrf-token]')||{}).content||'',who={{ name|tojson }};
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function add(t,u){var d=document.createElement('div');d.className='agc-m '+(u?'agc-u':'agc-b');d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
+  function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':tok},body:JSON.stringify(b),credentials:'same-origin'}).then(function(r){return r.json();});}
+  function contact(id){var c=document.createElement('form');c.className='agc-c';
+    c.innerHTML='<b>ให้ '+esc(who)+' ติดต่อกลับ</b><input type="text" name="c" maxlength="120" placeholder="เบอร์โทร หรือ LINE ID" required>'+
+      '<label><input type="checkbox" name="ok" required> ยินยอมให้ '+esc(who)+' และทีมเจอ.AI ติดต่อกลับเรื่องนี้</label><button type="submit">ส่ง</button>';
+    c.onsubmit=function(e){e.preventDefault();post('/s/'+slug+'/contact',{id:id,contact:c.c.value,consent:c.ok.checked}).then(function(r){
+      c.outerHTML='<div class="agc-m agc-b">'+esc(r.ok?'ส่งช่องทางติดต่อแล้ว '+who+' จะติดต่อกลับเร็วที่สุดครับ':(r.error||'ส่งไม่สำเร็จ'))+'</div>';});};
+    log.appendChild(c);log.scrollTop=log.scrollHeight;}
+  function ask(t){if(busy||!t.trim())return;add(t,1);
+    if(preview){add('หน้าตัวอย่าง: แชตจะตอบได้เมื่อหน้าเปิดแล้ว');return;}
+    busy=true;var w=add('กำลังตอบ…');
+    post('/s/'+slug+'/chat',{q:t}).then(function(r){active=true;w.textContent=r.answer||'ขออภัย ตอบไม่ได้ตอนนี้';if(r.ask_contact&&r.id)contact(r.id);})
+      .catch(function(){w.textContent='เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง';}).finally(function(){busy=false;});}
+  /* คำตอบจากตัวแทน: โหลดบทสนทนาเดิมของเบราว์เซอร์นี้ + เช็กคำตอบใหม่ทุก 20 วินาทีขณะเปิดหน้าอยู่ */
+  var seen={},active=false,btn=document.getElementById('agc-btn');
+  function addReply(r){if(seen[r.id])return false;seen[r.id]=1;var d=add(r.body);d.className='agc-m agc-r';
+    d.insertAdjacentHTML('afterbegin','<small>'+esc(who)+' ตอบ</small>');return true;}
+  function load(first){if(preview||!window.fetch)return;
+    fetch('/s/'+slug+'/thread',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+      var items=j.items||[],fresh=false;if(items.length)active=true;
+      items.forEach(function(it){if(first){add(it.q,1);add(it.a);}it.replies.forEach(function(r){if(addReply(r)&&!first)fresh=true;});});
+      var anyReply=items.some(function(it){return it.replies.length;});
+      if((fresh||(first&&anyReply))&&!box.classList.contains('open')){btn.classList.add('agc-new');btn.lastChild.textContent='มีข้อความจาก '+who;}
+    }).catch(function(){});}
+  load(true);
+  setInterval(function(){if(active&&!document.hidden)load(false);},20000);
+  function open(){box.classList.add('open');q.focus();if(btn.classList.contains('agc-new')){btn.classList.remove('agc-new');btn.lastChild.textContent='ถามผู้ช่วยของ '+who;}}
+  document.getElementById('agc-btn').onclick=function(){box.classList.contains('open')?box.classList.remove('open'):open();};
+  document.getElementById('agc-x').onclick=function(){box.classList.remove('open');};
+  document.querySelectorAll('[data-open-chat]').forEach(function(b){b.onclick=open;});
+  document.getElementById('agc-form').onsubmit=function(e){e.preventDefault();var t=q.value;q.value='';ask(t);};
+  log.querySelectorAll('.agc-sug button').forEach(function(b){b.onclick=function(){ask(b.textContent);};});
+})();
+</script>
+{% endblock %}
