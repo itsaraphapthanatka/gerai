@@ -416,6 +416,131 @@ assert mc.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 30
 assert cA.post(f"/agent/{B['token']}/draft", json={}, headers={"X-CSRF-Token": "x"}).status_code in (401, 403)
 print("magic link: same message for unknown email · hash only · GET confirm then POST · one-time · rate limit · expiry · admin-issued link · logout OK")
 
+# ---------- อีเมลมีตัวอักษรไทยติดมา ----------
+assert AG.clean_email(" A่@Agents.testั​ ") == "a@agents.test"
+assert AG.request_login("a่@agents.test") != "unknown"                                   # ตัดแล้วหาเจอ
+assert "ตัดตัวอักษรไทย" in anon.get("/agent/login").text
+print("email field strips Thai/invisible characters (browser + server) OK")
+
+# ---------- ตัวแทนอัปเดตลีดเอง ----------
+la = db.add_lead("https://lead-upd.co.th", "lead-upd.co.th", source="audit"); db.update_lead(la, partner_id=A1["id"])
+lb = db.add_lead("https://lead-other.co.th", "lead-other.co.th", source="audit"); db.update_lead(lb, partner_id=B["id"])
+assert AG.update_lead(A1, lb, "contacted", "x") == "ไม่พบลีดนี้"                          # ลีดของคนอื่นแก้ไม่ได้
+assert "ติดต่อแล้ว" in AG.update_lead(A1, la, "contacted", "โทรแล้ว นัดพฤหัส")
+assert db.get_lead(la)["agent_status"] == "contacted"
+ALERTS.clear()
+assert "ใบเสนอราคา" in AG.update_lead(A1, la, "quote", "ลูกค้าพร้อม")
+assert ALERTS and "ขอใบเสนอราคา" in ALERTS[-1]                                            # แจ้งทีมเจอ.AI
+row = [r for r in AG.lead_rows(db.get_partner(A1["id"])) if r["id"] == la][0]
+assert row["status"] == "quote" and any("โทรแล้ว" in n["text"] for n in row["notes"])
+dh = cA.get(f"/agent/{A1['token']}").text
+assert "lead-upd.co.th" in dh and f"/lead/{la}" in dh and "lead-other.co.th" not in dh
+r = cA.post(f"/agent/{A1['token']}/lead/{la}", data={"status": "meeting", "note": "", "csrf_token": csrf_of(dh)}, follow_redirects=False)
+assert r.status_code == 303 and "#leads" in r.headers["location"] and db.get_lead(la)["agent_status"] == "meeting"
+assert cA.post(f"/agent/{A1['token']}/lead/{lb}", data={"status": "lost", "csrf_token": csrf_of(dh)}, follow_redirects=False).status_code == 303
+assert db.get_lead(lb)["agent_status"] is None
+print("agent updates own leads: status · notes · quote request alerts team · other agents' leads blocked OK")
+
+# ---------- แจ้งเตือนทาง LINE ----------
+import app.line_oa as LO
+pushed = []
+LO.push = lambda uid, texts: pushed.append((uid, texts)) or True
+code = AG.line_code(db.get_partner(A1["id"]))
+assert re.fullmatch(r"AG\d{6}", code)
+assert AG.link_line("U1", "hello") is None and "ใช้ไม่ได้" in AG.link_line("U1", "AG000000")
+assert "แล้ว" in AG.link_line("Uagent1", code.lower())
+a1 = db.get_partner(A1["id"])
+assert a1["line_uid"] == "Uagent1" and a1["line_link_code"] != code                    # รหัสใช้ครั้งเดียว
+AG._notify_agent(a1, "มีลูกค้าทัก")
+assert pushed and pushed[-1][0] == "Uagent1" and "#chats" in pushed[-1][1][0]
+assert "เลิกผูก" in AG.unlink_line(a1) and not db.get_partner(A1["id"])["line_uid"]
+db.update_partner(A1["id"], line_uid="Uagent1")
+print("LINE alerts: one-time link code · push on new chat · unlink OK")
+
+# ---------- ข้อมูลรับเงิน + ภ.ง.ด.3 ----------
+assert AG.tax_id_ok("1101700230708") and not AG.tax_id_ok("1101700230705") and not AG.tax_id_ok("12345")
+a1 = db.get_partner(A1["id"])
+assert "13 หลัก" in AG.set_payout(a1, "สมชาย ใจดี", "กสิกรไทย", "1234567890", "1234567890123", "1 ถนนสุขุมวิท กรุงเทพ 10110")
+assert "เลขบัญชี" in AG.set_payout(a1, "สมชาย ใจดี", "กสิกรไทย", "12ab", "1101700230708", "1 ถนนสุขุมวิท กรุงเทพ 10110")
+assert "บันทึก" in AG.set_payout(a1, "สมชาย ใจดี", "กสิกรไทย", "123-4-56789-0", "1-1017-00230-70-8", "1 ถนนสุขุมวิท กรุงเทพ 10110")
+a1 = db.get_partner(A1["id"])
+assert "1101700230708" not in (a1["payout_enc"] or "") and "1234567890" not in a1["payout_enc"]   # เก็บเข้ารหัส
+v = AG.payout_view(a1)
+assert v["set"] and v["account"].endswith("7890") and "1101700230708" not in json.dumps(v, ensure_ascii=False)
+dh = cA.get(f"/agent/{A1['token']}").text
+assert "1101700230708" not in dh and "1234567890" not in dh and "ข้อมูลรับเงิน" in dh
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE commission_lines SET status='paid', paid_at=?, wht=amount*0.03 WHERE partner_id=? AND status!='void'"),
+              ("2026-11-15T10:00:00", A1["id"]))
+csv_ = AG.pnd3_csv("2026-11")
+assert csv_.startswith("﻿") and "1101700230708" in csv_ and "ค่านายหน้า 40(2)" in csv_
+oh = owner.get("/admin/sales-agents").text
+assert "pnd3.csv" in oh
+r = owner.get("/admin/sales-agents/pnd3.csv?month=2026-11")
+assert r.status_code == 200 and "text/csv" in r.headers["content-type"] and "1101700230708" in r.text
+assert sales.get("/admin/sales-agents/pnd3.csv?month=2026-11").status_code == 403            # ฝ่ายขายภายในไม่เห็นเลขภาษี/บัญชี
+assert "1101700230708" in owner.get(f"/admin/sales-agents/{A1['id']}").text
+assert "1101700230708" not in sales.get(f"/admin/sales-agents/{A1['id']}").text
+print("payout details: validation · encrypted · masked for agent · full for payouts role · PND3 CSV (BOM) · sales staff blocked OK")
+
+# ---------- สัญญาตัวแทน (มีฉบับ) ----------
+a1 = db.get_partner(A1["id"])
+was_live = AG.live(a1)
+assert AG.contract()["version"] == 1 and not AG.contract()["required"]
+j = AG.contract_accepted(A1["id"])
+assert j and j["version"] == 1 and j["text_sha"] == AG.contract()["sha"]                    # สมัครผ่านลิงก์ชวน = เก็บหลักฐานยอมรับฉบับ 1
+oh = owner.get("/admin/sales-agents").text
+_r = owner.post("/admin/sales-agents/contract", data={"text": AG.CONTRACT_DRAFT + "\n10. ข้อเพิ่มเติมทดสอบ", "required": "1",
+                                                     "csrf_token": csrf_of(oh)}, follow_redirects=False)
+assert _r.status_code == 303
+assert AG.contract()["version"] == 2 and AG.contract()["required"] and not AG.contract_accepted(A1["id"])
+assert not AG.live(db.get_partner(A1["id"]))                                             # บังคับ + ยังไม่ยอมรับฉบับใหม่ = หน้าปิด
+assert AG.contract_accepted(A1["id"], 1)                                                  # หลักฐานฉบับเดิมยังอยู่
+dh = cA.get(f"/agent/{A1['token']}").text
+assert "สัญญาตัวแทนอิสระ ฉบับที่ 2" in dh
+cA.post(f"/agent/{A1['token']}/contract", data={"agree": "1", "csrf_token": csrf_of(dh)})
+acc = AG.contract_accepted(A1["id"])
+assert acc and acc["version"] == 2 and acc["text_sha"] == AG.contract()["sha"] and AG.live(db.get_partner(A1["id"])) == was_live
+assert "สัญญาตัวแทนอิสระ ฉบับที่" not in cA.get(f"/agent/{A1['token']}").text
+assert sales.post("/admin/sales-agents/contract", data={"text": "x", "required": "0"}, follow_redirects=False).status_code == 403
+oh = owner.get("/admin/sales-agents").text
+owner.post("/admin/sales-agents/contract", data={"text": "", "required": "0", "csrf_token": csrf_of(oh)})
+assert AG.contract()["version"] == 2 and not AG.contract()["required"]                   # เปลี่ยนแค่ตัวเลือกบังคับ = ฉบับเดิม
+print("agent contract: accepted at sign-up · versioned · evidence (version/sha/time/ip) · required gate closes page · re-accept on new version OK")
+
+# ---------- ผู้ดูแลเปิดหน้าโดยไม่ต้องรอบทบังคับ ----------
+nb = db.find_partner(email="b@agents.test")
+gate_b = AG.gate_passed(nb["id"])
+assert "เหตุผล" in AG.waive_gate(nb["id"], True, "owner", "")
+oh = owner.get("/admin/sales-agents").text
+owner.post("/admin/sales-agents/gate-waive", data={"pid": nb["id"], "reason": "อบรมนอกระบบแล้ว", "csrf_token": csrf_of(oh)})
+nb = db.get_partner(nb["id"])
+assert nb["gate_waived"] == 1 and (nb["status"] != "active" or AG.live(nb))
+assert sales.post("/admin/sales-agents/gate-require", data={"pid": nb["id"]}, follow_redirects=False).status_code == 403
+owner.post("/admin/sales-agents/gate-require", data={"pid": nb["id"], "csrf_token": csrf_of(oh)})
+assert db.get_partner(nb["id"])["gate_waived"] == 0 and AG.live(db.get_partner(nb["id"])) == (gate_b and nb["status"] == "active")
+print("admin can open a page without the mandatory lesson (reason logged) and undo it OK")
+
+# ---------- AI ร่างข้อความ: แม่แบบตามอุตสาหกรรม/ช่องทาง หลายแบบ ----------
+def _boom(m):
+    raise RuntimeError("401")
+AG.HOOKS["llm"] = _boom
+a1 = db.get_partner(A1["id"])
+d0 = AG.draft(a1, "clinic", "line"); d1 = AG.draft(a1, "clinic", "line", variant=1)
+assert d0["source"].startswith("template") and d0["text"] != d1["text"] and "คลินิก" in d0["text"] and AG.page_url(a1) in d0["text"]
+em = AG.draft(a1, "hotel", "email")["text"]
+assert em.startswith("หัวข้อ:") and "ที่พัก" in em
+assert "•" in AG.draft(a1, "food", "post")["text"] and AG.draft(a1, "x", "followup")["text"]
+for ch in AG.CHANNELS:
+    for ind in AG.INDUSTRIES:
+        for v in (0, 1):
+            t = AG.draft(a1, ind, ch, variant=v)["text"]
+            assert not PT.FORBIDDEN.search(t), (ind, ch, v)
+AG.HOOKS["llm"] = None
+dh = cA.get(f"/agent/{A1['token']}/tools").text
+assert "ลองแบบอื่น" in dh and "ติดตามหลังส่งลิงก์" in dh
+print("drafts: industry example question · 4 channels · variants · usable without AI · no forbidden claims OK")
+
 # ---------- พาร์ตเนอร์เดิมไม่กระทบ ----------
 err, _ = PT.apply("Agency X", "Agency X Co", "x@agency.test", "", "https://agency-x.co.th", "")
 ax = db.find_partner(email="x@agency.test"); PT.activate(ax, "owner")

@@ -35,7 +35,10 @@
     <td><a class="link" href="/admin/sales-agents/{{ a.id }}">{{ r.name }}</a><div class="muted" style="font-size:12px">{{ a.email }}{% if a.slug %} · /s/{{ a.slug }}{% endif %}</div></td>
     <td>{{ {'applied': 'รออนุมัติ', 'active': 'ใช้งาน', 'paused': 'พักไว้'}.get(a.status, a.status) }}</td>
     <td>{% if a.is_team_lead %}<b>หัวหน้าทีม</b>{% elif r.lead %}ทีม {{ r.lead }}{% else %}—{% endif %}</td>
-    <td>{{ "ผ่าน" if r.gate else "ยัง" }}</td>
+    <td>{% if not r.contract %}<span class="muted" title="ยังไม่ยอมรับสัญญาฉบับปัจจุบัน">สัญญา: ยัง</span><br>{% endif %}{% if a.gate_waived %}ยกเว้น<form method="post" action="/admin/sales-agents/gate-require">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}"><button class="btn ghost sm" type="submit">ยกเลิกยกเว้น</button></form>
+      {% elif r.gate %}ผ่าน{% else %}ยัง
+      <form method="post" action="/admin/sales-agents/gate-waive" style="display:flex;gap:4px;margin-top:4px">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}">
+        <input name="reason" required maxlength="200" placeholder="เหตุผล" style="{{ inp }};width:110px"><button class="btn ghost sm" type="submit" title="เปิดหน้าให้โดยไม่ต้องรอบทบังคับ">เปิดหน้าให้เลย</button></form>{% endif %}</td>
     <td>{{ r.leads }}</td><td>{{ r.chats }}</td>
     <td>{{ "{:,.0f}".format(r.tot.pending) }} / <b>{{ "{:,.0f}".format(r.tot.approved) }}</b> / {{ "{:,.0f}".format(r.tot.paid) }}</td>
     <td style="display:flex;gap:4px;flex-wrap:wrap">
@@ -77,7 +80,18 @@
   </form>
 </div>
 
+<form class="card" method="post" action="/admin/sales-agents/contract" style="display:grid;gap:8px;font-size:13px;margin-top:12px">
+  {{ csrf_input(request) }}<h3 style="margin:0">สัญญาตัวแทนอิสระ — ฉบับที่ {{ contract.version }}{% if contract.draft %} <span class="muted">(ร่างตั้งต้นของระบบ — ให้ทนายตรวจก่อนบังคับใช้)</span>{% endif %}</h3>
+  <p class="muted" style="margin:0">แก้ข้อความ = ขึ้นฉบับใหม่ ตัวแทนทุกคนต้องกดยอมรับใหม่ในแดชบอร์ด · ระบบเก็บว่าใครยอมรับฉบับไหน เมื่อไหร่ จาก IP ไหน · ยอมรับแล้ว {{ contract_count }} / {{ rows|length }} คน</p>
+  <textarea name="text" rows="10" style="{{ inp }};width:100%">{{ contract.text }}</textarea>
+  <label><input type="checkbox" name="required" value="1" {% if contract.required %}checked{% endif %}> บังคับยอมรับก่อนหน้า sale page เปิด (หน้าของคนที่ยังไม่ยอมรับจะปิดทันที)</label>
+  <div><button class="btn ghost sm" type="submit">บันทึกสัญญา</button></div>
+</form>
+
 <h2 style="margin-top:20px">รายการค่าคอมล่าสุด</h2>
+{% if can(request, "partners.payouts", "edit") %}<form method="get" action="/admin/sales-agents/pnd3.csv" style="display:flex;gap:6px;align-items:center;margin:6px 0 10px">
+  <label for="pnd3-m" class="muted" style="font-size:13px">ส่งออกสำหรับ ภ.ง.ด.3 (ค่าคอมที่จ่ายในเดือน)</label>
+  <input id="pnd3-m" type="month" name="month" required style="{{ inp }}"><button class="btn ghost sm" type="submit">ดาวน์โหลด CSV</button></form>{% endif %}
 <table class="tbl" style="width:100%;font-size:13px"><thead><tr><th>เมื่อ</th><th>ตัวแทน</th><th>ใบเสร็จ</th><th>ชั้น</th><th>ยอดก่อน VAT</th><th>%</th><th>ค่าคอม</th><th>สถานะ</th></tr></thead><tbody>
 {% for x in lines %}<tr><td>{{ x.created_at[:10] }}</td><td>{{ names.get(x.partner_id, x.partner_id) }}</td><td>{{ x.note }}</td><td>{{ x.level }}</td><td>{{ "{:,.2f}".format(x.base) }}</td><td>{{ "%g"|format(x.pct) }}</td><td>{{ "{:,.2f}".format(x.amount) }}</td><td>{{ lst.get(x.status, x.status) }}</td></tr>
 {% else %}<tr><td colspan="8" class="muted">ยังไม่มี</td></tr>{% endfor %}</tbody></table>

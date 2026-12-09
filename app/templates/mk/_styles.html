@@ -297,6 +297,8 @@
     /* แชตเดิม (_chat_widget.html) ลอยมุมขวาล่าง — ยกขึ้นเหนือแถบปุ่มเมื่อแถบโผล่ ไม่ให้บังกัน */
     body.mk:has(.mk-actbar.mk-on) #jc-btn{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
     body.mk:has(.mk-actbar.mk-on) #jc-box{bottom:calc(138px + env(safe-area-inset-bottom,0px))}
+    body.mk:has(.mk-actbar.mk-on) #agc-btn{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+    body.mk:has(.mk-actbar.mk-on) #agc-box{bottom:calc(138px + env(safe-area-inset-bottom,0px));max-height:calc(100vh - 170px)}
   }
   @media (prefers-reduced-motion:reduce){body.mk *{transition:none!important;animation:none!important;scroll-behavior:auto!important}.mk-js [data-reveal]{opacity:1;transform:none}}
 </style>

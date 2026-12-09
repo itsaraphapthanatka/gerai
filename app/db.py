@@ -889,14 +889,21 @@ def init_db() -> None:
         for col, ddl in (("team_lead_id", "INTEGER"), ("is_team_lead", "INTEGER DEFAULT 0"), ("slug", "TEXT"), ("invite_code", "TEXT"),
                          ("display_name", "TEXT"), ("line_id", "TEXT"), ("photo", "TEXT"), ("photo_pending", "TEXT"),
                          ("bio", "TEXT"), ("bio_pending", "TEXT"), ("bio_status", "TEXT"), ("template", "TEXT"), ("industries", "TEXT"),
-                         ("photo_orig", "TEXT"), ("photo_ai", "TEXT"), ("photo_ai_status", "TEXT")):   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
+                         ("photo_orig", "TEXT"), ("photo_ai", "TEXT"), ("photo_ai_status", "TEXT"),
+                         ("gate_waived", "INTEGER DEFAULT 0"), ("line_uid", "TEXT"), ("line_link_code", "TEXT"),
+                         ("payout_enc", "TEXT"), ("payout_at", "TEXT")):                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
             _ensure_column(c, "partners", col, ddl)
-        _ensure_column(c, "sales_chats", "partner_id", "INTEGER")        # แชตจากหน้า sale page ของตัวแทนคนไหน (แยกของใครของมัน)
+        _ensure_column(c, "sales_chats", "partner_id", "INTEGER")
+        _ensure_column(c, "leads", "agent_status", "TEXT")                # สถานะที่ตัวแทนอัปเดตเอง (แยกจากสถานะดีลของทีม)        # แชตจากหน้า sale page ของตัวแทนคนไหน (แยกของใครของมัน)
         c.execute(f"""CREATE TABLE IF NOT EXISTS commission_lines (
             id {_PK}, created_at TEXT NOT NULL, receipt_id INTEGER NOT NULL, lead_id INTEGER, partner_id INTEGER NOT NULL,
             level INTEGER NOT NULL, base REAL NOT NULL DEFAULT 0, pct REAL NOT NULL DEFAULT 0, amount REAL NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'pending', eligible_at TEXT, paid_at TEXT, wht REAL, note TEXT)""")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_commission_lines ON commission_lines(receipt_id, partner_id, level)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_contract_accepts (
+            id {_PK}, partner_id INTEGER NOT NULL, version INTEGER NOT NULL, text_sha TEXT NOT NULL, accepted_at TEXT NOT NULL,
+            ip TEXT, ua TEXT)""")                                     # หลักฐานการยอมรับสัญญาตัวแทน: ฉบับไหน เมื่อไหร่ จากที่ไหน
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_agent_contract_accepts ON agent_contract_accepts(partner_id, version)")
         c.execute(f"""CREATE TABLE IF NOT EXISTS academy_lessons (
             id {_PK}, created_at TEXT NOT NULL, module INTEGER NOT NULL, ord INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL,
             video_url TEXT, summary TEXT, quiz_json TEXT, required INTEGER NOT NULL DEFAULT 0, published INTEGER NOT NULL DEFAULT 1)""")
@@ -1817,7 +1824,7 @@ def get_content_gaps(brand_id: int):
 # ---- ลูกค้าเป้าหมาย (leads) + การตัดสินใจของผู้บริหารเอเจนต์ ----
 LEAD_FIELDS = {"name", "email", "contact", "consent", "status", "score", "audit_json", "audit_at", "token", "notes", "ip", "site_url", "domain",
                "line_user_id", "package", "monthly_thb", "last_contacted_at", "unsub_at", "src", "deep_json", "deep_ai_json", "call_json", "exp_arm", "partner_id", "email_src", "lang", "snapshot_json",
-               "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by"}
+               "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by", "agent_status"}
 
 
 def add_lead(site_url: str, domain: str, source: str = "audit", name: str = "", email: str = "", contact: str = "",
@@ -2489,7 +2496,7 @@ PARTNER_FIELDS = {"status", "kind", "name", "company", "email", "phone", "websit
                   "last_contacted_at", "replied_at", "applied_at", "activated_at", "payout", "notes", "source", "lang",
                   # ตัวแทนขาย (app/agents.py)
                   "team_lead_id", "is_team_lead", "slug", "invite_code", "display_name", "line_id", "photo", "photo_pending",
-                  "bio", "bio_pending", "bio_status", "template", "industries", "photo_orig", "photo_ai", "photo_ai_status"}
+                  "bio", "bio_pending", "bio_status", "template", "industries", "photo_orig", "photo_ai", "photo_ai_status", "gate_waived", "line_uid", "line_link_code", "payout_enc", "payout_at"}
 
 
 def add_partner(**f) -> int:

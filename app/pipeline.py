@@ -690,6 +690,13 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
         line_oa.set_owner(user_id)
         line_oa.reply(reply_token, ["ผูกบัญชีเจ้าของแล้ว ✓ จากนี้สรุปเช้า lead ใหม่ และข้อเสนอที่รออนุมัติจะส่งมาที่นี่"])
         return "owner_linked"
+    from . import flags
+    if flags.enabled("sales_agents"):                          # ตัวแทนขายพิมพ์รหัส AGxxxxxx = ผูก LINE รับแจ้งเตือน
+        from . import agents
+        msg = agents.link_line(user_id, t)
+        if msg:
+            line_oa.reply(reply_token, [msg])
+            return "agent_linked"
     if user_id and user_id == line_oa.owner_id():          # เจ้าของพิมพ์ = สั่งงาน CEO
         return owner_command(user_id, t, reply_token)
     from . import line_plan

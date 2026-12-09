@@ -99,6 +99,62 @@ def save_settings(**kw) -> None:
         db.set_setting("agent_override_mode", kw["agent_override_mode"])
 
 
+# ---------- สัญญาตัวแทนอิสระ (มีฉบับ · เก็บหลักฐานการยอมรับ) ----------
+CONTRACT_DRAFT = """ร่างสัญญาตัวแทนอิสระ เจอ.AI (ฉบับร่าง — ต้องให้ที่ปรึกษากฎหมายตรวจก่อนใช้จริง)
+
+1. สถานะ: ตัวแทนเป็นผู้ประกอบอาชีพอิสระ ไม่ใช่ลูกจ้างหรือพนักงานของเจอ.AI ไม่มีเวลาทำงานหรือเป้าขั้นต่ำ และไม่มีอำนาจทำสัญญาหรือรับเงินแทนเจอ.AI
+2. หน้าที่: แนะนำบริการของเจอ.AI ให้ผู้สนใจ ส่งต่อทีมเจอ.AI ทำใบเสนอราคาและสัญญา ตัวแทนไม่กำหนดราคา ไม่ให้ส่วนลด และไม่รับชำระเงินจากลูกค้า
+3. ข้อห้าม: ห้ามการันตีอันดับ ผลลัพธ์ หรือยอดขาย ห้ามส่งข้อความโดยผู้รับไม่ยินยอม (สแปม) ห้ามซื้อหรือใช้รายชื่อที่ไม่ได้รับความยินยอม และห้ามแอบอ้างเป็นพนักงาน
+4. ข้อมูลส่วนบุคคล: ใช้ข้อมูลลูกค้าเฉพาะเพื่อการติดต่อเรื่องบริการนี้ ไม่เปิดเผยหรือส่งต่อบุคคลอื่น และลบเมื่อสิ้นสุดการเป็นตัวแทนหรือเมื่อลูกค้าขอ ตามกฎหมายคุ้มครองข้อมูลส่วนบุคคล
+5. ค่าตอบแทน: ค่านายหน้าคิดจากยอดที่ลูกค้าชำระจริงก่อน VAT ตามอัตราที่ประกาศในแดชบอร์ด จ่ายหลังพ้นช่วงคืนเงิน หักภาษี ณ ที่จ่ายตามกฎหมาย ใบเสร็จที่ถูกยกเลิกหรือคืนเงิน = ไม่มีค่านายหน้า
+6. หัวหน้าทีม: ได้ค่าตอบแทนจากยอดขายจริงของลูกทีมเท่านั้น ไม่มีค่าสมัคร ไม่มีการซื้อสินค้าเพื่อเข้าร่วม และไม่เกิน 2 ชั้น
+7. ลีด: ลีดที่เข้ามาผ่านลิงก์ของตัวแทนเป็นของตัวแทนตามระยะเวลาที่ประกาศ เจอ.AI โอนลีดได้เมื่อมีเหตุผลและบันทึกไว้
+8. การสิ้นสุด: ฝ่ายใดฝ่ายหนึ่งแจ้งยุติได้ทุกเมื่อ ค่านายหน้าที่ถึงกำหนดก่อนยุติยังได้รับตามปกติ ผิดข้อ 3 หรือ 4 เจอ.AI ยุติได้ทันทีและระงับค่านายหน้าที่เกี่ยวข้อง
+9. การแก้ไข: เจอ.AI อาจปรับสัญญานี้ โดยแจ้งในแดชบอร์ด ตัวแทนต้องยอมรับฉบับใหม่ก่อนหน้าขายจะเปิดต่อ"""
+
+
+def contract() -> dict:
+    """สัญญาฉบับปัจจุบัน · required = บังคับยอมรับก่อนหน้าขายเปิด (ปิดไว้จนกว่าทนายตรวจข้อความเสร็จ)"""
+    text = db.get_setting("agent_contract_text") or CONTRACT_DRAFT
+    return {"text": text, "version": int(db.get_setting("agent_contract_version") or 1),
+            "required": db.get_setting("agent_contract_required") == "1", "draft": not db.get_setting("agent_contract_text"),
+            "sha": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+
+
+def save_contract(text: str, required: bool, who: str) -> str:
+    """แก้ข้อความ = ขึ้นฉบับใหม่ (ทุกคนต้องยอมรับใหม่) · เปลี่ยนแค่ตัวเลือกบังคับ = ฉบับเดิม"""
+    text = (text or "").replace("\r\n", "\n").strip()
+    cur = contract()
+    msg = []
+    if text and text != cur["text"]:
+        if len(text) < 200:
+            return "ข้อความสัญญาสั้นเกินไป"
+        db.set_setting("agent_contract_text", text[:20000])
+        db.set_setting("agent_contract_version", str(cur["version"] + 1))
+        msg.append(f"บันทึกสัญญาฉบับที่ {cur['version'] + 1} แล้ว — ตัวแทนทุกคนต้องยอมรับฉบับใหม่")
+    db.set_setting("agent_contract_required", "1" if required else "0")
+    msg.append("บังคับยอมรับก่อนหน้าขายเปิด" if required else "ยังไม่บังคับ (แสดงให้ยอมรับได้)")
+    return " · ".join(msg) + f" ({who})"
+
+
+def contract_accepted(pid: int, version: int | None = None) -> dict | None:
+    v = version or contract()["version"]
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM agent_contract_accepts WHERE partner_id=? AND version=?"), (pid, v)).fetchone()
+
+
+def accept_contract(pid: int, ip: str = "", ua: str = "") -> str:
+    from . import partners
+    cur = contract()
+    if contract_accepted(pid, cur["version"]):
+        return "ยอมรับสัญญาฉบับนี้ไว้แล้ว"
+    with db.get_conn() as c:
+        c.execute(db.q("INSERT INTO agent_contract_accepts(partner_id,version,text_sha,accepted_at,ip,ua) VALUES(?,?,?,?,?,?)"),
+                  (pid, cur["version"], cur["sha"], db.now(), (ip or "")[:64], (ua or "")[:300]))
+    partners._record(pid, f"ยอมรับสัญญาตัวแทนฉบับที่ {cur['version']}")
+    return f"ยอมรับสัญญาฉบับที่ {cur['version']} แล้ว"
+
+
 # ---------- ตัวแทน ----------
 def _get(p, k, default=None):
     try:
@@ -203,6 +259,7 @@ def apply(name: str, email: str, phone: str, line_id: str = "", industries: list
           note: str = "") -> tuple[str, int | None]:
     """สมัครเป็นตัวแทน (ตรง หรือผ่านลิงก์ชวนของหัวหน้าทีม) → เจ้าของอนุมัติทุกคน · คืน (ข้อผิดพลาด, decision id)"""
     from . import partners
+    email = clean_email(email)
     lead = by_invite(team_code) if team_code else None
     if team_code and not lead:
         return "ลิงก์ชวนนี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากหัวหน้าทีม", None
@@ -437,8 +494,22 @@ def pending_reviews() -> list:
 
 # ---------- หน้า sale page ----------
 def live(p) -> bool:
-    """หน้าเปิดให้ลูกค้าเห็นได้: ตัวแทนที่อนุมัติแล้ว + ผ่านบทบังคับในอคาเดมี่"""
-    return is_agent(p) and p["status"] == "active" and gate_passed(p["id"])
+    """หน้าเปิดให้ลูกค้าเห็นได้: ตัวแทนที่อนุมัติแล้ว + ผ่านบทบังคับในอคาเดมี่ (หรือผู้ดูแลยกเว้นให้)"""
+    return (is_agent(p) and p["status"] == "active" and (bool(_get(p, "gate_waived")) or gate_passed(p["id"]))
+            and (not contract()["required"] or bool(contract_accepted(p["id"]))))
+
+
+def waive_gate(pid: int, on: bool, who: str, reason: str = "") -> str:
+    """ผู้ดูแลเปิดหน้าให้ก่อนเรียนบทบังคับ (เช่น ตัวแทนที่อบรมนอกระบบแล้ว) · บันทึกว่าใครยกเว้นและเพราะอะไร"""
+    from . import partners
+    p = db.get_partner(pid)
+    if not is_agent(p):
+        return "ไม่ใช่ตัวแทน"
+    if on and not (reason or "").strip():
+        return "ใส่เหตุผลก่อนยกเว้น (เช่น อบรมนอกระบบแล้ว)"
+    db.update_partner(pid, gate_waived=1 if on else 0)
+    partners._record(pid, (f"ยกเว้นบทบังคับ เปิดหน้าได้เลย: {reason.strip()[:200]}" if on else "ยกเลิกการยกเว้นบทบังคับ") + f" ({who})")
+    return "เปิดหน้าให้แล้ว ไม่ต้องรอบทบังคับ" if on else "ยกเลิกการยกเว้นแล้ว — ต้องเรียนบทบังคับให้ผ่านก่อนหน้าจะเปิด"
 
 
 def first_ref(cookie_code: str):
@@ -460,6 +531,49 @@ def page_ctx(p) -> dict:
 # ---------- ลีดของใครของมัน ----------
 def own_leads(p) -> list:
     return db.leads_of_partner(p["id"])
+
+
+AGENT_LEAD_STATUS = {"new": "ใหม่ ยังไม่ได้ติดต่อ", "contacted": "ติดต่อแล้ว", "meeting": "นัดคุยแล้ว",
+                     "quote": "ขอใบเสนอราคาจากทีม", "not_interested": "ไม่สนใจ"}
+
+
+def lead_rows(p) -> list:
+    """ลีดของตัวแทน + สถานะที่ตัวแทนอัปเดต + โน้ตล่าสุด + ลิงก์ผลตรวจ (ไว้อธิบายลูกค้า)"""
+    from . import leads as L, partners
+    out = []
+    for l in own_leads(p):
+        evs = [e for e in db.list_lead_events(l["id"], 30) if e["kind"] in ("agent_note", "agent_status", "agent_quote")]
+        out.append({"id": l["id"], "domain": l["domain"], "team_status": L.STATUS_LABEL.get(l["status"], l["status"]),
+                    "status": _get(l, "agent_status") or "new", "at": (l["created_at"] or "")[:10],
+                    "report": f"{partners._base()}/audit/{l['token']}" if l["token"] and l["audit_at"] else "",
+                    "notes": [{"at": (e["created_at"] or "")[5:16].replace("T", " "), "text": e["note"]} for e in evs[:5]]})
+    return out
+
+
+def update_lead(p, lead_id: int, status: str = "", note: str = "") -> str:
+    """ตัวแทนอัปเดตลีดของตัวเอง: สถานะ · โน้ต · "ขอใบเสนอราคา" = ส่งต่อทีมเจอ.AI (แจ้งผู้ดูแล) · ลีดของคนอื่นแก้ไม่ได้"""
+    from . import pipeline
+    lead = db.get_lead(lead_id)
+    if not lead or lead["partner_id"] != p["id"]:
+        return "ไม่พบลีดนี้"
+    note = (note or "").strip()[:1000]
+    msgs = []
+    actor = f"agent:{name_of(p)}"
+    if status in AGENT_LEAD_STATUS and status != (_get(lead, "agent_status") or "new"):
+        db.update_lead(lead_id, agent_status=status)
+        if status == "quote":
+            db.add_lead_event(lead_id, "agent_quote", f"ตัวแทน {name_of(p)} ขอให้ทีมทำใบเสนอราคา" + (f": {note}" if note else ""), actor)
+            pipeline.alert_admins(f"🧾 ตัวแทน {name_of(p)} ขอใบเสนอราคาให้ {lead['domain'] or 'ลีด #' + str(lead_id)}" + (f" — {note[:160]}" if note else ""),
+                                  f"/admin/leads/{lead_id}", "lead", subject=f"ตัวแทนขอใบเสนอราคา: {lead['domain'] or lead_id}")
+            msgs.append("ส่งต่อทีมเจอ.AI ทำใบเสนอราคาแล้ว")
+            note = ""
+        else:
+            db.add_lead_event(lead_id, "agent_status", f"ตัวแทนอัปเดต: {AGENT_LEAD_STATUS[status]}", actor)
+            msgs.append(f"สถานะ: {AGENT_LEAD_STATUS[status]}")
+    if note:
+        db.add_lead_event(lead_id, "agent_note", note, actor)
+        msgs.append("บันทึกโน้ตแล้ว")
+    return " · ".join(msgs) or "ไม่มีอะไรเปลี่ยน"
 
 
 def lead_is_agents(lead) -> bool:
@@ -595,6 +709,95 @@ def totals(pid: int) -> dict:
             "due_net": round(due - due * WHT_PCT / 100, 2)}
 
 
+# ---------- ข้อมูลรับเงิน + ภ.ง.ด.3 ----------
+BANKS = ["กสิกรไทย", "ไทยพาณิชย์", "กรุงเทพ", "กรุงไทย", "กรุงศรีอยุธยา", "ทหารไทยธนชาต (ttb)", "ออมสิน", "ธ.ก.ส.", "ยูโอบี", "ซีไอเอ็มบี ไทย",
+         "เกียรตินาคินภัทร", "แลนด์ แอนด์ เฮาส์", "อื่น ๆ"]
+
+
+def tax_id_ok(tid: str) -> bool:
+    """เลขประจำตัวผู้เสียภาษี/บัตรประชาชน 13 หลัก + หลักตรวจสอบ"""
+    if not re.fullmatch(r"\d{13}", tid or ""):
+        return False
+    return (11 - sum(int(tid[i]) * (13 - i) for i in range(12)) % 11) % 10 == int(tid[12])
+
+
+def payout(p) -> dict:
+    """ข้อมูลรับเงินแบบเต็ม (ใช้ฝั่งจ่ายเงิน/ส่งออก ภ.ง.ด.3 เท่านั้น ห้ามส่งไปหน้าตัวแทนคนอื่น)"""
+    from . import wp_client
+    enc = _get(p, "payout_enc")
+    if not enc:
+        return {}
+    try:
+        return json.loads(wp_client.decrypt(enc))
+    except Exception:
+        return {}
+
+
+def payout_view(p) -> dict:
+    """แสดงแบบปิดบางส่วน (หน้าแดชบอร์ด/หน้ารายชื่อ)"""
+    d = payout(p)
+    if not d:
+        return {"set": False}
+    return {"set": True, "holder": d.get("holder", ""), "bank": d.get("bank", ""), "account": "•••• " + d.get("account", "")[-4:],
+            "tax_id": d.get("tax_id", "")[:1] + "•••••••••" + d.get("tax_id", "")[-3:], "address": d.get("address", ""),
+            "at": (_get(p, "payout_at") or "")[:10]}
+
+
+def set_payout(p, holder: str, bank: str, account: str, tax_id: str, address: str) -> str:
+    """ตัวแทนกรอกข้อมูลรับเงินเอง · เก็บเข้ารหัส · ต้องเป็นบัญชีชื่อเดียวกับผู้มีเงินได้ (ใช้ออกหนังสือรับรองหัก ณ ที่จ่าย)"""
+    from . import wp_client, partners
+    holder = re.sub(r"\s+", " ", holder or "").strip()[:120]
+    account = re.sub(r"[\s-]", "", account or "")
+    tax_id = re.sub(r"[\s-]", "", tax_id or "")
+    address = re.sub(r"\s+", " ", address or "").strip()[:300]
+    if len(holder) < 4:
+        return "ใส่ชื่อบัญชี (ชื่อ-นามสกุลตามบัตรประชาชน)"
+    if bank not in BANKS:
+        return "เลือกธนาคาร"
+    if not re.fullmatch(r"\d{10,15}", account):
+        return "เลขบัญชีต้องเป็นตัวเลข 10–15 หลัก"
+    if not tax_id_ok(tax_id):
+        return "เลขประจำตัวผู้เสียภาษี (เลขบัตรประชาชน 13 หลัก) ไม่ถูกต้อง"
+    if len(address) < 15:
+        return "ใส่ที่อยู่ตามบัตรประชาชน (ใช้ในหนังสือรับรองการหัก ณ ที่จ่าย)"
+    data = {"holder": holder, "bank": bank, "account": account, "tax_id": tax_id, "address": address}
+    db.update_partner(p["id"], payout_enc=wp_client.encrypt(json.dumps(data, ensure_ascii=False)), payout_at=db.now())
+    partners._record(p["id"], "ตัวแทนบันทึก/แก้ข้อมูลรับเงิน")
+    return "บันทึกข้อมูลรับเงินแล้ว"
+
+
+def pnd3_rows(month: str) -> list[dict]:
+    """ค่าคอมที่จ่ายในเดือนนั้น (YYYY-MM) รวมต่อคนต่อวันที่จ่าย · ใช้กรอก ภ.ง.ด.3 (ค่านายหน้า มาตรา 40(2) · หัก 3%)"""
+    if not re.fullmatch(r"\d{4}-\d{2}", month or ""):
+        return []
+    with db.get_conn() as c:
+        rs = c.execute(db.q("SELECT partner_id, substr(paid_at,1,10) AS d, SUM(amount) AS gross, SUM(wht) AS wht FROM commission_lines "
+                            "WHERE status='paid' AND paid_at LIKE ? GROUP BY partner_id, substr(paid_at,1,10) ORDER BY d, partner_id"),
+                       (month + "%",)).fetchall()
+    out = []
+    for i, r in enumerate(rs, 1):
+        p = db.get_partner(r["partner_id"])
+        d = payout(p) if p else {}
+        gross = round(r["gross"] or 0, 2)
+        wht = round(r["wht"] if r["wht"] is not None else gross * WHT_PCT / 100, 2)
+        out.append({"no": i, "tax_id": d.get("tax_id", ""), "name": d.get("holder") or (name_of(p) if p else ""), "address": d.get("address", ""),
+                    "paid_date": r["d"], "income_type": "ค่านายหน้า 40(2)", "rate": WHT_PCT, "gross": gross, "wht": wht,
+                    "condition": "1", "missing": "" if d else "ยังไม่มีข้อมูลรับเงิน"})
+    return out
+
+
+def pnd3_csv(month: str) -> str:
+    import csv
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["ลำดับ", "เลขประจำตัวผู้เสียภาษี", "ชื่อผู้มีเงินได้", "ที่อยู่", "วันที่จ่าย", "ประเภทเงินได้", "อัตราภาษี (%)",
+                "จำนวนเงินที่จ่าย", "ภาษีที่หักและนำส่ง", "เงื่อนไข (1=หัก ณ ที่จ่าย)", "หมายเหตุ"])
+    for r in pnd3_rows(month):
+        w.writerow([r["no"], r["tax_id"], r["name"], r["address"], r["paid_date"], r["income_type"], f"{r['rate']:g}",
+                    f"{r['gross']:.2f}", f"{r['wht']:.2f}", r["condition"], r["missing"]])
+    return chr(0xFEFF) + buf.getvalue()          # BOM ให้ Excel อ่านภาษาไทยถูก
+
+
 def mark_paid(pid: int, who: str) -> str:
     from . import partners
     due = lines(pid, "approved")
@@ -604,8 +807,9 @@ def mark_paid(pid: int, who: str) -> str:
     for x in due:
         _set_line(x["id"], status="paid", paid_at=db.now(), wht=round(x["amount"] * WHT_PCT / 100, 2))
     wht = round(gross * WHT_PCT / 100, 2)
+    warn = "" if payout(db.get_partner(pid)) else " · ⚠️ ตัวแทนยังไม่ได้กรอกข้อมูลรับเงิน (ภ.ง.ด.3 จะขาดเลขภาษี)"
     partners._record(pid, f"จ่ายค่าคอม {gross:,.2f} บาท หัก ณ ที่จ่าย {wht:,.2f} โอนสุทธิ {gross - wht:,.2f} ({len(due)} รายการ) โดย {who}")
-    return f"บันทึกจ่ายแล้ว: ค่าคอม {gross:,.2f} · หัก ณ ที่จ่าย {WHT_PCT:g}% {wht:,.2f} · โอนสุทธิ {gross - wht:,.2f} บาท"
+    return f"บันทึกจ่ายแล้ว: ค่าคอม {gross:,.2f} · หัก ณ ที่จ่าย {WHT_PCT:g}% {wht:,.2f} · โอนสุทธิ {gross - wht:,.2f} บาท" + warn
 
 
 # ---------- แชตบอทของใครของมัน ----------
@@ -768,10 +972,48 @@ def contact_link(contact: str) -> str:
 NOTIFY = []                                          # เทสต์อ่านได้ว่าแจ้งใคร
 
 
+def line_code(p) -> str:
+    """รหัสผูก LINE ของตัวแทน (พิมพ์ใน LINE OA ของเจอ.AI ครั้งเดียว) · สร้างครั้งแรกที่เปิดแดชบอร์ด"""
+    code = _get(p, "line_link_code")
+    if not code:
+        code = f"AG{secrets.randbelow(900000) + 100000}"
+        db.update_partner(p["id"], line_link_code=code)
+    return code
+
+
+def line_info(p) -> dict:
+    from . import line_oa
+    return {"on": bool(line_oa.config()), "linked": bool(_get(p, "line_uid")), "code": line_code(p), "oa": line_oa.oa_id(fetch=False)}
+
+
+def link_line(user_id: str, text: str) -> str | None:
+    """ข้อความใน LINE OA = รหัสผูกของตัวแทน → จำ userId ไว้ส่งแจ้งเตือน · คืนข้อความตอบ (None = ไม่ใช่รหัสตัวแทน)"""
+    t = (text or "").strip().upper()
+    if not user_id or not re.fullmatch(r"AG\d{6}", t):
+        return None
+    for p in db.list_partners():
+        if is_agent(p) and _get(p, "line_link_code") == t and p["status"] == "active":
+            db.update_partner(p["id"], line_uid=user_id, line_link_code=f"AG{secrets.randbelow(900000) + 100000}")   # รหัสใช้ได้ครั้งเดียว
+            from . import partners
+            partners._record(p["id"], "ผูก LINE รับแจ้งเตือนแล้ว")
+            return f"ผูก LINE กับบัญชีตัวแทน {name_of(p)} แล้ว ✓ ลูกค้าทักจากหน้าของคุณ หรือทิ้งเบอร์ไว้ ระบบจะแจ้งมาที่นี่"
+    return "รหัสนี้ใช้ไม่ได้ — เปิดแดชบอร์ดตัวแทนเพื่อดูรหัสล่าสุด"
+
+
+def unlink_line(p) -> str:
+    db.update_partner(p["id"], line_uid=None)
+    return "เลิกผูก LINE แล้ว"
+
+
 def _notify_agent(p, text: str) -> None:
-    from . import partners, mailer
+    from . import partners, mailer, line_oa
     partners._record(p["id"], text)
     NOTIFY.append((p["id"], text))
+    try:
+        if _get(p, "line_uid"):
+            line_oa.push(p["line_uid"], [text + "\nตอบในแดชบอร์ด: " + dash_url(p) + "#chats"])
+    except Exception:
+        pass
     try:
         if p["email"] and mailer.is_deliverable(p["email"]) and mailer.config():
             mailer.send_plain(p["email"], "เจอ.AI: มีลูกค้าทักจากหน้าของคุณ", f"{text}\n\nดูในแดชบอร์ด: {dash_url(p)}")
@@ -983,21 +1225,74 @@ def _llm(llm):
     return llm
 
 
-CHANNELS = {"line": "ทัก LINE ครั้งแรก", "post": "โพสต์ Facebook/โซเชียล", "email": "อีเมลแนะนำตัว"}
+CHANNELS = {"line": "ทัก LINE ครั้งแรก", "post": "โพสต์ Facebook/โซเชียล", "email": "อีเมลแนะนำตัว", "followup": "ติดตามหลังส่งลิงก์ไปแล้ว"}
+# คำถามจริงที่ลูกค้าแต่ละกลุ่มพิมพ์ถาม AI — ใช้เปิดบทสนทนาให้เจ้าของธุรกิจเห็นภาพทันที
+INDUSTRY_ASK = {
+    "clinic": ("คลินิกฟิลเลอร์ใกล้ฉัน ที่ไหนหมอเก่งและรีวิวดี", "คลินิก"),
+    "food": ("ร้านอาหารบรรยากาศดีสำหรับพาครอบครัวไปกินวันเสาร์", "ร้าน"),
+    "hotel": ("ที่พักติดทะเลเงียบ ๆ เหมาะกับครอบครัวมีเด็กเล็ก", "ที่พัก"),
+    "property": ("โกดังให้เช่าใกล้ท่าเรือ ขนส่งสะดวก ราคาสมเหตุสมผล", "โครงการ"),
+    "education": ("คอร์สติวคณิตเข้ามหาวิทยาลัยที่สอนเข้าใจง่าย", "สถาบัน"),
+    "pro": ("สำนักงานบัญชีที่รับทำบัญชีบริษัทเล็ก ไว้ใจได้", "สำนักงาน"),
+    "shop": ("ร้านออนไลน์ที่ขายของแท้ ส่งไว ไว้ใจได้", "ร้าน"),
+    "home": ("ช่างซ่อมหลังคารั่วที่มาไว งานเรียบร้อย", "ทีมช่าง"),
+}
 
 
-def draft(p, industry: str, channel: str, llm=None) -> dict:
-    """AI ช่วยร่างข้อความทัก/โพสต์ — ตัวแทนแก้และส่งเอง (ระบบไม่ส่งแทน) · เกินโควตา/ผิดกติกา = แม่แบบ"""
+def _draft_templates(p, industry: str, channel: str) -> list[str]:
+    """แม่แบบที่ใช้ได้ทันทีแม้ไม่มี AI · แต่ละช่องทางมีหลายแบบให้กด "ลองแบบอื่น" """
+    ask, noun = INDUSTRY_ASK.get(industry, ("ธุรกิจแบบนี้เจ้าไหนน่าใช้บริการ", "ธุรกิจ"))
+    me, url = name_of(p), page_url(p)
+    if channel == "post":
+        return [f"ลูกค้าสมัยนี้ไม่ได้แค่ค้น Google แล้ว แต่พิมพ์ถาม ChatGPT ว่า \"{ask}\"\n\n"
+                f"คำถามคือ AI รู้จัก{noun}ของคุณพอจะแนะนำไหม?\n"
+                f"• AI เข้าใจไหมว่าคุณทำอะไร อยู่ที่ไหน\n• เว็บบอกข้อมูลที่ลูกค้าอยากรู้ครบไหม\n• มีอะไรที่ทำให้ AI ไม่กล้าแนะนำ\n\n"
+                f"ลองตรวจเว็บฟรีได้ ไม่ต้องสมัคร เห็นผลในไม่กี่นาที 👉 {url}\n(ผม/ดิฉัน {me} ตัวแทนเจอ.AI ยินดีช่วยอ่านผลให้ฟรีครับ)",
+                f"เคยลองถาม AI เกี่ยวกับ{noun}แบบของคุณไหมครับ?\n\nผมลองถามว่า \"{ask}\" แล้วพบว่าหลายเจ้าที่ดีจริงกลับไม่ถูกพูดถึงเลย "
+                f"เพราะเว็บไม่ได้บอกข้อมูลในแบบที่ AI เอาไปตอบได้\n\nอยากรู้ว่า{noun}ของคุณอยู่ตรงไหน ตรวจฟรีที่นี่ครับ 👉 {url}"]
+    if channel == "email":
+        return [f"หัวข้อ: ลูกค้าถาม AI หา{noun}แบบคุณ — AI แนะนำคุณไหม?\n\nสวัสดีครับ\n\n"
+                f"ผม {me} ตัวแทนอิสระของเจอ.AI ช่วงนี้ลูกค้าเริ่มพิมพ์ถาม ChatGPT หรือ Google AI ก่อนตัดสินใจ เช่น \"{ask}\"\n"
+                f"AI จะแนะนำได้ก็ต่อเมื่อเว็บไซต์บอกข้อมูลชัดพอ ผมเลยอยากชวนลองตรวจเว็บฟรี ใช้เวลาไม่กี่นาที ไม่ต้องสมัคร:\n{url}\n\n"
+                f"ถ้าสะดวก ผมช่วยอ่านผลและอธิบายสิ่งที่ควรแก้ก่อนให้ฟังได้ฟรีครับ\n\nขอบคุณครับ\n{me}"
+                + (f"\nโทร {p['phone']}" if _get(p, "phone") else "") + (f" · LINE {p['line_id']}" if _get(p, "line_id") else ""),
+                f"หัวข้อ: ตรวจฟรี: AI เข้าใจ{noun}ของคุณแค่ไหน\n\nสวัสดีครับ ผม {me} จากเจอ.AI\n\n"
+                f"ลองนึกภาพลูกค้าพิมพ์ถาม AI ว่า \"{ask}\" — คำตอบที่ได้มักมาจากเว็บที่บอกข้อมูลชัดที่สุด ไม่ใช่เจ้าที่ดีที่สุดเสมอไป\n"
+                f"ตรวจเว็บของคุณฟรีได้ที่ {url} แล้วจะเห็นว่าข้อไหนที่ AI ยังไม่เข้าใจ\n\nยินดีช่วยครับ\n{me}"]
+    if channel == "followup":
+        return [f"สวัสดีครับ {me} จากเจอ.AI นะครับ ไม่ทราบว่าได้ลองตรวจเว็บจากลิงก์ที่ส่งไปหรือยังครับ ถ้าตรวจแล้วผมช่วยอ่านผลให้ฟังสั้น ๆ 10 นาทีได้ "
+                f"ถ้ายังไม่สะดวกก็ไม่เป็นไรครับ ลิงก์เดิมยังใช้ได้: {url}",
+                f"สวัสดีครับ ขอติดตามเรื่องตรวจเว็บฟรีครับ ผลตรวจจะบอกว่าลูกค้าที่ถาม AI เรื่อง{noun}จะเจอคุณไหม และควรแก้อะไรก่อน "
+                f"ถ้าอยากให้ช่วยดู ตอบกลับข้อความนี้ได้เลยครับ {url}"]
+    return [f"สวัสดีครับ ผม {me} ตัวแทนของเจอ.AI ครับ ช่วงนี้ลูกค้าเริ่มพิมพ์ถาม AI ก่อนเลือก{noun} เช่น \"{ask}\" "
+            f"เลยอยากชวนลองตรวจเว็บฟรีว่า AI เข้าใจ{noun}ของคุณแค่ไหน ไม่ต้องสมัคร ใช้เวลาไม่กี่นาที: {url} "
+            f"ถ้าตรวจแล้วอยากให้ช่วยอ่านผล ทักผมได้เลยครับ",
+            f"สวัสดีครับ {me} จากเจอ.AI ครับ ขอถามสั้น ๆ ครับ ถ้าลูกค้าถาม ChatGPT ว่า \"{ask}\" คิดว่า{noun}ของคุณจะถูกแนะนำไหมครับ "
+            f"ลองเช็กได้ฟรีที่ {url} ครับ"]
+
+
+def draft(p, industry: str, channel: str, llm=None, variant: int = 0) -> dict:
+    """AI ช่วยร่างข้อความทัก/โพสต์ — ตัวแทนแก้และส่งเอง (ระบบไม่ส่งแทน) · ไม่มี AI/เกินโควตา/ผิดกติกา = แม่แบบตามอุตสาหกรรมและช่องทาง
+    variant > 0 = ขอแบบอื่น (สลับแม่แบบ / ให้ AI เขียนมุมใหม่)"""
     from . import partners
+    channel = channel if channel in CHANNELS else "line"
     ind = INDUSTRIES.get(industry, "ธุรกิจทั่วไป")
-    ch = CHANNELS.get(channel, CHANNELS["line"])
-    tpl = (f"สวัสดีครับ ผม{name_of(p)} ตัวแทนของเจอ.AI ช่วงนี้ลูกค้ากลุ่ม{ind}เริ่มถาม ChatGPT หรือ Google AI ก่อนเลือกร้าน "
-           f"เลยอยากชวนลองตรวจเว็บฟรีว่า AI เข้าใจธุรกิจของคุณแค่ไหน ใช้เวลาไม่นาน ไม่ต้องสมัคร: {page_url(p)}")
+    tpls = _draft_templates(p, industry, channel)
+    tpl = tpls[variant % len(tpls)]
     if not _ai_take(p["id"], "draft"):
         return {"text": tpl, "source": "template (ครบโควตา AI วันนี้)"}
-    prompt = (f"เขียนข้อความภาษาไทยสำหรับ{ch} ไม่เกิน 80 คำ เป็นกันเอง โดย {name_of(p)} ตัวแทนอิสระของเจอ.AI ถึงเจ้าของธุรกิจกลุ่ม{ind}\n"
-              "ข้อเท็จจริงที่ใช้ได้เท่านั้น: เจอ.AI ช่วยให้เว็บธุรกิจถูก ChatGPT/Gemini/Google AI หยิบไปตอบ · ตรวจเว็บฟรี ไม่ต้องสมัคร · "
-              f"ลิงก์ {page_url(p)}\nห้ามการันตีผลหรืออันดับ ห้ามใส่ตัวเลขหรือราคา · ตอบ JSON {{\"text\": \"...\"}}")
+    ask = INDUSTRY_ASK.get(industry, ("",))[0]
+    shape = {"line": "ข้อความ LINE 2–4 ประโยค ปิดด้วยคำถามชวนคุยหรือชวนกดลิงก์",
+             "post": "โพสต์โซเชียล: ประโยคเปิดที่ทำให้หยุดอ่าน · 2–3 บรรทัดสั้นแบบหัวข้อย่อย · ปิดด้วยชวนตรวจฟรี",
+             "email": "อีเมล: บรรทัดแรกขึ้นต้นด้วย 'หัวข้อ:' ตามด้วยเนื้อหา 3 ย่อหน้าสั้น ลงชื่อท้าย",
+             "followup": "ข้อความติดตามสุภาพ 2–3 ประโยค ไม่กดดัน เสนอช่วยอ่านผลตรวจ"}[channel]
+    angle = ["ชวนให้นึกภาพลูกค้าถาม AI", "ตั้งคำถามให้เจ้าของธุรกิจอยากรู้คำตอบ", "เล่าสั้น ๆ ว่าตรวจแล้วจะได้อะไร"][variant % 3]
+    prompt = (f"เขียน{CHANNELS[channel]}ภาษาไทย เป็นกันเอง สุภาพ ไม่ขายแรง ไม่เกิน 110 คำ โดย {name_of(p)} ตัวแทนอิสระของเจอ.AI "
+              f"ถึงเจ้าของธุรกิจกลุ่ม{ind}\nรูปแบบ: {shape}\nมุมเล่า: {angle}\n"
+              + (f"ตัวอย่างคำถามที่ลูกค้ากลุ่มนี้ถาม AI: \"{ask}\"\n" if ask else "")
+              + "ข้อเท็จจริงที่ใช้ได้เท่านั้น: เจอ.AI ช่วยให้เว็บธุรกิจถูก ChatGPT/Gemini/Google AI เข้าใจและหยิบไปตอบ · ตรวจเว็บฟรี ไม่ต้องสมัคร "
+              f"ใช้เวลาไม่กี่นาที · ตัวแทนช่วยอ่านผลให้ฟังได้ · ลิงก์ {page_url(p)}\n"
+              "ห้ามการันตีผลหรืออันดับ ห้ามอ้างสถิติหรือใส่ตัวเลข/ราคา ห้ามอ้างว่าเป็นพนักงาน · ตอบเป็น JSON เท่านั้น {\"text\": \"...\"}")
     try:
         raw = _llm(llm)([{"role": "user", "content": prompt}])
         m = re.search(r"\{[\s\S]*\}", raw or "")
@@ -1006,7 +1301,7 @@ def draft(p, industry: str, channel: str, llm=None) -> dict:
             raise ValueError("ไม่ผ่านกติกา")
         if page_url(p) not in txt:
             txt += f"\n{page_url(p)}"
-        return {"text": txt[:1200], "source": "ai"}
+        return {"text": txt[:1500], "source": "ai"}
     except Exception as e:
         return {"text": tpl, "source": f"template ({type(e).__name__})"}
 
@@ -1070,10 +1365,16 @@ def _new_login(p, via: str, minutes: int) -> str:
     return f"{partners._base()}/agent/login/{tok}"
 
 
+def clean_email(email: str) -> str:
+    """ตัดตัวอักษรไทย ช่องว่าง และอักขระมองไม่เห็นที่ติดมาจากแป้นภาษาไทย"""
+    return re.sub("[\u0E00-\u0E7F\\s\u200B-\u200D\uFEFF]", "", email or "").lower()
+
+
 def request_login(email: str) -> str:
     """ตัวแทนขอลิงก์เข้าสู่ระบบทางอีเมล · คืนสถานะภายใน (sent|unknown|limited|nomail) — หน้าเว็บแสดงข้อความเดียวกันทุกกรณี (ไม่บอกว่ามีอีเมลนี้ไหม)"""
     from . import mailer
-    p = db.find_partner(email=(email or "").strip().lower()) if "@" in (email or "") else None
+    email = clean_email(email)
+    p = db.find_partner(email=email) if "@" in email else None
     if not _can_login(p):
         return "unknown"
     since = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat(timespec="seconds")

@@ -10,6 +10,10 @@
   {% for lb, v in [('ลีด', leads_full|length), ('รอพ้นช่วงคืนเงิน', "{:,.0f}".format(tot.pending)), ('ถึงกำหนดจ่าย', "{:,.0f}".format(tot.approved)), ('จ่ายแล้ว', "{:,.0f}".format(tot.paid)), ('ชั้น 1 รวม', "{:,.0f}".format(tot.l1)), ('ชั้น 2 รวม', "{:,.0f}".format(tot.l2))] %}
   <div class="card"><div class="muted" style="font-size:12px">{{ lb }}</div><div style="font-size:20px;font-weight:700">{{ v }}</div></div>{% endfor %}
 </div>
+<h2>ข้อมูลรับเงิน</h2>
+{% if not payout_any %}<p class="muted">ตัวแทนยังไม่ได้กรอกข้อมูลรับเงิน</p>
+{% elif payout_full %}<p>{{ payout_full.holder }} · {{ payout_full.bank }} <b>{{ payout_full.account }}</b> · เลขภาษี {{ payout_full.tax_id }}<br><span class="muted">{{ payout_full.address }}</span></p>
+{% else %}<p>{{ payout.holder }} · {{ payout.bank }} {{ payout.account }} <span class="muted">(เลขเต็มเห็นเฉพาะฝ่ายจ่ายเงิน)</span></p>{% endif %}
 <h2>ลีด</h2>
 <table class="tbl" style="width:100%;font-size:13.5px"><thead><tr><th>เว็บ</th><th>สถานะ</th><th>เมื่อ</th></tr></thead><tbody>
 {% for l in leads_full %}<tr><td><a class="link" href="/admin/leads/{{ l.id }}">{{ l.domain }}</a></td><td>{{ l.status }}</td><td>{{ (l.created_at or '')[:10] }}</td></tr>{% else %}<tr><td colspan="3" class="muted">ยังไม่มี</td></tr>{% endfor %}</tbody></table>

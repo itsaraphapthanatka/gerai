@@ -9,7 +9,7 @@ import json
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from . import agents as A, db
 from .csrf import require_csrf
@@ -62,6 +62,13 @@ def _admin(request: Request) -> str:
             raise HTTPException(status_code=303, headers={"Location": "/app" if _tid(request) else "/login"})
         raise HTTPException(status_code=404)
     return request.session.get("email") or "admin"
+
+
+def _can_pay(request: Request) -> bool:
+    """เห็นเลขบัญชี/เลขภาษีตัวแทน = สิทธิ์จ่ายเงินพาร์ตเนอร์ระดับแก้ไข (ฝ่ายขายที่ดูได้อย่างเดียวไม่เห็น)"""
+    from . import staff
+    from .main import _staff_row
+    return staff.can(_staff_row(request), "partners.payouts", "edit")
 
 
 def _scoped(request: Request) -> bool:
@@ -155,7 +162,7 @@ def join_page(request: Request, code: str, notice: str = ""):
     lead = A.by_invite(code)
     if not lead:
         _404()
-    return _render(request, "mk/agent_join.html", {"lead_name": A.name_of(lead), "code": code, "industries": A.INDUSTRIES, "notice": notice,
+    return _render(request, "mk/agent_join.html", {"lead_name": A.name_of(lead), "code": code, "industries": A.INDUSTRIES, "notice": notice, "contract": A.contract(),
                                                     "done": False, "error": "", "form": {}})
 
 
@@ -166,13 +173,17 @@ def join_submit(request: Request, code: str, name: str = Form(""), email: str = 
     lead = A.by_invite(code)
     if not lead:
         _404()
-    ctx = {"lead_name": A.name_of(lead), "code": code, "industries": A.INDUSTRIES, "notice": "", "done": False,
+    ctx = {"lead_name": A.name_of(lead), "code": code, "industries": A.INDUSTRIES, "notice": "", "done": False, "contract": A.contract(),
            "form": {"name": name, "email": email, "phone": phone, "line_id": line_id}}
     if website.strip():                                   # honeypot
         return _render(request, "mk/agent_join.html", {**ctx, "done": True, "error": ""})
     if not agree:
         return _render(request, "mk/agent_join.html", {**ctx, "error": "ยอมรับกติกาตัวแทนก่อนสมัคร"})
     err, _ = A.apply(name, email, phone, line_id, industries, team_code=code)
+    if not err:
+        p = db.find_partner(email=A.clean_email(email))
+        if A.is_agent(p):
+            A.accept_contract(p["id"], _ip(request), request.headers.get("user-agent", ""))
     return _render(request, "mk/agent_join.html", {**ctx, "error": err, "done": not err})
 
 
@@ -229,11 +240,11 @@ def _dash_ctx(p) -> dict:
     is_lead = bool(A._get(p, "is_team_lead"))
     from . import leads as L, partners
     return {"p": p, "name": A.name_of(p), "page_url": A.page_url(p) if p["slug"] else "", "live": A.live(p), "gate": A.gate_passed(p["id"]),
-            "leads": [{"domain": l["domain"], "status": L.STATUS_LABEL.get(l["status"], l["status"]), "at": (l["created_at"] or "")[:10]} for l in A.own_leads(p)],
+            "leads": A.lead_rows(p), "lead_status": A.AGENT_LEAD_STATUS,
             "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50), "threads": A.agent_threads(p),
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
-            "course": A.course_view(p["id"]), "templates": A.TEMPLATES, "industries": A.INDUSTRIES, "photo_ai_on": A.photo_ai_on(), "photo_daily": A.photo_daily(),
+            "course": A.course_view(p["id"]), "templates": A.TEMPLATES, "industries": A.INDUSTRIES, "photo_ai_on": A.photo_ai_on(), "line": A.line_info(p), "contract": A.contract(), "contract_ok": bool(A.contract_accepted(p["id"])), "payout": A.payout_view(p), "banks": A.BANKS, "photo_daily": A.photo_daily(),
             "my_inds": (A._get(p, "industries") or "").split(","), "s": A.settings(), "audit_url": f"/audit?src=agent&ref={p['code']}" if p["code"] else ""}
 
 
@@ -256,6 +267,40 @@ async def agent_profile(request: Request, token: str, bg: BackgroundTasks, displ
         if (db.get_partner(p["id"])["photo_ai_status"] or "") == "queued":
             bg.add_task(A.run_photo_ai, p["id"])           # แต่งรูปหลังส่งหน้ากลับ (ใช้เวลาหลายวินาที)
     return _go(f"/agent/{token}#profile", msg)
+
+
+@router.post("/agent/{token}/lead/{lead_id}", dependencies=CSRF)
+def agent_lead(request: Request, token: str, lead_id: int, status: str = Form(""), note: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    return _go(f"/agent/{token}#leads", A.update_lead(p, lead_id, status, note))
+
+
+@router.post("/agent/{token}/contract", dependencies=CSRF)
+def agent_contract(request: Request, token: str, agree: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    if not agree:
+        return _go(f"/agent/{token}#contract", "ติ๊กยอมรับก่อน")
+    return _go(f"/agent/{token}", A.accept_contract(p["id"], _ip(request), request.headers.get("user-agent", "")))
+
+
+def _ip(request: Request) -> str:
+    from .security import client_ip
+    return client_ip(request)
+
+
+@router.post("/agent/{token}/payout", dependencies=CSRF)
+def agent_payout(request: Request, token: str, holder: str = Form(""), bank: str = Form(""), account: str = Form(""),
+                 tax_id: str = Form(""), address: str = Form("")):
+    _need(request)
+    return _go(f"/agent/{token}#payout", A.set_payout(_agent(request, token), holder, bank, account, tax_id, address))
+
+
+@router.post("/agent/{token}/line-unlink", dependencies=CSRF)
+def agent_line_unlink(request: Request, token: str):
+    _need(request)
+    return _go(f"/agent/{token}#notify", A.unlink_line(_agent(request, token)))
 
 
 @router.post("/agent/{token}/reply", dependencies=CSRF)
@@ -347,7 +392,11 @@ async def agent_draft(request: Request, token: str):
         body = await request.json()
     except Exception:
         body = {}
-    return JSONResponse(A.draft(p, str(body.get("industry") or ""), str(body.get("channel") or "")))
+    try:
+        variant = max(0, min(50, int(body.get("variant") or 0)))
+    except (TypeError, ValueError):
+        variant = 0
+    return JSONResponse(A.draft(p, str(body.get("industry") or ""), str(body.get("channel") or ""), variant=variant))
 
 
 @router.post("/agent/{token}/roleplay", dependencies=CSRF)
@@ -378,12 +427,28 @@ def _agents_page(request: Request, notice: str = "", login_link: dict | None = N
         names[a["id"]] = A.name_of(a)
     for a in ags:
         rows.append({"a": a, "name": A.name_of(a), "lead": names.get(A._get(a, "team_lead_id")), "gate": A.gate_passed(a["id"]),
-                     "leads": len(A.own_leads(a)), "tot": A.totals(a["id"]), "chats": A.chat_count(a["id"])})
+                     "leads": len(A.own_leads(a)), "tot": A.totals(a["id"]), "chats": A.chat_count(a["id"]),
+                     "contract": bool(A.contract_accepted(a["id"]))})
     leads_ = [] if _scoped(request) else [l for l in db.list_leads(None, 5000) if l["partner_id"] and l["partner_id"] in names]
     return _render(request, "admin_sales_agents.html", {"rows": rows, "reviews": A.pending_reviews(), "s": A.settings(), "notice": notice,
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
                                                         "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
-                                                        "login_link": login_link})
+                                                        "login_link": login_link, "contract": A.contract(),
+                                                        "contract_count": sum(1 for r in rows if r["contract"])})
+
+
+@router.get("/admin/sales-agents/pnd3.csv")
+def admin_agents_pnd3(request: Request, month: str = ""):
+    """ส่งออกค่าคอมที่จ่ายในเดือนนั้นสำหรับกรอก ภ.ง.ด.3 (สิทธิ์จ่ายเงินพาร์ตเนอร์เท่านั้น — ตั้งใน staff.RULES)"""
+    _need(request)
+    _admin(request)
+    if not _can_pay(request):
+        raise HTTPException(status_code=403)
+    import re as _re
+    if not _re.fullmatch(r"\d{4}-\d{2}", month or ""):
+        return _go("/admin/sales-agents", "เลือกเดือนก่อนส่งออก")
+    return Response(A.pnd3_csv(month), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="pnd3-agents-{month}.csv"', "Cache-Control": "no-store", **NOINDEX})
 
 
 @router.get("/admin/sales-agents/{pid}")
@@ -395,14 +460,15 @@ def admin_agent(request: Request, pid: int, notice: str = ""):
         _404()
     hide = _scoped(request)
     return _render(request, "admin_sales_agent.html", {**_dash_ctx(p), "notice": notice, "chats": [] if hide else A.chats_of(pid, 200),
-                                                       "leads_full": [] if hide else A.own_leads(p), "hidden": hide})
+                                                       "leads_full": [] if hide else A.own_leads(p), "hidden": hide,
+                                                       "payout_full": A.payout(p) if _can_pay(request) else {}, "payout_any": bool(A._get(p, "payout_enc"))})
 
 
 @router.post("/admin/sales-agents/{action}", dependencies=CSRF)
 def admin_agents_action(request: Request, action: str, pid: int = Form(0), name: str = Form(""), email: str = Form(""), phone: str = Form(""),
                         to: str = Form(""), lead_id: int = Form(0), reason: str = Form(""), agent_pct: str = Form(""),
                         agent_override_pct: str = Form(""), agent_override_mode: str = Form(""), agent_lock_days: str = Form(""),
-                        agent_chat_daily: str = Form(""), agent_ai_daily: str = Form("")):
+                        agent_chat_daily: str = Form(""), agent_ai_daily: str = Form(""), text: str = Form(""), required: str = Form("")):
     _need(request)
     who = _admin(request)
     from . import partners
@@ -436,6 +502,10 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         if not url:
             return _go("/admin/sales-agents", "ตัวแทนนี้ยังไม่ได้อนุมัติหรือถูกพักไว้")
         return _agents_page(request, "", login_link={"name": A.name_of(p), "url": url, "hours": A.ISSUED_TTL_HOURS})   # แสดงในหน้า ไม่ใส่ใน URL
+    elif action in ("gate-waive", "gate-require") and p:
+        note = A.waive_gate(p["id"], action == "gate-waive", who, reason)
+    elif action == "contract":
+        note = A.save_contract(text, required == "1", who)
     elif action == "paid" and p:
         note = A.mark_paid(p["id"], who)
     else:

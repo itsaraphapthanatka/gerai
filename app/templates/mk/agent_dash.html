@@ -21,7 +21,15 @@
     <form method="post" action="/agent/logout" style="margin-left:auto">{{ csrf_input(request) }}<button class="mk-btn mk-btn-text ghost" type="submit">ออกจากระบบ</button></form>
   </nav>
   {% if notice %}<div class="ag-note" role="status">{{ notice }}</div>{% endif %}
-  {% if not gate %}<div class="ag-warn">หน้า sale page ของคุณยังไม่เปิด — เรียนบท "กติกา จริยธรรม PDPA" ในอคาเดมี่ให้ผ่านก่อน <a class="link" style="color:inherit" href="{{ base }}/academy">ไปเรียน →</a></div>{% endif %}
+  {% if not contract_ok %}<div class="ag-box" id="contract" style="border-color:rgba(255,138,108,.6)">
+    <h2>สัญญาตัวแทนอิสระ ฉบับที่ {{ contract.version }}</h2>
+    <p class="mk-small mk-muted">{% if contract.required %}ต้องยอมรับก่อน หน้า sale page ของคุณจึงจะเปิดให้ลูกค้าเห็น{% else %}อ่านและกดยอมรับ{% endif %}</p>
+    <div style="white-space:pre-line;max-height:260px;overflow:auto;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);color:#d9d4cd;font-size:14px;line-height:1.7" tabindex="0">{{ contract.text }}</div>
+    <form method="post" action="{{ base }}/contract" style="margin-top:10px">{{ csrf_input(request) }}
+      <label class="mk-small" style="display:flex;gap:8px;color:#e6e1da;margin-bottom:10px"><input type="checkbox" name="agree" value="1" required> อ่านแล้วและยอมรับสัญญาฉบับที่ {{ contract.version }}</label>
+      <button class="mk-btn mk-btn-primary" type="submit">ยอมรับสัญญา</button></form>
+  </div>{% endif %}
+  {% if not gate and not p.gate_waived %}<div class="ag-warn">หน้า sale page ของคุณยังไม่เปิด — เรียนบท "กติกา จริยธรรม PDPA" ในอคาเดมี่ให้ผ่านก่อน <a class="link" style="color:inherit" href="{{ base }}/academy">ไปเรียน →</a></div>{% endif %}
 
 {% if tab == 'home' %}
   <div class="ag-kpis">
@@ -94,10 +102,33 @@
   </div>
 
   <div class="ag-box">
-    <h2>ลีดของคุณ</h2>
-    {% if leads %}<table class="ag-tbl"><thead><tr><th>เว็บไซต์</th><th>สถานะ</th><th>เข้ามาเมื่อ</th></tr></thead><tbody>
-      {% for l in leads %}<tr><td>{{ l.domain }}</td><td>{{ l.status }}</td><td>{{ l.at }}</td></tr>{% endfor %}</tbody></table>
+    <h2 id="leads">ลีดของคุณ</h2>
+    <p class="mk-small mk-muted">อัปเดตสถานะและจดโน้ตได้เอง · เลือก "ขอใบเสนอราคาจากทีม" เมื่อลูกค้าพร้อม ทีมเจอ.AI จะได้รับแจ้งและทำใบเสนอราคาให้</p>
+    {% if leads %}<div class="mk-stack" style="gap:12px">
+      {% for l in leads %}<article class="ag-thread{% if l.status == 'new' %} wait{% endif %}">
+        <header><b style="color:#fff;font-size:15px">{{ l.domain or 'ลีด #' ~ l.id }}</b><span>เข้ามา {{ l.at }}</span><span>ทีม: {{ l.team_status }}</span>
+          {% if l.report %}<a class="link" style="color:#ff8a6c" href="{{ l.report }}" target="_blank" rel="noopener">ดูผลตรวจเว็บ</a>{% endif %}</header>
+        {% for n in l.notes %}<div class="mk-small" style="color:#d9d4cd"><span class="mk-muted">{{ n.at }}</span> · {{ n.text }}</div>{% endfor %}
+        <form class="ag-row" method="post" action="{{ base }}/lead/{{ l.id }}" style="flex-wrap:wrap">{{ csrf_input(request) }}
+          <label class="mk-skip" for="ls{{ l.id }}">สถานะ</label>
+          <select class="ag-sel" id="ls{{ l.id }}" name="status" style="flex:0 1 220px">{% for k, v in lead_status.items() %}<option value="{{ k }}" {% if l.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+          <label class="mk-skip" for="ln{{ l.id }}">โน้ต</label>
+          <input id="ln{{ l.id }}" name="note" maxlength="1000" placeholder="จดโน้ต เช่น โทรแล้ว นัดพฤหัสบ่าย" autocomplete="off" style="flex:1 1 220px">
+          <button class="mk-btn mk-btn-primary" type="submit">บันทึก</button></form>
+      </article>{% endfor %}
+    </div>
     {% else %}<p class="mk-muted">ยังไม่มีลีด — แชร์ลิงก์หน้า sale page หรือตรวจเว็บให้ลูกค้าด้วยลิงก์ของคุณ</p>{% endif %}
+  </div>
+
+  <div class="ag-box" id="notify">
+    <h2>รับแจ้งเตือนทาง LINE</h2>
+    {% if line.linked %}<p>ผูก LINE แล้ว ✓ ลูกค้าทักจากหน้าของคุณหรือทิ้งเบอร์ไว้ ระบบจะแจ้งใน LINE{% if not line.on %} <span class="mk-muted">(ตอนนี้ระบบ LINE ของเจอ.AI ปิดอยู่ จะแจ้งเมื่อเปิดใช้)</span>{% endif %}</p>
+      <form method="post" action="{{ base }}/line-unlink">{{ csrf_input(request) }}<button class="mk-btn mk-btn-ghost" type="submit">เลิกผูก LINE</button></form>
+    {% elif line.on %}<ol class="mk-small" style="margin:0;padding-left:20px;color:#d9d4cd">
+        <li>เพิ่มเพื่อน LINE OA ของเจอ.AI{% if line.oa %}: <a class="link" style="color:#ff8a6c" href="https://line.me/R/ti/p/{{ line.oa }}" target="_blank" rel="noopener">{{ line.oa }}</a>{% endif %}</li>
+        <li>พิมพ์รหัสนี้ส่งในแชต: <b style="color:#fff;font-size:18px;letter-spacing:1px">{{ line.code }}</b></li>
+        <li>ระบบตอบว่าผูกแล้ว ✓ จากนั้นจะได้รับแจ้งเตือนทุกครั้งที่ลูกค้าทักจากหน้าของคุณ</li></ol>
+    {% else %}<p class="mk-muted">ตอนนี้แจ้งเตือนทางอีเมลเท่านั้น — ระบบ LINE ของเจอ.AI ยังไม่เปิดใช้</p>{% endif %}
   </div>
 
   <div class="ag-box">
@@ -132,6 +163,21 @@
     {% else %}<p class="mk-muted">ยังไม่มีค่าคอม</p>{% endif %}
   </div>
 
+  <div class="ag-box" id="payout">
+    <h2>ข้อมูลรับเงิน</h2>
+    <p class="mk-small mk-muted">ใช้โอนค่าคอมและออกหนังสือรับรองการหัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}% · บัญชีต้องเป็นชื่อเดียวกับเจ้าของเลขผู้เสียภาษี · ข้อมูลเก็บแบบเข้ารหัส เห็นเฉพาะฝ่ายจ่ายเงิน</p>
+    {% if payout.set %}<p>✓ บันทึกแล้ว{% if payout.at %} ({{ payout.at }}){% endif %}: {{ payout.holder }} · {{ payout.bank }} {{ payout.account }} · เลขภาษี {{ payout.tax_id }}</p>
+    <details><summary class="mk-small" style="cursor:pointer;color:#ff8a6c">แก้ข้อมูลรับเงิน</summary>{% else %}<p style="color:#ffb59e">ยังไม่ได้กรอก — ต้องกรอกก่อนรับค่าคอมงวดแรก</p><div>{% endif %}
+      <form method="post" action="{{ base }}/payout" class="mk-stack" style="gap:10px;margin-top:10px" autocomplete="off">{{ csrf_input(request) }}
+        <label class="mk-small" for="po-holder">ชื่อบัญชี (ชื่อ-นามสกุลตามบัตรประชาชน)</label><input class="ag-in" id="po-holder" name="holder" maxlength="120" required value="{{ payout.holder or '' }}">
+        <label class="mk-small" for="po-bank">ธนาคาร</label><select class="ag-sel" id="po-bank" name="bank" required><option value="">เลือกธนาคาร</option>{% for b in banks %}<option {% if payout.bank == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</select>
+        <label class="mk-small" for="po-acc">เลขบัญชี</label><input class="ag-in" id="po-acc" name="account" inputmode="numeric" maxlength="20" required placeholder="ตัวเลขเท่านั้น">
+        <label class="mk-small" for="po-tax">เลขประจำตัวผู้เสียภาษี (เลขบัตรประชาชน 13 หลัก)</label><input class="ag-in" id="po-tax" name="tax_id" inputmode="numeric" maxlength="17" required>
+        <label class="mk-small" for="po-addr">ที่อยู่ตามบัตรประชาชน</label><textarea class="ag-ta" id="po-addr" name="address" rows="2" maxlength="300" required>{{ payout.address or '' }}</textarea>
+        <button class="mk-btn mk-btn-primary" type="submit">บันทึกข้อมูลรับเงิน</button></form>
+    {% if payout.set %}</details>{% else %}</div>{% endif %}
+  </div>
+
   {% if is_lead %}
   <div class="ag-box">
     <h2>ทีมของคุณ</h2>
@@ -163,8 +209,11 @@
       <p class="mk-small mk-muted">ร่างให้คุณแก้และส่งเอง ระบบไม่ส่งแทน · วันละ {{ s.ai_daily }} ครั้ง (รวมการฝึกขาย)</p>
       <div class="ag-row"><select class="ag-sel" id="d-ind">{% for k, v in industries.items() %}<option value="{{ k }}" {% if k in my_inds %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
         <select class="ag-sel" id="d-ch">{% for k, v in channels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
-      <button class="mk-btn mk-btn-primary" type="button" id="d-go">ร่างข้อความ</button>
-      <textarea class="ag-ta" id="d-out" aria-label="ข้อความที่ร่าง"></textarea>
+      <div class="ag-row" style="flex-wrap:wrap"><button class="mk-btn mk-btn-primary" type="button" id="d-go" style="white-space:nowrap">ร่างข้อความ</button>
+        <button class="mk-btn mk-btn-ghost" type="button" id="d-more" style="white-space:nowrap" hidden>ลองแบบอื่น</button>
+        <button class="mk-btn mk-btn-ghost" type="button" id="d-copy" style="white-space:nowrap" hidden>คัดลอก</button></div>
+      <textarea class="ag-ta" id="d-out" rows="9" aria-label="ข้อความที่ร่าง"></textarea>
+      <p class="mk-small mk-muted" id="d-src" role="status"></p>
     </div>
   </div>
   <div class="ag-box">
@@ -185,8 +234,15 @@
 (function(){
   var tok=document.querySelector('meta[name=csrf-token]').content,base={{ base|tojson }};
   function post(u,b){return fetch(base+u,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':tok},body:JSON.stringify(b),credentials:'same-origin'}).then(function(r){return r.json();});}
-  document.getElementById('d-go').addEventListener('click',function(){var o=document.getElementById('d-out');o.value='กำลังร่าง…';
-    post('/draft',{industry:document.getElementById('d-ind').value,channel:document.getElementById('d-ch').value}).then(function(r){o.value=r.text||'';});});
+  var dv=0;
+  function drafting(){var o=document.getElementById('d-out'),src=document.getElementById('d-src');o.value='กำลังร่าง…';src.textContent='';
+    post('/draft',{industry:document.getElementById('d-ind').value,channel:document.getElementById('d-ch').value,variant:dv}).then(function(r){o.value=r.text||'';
+      src.textContent=(r.source==='ai'?'ร่างโดย AI':'แม่แบบพร้อมใช้')+' · แก้ให้เป็นภาษาของคุณก่อนส่ง';
+      document.getElementById('d-more').hidden=false;document.getElementById('d-copy').hidden=false;});}
+  document.getElementById('d-go').addEventListener('click',function(){dv=0;drafting();});
+  document.getElementById('d-more').addEventListener('click',function(){dv++;drafting();});
+  document.getElementById('d-copy').addEventListener('click',function(){var o=document.getElementById('d-out'),b=this;
+    (navigator.clipboard?navigator.clipboard.writeText(o.value):Promise.reject()).catch(function(){o.select();document.execCommand('copy');}).then(function(){b.textContent='คัดลอกแล้ว';setTimeout(function(){b.textContent='คัดลอก';},1500);});});
   var hist=[],log=document.getElementById('r-log');
   function add(t,cls){var d=document.createElement('div');d.className='ag-msg '+cls;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;}
   function start(){hist=[];log.innerHTML='';post('/roleplay',{industry:document.getElementById('r-ind').value,history:[]}).then(function(r){add(r.reply,'bot');hist.push({role:'customer',text:r.reply});});}

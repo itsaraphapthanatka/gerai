@@ -1,0 +1,15 @@
+{# ช่องอีเมล: ตัดตัวอักษรไทย/ช่องว่างที่ติดมาจากแป้นภาษาไทย (มองไม่เห็นแต่ทำให้เบราว์เซอร์ไม่ยอมส่ง) แล้วบอกเป็นภาษาไทย
+   ใช้กับทุก input[type=email] ในหน้า · ฝั่งเซิร์ฟเวอร์ตัดซ้ำอีกชั้น (agents.clean_email) #}
+<script>
+(function(){
+  var bad=/[\u0E00-\u0E7F\s\u200B-\u200D\uFEFF]/g;
+  document.querySelectorAll('input[type=email]').forEach(function(i){
+    var note=null;
+    function tell(msg){if(!note){note=document.createElement('span');note.className='mk-help';note.setAttribute('role','status');i.insertAdjacentElement('afterend',note);}note.textContent=msg;}
+    function clean(){if(bad.test(i.value)){i.value=i.value.replace(bad,'');tell('ตัดตัวอักษรไทยหรือช่องว่างที่ติดมาออกแล้ว ตรวจอีเมลอีกครั้ง (ใช้แป้นภาษาอังกฤษ)');}bad.lastIndex=0;}
+    i.addEventListener('input',clean);i.addEventListener('blur',clean);
+    i.addEventListener('invalid',function(){clean();if(!i.validity.valid)i.setCustomValidity('อีเมลไม่ถูกต้อง ลองพิมพ์ใหม่ด้วยแป้นภาษาอังกฤษ เช่น name@gmail.com');});
+    i.addEventListener('input',function(){i.setCustomValidity('');});
+  });
+})();
+</script>

@@ -10,7 +10,11 @@ MODEL    = os.getenv("AI_MODEL", "gemma-4-12b")
 
 
 def _chat(messages: list[dict], max_tokens: int = 2048, timeout: int = 120) -> str:
-    payload = json.dumps({"model": MODEL, "messages": messages, "max_tokens": max_tokens}).encode()
+    body = {"model": MODEL, "messages": messages, "max_tokens": max_tokens}
+    effort = os.getenv("AI_REASONING_EFFORT", "").strip()     # เช่น none = ปิดโหมดคิดก่อนตอบของโมเดลในเครื่อง (LM Studio) ให้แชตตอบทัน · ว่าง = ไม่ส่ง
+    if effort:
+        body["reasoning_effort"] = effort
+    payload = json.dumps(body).encode()
     req = urllib.request.Request(
         f"{BASE_URL}/chat/completions",
         data=payload,

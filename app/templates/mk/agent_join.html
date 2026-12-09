@@ -27,11 +27,14 @@
         <fieldset class="mk-stack" style="gap:8px;border:0;padding:0;margin:0"><legend class="mk-small" style="color:#fff;font-weight:600">กลุ่มธุรกิจที่อยากโฟกัส (เลือกได้ 3)</legend>
           <div class="ag-check">{% for k, v in industries.items() %}<label><input type="checkbox" name="industries" value="{{ k }}"> {{ v }}</label>{% endfor %}</div></fieldset>
         <input class="mk-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <label class="mk-small" style="display:flex;gap:8px;color:#e6e1da"><input type="checkbox" name="agree" value="1" required> ยอมรับกติกา: ไม่การันตีอันดับหรือผลลัพธ์ · ส่งข้อมูลลูกค้าเฉพาะที่ยินยอม · ไม่สแปม · เป็นตัวแทนอิสระ ไม่ใช่พนักงาน</label>
+        <details class="mk-small" style="color:#d9d4cd"><summary style="cursor:pointer;color:#ff8a6c">อ่านสัญญาตัวแทนอิสระ ฉบับที่ {{ contract.version }}</summary>
+          <div style="white-space:pre-line;max-height:280px;overflow:auto;margin-top:8px;padding:12px;border-radius:12px;background:rgba(255,255,255,.04);line-height:1.7" tabindex="0">{{ contract.text }}</div></details>
+        <label class="mk-small" style="display:flex;gap:8px;color:#e6e1da"><input type="checkbox" name="agree" value="1" required> ยอมรับสัญญาตัวแทนอิสระฉบับที่ {{ contract.version }}: ไม่การันตีอันดับหรือผลลัพธ์ · ส่งข้อมูลลูกค้าเฉพาะที่ยินยอม · ไม่สแปม · เป็นตัวแทนอิสระ ไม่ใช่พนักงาน</label>
         <div>{{ ui.button("ส่งใบสมัคร", type="submit") }}</div>
       </form>
       {% endif %}
     </div>
   </div>
 </section>
+{% include "mk/_email_clean.html" %}
 {% endblock %}

@@ -72,7 +72,7 @@ RULES = [
     (r"/admin/revenue(/.*)?", "finance"),                       # stage 17: เงิน/ต้นทุน = ฝ่ายบัญชีเท่านั้น
     (r"/admin/(marketing|email|deliverability|analytics)(/.*)?", "marketing"),   # analytics = funnel เว็บ (stage 08B)
     (r"/admin/(decisions|office|ceo|tasks|skills|agents|digest|jobs)(/.*)?", "agents"),   # jobs = คิวงานถาวร (stage 10)
-    (r"/admin/sales-agents/paid", "partners.payouts"),            # ตัวแทนขาย: จ่ายค่าคอม = สิทธิ์จ่ายเงินพาร์ตเนอร์
+    (r"/admin/sales-agents/(paid|pnd3\.csv|payout/.*)", "partners.payouts"),   # ตัวแทนขาย: จ่ายค่าคอม/บัญชีรับเงิน/ภ.ง.ด.3 = สิทธิ์จ่ายเงินพาร์ตเนอร์
     (r"/admin/sales-agents(/.*)?", "partners.program"),
     (r"/admin/academy(/.*)?", "marketing"),                       # เนื้อหาอคาเดมี่ = ฝ่ายการตลาด
     (r"/admin/partners/paid", "partners.payouts"),
