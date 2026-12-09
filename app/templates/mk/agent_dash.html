@@ -32,11 +32,20 @@
   </div>
 
   <div class="ag-grid2">
-    <div class="ag-box">
+    <div class="ag-box" id="link">
       <h2>ลิงก์ของคุณ</h2>
       {% if page_url %}
+      <p class="ag-url"><a href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a></p>
       <div class="ag-copy"><input class="ag-in" id="pu" readonly value="{{ page_url }}" onclick="this.select()"><button class="mk-btn mk-btn-secondary outline" type="button" onclick="navigator.clipboard.writeText(document.getElementById('pu').value);this.textContent='คัดลอกแล้ว ✓'">คัดลอก</button></div>
-      <p class="mk-small mk-muted">ลูกค้าที่เปิดหน้านี้ครั้งแรกนับเป็นของคุณ {{ s.lock_days }} วัน (ลิงก์แรกได้) · {% if live %}<a class="link" style="color:#ff8a6c" href="{{ page_url }}" target="_blank" rel="noopener">เปิดดูหน้า</a>{% else %}หน้ายังไม่เปิด{% endif %}</p>
+      <p class="mk-small mk-muted">ลูกค้าที่เปิดหน้านี้ครั้งแรกนับเป็นของคุณ {{ s.lock_days }} วัน (ลิงก์แรกได้) · {% if live %}<a class="link" style="color:#ff8a6c" href="{{ page_url }}" target="_blank" rel="noopener">เปิดดูหน้า</a>{% else %}หน้ายังไม่เปิดให้ลูกค้าเห็น · <a class="link" style="color:#ff8a6c" href="{{ page_url }}" target="_blank" rel="noopener">ดูตัวอย่าง (เห็นเฉพาะคุณ)</a>{% endif %}</p>
+      <form class="mk-stack" method="post" action="{{ base }}/slug" style="gap:8px">
+        {{ csrf_input(request) }}
+        <label class="mk-small" for="ag-slug">ตั้งชื่อลิงก์ของคุณเอง (a-z 0-9 และ -)</label>
+        <div class="ag-copy"><span class="ag-pre">/s/</span><input class="ag-in" id="ag-slug" name="slug" value="{{ p.slug }}" required minlength="3" maxlength="30"
+          pattern="[a-z0-9][a-z0-9\-]{1,28}[a-z0-9]" autocapitalize="none" autocomplete="off" spellcheck="false"
+          oninput="this.value=this.value.toLowerCase().replace(/[^a-z0-9-]/g,'')"><button class="mk-btn mk-btn-secondary outline" type="submit">บันทึก</button></div>
+        <p class="mk-small mk-muted" style="margin:0">เปลี่ยนแล้วลิงก์เก่าที่แชร์ไปยังพามาหน้าใหม่ และคนอื่นเอาชื่อเก่าไปใช้ไม่ได้</p>
+      </form>
       {% endif %}
       {% if audit_url %}<p class="mk-small">ตรวจเว็บให้ลูกค้าด้วยลิงก์ของคุณ: <a class="link" style="color:#ff8a6c" href="{{ audit_url }}" target="_blank" rel="noopener">เปิดหน้าตรวจเว็บ</a></p>{% endif %}
       {% if is_lead and join_url %}

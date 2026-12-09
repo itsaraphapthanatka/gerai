@@ -115,13 +115,51 @@ def name_of(p) -> str:
     return _get(p, "display_name") or _get(p, "name") or _get(p, "company") or "ตัวแทน"
 
 
+SLUG_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])")
+SLUG_RESERVED = {"admin", "agent", "agents", "api", "app", "join", "login", "logout", "static", "s", "p", "partner", "partners",
+                 "jorai", "ger", "gerai", "official", "support", "help", "team", "staff", "owner", "sales", "sale", "test", "www"}
+
+
+def _slug_taken(s: str, pid: int | None = None) -> bool:
+    p = db.find_partner(slug=s)
+    if p and p["id"] != pid:
+        return True
+    with db.get_conn() as c:
+        r = c.execute(db.q("SELECT partner_id FROM agent_slugs WHERE slug=?"), (s,)).fetchone()
+    return bool(r and r["partner_id"] != pid)
+
+
 def _slugify(name: str) -> str:
-    base = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:24] or "agent"
+    base = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:24].strip("-") or "agent"
+    if SLUG_RE.fullmatch(base) and base not in SLUG_RESERVED and not _slug_taken(base):
+        return base                                       # ชื่อว่าง = ใช้ชื่อตรงๆ ไม่ต่อเลข
     for _ in range(30):
         s = f"{base}-{secrets.randbelow(900) + 100}"
-        if not db.find_partner(slug=s):
+        if not _slug_taken(s):
             return s
     return secrets.token_hex(5)
+
+
+def set_slug(p, new: str) -> str:
+    """ตัวแทนตั้งชื่อลิงก์เอง /s/<ชื่อ> · ชื่อเก่าเก็บไว้พาไปหน้าใหม่ (ลิงก์ที่แชร์ไปแล้วไม่ตาย และคนอื่นเอาไปใช้ไม่ได้)"""
+    from . import partners
+    new = (new or "").strip().lower()
+    if new == (p["slug"] or ""):
+        return ""
+    if not SLUG_RE.fullmatch(new) or "--" in new:
+        return "ชื่อลิงก์ใช้ได้เฉพาะ a-z 0-9 และขีด (-) ยาว 3–30 ตัว ไม่ขึ้นต้น/ลงท้ายด้วยขีด"
+    if new in SLUG_RESERVED:
+        return "ชื่อลิงก์นี้สงวนไว้ ลองชื่ออื่น"
+    if _slug_taken(new, p["id"]):
+        return "ชื่อลิงก์นี้มีคนใช้แล้ว ลองชื่ออื่น"
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    with db.get_conn() as c:
+        c.execute(db.q("DELETE FROM agent_slugs WHERE slug=? AND partner_id=?"), (new, p["id"]))   # กลับไปใช้ชื่อเดิมของตัวเองได้
+        if p["slug"]:
+            c.execute(db.q("INSERT INTO agent_slugs (slug, partner_id, created_at) VALUES (?, ?, ?)"), (p["slug"], p["id"], now))
+    db.update_partner(p["id"], slug=new)
+    partners._record(p["id"], f"เปลี่ยนชื่อลิงก์ {p['slug']} → {new}")
+    return "เปลี่ยนชื่อลิงก์แล้ว · ลิงก์เก่าที่แชร์ไปยังพามาหน้าใหม่"
 
 
 def by_slug(slug: str):
@@ -129,6 +167,17 @@ def by_slug(slug: str):
     if not re.fullmatch(r"[a-z0-9-]{3,40}", slug):
         return None
     p = db.find_partner(slug=slug)
+    return p if is_agent(p) else None
+
+
+def old_slug(slug: str):
+    """ชื่อลิงก์เก่า → ตัวแทนเจ้าของ (ไว้ redirect)"""
+    slug = (slug or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9-]{3,40}", slug):
+        return None
+    with db.get_conn() as c:
+        r = c.execute(db.q("SELECT partner_id FROM agent_slugs WHERE slug=?"), (slug,)).fetchone()
+    p = db.get_partner(r["partner_id"]) if r else None
     return p if is_agent(p) else None
 
 

@@ -36,7 +36,10 @@ def _render(request: Request, name: str, ctx: dict, status: int = 200):
 
 
 def _go(url: str, notice: str = "") -> RedirectResponse:
-    return RedirectResponse(url + (("&" if "?" in url else "?") + "notice=" + quote(notice) if notice else ""), status_code=303)
+    path, _, frag = url.partition("#")                  # ข้อความต้องอยู่ก่อน #ส่วนของหน้า ไม่งั้นเซิร์ฟเวอร์ไม่เห็น
+    if notice:
+        path += ("&" if "?" in path else "?") + "notice=" + quote(notice)
+    return RedirectResponse(path + ("#" + frag if frag else ""), status_code=303)
 
 
 def _agent(request: Request, token: str, api: bool = False):
@@ -73,8 +76,19 @@ def _scoped(request: Request) -> bool:
 def sale_page(request: Request, slug: str):
     _need(request)
     p = A.by_slug(slug)
-    if not p or not A.live(p):
-        _404()
+    if not p:
+        old = A.old_slug(slug)                                  # ชื่อลิงก์เก่าที่แชร์ไปแล้ว → พาไปชื่อใหม่
+        if old and old["slug"]:
+            return RedirectResponse(f"/s/{old['slug']}", status_code=301)
+        return _render(request, "mk/sale_closed.html", {}, status=404)
+    if not A.live(p):
+        mine = request.session.get(A.SESSION_KEY) == p["id"]
+        from .main import _is_admin
+        if not (mine or _is_admin(request)):
+            return _render(request, "mk/sale_closed.html", {}, status=404)
+        why = ("รอทีมเจอ.AI อนุมัติตัวแทน" if p["status"] != "active"
+               else "เรียนบท \"กติกา จริยธรรม PDPA\" ในอคาเดมีให้ผ่านแล้วหน้าจะเปิดเอง")
+        return _render(request, "mk/sale_page.html", {**A.page_ctx(p), "ref": "", "src": "agent", "slug": p["slug"], "owner_preview": why})
     first = A.first_ref(request.cookies.get("jr_ref", ""))
     ref = first["code"] if first else p["code"]                 # ลิงก์แรกได้: ลูกค้าเคยมาจากลิงก์อื่นที่ยัง active = เครดิตคนแรก
     resp = _render(request, "mk/sale_page.html", {**A.page_ctx(p), "ref": ref, "src": "agent", "slug": p["slug"]})
@@ -228,6 +242,13 @@ async def agent_profile(request: Request, token: str, display_name: str = Form("
         data = await photo.read(A.PHOTO_MAX + 1)
         msg += " · " + A.save_photo(p, data)
     return _go(f"/agent/{token}#profile", msg)
+
+
+@router.post("/agent/{token}/slug", dependencies=CSRF)
+def agent_slug(request: Request, token: str, slug: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    return _go(f"/agent/{token}#link", A.set_slug(p, slug) or "ชื่อลิงก์เดิม ไม่ได้เปลี่ยน")
 
 
 @router.get("/agent/{token}/academy")

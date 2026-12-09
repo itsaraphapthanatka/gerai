@@ -106,6 +106,33 @@ assert anon.get(f"/s/{A1['slug']}").status_code == 404                  # ยั
 req = next(l for l in AG.lessons() if l["required"])
 assert TestClient(app).get(f"/agent/{A1['token']}", follow_redirects=False).headers["location"] == "/agent/login"   # ต้องเข้าสู่ระบบก่อน
 ac = login_as(A1)
+r = anon.get(f"/s/{A1['slug']}")
+assert r.status_code == 404 and "หน้านี้ยังไม่เปิด" in r.text and "set-cookie" not in {k.lower() for k in r.headers}   # หน้าอ่านรู้เรื่อง ไม่ใช่ JSON
+r = ac.get(f"/s/{A1['slug']}")                                                # เจ้าของหน้าเห็นตัวอย่างก่อนเปิด
+assert r.status_code == 200 and "ตัวอย่างเฉพาะคุณ" in r.text and "jr_ref" not in r.headers.get("set-cookie", "")
+assert login_as(B).get(f"/s/{A1['slug']}").status_code == 404                  # ตัวแทนคนอื่นเห็นตัวอย่างของคนอื่นไม่ได้
+assert owner.get(f"/s/{A1['slug']}").status_code == 200                       # ผู้ดูแลเห็นตัวอย่างได้
+assert anon.get("/s/no-such-agent").status_code == 404
+# ตั้งชื่อลิงก์เอง · ชื่อเก่าพาไปใหม่ · ชื่อซ้ำ/สงวน/ผิดรูปแบบไม่ได้
+old_slug = A1["slug"]
+dh = ac.get(f"/agent/{A1['token']}").text
+assert f"/s/{old_slug}" in dh and 'name="slug"' in dh
+for bad, why in (("ab", "3–30"), ("Admin", "สงวน"), ("-abc", "3–30"), ("ab--cd", "3–30"), (B["slug"], "มีคนใช้แล้ว")):
+    assert why in AG.set_slug(db.get_partner(A1["id"]), bad), bad
+assert AG.set_slug(db.get_partner(A1["id"]), "Admin".lower()).startswith("ชื่อลิงก์นี้สงวน")
+r = ac.post(f"/agent/{A1['token']}/slug", data={"slug": "anan-hotel", "csrf_token": csrf_of(dh)}, follow_redirects=False)
+assert r.status_code == 303 and db.get_partner(A1["id"])["slug"] == "anan-hotel"
+loc = r.headers["location"]
+assert loc.endswith("#link") and "?notice=" in loc.split("#")[0]                 # ข้อความแจ้งผลอยู่ก่อน # (เซิร์ฟเวอร์เห็น)
+assert "เปลี่ยนชื่อลิงก์แล้ว" in ac.get(loc.split("#")[0]).text
+r = anon.get(f"/s/{old_slug}", follow_redirects=False)
+assert r.status_code == 301 and r.headers["location"] == "/s/anan-hotel"
+assert "มีคนใช้แล้ว" in AG.set_slug(db.get_partner(B["id"]), old_slug)          # ชื่อเก่ายังเป็นของ A1
+assert TestClient(app).post(f"/agent/{A1['token']}/slug", data={"slug": "zzz-hijack"}, follow_redirects=False).status_code in (303, 403)
+assert db.get_partner(A1["id"])["slug"] == "anan-hotel"
+assert AG._slugify("Somchai") == "somchai" and AG._slugify("Somchai") == "somchai"   # ชื่อว่าง = ไม่ต่อเลข
+A1 = db.get_partner(A1["id"])
+print("closed page · owner/admin preview · custom link name · old name redirects · taken/reserved names refused OK")
 lp = ac.get(f"/agent/{A1['token']}/lesson/{req['id']}")
 assert lp.status_code == 200 and "แบบทดสอบ" in lp.text
 wrong = {f"q{i}": "0" for i in range(len(AG.quiz_of(req)))}

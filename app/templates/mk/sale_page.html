@@ -9,6 +9,10 @@
 {% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
 
 {% block content %}
+{% if owner_preview %}
+<div class="mk-wrap" role="status" style="padding-top:14px"><div class="ag-badge" style="display:block;padding:12px 16px;border-radius:14px;font-size:14px;line-height:1.6">
+  ตัวอย่างเฉพาะคุณ — ลูกค้ายังเห็นหน้านี้ไม่ได้ · {{ owner_preview }} · ฟอร์มและแชตใช้ได้เมื่อหน้าเปิดแล้ว</div></div>
+{% endif %}
 <div class="ag-t-{{ template }}">
 <section class="mk-dark ag-hero" aria-labelledby="h-ag">
   <div class="mk-wrap ag-hero-grid">
@@ -28,12 +32,12 @@
       </div>
     </div>
     <div class="mk-glass mk-check" style="padding:clamp(18px,2.6vw,28px)">
-      <form class="mk-stack" method="post" action="/audit" style="gap:14px" data-actbar-anchor>
+      <form class="mk-stack" method="post" action="/audit" style="gap:14px" data-actbar-anchor{% if owner_preview %} onsubmit="return false"{% endif %}>
         <h2 style="font-size:22px;color:#fff">ตรวจเว็บไซต์ของคุณฟรี</h2>
         {{ ui.field("ag-url", "ที่อยู่เว็บไซต์ของคุณ", name="url", placeholder="example.co.th", help="ไม่ต้องสมัคร เห็นผลภายในไม่กี่นาที", required=True, autocomplete="url") }}
         <input class="mk-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <input type="hidden" name="src" value="{{ src }}"><input type="hidden" name="ref" value="{{ ref }}">
-        <div>{{ ui.button("ตรวจเว็บไซต์ของฉันฟรี", type="submit") }}</div>
+        <div>{{ ui.button("ตรวจเว็บไซต์ของฉันฟรี", type="submit", disabled_reason=("ใช้ได้เมื่อหน้าเปิดแล้ว" if owner_preview else None), id="ag-go") }}</div>
         <p class="ag-fine">รายงานส่งให้คุณ และ {{ name }} จะเห็นว่าคุณตรวจผ่านหน้านี้ เพื่อช่วยอธิบายผลให้</p>
       </form>
     </div>
@@ -56,7 +60,7 @@
     <div class="ag-box">
       <h2 id="h-chat">ถามผู้ช่วยของ {{ name }}</h2>
       <p class="mk-muted mk-small">ผู้ช่วย AI ตอบจากข้อมูลบริการของเจอ.AI เรื่องราคาพิเศษ สัญญา หรืออยากคุยกับคน จะส่งต่อให้ {{ name }} ติดต่อกลับ</p>
-      <div class="ag-chat" id="ag-chat" data-slug="{{ slug }}">
+      <div class="ag-chat" id="ag-chat" data-slug="{{ slug }}"{% if owner_preview %} data-preview="1"{% endif %}>
         <div class="ag-log" id="ag-log" aria-live="polite"><div class="ag-msg bot">สวัสดีครับ ผู้ช่วยของ {{ name }} ยินดีตอบคำถามเรื่องการทำให้ AI แนะนำธุรกิจของคุณครับ</div></div>
         <form class="ag-row" id="ag-ask"><label class="mk-skip" for="ag-q">คำถาม</label><input id="ag-q" maxlength="500" placeholder="พิมพ์คำถาม เช่น ราคาเริ่มต้นเท่าไร" autocomplete="off"><button class="mk-btn mk-btn-primary" type="submit">ส่ง</button></form>
         <form class="mk-stack" id="ag-contact" style="gap:8px" hidden>
@@ -81,7 +85,7 @@
 </div>
 <script>
 (function(){
-  var box=document.getElementById('ag-chat');if(!box||!window.fetch)return;
+  var box=document.getElementById('ag-chat');if(!box||!window.fetch||box.dataset.preview)return;
   var slug=box.getAttribute('data-slug'),log=document.getElementById('ag-log'),tok=document.querySelector('meta[name=csrf-token]').content,last=null;
   function add(t,cls){var d=document.createElement('div');d.className='ag-msg '+cls;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;}
   function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':tok},body:JSON.stringify(b),credentials:'same-origin'}).then(function(r){return r.json();});}
