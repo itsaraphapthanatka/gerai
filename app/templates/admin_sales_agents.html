@@ -18,7 +18,10 @@
     <b>{{ r.display_name or r.name }}</b>
     {% if r.bio_pending %}<div style="white-space:pre-line;font-size:13.5px;background:var(--surface,#f7f8fa);padding:8px;border-radius:8px">{{ r.bio_pending }}</div>
       <div style="display:flex;gap:6px">{% for act, lb in [('bio-ok', 'อนุมัติข้อความ'), ('bio-no', 'ไม่อนุมัติ')] %}<form method="post" action="/admin/sales-agents/{{ act }}">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ r.id }}"><button class="btn sm {{ '' if act.endswith('ok') else 'ghost' }}" type="submit">{{ lb }}</button></form>{% endfor %}</div>{% endif %}
-    {% if r.photo_pending %}<img src="{{ r.photo_pending }}" alt="รูปรออนุมัติ" style="width:96px;height:96px;object-fit:cover;border-radius:50%">
+    {% if r.photo_pending %}<div style="display:flex;gap:10px;align-items:flex-end">
+      <img src="{{ r.photo_pending }}" alt="รูปรออนุมัติ" style="width:96px;height:96px;object-fit:cover;border-radius:50%">
+      {% if r.photo_ai and r.photo_pending == r.photo_ai and r.photo_orig %}<figure style="margin:0;font-size:12px;color:#6b6b6b"><img src="{{ r.photo_orig }}" alt="รูปต้นฉบับ" style="width:56px;height:56px;object-fit:cover;border-radius:50%;display:block">ต้นฉบับ</figure>
+      <span class="muted" style="font-size:12px">AI แต่งชุดให้ · เทียบหน้ากับต้นฉบับก่อนอนุมัติ</span>{% endif %}</div>
       <div style="display:flex;gap:6px">{% for act, lb in [('photo-ok', 'อนุมัติรูป'), ('photo-no', 'ไม่อนุมัติ')] %}<form method="post" action="/admin/sales-agents/{{ act }}">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ r.id }}"><button class="btn sm {{ '' if act.endswith('ok') else 'ghost' }}" type="submit">{{ lb }}</button></form>{% endfor %}</div>{% endif %}
   </div>{% endfor %}
 </div>

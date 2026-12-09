@@ -888,7 +888,8 @@ def init_db() -> None:
         # ตัวแทนขาย (app/agents.py · flag sales_agents): พาร์ตเนอร์ kind='agent' + หน้า sale page + ทีม 1 ชั้น · เพิ่มอย่างเดียว
         for col, ddl in (("team_lead_id", "INTEGER"), ("is_team_lead", "INTEGER DEFAULT 0"), ("slug", "TEXT"), ("invite_code", "TEXT"),
                          ("display_name", "TEXT"), ("line_id", "TEXT"), ("photo", "TEXT"), ("photo_pending", "TEXT"),
-                         ("bio", "TEXT"), ("bio_pending", "TEXT"), ("bio_status", "TEXT"), ("template", "TEXT"), ("industries", "TEXT")):
+                         ("bio", "TEXT"), ("bio_pending", "TEXT"), ("bio_status", "TEXT"), ("template", "TEXT"), ("industries", "TEXT"),
+                         ("photo_orig", "TEXT"), ("photo_ai", "TEXT"), ("photo_ai_status", "TEXT")):   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
             _ensure_column(c, "partners", col, ddl)
         _ensure_column(c, "sales_chats", "partner_id", "INTEGER")        # แชตจากหน้า sale page ของตัวแทนคนไหน (แยกของใครของมัน)
         c.execute(f"""CREATE TABLE IF NOT EXISTS commission_lines (
@@ -2485,7 +2486,7 @@ PARTNER_FIELDS = {"status", "kind", "name", "company", "email", "phone", "websit
                   "last_contacted_at", "replied_at", "applied_at", "activated_at", "payout", "notes", "source", "lang",
                   # ตัวแทนขาย (app/agents.py)
                   "team_lead_id", "is_team_lead", "slug", "invite_code", "display_name", "line_id", "photo", "photo_pending",
-                  "bio", "bio_pending", "bio_status", "template", "industries"}
+                  "bio", "bio_pending", "bio_status", "template", "industries", "photo_orig", "photo_ai", "photo_ai_status"}
 
 
 def add_partner(**f) -> int:

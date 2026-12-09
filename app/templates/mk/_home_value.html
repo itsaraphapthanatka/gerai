@@ -1,0 +1,57 @@
+{# ส่วนกลางหน้าแรก: แถบข้อเท็จจริง → ทำไม AI ไม่แนะนำ → ตรวจฟรี 3 ขั้น · ใช้ทั้งหน้าแรก (mk/home.html) และ sale page ตัวแทน #}
+{% macro icon(name) -%}
+<span class="mk-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+{%- if name == "read" %}<path d="M4 5h11a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z"/><path d="M8 9h6M8 13h6M18 8h2v11a2 2 0 0 1-2 2"/>
+{%- elif name == "fix" %}<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17v3h3l5.2-5.2a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.6-.7-.7-2.6z"/>
+{%- else %}<path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/>{% endif -%}
+</svg></span>
+{%- endmacro %}
+
+{# 2 · แถบข้อเท็จจริงของบริการ (ไม่ใช่ผลลัพธ์ลูกค้า) #}
+<section class="mk-facts-band" aria-label="{{ _("สรุปการตรวจฟรี") }}">
+  <div class="mk-wrap">
+    <dl>
+      <div><dt>฿0</dt><dd>{{ _("ค่าตรวจเว็บไซต์ครั้งแรก") }}</dd></div>
+      <div><dt>0</dt><dd>{{ _("ข้อมูลติดต่อที่ต้องกรอกก่อนเห็นผล") }}</dd></div>
+      <div><dt>4<small>{{ _("มุม") }}</small></dt><dd>{{ _("แยกผลค้นเว็บกับคำตอบ AI ไม่ปนกัน") }}</dd></div>
+      <div><dt>3<small>{{ _("ทาง") }}</small></dt><dd>{{ _("ทำเอง ส่งทีมเว็บ หรือให้เราช่วย") }}</dd></div>
+    </dl>
+  </div>
+</section>
+
+{# 3 · ทำไม AI ไม่แนะนำคุณ — หัวข้อซ้าย (ติดจอบนเดสก์ท็อป) + การ์ดกระจกขวา #}
+<section class="mk-section mk-glow-l" aria-labelledby="h-why">
+  <div class="mk-wrap mk-split">
+    <div class="mk-head mk-sticky" data-reveal>
+      <span class="mk-eyebrow">{{ _("ทำไมต้องตรวจ") }}</span>
+      <h2 id="h-why">{{ _("AI ไม่ได้รู้จักคุณ มันรู้เท่าที่เว็บไซต์ของคุณบอก") }}</h2>
+    </div>
+    <div class="mk-stack" style="gap:18px">
+      {% for ic, t, d in [("read", _("AI ตอบจากสิ่งที่อ่านได้"), _("ถ้าเว็บไม่บอกว่าให้บริการพื้นที่ไหน หรือเขียนบริการกว้างเกินไป AI ก็ไม่มีเหตุผลพอจะยกชื่อคุณขึ้นมาตอบลูกค้า")),
+                          ("fix", _("ปัญหามักเป็นเรื่องเล็กที่มองไม่เห็น"), _("เช่น บอทของ AI เข้าเว็บไม่ได้ ข้อมูลโครงสร้างขาด หรือหน้าบริการไม่มีชื่อจังหวัด หลายข้อแก้เสร็จได้ในไม่กี่ชั่วโมงถ้ารู้ว่าตรงไหน")),
+                          ("proof", _("เราชี้ให้ดู พร้อมหลักฐาน"), _("ทุกข้อในรายงานยกข้อความจากหน้าเว็บจริงมาให้เห็น บอกว่าควรแก้หน้าไหน และใครเป็นคนแก้ได้"))] %}
+      <article class="mk-card mk-gcard mk-row-card" data-reveal style="--d:{{ loop.index0 * 90 }}ms">
+        {{ icon(ic) }}
+        <div class="mk-stack" style="gap:8px"><h3>{{ t }}</h3><p class="mk-muted">{{ d }}</p></div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{# 4 · ตรวจฟรี 3 ขั้น — ตัวเลขเซอริฟใหญ่ + เส้นเชื่อมระหว่างขั้น #}
+<section class="mk-section mk-band" aria-labelledby="h-steps">
+  <div class="mk-wrap mk-stack" style="gap:clamp(28px,4vw,44px)">
+    <div class="mk-head mk-center" data-reveal>
+      <span class="mk-eyebrow">{{ _("ง่ายกว่าที่คิด") }}</span>
+      <h2 id="h-steps">{{ _("ตรวจฟรีใน 3 ขั้น") }}</h2>
+    </div>
+    <ol class="mk-steps mk-steps-line">
+      {% for t, d in [(_("ใส่ที่อยู่เว็บ"), _("แค่ชื่อเว็บไซต์ ไม่ต้องสมัครสมาชิก ไม่ต้องให้รหัสผ่านใด ๆ")),
+                       (_("เราอ่านหน้าเว็บสาธารณะ"), _("ดูว่าคนและ AI เข้าใจไหมว่าคุณทำอะไร ที่ไหน ให้ใคร และบอทของ AI เข้าอ่านได้หรือเปล่า")),
+                       (_("ได้รายงานพร้อมสิ่งที่ควรทำ"), _("เรียงจากเรื่องที่สำคัญที่สุด มีหลักฐานกำกับ ส่งต่อให้ทีมเว็บได้ทันที"))] %}
+      <li data-reveal style="--d:{{ loop.index0 * 120 }}ms"><span class="mk-step-dot" aria-hidden="true"></span><span class="mk-step-n">0{{ loop.index }}</span><h3>{{ t }}</h3><p class="mk-muted">{{ d }}</p></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>

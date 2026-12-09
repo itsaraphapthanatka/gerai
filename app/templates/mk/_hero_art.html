@@ -2,10 +2,15 @@
    ภาพ: Duy's House of Photo · Pexels License (pexels.com/photo/31268616) — ใช้เชิงพาณิชย์ได้ ไม่ต้องให้เครดิต · ตัดพื้นหลังเอง (สคริปต์ PIL)
    การ์ดเป็น HTML ทับบนภาพ เพื่อให้แปลได้ทุกภาษา · เป็นภาพประกอบ ไม่ใช่ผลตรวจจริง ไม่มีตัวเลขหรือชื่อบริษัทจริง #}
 <figure class="mk-art" role="img" aria-label="{{ _("ภาพประกอบ: เจ้าของธุรกิจดูว่า AI ตอบลูกค้าอย่างไร และเว็บไซต์ของตัวเองให้ข้อมูลครบหรือยัง") }}">
+  {% if art_agent is defined and art_agent %}{# sale page ตัวแทน: รูปตัวแทนเอง (อนุมัติแล้ว) · ไม่มีรูป = วงตัวอักษรแรกของชื่อ (ไม่ใช้รูปคนอื่นแทน) #}
+  {% if art_agent.photo %}<img class="mk-art-photo ag-art-photo" src="{{ art_agent.photo }}" alt="" fetchpriority="high" decoding="async">
+  {% else %}<span class="ag-art-mono" aria-hidden="true">{{ art_agent.name[:1] }}</span>{% endif %}
+  {% else %}
   <picture>
     <source srcset="/static/landing/hero-person.webp?v=2" type="image/webp">
     <img class="mk-art-photo" src="/static/landing/hero-person.png?v=2" width="720" height="1374" alt="" fetchpriority="high" decoding="async">
   </picture>
+  {% endif %}
 
   {# วงโคจรผู้ช่วย AI รอบตัวคน (ตกแต่ง): ชื่อบริการเป็นตัวอักษรธรรมดา + ไอคอนกลางที่วาดเอง ไม่ใช้โลโก้/เครื่องหมายการค้าของเจ้าของ
      ครึ่งหลังของวงอยู่ใต้ภาพคน ครึ่งหน้าอยู่บน → ดูเป็นสามมิติ · ไม่มี JS / ลดการเคลื่อนไหว = หยุดนิ่งที่ตำแหน่งเริ่ม #}
@@ -36,10 +41,18 @@
     <span class="mk-art-bar" style="width:86%"></span><span class="mk-art-bar" style="width:64%"></span>
     <span class="mk-art-hit"><i class="mk-art-dot" aria-hidden="true"></i>{{ _("ธุรกิจของคุณ") }} <em>{{ _("อ้างอิงจากเว็บของคุณ") }}</em></span>
   </div>
+  {% if art_agent is defined and art_agent %}
+  <div class="mk-glass mk-art-c ag-art-chat">
+    <span class="mk-art-k"><i class="mk-art-dot" aria-hidden="true"></i>ผู้ช่วย AI ของ {{ art_agent.name }}</span>
+    <p style="margin:0">ถามเรื่องราคา ขั้นตอน หรือผลตรวจเว็บได้ตลอด</p>
+    <button class="mk-btn mk-btn-primary ag-open-chat" type="button" data-open-chat>เริ่มคุย</button>
+  </div>
+  {% else %}
   <div class="mk-glass mk-art-c">
     <span class="mk-art-k">{{ _("เว็บของคุณบอกครบไหม") }}</span>
     <span class="mk-art-row"><b aria-hidden="true">✓</b>{{ _("ทำอะไร") }}</span>
     <span class="mk-art-row"><b aria-hidden="true">✓</b>{{ _("ให้บริการที่ไหน") }}</span>
     <span class="mk-art-row mk-art-todo"><b aria-hidden="true">○</b>{{ _("ทำไมต้องเลือกคุณ") }}</span>
   </div>
+  {% endif %}
 </figure>

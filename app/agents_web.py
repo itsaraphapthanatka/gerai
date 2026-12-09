@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from . import agents as A, db
@@ -221,7 +221,7 @@ def _dash_ctx(p) -> dict:
             "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50),
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
-            "course": A.course_view(p["id"]), "templates": A.TEMPLATES, "industries": A.INDUSTRIES,
+            "course": A.course_view(p["id"]), "templates": A.TEMPLATES, "industries": A.INDUSTRIES, "photo_ai_on": A.photo_ai_on(), "photo_daily": A.photo_daily(),
             "my_inds": (A._get(p, "industries") or "").split(","), "s": A.settings(), "audit_url": f"/audit?src=agent&ref={p['code']}" if p["code"] else ""}
 
 
@@ -233,7 +233,7 @@ def agent_home(request: Request, token: str, notice: str = ""):
 
 
 @router.post("/agent/{token}/profile", dependencies=CSRF)
-async def agent_profile(request: Request, token: str, display_name: str = Form(""), phone: str = Form(""), line_id: str = Form(""),
+async def agent_profile(request: Request, token: str, bg: BackgroundTasks, display_name: str = Form(""), phone: str = Form(""), line_id: str = Form(""),
                         bio: str = Form(""), template: str = Form(""), industries: list[str] = Form([]), photo: UploadFile | None = File(None)):
     _need(request)
     p = _agent(request, token)
@@ -241,7 +241,24 @@ async def agent_profile(request: Request, token: str, display_name: str = Form("
     if photo is not None and photo.filename:
         data = await photo.read(A.PHOTO_MAX + 1)
         msg += " · " + A.save_photo(p, data)
+        if (db.get_partner(p["id"])["photo_ai_status"] or "") == "queued":
+            bg.add_task(A.run_photo_ai, p["id"])           # แต่งรูปหลังส่งหน้ากลับ (ใช้เวลาหลายวินาที)
     return _go(f"/agent/{token}#profile", msg)
+
+
+@router.post("/agent/{token}/photo-ai", dependencies=CSRF)
+def agent_photo_ai(request: Request, token: str):
+    """ลองให้ AI แต่งรูปใหม่อีกครั้ง (นับโควตาต่อวัน)"""
+    _need(request)
+    p = _agent(request, token)
+    return _go(f"/agent/{token}#profile", A.run_photo_ai(p["id"]))
+
+
+@router.post("/agent/{token}/photo-choose", dependencies=CSRF)
+def agent_photo_choose(request: Request, token: str, which: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    return _go(f"/agent/{token}#profile", A.choose_photo(p, which))
 
 
 @router.post("/agent/{token}/slug", dependencies=CSRF)

@@ -64,13 +64,32 @@
           <label class="mk-small" style="flex:1">LINE ID<input class="ag-in" name="line_id" value="{{ p.line_id or '' }}"></label></div>
         <label class="mk-small">ข้อความแนะนำตัว (รอผู้ดูแลอนุมัติก่อนขึ้นหน้า){% if p.bio_pending %} · <b style="color:#f7d9a8">มีข้อความรออนุมัติ</b>{% elif p.bio_status == 'rejected' %} · <b style="color:#ffc2ba">ข้อความล่าสุดไม่ผ่าน แก้แล้วส่งใหม่</b>{% endif %}
           <textarea class="ag-ta" name="bio" maxlength="600">{{ p.bio_pending or p.bio or '' }}</textarea></label>
-        <label class="mk-small">รูป (JPG PNG WEBP ไม่เกิน 2 MB · รออนุมัติ){% if p.photo_pending %} · <b style="color:#f7d9a8">มีรูปรออนุมัติ</b>{% endif %}<input class="ag-in" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+        <label class="mk-small">รูปของคุณเอง (JPG PNG WEBP ไม่เกิน 2 MB · รออนุมัติ){% if photo_ai_on %} · AI จะแต่งชุดสูทให้อัตโนมัติ หน้าตาคงเดิม{% endif %}{% if p.photo_pending %} · <b style="color:#f7d9a8">มีรูปรออนุมัติ</b>{% endif %}<input class="ag-in" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
         <fieldset style="border:0;padding:0;margin:0" class="mk-stack"><legend class="mk-small">แม่แบบหน้า</legend>
           <div class="ag-check">{% for k, v in templates.items() %}<label><input type="radio" name="template" value="{{ k }}" {% if (p.template or 'clean') == k %}checked{% endif %}> {{ v }}</label>{% endfor %}</div></fieldset>
         <fieldset style="border:0;padding:0;margin:0" class="mk-stack"><legend class="mk-small">กลุ่มธุรกิจที่โฟกัส (สูงสุด 3)</legend>
           <div class="ag-check">{% for k, v in industries.items() %}<label><input type="checkbox" name="industries" value="{{ k }}" {% if k in my_inds %}checked{% endif %}> {{ v }}</label>{% endfor %}</div></fieldset>
         <div>{{ ui.button("บันทึก", type="submit") }}</div>
       </form>
+      {% if p.photo_orig %}
+      <div class="mk-stack" style="gap:10px" id="photo">
+        <h3 style="font-size:17px">รูปบนหน้า sale page</h3>
+        <div class="ag-photos">
+          <figure><img src="{{ p.photo_orig }}" alt="รูปที่คุณอัปโหลด"><figcaption>รูปที่อัปโหลด{% if p.photo_pending == p.photo_orig %} · <b>เลือกอยู่</b>{% endif %}</figcaption>
+            {% if p.photo_pending != p.photo_orig %}<form method="post" action="{{ base }}/photo-choose">{{ csrf_input(request) }}<input type="hidden" name="which" value="orig"><button class="mk-btn mk-btn-secondary outline" type="submit">ใช้รูปนี้</button></form>{% endif %}</figure>
+          {% if p.photo_ai %}
+          <figure><img src="{{ p.photo_ai }}" alt="รูปที่ AI แต่งชุดให้"><figcaption>AI แต่งชุดให้ (หน้าเดิม){% if p.photo_pending == p.photo_ai %} · <b>เลือกอยู่</b>{% endif %}</figcaption>
+            {% if p.photo_pending != p.photo_ai %}<form method="post" action="{{ base }}/photo-choose">{{ csrf_input(request) }}<input type="hidden" name="which" value="ai"><button class="mk-btn mk-btn-primary" type="submit">ใช้รูปนี้</button></form>{% endif %}</figure>
+          {% elif p.photo_ai_status in ('queued', 'working') %}
+          <figure class="ag-photo-wait" role="status"><span>AI กำลังแต่งรูป…</span><figcaption>ใช้เวลาประมาณครึ่งนาที · <a class="link" style="color:#ff8a6c" href="{{ base }}#photo">รีเฟรช</a></figcaption></figure>
+          {% endif %}
+        </div>
+        {% if photo_ai_on %}<form method="post" action="{{ base }}/photo-ai" class="ag-row" style="align-items:center">{{ csrf_input(request) }}
+          <button class="mk-btn mk-btn-secondary outline" type="submit">{{ "ให้ AI แต่งใหม่" if p.photo_ai else "ให้ AI แต่งรูปนี้" }}</button>
+          <span class="mk-small mk-muted">{% if p.photo_ai_status == 'failed' %}รอบก่อนแต่งไม่สำเร็จ · {% elif p.photo_ai_status == 'limit' %}ครบโควตาวันนี้แล้ว · {% endif %}วันละไม่เกิน {{ photo_daily }} ครั้ง · AI เปลี่ยนเฉพาะชุด ทรงผม แสง พื้นหลัง</span></form>{% endif %}
+        <p class="mk-small mk-muted" style="margin:0">รูปที่เลือกต้องรอผู้ดูแลอนุมัติก่อนขึ้นหน้า · ใช้รูปของคุณเองเท่านั้น</p>
+      </div>
+      {% endif %}
     </div>
   </div>
 

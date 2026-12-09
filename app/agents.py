@@ -38,7 +38,7 @@ WHT_PCT = 3.0
 PHOTO_MAX = 2 * 1024 * 1024
 PHOTO_TYPES = {b"\x89PNG\r\n\x1a\n": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}
 DISCLOSURE = "ตัวแทนอิสระของเจอ.AI (ไม่ใช่พนักงาน) · ราคาและสัญญาออกโดยเจอ.AI เท่านั้น · ไม่มีการการันตีอันดับหรือผลลัพธ์"
-HOOKS = {"llm": None}                                 # เทสต์ฉีดโมเดลปลอมได้
+HOOKS = {"llm": None, "photo": None}                  # เทสต์ฉีดโมเดลปลอมได้ (ข้อความ · รูป)
 
 
 # ---------- ตั้งค่า ----------
@@ -303,8 +303,117 @@ def save_photo(p, data: bytes) -> str:
     d.mkdir(parents=True, exist_ok=True)
     name = f"{secrets.token_hex(10)}.{ext}"
     (d / name).write_bytes(data)
-    db.update_partner(p["id"], photo_pending=f"/static/gen/agents/{name}")
-    return "อัปโหลดแล้ว · รูปรอผู้ดูแลอนุมัติก่อนขึ้นหน้า"
+    url = f"/static/gen/agents/{name}"
+    db.update_partner(p["id"], photo_pending=url, photo_orig=url, photo_ai=None,
+                      photo_ai_status="queued" if photo_ai_on() else None)
+    return "อัปโหลดแล้ว · รูปรอผู้ดูแลอนุมัติก่อนขึ้นหน้า" + (" · AI กำลังแต่งรูปใส่สูทให้ (หน้าเดิม) รอสักครู่แล้วรีเฟรช" if photo_ai_on() else "")
+
+
+# ---------- AI แต่งรูปตัวแทนใส่สูท (Gemini · หน้าเดิม) ----------
+# เจ้าของตัดสิน (9 ธ.ค. 2026): ใช้ Gemini แต่งรูป · หน้าตาคงเดิม แต่งแค่ชุด ทรงผมให้เรียบร้อย แสง พื้นหลัง
+# ตัวแทนเลือกเองว่าจะใช้รูป AI หรือรูปเดิม → แล้วรอผู้ดูแลอนุมัติเหมือนเดิม · ไม่มีคีย์ Gemini = ไม่มีปุ่มนี้
+PHOTO_PROMPT = (
+    "Edit this photo of a real person into a professional business portrait. "
+    "Keep the person's identity exactly the same: do not change the face, facial features, face shape, eyes, nose, mouth, "
+    "skin tone, age, ethnicity, body shape, glasses or facial hair. Do not beautify, slim or retouch the face. "
+    "Change only: clothing to a well-fitted dark navy or charcoal business suit with a plain white shirt; tidy the existing hairstyle; "
+    "soft flattering studio lighting; a plain dark charcoal studio background with a subtle warm glow. "
+    "Framing: head and upper body, centered, facing the camera, portrait orientation 4:5. Photorealistic. No text, no logos, no watermark."
+)
+def photo_model() -> str:
+    import os
+    return os.getenv("GEO_AGENT_PHOTO_MODEL", "gemini-2.5-flash-image")
+
+
+def photo_daily() -> int:
+    return int(_num("agent_photo_daily", 3))
+
+
+def photo_ai_on() -> bool:
+    if HOOKS.get("photo"):
+        return True
+    from . import ai_visibility as av
+    return bool(av._key("gemini"))
+
+
+def _photo_used_today(pid: int) -> int:
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT COUNT(*) AS n FROM agent_ai_log WHERE partner_id=? AND kind='photo' AND created_at>=?"),
+                         (pid, _today())).fetchone()["n"]
+
+
+def _gemini_photo(data: bytes, mime: str) -> bytes:
+    """ส่งรูป + คำสั่งให้ Gemini แก้ภาพ → bytes รูปใหม่ (โยน RuntimeError พร้อมเหตุผลถ้าไม่ได้)"""
+    import urllib.request, urllib.error
+    from . import ai_visibility as av
+    key, base = av._key("gemini"), av.BASES["gemini"]
+    if not key:
+        raise RuntimeError("ยังไม่ได้ใส่คีย์ Gemini")
+    body = {"contents": [{"role": "user", "parts": [{"text": PHOTO_PROMPT},
+                                                     {"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}}]}],
+            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}}
+    req = urllib.request.Request(f"{base}/v1beta/models/{photo_model()}:generateContent",
+                                 data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            out = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Gemini ตอบ HTTP {e.code}")
+    cand = (out.get("candidates") or [{}])[0]
+    for part in (cand.get("content") or {}).get("parts") or []:
+        blob = part.get("inline_data") or part.get("inlineData")
+        if blob and blob.get("data"):
+            return base64.b64decode(blob["data"])
+    raise RuntimeError(f"Gemini ไม่ส่งรูปกลับ ({cand.get('finishReason') or (out.get('promptFeedback') or {}).get('blockReason') or 'ไม่ทราบเหตุผล'})")
+
+
+def run_photo_ai(pid: int) -> str:
+    """แต่งรูปที่ตัวแทนอัปโหลดล่าสุด · เรียกเบื้องหลังหลังอัปโหลด หรือกด "ลองใหม่" · จำกัดครั้งต่อวัน"""
+    from pathlib import Path
+    p = db.get_partner(pid)
+    if not is_agent(p) or not _get(p, "photo_orig"):
+        return "ยังไม่มีรูปที่อัปโหลด"
+    if not photo_ai_on():
+        db.update_partner(pid, photo_ai_status=None)
+        return "ยังไม่ได้เปิดใช้ AI แต่งรูป"
+    if _photo_used_today(pid) >= photo_daily():
+        db.update_partner(pid, photo_ai_status="limit")
+        return f"ใช้ AI แต่งรูปครบ {photo_daily()} ครั้งของวันนี้แล้ว ลองใหม่พรุ่งนี้"
+    src = Path(__file__).resolve().parent / p["photo_orig"].lstrip("/")
+    try:
+        data = src.read_bytes()
+    except OSError:
+        db.update_partner(pid, photo_ai_status="failed")
+        return "หารูปต้นฉบับไม่เจอ อัปโหลดใหม่อีกครั้ง"
+    ext = next((e for sig, e in PHOTO_TYPES.items() if data.startswith(sig)), "jpg")
+    mime = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}[ext]
+    db.update_partner(pid, photo_ai_status="working")
+    with db.get_conn() as c:
+        c.execute(db.q("INSERT INTO agent_ai_log(partner_id,kind,created_at) VALUES(?,?,?)"), (pid, "photo", db.now()))
+    try:
+        out = (HOOKS.get("photo") or _gemini_photo)(data, mime)
+    except Exception as e:
+        db.update_partner(pid, photo_ai_status="failed")
+        return f"AI แต่งรูปไม่สำเร็จ ({str(e)[:80]}) · ใช้รูปเดิมไปก่อนได้"
+    oext = next((e for sig, e in PHOTO_TYPES.items() if out.startswith(sig)), None)
+    if not oext or len(out) > 8 * PHOTO_MAX:
+        db.update_partner(pid, photo_ai_status="failed")
+        return "AI ส่งไฟล์รูปที่ใช้ไม่ได้กลับมา · ใช้รูปเดิมไปก่อนได้"
+    name = f"{secrets.token_hex(10)}.{oext}"
+    (src.parent / name).write_bytes(out)
+    db.update_partner(pid, photo_ai=f"/static/gen/agents/{name}", photo_ai_status="ready")
+    return "AI แต่งรูปเสร็จแล้ว · เลือกได้ว่าจะใช้รูปไหน"
+
+
+def choose_photo(p, which: str) -> str:
+    """ตัวแทนเลือกรูปที่จะส่งให้ผู้ดูแลอนุมัติ: ai = รูปที่ AI แต่ง · orig = รูปที่อัปโหลดเอง"""
+    url = _get(p, "photo_ai") if which == "ai" else _get(p, "photo_orig")
+    if not url:
+        return "ไม่มีรูปนี้"
+    if url == _get(p, "photo"):
+        return "ใช้รูปนี้อยู่แล้ว"
+    db.update_partner(p["id"], photo_pending=url)
+    return ("เลือกรูปที่ AI แต่งแล้ว" if which == "ai" else "เลือกรูปเดิมแล้ว") + " · รอผู้ดูแลอนุมัติก่อนขึ้นหน้า"
 
 
 def review(pid: int, what: str, ok: bool, who: str) -> str:

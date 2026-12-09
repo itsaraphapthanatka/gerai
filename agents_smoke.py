@@ -288,9 +288,39 @@ assert "ดูแลโรงแรมในเชียงใหม่" in html
 owner.post("/admin/sales-agents/bio-ok", data={"pid": A1["id"], "csrf_token": csrf_of(html)})
 pg = anon.get(f"/s/{A1['slug']}").text
 assert "ดูแลโรงแรมในเชียงใหม่" in pg and "ag-t-story" in pg
-assert AG.save_photo(A1, b"GIF89a....") == "รองรับเฉพาะ JPG PNG WEBP" and "ใหญ่เกิน" in AG.save_photo(A1, b"\x89PNG\r\n\x1a\n" + b"0" * AG.PHOTO_MAX)
+assert "mk-hero" in pg and "ตรวจฟรีใน 3 ขั้น" in pg and 'id="agc-box"' in pg       # หน้าตาชุดหน้าแรก + แชตลอยของตัวแทน
+assert "hero-person" not in pg and "ag-art-mono" in pg                           # ไม่มีรูปที่อนุมัติ = วงตัวอักษร ไม่ใช้รูปคนในหน้าแรกassert AG.save_photo(A1, b"GIF89a....") == "รองรับเฉพาะ JPG PNG WEBP" and "ใหญ่เกิน" in AG.save_photo(A1, b"\x89PNG\r\n\x1a\n" + b"0" * AG.PHOTO_MAX)
 assert "อัปโหลดแล้ว" in AG.save_photo(A1, b"\x89PNG\r\n\x1a\n" + b"0" * 100)
 assert db.get_partner(A1["id"])["photo_pending"] and not db.get_partner(A1["id"])["photo"]
+assert not AG.photo_ai_on() and db.get_partner(A1["id"])["photo_ai_status"] is None        # ไม่มีคีย์ Gemini = ไม่แต่ง ไม่มีปุ่ม
+assert "ให้ AI แต่ง" not in ac.get(f"/agent/{A1['token']}").text
+# AI แต่งรูป: อัปโหลด → แต่งเบื้องหลัง → ตัวแทนเลือก → ผู้ดูแลอนุมัติ (เทียบต้นฉบับ) · คำสั่งห้ามแก้หน้า · โควตาต่อวัน
+seen = []
+AG.HOOKS["photo"] = lambda data, mime: (seen.append((len(data), mime)), b"\x89PNG\r\n\x1a\n" + b"AI" * 50)[1]
+assert "do not change the face" in AG.PHOTO_PROMPT and "Do not beautify" in AG.PHOTO_PROMPT
+dh = ac.get(f"/agent/{A1['token']}").text
+r = ac.post(f"/agent/{A1['token']}/profile", data={"csrf_token": csrf_of(dh)},
+            files={"photo": ("me.jpg", b"\xff\xd8\xff" + b"1" * 200, "image/jpeg")}, follow_redirects=False)
+a1 = db.get_partner(A1["id"])
+assert r.status_code == 303 and seen and seen[-1][1] == "image/jpeg"                          # แต่งหลังอัปโหลดอัตโนมัติ
+assert a1["photo_ai_status"] == "ready" and a1["photo_ai"] and a1["photo_pending"] == a1["photo_orig"] != a1["photo_ai"]
+dh = ac.get(f"/agent/{A1['token']}").text
+assert a1["photo_ai"] in dh and "AI แต่งชุดให้" in dh and "ให้ AI แต่งใหม่" in dh
+ac.post(f"/agent/{A1['token']}/photo-choose", data={"which": "ai", "csrf_token": csrf_of(dh)})
+assert db.get_partner(A1["id"])["photo_pending"] == a1["photo_ai"]
+assert "เทียบหน้ากับต้นฉบับ" in owner.get("/admin/sales-agents").text
+assert cB.post(f"/agent/{B['token']}/photo-choose", data={"which": "ai"}).status_code == 403    # ไม่มี CSRF
+for _ in range(AG.photo_daily()):
+    AG.run_photo_ai(A1["id"])
+assert "ครบ" in AG.run_photo_ai(A1["id"]) and db.get_partner(A1["id"])["photo_ai_status"] == "limit"
+AG.HOOKS["photo"] = lambda data, mime: (_ for _ in ()).throw(RuntimeError("blocked"))
+with db.get_conn() as c:
+    c.execute(db.q("DELETE FROM agent_ai_log WHERE partner_id=? AND kind='photo'"), (A1["id"],))
+assert "ไม่สำเร็จ" in AG.run_photo_ai(A1["id"]) and db.get_partner(A1["id"])["photo_pending"] == a1["photo_ai"]   # พังแล้วรูปเดิมยังอยู่
+AG.HOOKS["photo"] = None
+ac.post(f"/agent/{A1['token']}/photo-choose", data={"which": "orig", "csrf_token": csrf_of(dh)})
+assert db.get_partner(A1["id"])["photo_pending"] == a1["photo_orig"]
+print("AI suit photo: auto after upload · keeps face (prompt) · agent chooses · admin compares · daily quota · failure keeps original OK")
 print("bio/photo need approval · forbidden words · file type/size checks OK")
 
 # ---------- เครื่องมือขาย ----------
