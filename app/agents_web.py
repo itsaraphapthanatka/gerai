@@ -132,8 +132,20 @@ async def sale_contact(request: Request, slug: str):
         body = {}
     if not body.get("consent"):
         return JSONResponse({"ok": False, "error": "ติ๊กยินยอมให้ติดต่อกลับก่อน"})
-    ok = A.chat_contact(p, int(body.get("id") or 0), str(body.get("contact") or ""))
+    ok = A.chat_contact(p, int(body.get("id") or 0), str(body.get("contact") or ""), visitor=_visitor(request))
     return JSONResponse({"ok": ok})
+
+
+@router.get("/s/{slug}/thread")
+def sale_thread(request: Request, slug: str):
+    """บทสนทนาของผู้เยี่ยมชมคนนี้ (ตามคุกกี้ session) บนหน้านี้ + คำตอบจากตัวแทน · ไม่สร้างรหัสผู้เยี่ยมชมใหม่"""
+    _need(request)
+    p = A.by_slug(slug)
+    if not p or not A.live(p):
+        _404()
+    resp = JSONResponse({"items": A.visitor_thread(p, request.session.get("ag_vis") or "")})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 # ---------- สมัครเข้าทีม ----------
@@ -218,7 +230,7 @@ def _dash_ctx(p) -> dict:
     from . import leads as L, partners
     return {"p": p, "name": A.name_of(p), "page_url": A.page_url(p) if p["slug"] else "", "live": A.live(p), "gate": A.gate_passed(p["id"]),
             "leads": [{"domain": l["domain"], "status": L.STATUS_LABEL.get(l["status"], l["status"]), "at": (l["created_at"] or "")[:10]} for l in A.own_leads(p)],
-            "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50),
+            "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50), "threads": A.agent_threads(p),
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
             "course": A.course_view(p["id"]), "templates": A.TEMPLATES, "industries": A.INDUSTRIES, "photo_ai_on": A.photo_ai_on(), "photo_daily": A.photo_daily(),
@@ -244,6 +256,13 @@ async def agent_profile(request: Request, token: str, bg: BackgroundTasks, displ
         if (db.get_partner(p["id"])["photo_ai_status"] or "") == "queued":
             bg.add_task(A.run_photo_ai, p["id"])           # แต่งรูปหลังส่งหน้ากลับ (ใช้เวลาหลายวินาที)
     return _go(f"/agent/{token}#profile", msg)
+
+
+@router.post("/agent/{token}/reply", dependencies=CSRF)
+def agent_reply(request: Request, token: str, chat_id: int = Form(0), body: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    return _go(f"/agent/{token}#chats", A.reply(p, chat_id, body))
 
 
 @router.post("/agent/{token}/photo-ai", dependencies=CSRF)

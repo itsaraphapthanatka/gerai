@@ -4955,7 +4955,15 @@ def admin_salesbot(request: Request, notice: str = ""):
     from . import salesbot
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
-    return templates.TemplateResponse(request, "admin_salesbot.html", {"chats": salesbot.recent(150), "s7": salesbot.stats(7), "notice": notice,
+    from . import agents as _ag, c360
+    see_agents = not c360.scoped(_staff_row(request))     # ฝ่ายขายภายในไม่เห็นแชตจากหน้า sale page ของตัวแทน (ของใครของมัน)
+    chats = salesbot.recent(150, agents=see_agents)
+    agent_names = {}
+    for pid in {c["partner_id"] for c in chats if c["partner_id"]}:
+        p = db.get_partner(pid)
+        agent_names[pid] = _ag.name_of(p) if p else f"#{pid}"
+    return templates.TemplateResponse(request, "admin_salesbot.html", {"chats": chats, "s7": salesbot.stats(7, agents=see_agents), "notice": notice,
+                                      "agent_names": agent_names,
                                       "on": {ch: salesbot.enabled(ch) for ch in ("line", "web", "email")}, "facts": salesbot.knowledge()})
 
 

@@ -911,6 +911,9 @@ def init_db() -> None:
             expires_at TEXT NOT NULL, used_at TEXT)""")                   # ลิงก์เข้าสู่ระบบตัวแทนใช้ครั้งเดียว (เก็บเฉพาะ hash)
         c.execute(f"""CREATE TABLE IF NOT EXISTS agent_slugs (
             id {_PK}, slug TEXT NOT NULL UNIQUE, partner_id INTEGER NOT NULL, created_at TEXT NOT NULL)""")  # ชื่อลิงก์เก่าของตัวแทน → พาไปลิงก์ใหม่ (ไม่ให้คนอื่นเอาไปใช้)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_replies (
+            id {_PK}, chat_id INTEGER NOT NULL, partner_id INTEGER NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL)""")  # ตัวแทนตอบแชตจากแดชบอร์ด
+        c.execute("CREATE INDEX IF NOT EXISTS ix_agent_replies_chat ON agent_replies(chat_id)")
         c.execute(f"""CREATE TABLE IF NOT EXISTS agent_ai_log (
             id {_PK}, partner_id INTEGER NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL)""")
         # สร้าง embed_key ให้แบรนด์เก่าที่ยังไม่มี

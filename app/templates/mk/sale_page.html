@@ -119,9 +119,22 @@
   function ask(t){if(busy||!t.trim())return;add(t,1);
     if(preview){add('หน้าตัวอย่าง: แชตจะตอบได้เมื่อหน้าเปิดแล้ว');return;}
     busy=true;var w=add('กำลังตอบ…');
-    post('/s/'+slug+'/chat',{q:t}).then(function(r){w.textContent=r.answer||'ขออภัย ตอบไม่ได้ตอนนี้';if(r.ask_contact&&r.id)contact(r.id);})
+    post('/s/'+slug+'/chat',{q:t}).then(function(r){active=true;w.textContent=r.answer||'ขออภัย ตอบไม่ได้ตอนนี้';if(r.ask_contact&&r.id)contact(r.id);})
       .catch(function(){w.textContent='เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง';}).finally(function(){busy=false;});}
-  function open(){box.classList.add('open');q.focus();}
+  /* คำตอบจากตัวแทน: โหลดบทสนทนาเดิมของเบราว์เซอร์นี้ + เช็กคำตอบใหม่ทุก 20 วินาทีขณะเปิดหน้าอยู่ */
+  var seen={},active=false,btn=document.getElementById('agc-btn');
+  function addReply(r){if(seen[r.id])return false;seen[r.id]=1;var d=add(r.body);d.className='agc-m agc-r';
+    d.insertAdjacentHTML('afterbegin','<small>'+esc(who)+' ตอบ</small>');return true;}
+  function load(first){if(preview||!window.fetch)return;
+    fetch('/s/'+slug+'/thread',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+      var items=j.items||[],fresh=false;if(items.length)active=true;
+      items.forEach(function(it){if(first){add(it.q,1);add(it.a);}it.replies.forEach(function(r){if(addReply(r)&&!first)fresh=true;});});
+      var anyReply=items.some(function(it){return it.replies.length;});
+      if((fresh||(first&&anyReply))&&!box.classList.contains('open')){btn.classList.add('agc-new');btn.lastChild.textContent='มีข้อความจาก '+who;}
+    }).catch(function(){});}
+  load(true);
+  setInterval(function(){if(active&&!document.hidden)load(false);},20000);
+  function open(){box.classList.add('open');q.focus();if(btn.classList.contains('agc-new')){btn.classList.remove('agc-new');btn.lastChild.textContent='ถามผู้ช่วยของ '+who;}}
   document.getElementById('agc-btn').onclick=function(){box.classList.contains('open')?box.classList.remove('open'):open();};
   document.getElementById('agc-x').onclick=function(){box.classList.remove('open');};
   document.querySelectorAll('[data-open-chat]').forEach(function(b){b.onclick=open;});

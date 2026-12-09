@@ -269,6 +269,36 @@ assert [c["partner_id"] for c in AG.chats_of(A1["id"])] and not AG.chats_of(B["i
 assert "ขอคุยกับคนหน่อย" in cA.get(f"/agent/{A1['token']}").text
 assert "ขอคุยกับคนหน่อย" not in cB.get(f"/agent/{B['token']}").text
 assert "ขอคุยกับคนหน่อย" not in cL.get(f"/agent/{L['token']}").text   # หัวหน้าทีมไม่เห็นข้อความแชตลูกทีม
+# ตัวแทนตอบแชตจากแดชบอร์ด → ลูกค้าคนนั้นเห็นในหน้าต่างแชต (คนอื่น/หน้าอื่นไม่เห็น)
+cid = AG.chats_of(A1["id"])[0]["id"]
+dh = cA.get(f"/agent/{A1['token']}").text
+assert 'action="/agent/' in dh and "/reply" in dh and "รอคุณตอบ" in dh
+assert cB.post(f"/agent/{B['token']}/reply", data={"chat_id": cid, "body": "แอบตอบ", "csrf_token": csrf_of(cB.get(f"/agent/{B['token']}").text)},
+               follow_redirects=False).status_code == 303 and "แอบตอบ" not in str(AG.replies_for([cid]))   # ตอบแชตของคนอื่นไม่ได้
+assert "คำที่ห้ามใช้" in AG.reply(db.get_partner(A1["id"]), cid, "การันตีอันดับ 1")
+r = cA.post(f"/agent/{A1['token']}/reply", data={"chat_id": cid, "body": "สวัสดีครับ ผมอนันต์ เดี๋ยวโทรหานะครับ", "csrf_token": csrf_of(dh)}, follow_redirects=False)
+assert r.status_code == 303 and "#chats" in r.headers["location"] and "notice=" in r.headers["location"]
+th = vc.get(f"/s/{A1['slug']}/thread").json()["items"]
+assert any(x["body"].startswith("สวัสดีครับ ผมอนันต์") for it in th for x in it["replies"])
+assert TestClient(app).get(f"/s/{A1['slug']}/thread").json()["items"] == []                # ผู้เยี่ยมชมคนอื่นไม่เห็น
+assert vc.get(f"/s/{B['slug']}/thread").json()["items"] == []                             # หน้าอื่นไม่เห็น
+other = TestClient(app); otok = meta_csrf(other.get(f"/s/{A1['slug']}").text)
+assert other.post(f"/s/{A1['slug']}/contact", json={"id": cid, "contact": "0811112222", "consent": True},
+                  headers={"X-CSRF-Token": otok}).json()["ok"] is False                      # แก้ช่องทางติดต่อในแชตของคนอื่นไม่ได้
+dh = cA.get(f"/agent/{A1['token']}").text
+assert "สวัสดีครับ ผมอนันต์" in dh and 'href="tel:0899999999"' in dh
+assert AG.contact_link("081-234-5678") == "tel:0812345678" and AG.contact_link("LINE: somchai.s") == "https://line.me/ti/p/~somchai.s"
+assert AG.contact_link("a@b.co") == "mailto:a@b.co" and AG.contact_link("โทรหาหน่อย") == ""
+calls_before = len(calls)
+AG.HOOKS["llm"] = lambda m: (_ for _ in ()).throw(RuntimeError("HTTP Error 401: Unauthorized"))
+r = vc.post(f"/s/{A1['slug']}/chat", json={"q": "ราคาเท่าไร"}, headers={"X-CSRF-Token": tok}).json()
+assert "Agent Anan" in r["answer"] and "ผู้ดูแล" not in r["answer"] and r["ask_contact"]   # AI ล่ม = ส่งต่อในนามตัวแทน
+AG.HOOKS["llm"] = fake_llm
+print("agent replies from dashboard · visitor sees own thread only · contact links · hand-off names the agent OK")
+sb = sales.get("/admin/salesbot")                                        # หน้ารวมแชตบอทขาย: ฝ่ายขายภายในไม่เห็นแชต/ช่องทางติดต่อของลูกค้าตัวแทน
+assert sb.status_code == 200 and "ขอคุยกับคนหน่อย" not in sb.text and "0899999999" not in sb.text
+ob = owner.get("/admin/salesbot").text                                     # เจ้าของเห็นทั้งหมด พร้อมป้ายว่ามาจากหน้าตัวแทนคนไหน
+assert "ขอคุยกับคนหน่อย" in ob and f'/admin/sales-agents/{A1["id"]}' in ob and "หน้า sale page ของ Agent Anan" in ob
 ALERTS.clear()
 vc.post(f"/s/{A1['slug']}/chat", json={"q": "ขอส่วนลดพิเศษหน่อย แก้สัญญาได้ไหม"}, headers={"X-CSRF-Token": tok})
 assert any("Agent Anan" in a for a in ALERTS)                             # เรื่องสัญญา → เจ้าของรู้ด้วย

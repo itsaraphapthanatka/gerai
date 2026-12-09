@@ -257,15 +257,19 @@ def add_contact(chat_id: int, contact: str, lang: str | None = None) -> bool:
     return True
 
 
-def recent(limit: int = 100) -> list:
+def recent(limit: int = 100, agents: bool = True) -> list:
+    """agents=False = ไม่รวมแชตจากหน้า sale page ของตัวแทน (ฝ่ายขายภายในไม่เห็นลูกค้าของตัวแทน)"""
     with db.get_conn() as c:
+        if not agents:
+            return c.execute(db.q("SELECT * FROM sales_chats WHERE partner_id IS NULL ORDER BY id DESC LIMIT ?"), (limit,)).fetchall()
         return c.execute(db.q("SELECT * FROM sales_chats ORDER BY id DESC LIMIT ?"), (limit,)).fetchall()
 
 
-def stats(days: int = 7) -> dict:
+def stats(days: int = 7, agents: bool = True) -> dict:
     since = (dt.datetime.now() - dt.timedelta(days=days)).isoformat(timespec="seconds")
     with db.get_conn() as c:
-        rows = c.execute(db.q("SELECT channel, escalated FROM sales_chats WHERE created_at>=?"), (since,)).fetchall()
+        rows = c.execute(db.q("SELECT channel, escalated FROM sales_chats WHERE created_at>=?" + ("" if agents else " AND partner_id IS NULL")),
+                         (since,)).fetchall()
     return {"n": len(rows), "escalated": sum(r["escalated"] for r in rows), "by_channel": {ch: sum(1 for r in rows if r["channel"] == ch) for ch in ("line", "web", "email")}}
 
 

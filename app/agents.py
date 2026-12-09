@@ -638,8 +638,9 @@ def agent_facts(p) -> list[str]:
 
 
 def handoff_text(p) -> str:
-    how = (f" ทาง LINE {p['line_id']}" if _get(p, "line_id") else "") + (f" หรือโทร {p['phone']}" if _get(p, "phone") else "")
-    return f"รับเรื่องแล้วครับ {name_of(p)} จะติดต่อกลับเร็วที่สุด" + (f" หรือทักได้เลย{how}" if how else "") + " · ทิ้งเบอร์หรือ LINE ไว้ในช่องด้านล่างก็ได้ครับ"
+    ways = ([f"ทัก LINE {p['line_id']}"] if _get(p, "line_id") else []) + ([f"โทร {p['phone']}"] if _get(p, "phone") else [])
+    return (f"รับเรื่องแล้วครับ {name_of(p)} จะตอบในแชตนี้หรือติดต่อกลับเร็วที่สุด" + (" · ติดต่อตรงได้เลย: " + " หรือ ".join(ways) if ways else "")
+            + " · ทิ้งเบอร์หรือ LINE ไว้ในช่องด้านล่างก็ได้ครับ")
 
 
 def chat(p, visitor: str, text: str, llm=None) -> dict:
@@ -655,6 +656,8 @@ def chat(p, visitor: str, text: str, llm=None) -> dict:
     res = salesbot.answer(q, None, "web", llm or HOOKS["llm"], lang="th", add_call=False, agent=p)
     if res.get("intent") and not res.get("escalate"):
         res = {**res, "escalate": salesbot.WANTS_CALL}
+    if res.get("escalate") and name_of(p) not in (res.get("answer") or ""):
+        res = {**res, "answer": handoff_text(p)}                 # ส่งต่อ = บอกชื่อตัวแทนเจ้าของหน้า ไม่ใช่ "ผู้ดูแล"
     with db.get_conn() as c:
         cid = c.execute(db.q("INSERT INTO sales_chats(created_at,channel,user_ref,lead_id,question,answer,escalated,reason,source,lang,partner_id) "
                              "VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING id"),
@@ -668,16 +671,98 @@ def chat(p, visitor: str, text: str, llm=None) -> dict:
     return {"answer": res["answer"], "id": cid, "escalate": res.get("escalate")}
 
 
-def chat_contact(p, chat_id: int, contact: str) -> bool:
+def chat_contact(p, chat_id: int, contact: str, visitor: str | None = None) -> bool:
     """ผู้เยี่ยมชมทิ้งช่องทางติดต่อ → แจ้งตัวแทนเจ้าของหน้าเท่านั้น (แชตของหน้าอื่นแก้ไม่ได้)"""
     contact = (contact or "").strip()[:200]
     with db.get_conn() as c:
         row = c.execute(db.q("SELECT * FROM sales_chats WHERE id=?"), (chat_id,)).fetchone()
         if not row or row["partner_id"] != p["id"] or not contact:
             return False
+        if visitor is not None and row["user_ref"] != visitor[:120]:   # แก้ได้เฉพาะแชตของผู้เยี่ยมชมคนเดียวกัน
+            return False
         c.execute(db.q("UPDATE sales_chats SET contact=? WHERE id=?"), (contact, chat_id))
     _notify_agent(p, f"📇 ลูกค้าบนหน้าของคุณทิ้งช่องทางติดต่อ: {contact} · คำถาม: {row['question'][:120]}")
     return True
+
+
+REPLY_MAX = 1000
+
+
+def reply(p, chat_id: int, body: str) -> str:
+    """ตัวแทนตอบแชตบนหน้าของตัวเองจากแดชบอร์ด → ลูกค้าเห็นในหน้าต่างแชต (ถ้ายังเปิดอยู่ หรือกลับมาด้วยเบราว์เซอร์เดิม)"""
+    body = (body or "").strip()[:REPLY_MAX]
+    if not body:
+        return "พิมพ์ข้อความก่อนส่ง"
+    from . import partners
+    if partners.FORBIDDEN.search(body):
+        return "ข้อความมีคำที่ห้ามใช้ (การันตี/อันดับ 1/100%) — แก้แล้วส่งใหม่"
+    with db.get_conn() as c:
+        row = c.execute(db.q("SELECT partner_id FROM sales_chats WHERE id=?"), (chat_id,)).fetchone()
+        if not row or row["partner_id"] != p["id"]:
+            return "ไม่พบแชตนี้"
+        c.execute(db.q("INSERT INTO agent_replies(chat_id,partner_id,body,created_at) VALUES(?,?,?,?)"), (chat_id, p["id"], body, db.now()))
+    return "ส่งคำตอบแล้ว · ลูกค้าเห็นในหน้าต่างแชตบนหน้าของคุณ"
+
+
+def replies_for(chat_ids) -> dict:
+    ids = [int(i) for i in chat_ids if i]
+    if not ids:
+        return {}
+    out: dict = {}
+    with db.get_conn() as c:
+        rows = c.execute(db.q(f"SELECT * FROM agent_replies WHERE chat_id IN ({','.join('?' * len(ids))}) ORDER BY id"), ids).fetchall()
+    for r in rows:
+        out.setdefault(r["chat_id"], []).append(r)
+    return out
+
+
+def visitor_thread(p, visitor: str, limit: int = 20) -> list:
+    """บทสนทนาของผู้เยี่ยมชมคนนี้บนหน้าของตัวแทน p เท่านั้น (ไม่มีรหัสผู้เยี่ยมชม = ว่าง)"""
+    if not visitor:
+        return []
+    with db.get_conn() as c:
+        rows = c.execute(db.q("SELECT id, question, answer FROM sales_chats WHERE partner_id=? AND user_ref=? ORDER BY id DESC LIMIT ?"),
+                         (p["id"], visitor[:120], limit)).fetchall()
+    rows = list(reversed(rows))
+    reps = replies_for([r["id"] for r in rows])
+    return [{"id": r["id"], "q": r["question"], "a": r["answer"],
+             "replies": [{"id": x["id"], "body": x["body"], "at": (x["created_at"] or "")[:16]} for x in reps.get(r["id"], [])]} for r in rows]
+
+
+def agent_threads(p, limit: int = 100) -> list:
+    """แชตบนหน้าของตัวแทน จัดเป็นบทสนทนาต่อผู้เยี่ยมชม (ล่าสุดก่อน) · รอคุณตอบ = มีเรื่องส่งต่อที่ยังไม่ได้ตอบหลังจากนั้น"""
+    rows = list(reversed(chats_of(p["id"], limit)))
+    reps = replies_for([r["id"] for r in rows])
+    by: dict = {}
+    for r in rows:
+        t = by.setdefault(r["user_ref"] or f"c{r['id']}", {"msgs": [], "contact": None, "last": "", "last_id": 0, "waiting": False})
+        rs = reps.get(r["id"], [])
+        t["msgs"].append({"at": (r["created_at"] or "")[5:16].replace("T", " "), "q": r["question"], "a": r["answer"],
+                           "escalated": bool(r["escalated"]), "replies": [{"body": x["body"], "at": (x["created_at"] or "")[5:16].replace("T", " ")} for x in rs]})
+        t["contact"] = r["contact"] or t["contact"]
+        t["last"], t["last_id"] = r["created_at"] or "", r["id"]
+        if r["escalated"]:
+            t["waiting"] = True
+        if rs:
+            t["waiting"] = False
+    out = sorted(by.values(), key=lambda t: t["last"], reverse=True)
+    for t in out:
+        t["contact_href"] = contact_link(t["contact"] or "")
+    return out
+
+
+def contact_link(contact: str) -> str:
+    """ช่องทางที่ลูกค้าทิ้งไว้ → ลิงก์กดโทร / ทัก LINE / อีเมล (ไม่เข้าใจรูปแบบ = ไม่มีลิงก์)"""
+    v = (contact or "").strip()
+    digits = re.sub(r"[^0-9+]", "", v)
+    if re.fullmatch(r"\+?\d{9,12}", digits) and len(re.sub(r"[0-9+\- ()]", "", v)) == 0:
+        return "tel:" + digits
+    if re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", v, re.I):
+        return "mailto:" + v
+    m = re.fullmatch(r"(?:line\s*(?:id)?\s*[:：]?\s*)?@?([A-Za-z0-9._\-]{3,40})", v, re.I)
+    if m and not v.isdigit():
+        return "https://line.me/ti/p/~" + m.group(1)
+    return ""
 
 
 NOTIFY = []                                          # เทสต์อ่านได้ว่าแจ้งใคร

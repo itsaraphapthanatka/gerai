@@ -101,10 +101,26 @@
   </div>
 
   <div class="ag-box">
-    <h2>แชตจากหน้าของคุณ</h2>
-    <p class="mk-small mk-muted">เฉพาะแชตบนหน้า sale page ของคุณเท่านั้น · ลูกค้าที่ทิ้งช่องทางติดต่อ ติดต่อกลับภายในวันนี้</p>
-    {% if chats %}<table class="ag-tbl"><thead><tr><th>เมื่อ</th><th>คำถาม</th><th>ติดต่อกลับ</th></tr></thead><tbody>
-      {% for c in chats %}<tr><td>{{ c.created_at[5:16]|replace('T', ' ') }}</td><td>{{ c.question }}{% if c.escalated %} <span class="ag-badge">ต้องให้คุณตอบ</span>{% endif %}</td><td>{{ c.contact or '—' }}</td></tr>{% endfor %}</tbody></table>
+    <h2 id="chats">แชตจากหน้าของคุณ</h2>
+    <p class="mk-small mk-muted">เฉพาะแชตบนหน้า sale page ของคุณเท่านั้น · พิมพ์ตอบได้ที่นี่ ลูกค้าเห็นในหน้าต่างแชตบนหน้าของคุณ (ถ้ายังเปิดอยู่ หรือกลับมาด้วยเบราว์เซอร์เดิม) · ลูกค้าที่ทิ้งเบอร์/LINE ไว้ ติดต่อกลับได้ทันที</p>
+    {% if threads %}<div class="mk-stack" style="gap:14px">
+      {% for t in threads %}<article class="ag-thread{% if t.waiting %} wait{% endif %}">
+        <header><span>ลูกค้า {{ loop.index }} · ล่าสุด {{ t.msgs[-1].at }}</span>
+          {% if t.waiting %}<span class="ag-badge">รอคุณตอบ</span>{% endif %}
+          {% if t.contact %}<span class="ag-contact-left">ติดต่อกลับ: {% if t.contact_href %}<a href="{{ t.contact_href }}" target="_blank" rel="noopener">{{ t.contact }}</a>{% else %}<b>{{ t.contact }}</b>{% endif %}</span>
+          {% else %}<span class="mk-small mk-muted">ไม่ได้ทิ้งช่องทางติดต่อ — ตอบในแชตนี้</span>{% endif %}</header>
+        {% for m in t.msgs %}
+        <div class="ag-msg cust"><small>ลูกค้า · {{ m.at }}</small>{{ m.q }}</div>
+        <div class="ag-msg ai"><small>ผู้ช่วย AI ตอบ</small>{{ m.a }}</div>
+        {% for r in m.replies %}<div class="ag-msg mine"><small>คุณ · {{ r.at }}</small>{{ r.body }}</div>{% endfor %}
+        {% endfor %}
+        <form class="ag-row" method="post" action="{{ base }}/reply" style="margin-top:6px">{{ csrf_input(request) }}
+          <input type="hidden" name="chat_id" value="{{ t.last_id }}">
+          <label class="mk-skip" for="rp{{ t.last_id }}">ตอบลูกค้า</label>
+          <input id="rp{{ t.last_id }}" name="body" maxlength="1000" required placeholder="พิมพ์ตอบลูกค้า…" autocomplete="off">
+          <button class="mk-btn mk-btn-primary" type="submit">ส่ง</button></form>
+      </article>{% endfor %}
+    </div>
     {% else %}<p class="mk-muted">ยังไม่มีแชต</p>{% endif %}
   </div>
 
