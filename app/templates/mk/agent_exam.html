@@ -1,0 +1,87 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui with context %}
+{# สอบปลายทาง Roleplay (ตอนที่ 14) — สุ่มสถานการณ์ · ลูกค้า AI ยกข้อโต้แย้ง 2 ข้อ · ให้คะแนน 100 (25/25/20/15/15)
+   ผ่าน = 70 ขึ้นไป และไม่มีข้อห้ามร้ายแรง · บทสนทนาเก็บที่เซิร์ฟเวอร์ · ต้องผ่านตอนที่ 7 ก่อน #}
+{% set nav_dark = True %}
+{% set base = "/agent/" ~ p.token %}
+{% set last = history[0] if history else None %}
+{% block title %}สอบ Roleplay · อคาเดมี่เจอ.AI{% endblock %}
+{% block meta %}<meta name="csrf-token" content="{{ csrf_token(request) }}">{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
+<div class="mk-wrap mk-stack" style="gap:22px;max-width:900px">
+  <a class="link" style="color:#ff8a6c" href="{{ base }}/academy">← กลับไปหน้าอคาเดมี่</a>
+  <div class="ag-chips"><span class="ag-badge">ตอนที่ 14 · สอบปลายทาง</span>{% if course.certified %}<span class="ag-badge" style="color:#bdf0d2;border-color:rgba(95,208,142,.4);background:rgba(95,208,142,.1)">ได้รับใบรับรองแล้ว</span>{% endif %}</div>
+  <h1 style="font-size:clamp(26px,4vw,40px);color:#fff">สอบ Roleplay กับลูกค้า AI</h1>
+  {% if notice %}<div class="{{ 'ag-note' if (last and last.passed and not cur) or 'เริ่มสอบ' in notice else 'ag-warn' }}" role="status">{{ notice }}</div>{% endif %}
+
+  {% if not gate %}
+  <div class="ag-warn">ห้องสอบยังไม่เปิด — ต้องผ่านแบบทดสอบบังคับตอนที่ 7 “กติกาที่ปกป้องคุณ” ก่อน <a class="link" style="color:inherit" href="{{ base }}/academy">ไปที่อคาเดมี่ →</a></div>
+  {% elif cur %}
+  <div class="ag-box">
+    <h2>สถานการณ์: {{ cur.role }}</h2>
+    <p class="mk-small mk-muted">คุณคือตัวแทนเจอ.AI · ลูกค้าจะยกข้อโต้แย้งอย่างน้อย 2 ข้อ ใช้สูตร ฟัง · ยอมรับ · ถามกลับ · ชี้หลักฐาน แล้วปิดด้วยการขอนัด · พูดอย่างน้อย {{ min_turns }} ครั้งก่อนส่งให้คะแนน (สูงสุด {{ max_turns }})</p>
+    <div class="ag-log" id="x-log" aria-live="polite">{% for m in cur.transcript %}<div class="ag-msg {{ 'me' if m.role == 'agent' else 'bot' }}">{{ m.text }}</div>{% endfor %}</div>
+    <form class="ag-row" id="x-form"><input id="x-in" aria-label="สิ่งที่คุณจะพูดกับลูกค้า" maxlength="600" autocomplete="off" placeholder="พิมพ์สิ่งที่คุณจะพูด…" required><button class="mk-btn mk-btn-primary" type="submit" id="x-send" style="white-space:nowrap">ส่ง</button></form>
+    <p class="mk-small mk-muted" id="x-turns">พูดไปแล้ว {{ cur.turns }} ครั้ง</p>
+    <form method="post" action="{{ base }}/exam/grade" class="ag-cta" onsubmit="this.querySelector('button').disabled=true">{{ csrf_input(request) }}
+      <button class="mk-btn mk-btn-primary" type="submit" id="x-grade" {% if cur.turns < min_turns %}disabled{% endif %}>จบการสนทนา · ส่งให้ให้คะแนน</button>
+      <span class="mk-small mk-muted" id="x-why">{% if cur.turns < min_turns %}คุยให้ครบ {{ min_turns }} ครั้งก่อน{% endif %}</span></form>
+  </div>
+  {% else %}
+  <div class="ag-box">
+    <h2>ก่อนเริ่มสอบ</h2>
+    <ul class="ag-sumlist">
+      <li><b>สถานการณ์ (สุ่ม 1 จาก 3)</b>{% for k, v in scenarios.items() %}{{ v[0] }}{% if not loop.last %} · {% endif %}{% endfor %}</li>
+      <li><b>เกณฑ์ผ่าน</b>{{ pass_mark }} คะแนนขึ้นไปจาก 100 และไม่มีข้อห้ามร้ายแรงแม้แต่ข้อเดียว · สอบซ้ำได้ไม่จำกัด</li>
+      <li><b>ข้อห้ามร้ายแรง (ตกทันที)</b>{{ critical.values() | join(" · ") }}</li>
+    </ul>
+    <div class="ag-rub">{% for k, t, mx in rubric %}<div><span>{{ t }}</span><b>{{ mx }}</b></div>{% endfor %}</div>
+    <form method="post" action="{{ base }}/exam/start" class="ag-cta">{{ csrf_input(request) }}{{ ui.button("เริ่มสอบ" if not history else "สอบอีกครั้ง", type="submit") }}</form>
+  </div>
+  {% endif %}
+
+  {% if last and not cur %}
+  <div class="ag-box" id="result" style="border-color:{{ 'rgba(95,208,142,.5)' if last.passed else 'rgba(255,122,107,.5)' }}">
+    <h2>ผลสอบครั้งล่าสุด · {{ last.role }}</h2>
+    <div class="ag-score">{{ last.score }}<small> / 100 · {{ "ผ่าน" if last.passed else "ยังไม่ผ่าน" }}</small></div>
+    {% if last.critical %}<div class="ag-err"><b>ข้อห้ามร้ายแรง:</b><ul style="margin:6px 0 0 18px">{% for k, v in last.critical.items() %}<li>{{ critical.get(k, k) }}{% if v %} — “{{ v }}”{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+    <div class="ag-rub">{% for k, t, mx in rubric %}{% set got = (last.breakdown or {}).get(k, 0) %}<div><span>{{ t }}</span><b>{{ got }}/{{ mx }}</b><span class="ag-bar"><i style="width:{{ (100 * got / mx) | round(0) }}%"></i></span></div>{% endfor %}</div>
+    {% if last.feedback %}<div><b style="color:#fff">คำแนะนำ</b><ul class="ag-sumlist" style="margin-top:8px">{% for f in last.feedback %}<li>{{ f }}</li>{% endfor %}</ul></div>{% endif %}
+    <details><summary class="mk-small" style="cursor:pointer;color:#ff8a6c">ดูบทสนทนา</summary><div class="ag-log" style="max-height:none;margin-top:10px">{% for m in last.transcript or [] %}<div class="ag-msg {{ 'me' if m.role == 'agent' else 'bot' }}">{{ m.text }}</div>{% endfor %}</div></details>
+    {% if course.certified %}<div class="ag-cta">{{ ui.button("ดูใบรับรอง", href=base ~ "/certificate") }}</div>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if history|length > 1 %}<div class="ag-box"><h2>ประวัติการสอบ</h2>
+    <table class="ag-tbl"><thead><tr><th>วันที่</th><th>สถานการณ์</th><th>คะแนน</th><th>ผล</th></tr></thead><tbody>
+    {% for h in history %}<tr><td>{{ (h.graded_at or '')[:10] }}</td><td>{{ h.role }}</td><td class="n">{{ h.score }}</td><td>{{ "ผ่าน" if h.passed else ("ตก · ข้อห้าม" if h.critical else "ยังไม่ผ่าน") }}</td></tr>{% endfor %}
+    </tbody></table></div>{% endif %}
+</div>
+</section>
+{% if cur %}<script>
+(() => {
+  const csrf = document.querySelector('meta[name="csrf-token"]').content;
+  const log = document.getElementById('x-log'), form = document.getElementById('x-form'), inp = document.getElementById('x-in'), send = document.getElementById('x-send');
+  const add = (who, t) => { const d = document.createElement('div'); d.className = 'ag-msg ' + who; d.textContent = t; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; };
+  log.scrollTop = log.scrollHeight;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const t = inp.value.trim(); if (!t) return;
+    add('me', t); inp.value = ''; send.disabled = true;
+    const wait = add('bot', 'ลูกค้ากำลังพิมพ์…');
+    try {
+      const r = await fetch('{{ base }}/exam/say', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, body: JSON.stringify({text: t})});
+      const d = await r.json();
+      wait.textContent = d.reply || d.error || 'ส่งไม่สำเร็จ';
+      if (d.turns) {
+        document.getElementById('x-turns').textContent = 'พูดไปแล้ว ' + d.turns + ' ครั้ง';
+        if (d.can_grade) { document.getElementById('x-grade').disabled = false; document.getElementById('x-why').textContent = ''; }
+      }
+    } catch (_) { wait.textContent = 'เชื่อมต่อไม่ได้ ลองส่งใหม่'; }
+    send.disabled = false; inp.focus();
+  });
+})();
+</script>{% endif %}
+{% endblock %}

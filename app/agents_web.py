@@ -9,7 +9,7 @@ import json
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from . import agents as A, db
 from .csrf import require_csrf
@@ -347,8 +347,26 @@ def agent_lesson(request: Request, token: str, lid: int, notice: str = ""):
     if not l or not l["published"]:
         _404()
     pr = A.progress(p["id"]).get(lid)
+    wrong = {int(x) for x in request.query_params.get("wrong", "").split(",") if x.isdigit()}
+    ls = [x for x in A.lessons()]
+    idx = next((i for i, x in enumerate(ls) if x["id"] == lid), -1)
+    nxt = ls[idx + 1] if 0 <= idx < len(ls) - 1 else None
     return _render(request, "mk/agent_lesson.html", {"p": p, "l": l, "quiz": A.quiz_of(l), "embed": A.embed_url(l["video_url"]),
-                                                     "done": bool(pr and pr["passed"]), "notice": notice})
+                                                     "video": bool(A.video_file(l)), "level": A.level_of(l["module"]), "wrong": wrong,
+                                                     "done": bool(pr and pr["passed"]), "notice": notice, "next": nxt,
+                                                     "is_exam": l["module"] == A.EXAM_EP, "gate": A.gate_passed(p["id"])})
+
+
+@router.get("/agent/{token}/video/{lid}")
+def agent_video(request: Request, token: str, lid: int):
+    """วิดีโอบทเรียนจากไฟล์ของเราเอง (รองรับ Range ให้กรอวิดีโอได้) · ดูได้เฉพาะตัวแทนเจ้าของลิงก์ที่เข้าสู่ระบบ"""
+    _need(request)
+    _agent(request, token)
+    l = A.lesson(lid)
+    f = A.video_file(l) if l and l["published"] else None
+    if not f:
+        _404()
+    return FileResponse(f, media_type="video/mp4", headers={**NOINDEX, "Cache-Control": "private, max-age=86400"})
 
 
 @router.post("/agent/{token}/lesson/{lid}", dependencies=CSRF)
@@ -368,10 +386,61 @@ async def agent_lesson_submit(request: Request, token: str, lid: int):
     if not total:
         msg = "บันทึกว่าเรียนจบแล้ว" if ok else "บันทึกไม่ได้"
     else:
-        msg = f"ผ่านแล้ว ถูก {right}/{total} ข้อ" if ok else f"ถูก {right}/{total} ข้อ — ต้องถูกทุกข้อ ลองอ่านสรุปแล้วทำใหม่"
+        msg = f"ผ่านแล้ว ถูก {right}/{total} ข้อ · ดูเฉลยด้านล่าง" if ok else f"ถูก {right}/{total} ข้อ — ต้องถูกทุกข้อ ดูวิดีโอช่วงที่เกี่ยวข้องแล้วทำใหม่"
     if ok and A.gate_passed(p["id"]) and l and l["required"]:
-        msg += " · หน้า sale page ของคุณเปิดได้แล้ว"
-    return _go(f"/agent/{token}/lesson/{lid}" if not ok else f"/agent/{token}/academy", msg)
+        msg += " · หน้า sale page ของคุณเปิดได้แล้ว และเข้าสอบ Roleplay ได้"
+    if total and not ok and l:
+        bad = ",".join(str(i) for i, g in enumerate(A.grade_quiz(l, answers)) if not g)
+        return _go(f"/agent/{token}/lesson/{lid}?wrong={bad}#quiz", msg)
+    return _go(f"/agent/{token}/lesson/{lid}#quiz", msg)
+
+
+@router.get("/agent/{token}/exam")
+def agent_exam(request: Request, token: str, notice: str = ""):
+    _need(request)
+    p = _agent(request, token)
+    return _render(request, "mk/agent_exam.html", {"p": p, "gate": A.gate_passed(p["id"]), "cur": A.exam_current(p["id"]),
+                                                   "history": A.exam_history(p["id"]), "course": A.course_view(p["id"]),
+                                                   "rubric": A.EXAM_RUBRIC, "critical": A.EXAM_CRITICAL, "pass_mark": A.EXAM_PASS,
+                                                   "scenarios": A.EXAM_SCENARIOS, "min_turns": A.EXAM_MIN_TURNS, "max_turns": A.EXAM_MAX_TURNS,
+                                                   "notice": notice})
+
+
+@router.post("/agent/{token}/exam/start", dependencies=CSRF)
+def agent_exam_start(request: Request, token: str):
+    _need(request)
+    p = _agent(request, token)
+    _, msg = A.exam_start(p)
+    return _go(f"/agent/{token}/exam", msg)
+
+
+@router.post("/agent/{token}/exam/say", dependencies=CSRF)
+async def agent_exam_say(request: Request, token: str):
+    _need(request)
+    p = _agent(request, token, api=True)
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    return JSONResponse(A.exam_say(p, str(body.get("text") or "")), headers=NOINDEX)
+
+
+@router.post("/agent/{token}/exam/grade", dependencies=CSRF)
+def agent_exam_grade(request: Request, token: str):
+    _need(request)
+    p = _agent(request, token)
+    _, msg = A.exam_grade(p)
+    return _go(f"/agent/{token}/exam#result", msg)
+
+
+@router.get("/agent/{token}/certificate")
+def agent_certificate(request: Request, token: str):
+    _need(request)
+    p = _agent(request, token)
+    cert = A.certificate(p)
+    if not cert:
+        return _go(f"/agent/{token}/academy", "ใบรับรองออกให้เมื่อผ่านตอนที่ 7 และสอบ Roleplay ผ่าน")
+    return _render(request, "mk/agent_certificate.html", {"p": p, "cert": cert})
 
 
 @router.get("/agent/{token}/tools")
@@ -520,7 +589,13 @@ def admin_academy(request: Request, notice: str = "", edit: int = 0, asset: int 
     ls = A.lessons(published_only=False)
     cur = A.lesson(edit) if edit else None
     cur_a = next((a for a in A.assets(False) if a["id"] == asset), None) if asset else None
+    with db.get_conn() as c:
+        exams = c.execute(db.q("SELECT e.id, e.partner_id, e.scenario, e.score, e.passed, e.critical_json, e.graded_at, p.name FROM academy_exams e "
+                               "LEFT JOIN partners p ON p.id = e.partner_id WHERE e.status='graded' ORDER BY e.id DESC LIMIT 30")).fetchall()
     return _render(request, "admin_academy.html", {"lessons": ls, "cur": cur, "quiz_text": A.quiz_to_text(cur) if cur else "", "notice": notice,
+                                                   "exams": [{**dict(e), "role": A.EXAM_SCENARIOS.get(e["scenario"], ("",))[0],
+                                                              "crit": [A.EXAM_CRITICAL.get(k, k) for k in json.loads(e["critical_json"] or "{}")]} for e in exams],
+                                                   "nq": {l["id"]: len(A.quiz_of(l)) for l in ls},
                                                    "assets": A.assets(False), "cur_a": cur_a})
 
 

@@ -1,30 +1,52 @@
 {% extends "mk/base.html" %}
 {% import "mk/_ui.html" as ui with context %}
-{# บทเรียนอคาเดมี่ (flag sales_agents) — วิดีโอฝังเฉพาะ YouTube(nocookie)/Vimeo · แบบทดสอบต้องถูกทุกข้อ #}
+{# บทเรียนอคาเดมี่ (flag sales_agents) — วิดีโอจากไฟล์ของเรา (/agent/<token>/video/<id>) หรือ YouTube(nocookie)/Vimeo
+   แบบทดสอบ ก–ง ต้องถูกทุกข้อ · ตอบผิด = บอกข้อที่ผิด (ไม่เฉลย) · ผ่านแล้ว = ดูเฉลยและคำอธิบายทุกข้อ #}
 {% set nav_dark = True %}
 {% set base = "/agent/" ~ p.token %}
-{% block title %}{{ l.title }} · อคาเดมี่เจอ.AI{% endblock %}
+{% set letters = ["ก", "ข", "ค", "ง", "จ", "ฉ"] %}
+{% block title %}ตอนที่ {{ l.module }} · {{ l.title }} · อคาเดมี่เจอ.AI{% endblock %}
 {% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
 {% block content %}
 <section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
-<div class="mk-wrap mk-stack" style="gap:22px;max-width:860px">
+<div class="mk-wrap mk-stack" style="gap:22px;max-width:900px">
   <a class="link" style="color:#ff8a6c" href="{{ base }}/academy">← กลับไปหน้าอคาเดมี่</a>
-  <span class="ag-badge">บทที่ {{ l.module }}{% if l.required %} · บังคับ{% endif %}{% if done %} · เรียนแล้ว{% endif %}</span>
-  <h1 style="font-size:clamp(26px,4vw,40px);color:#fff">{{ l.title }}</h1>
-  {% if notice %}<div class="{{ 'ag-note' if done else 'ag-warn' }}" role="status">{{ notice }}</div>{% endif %}
-  {% if embed %}<div class="ag-frame"><iframe src="{{ embed }}" title="วิดีโอ: {{ l.title }}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>{% endif %}
-  {% if l.summary %}<div class="ag-box"><h2>สรุป</h2><p class="ag-bio">{{ l.summary }}</p></div>{% endif %}
-  <form class="ag-box" method="post" action="{{ base }}/lesson/{{ l.id }}">
+  <div class="ag-chips"><span class="ag-badge">ตอนที่ {{ l.module }} จาก 14</span><span class="ag-badge">{{ level }}</span>{% if l.required %}<span class="ag-badge">บังคับ</span>{% endif %}{% if done %}<span class="ag-badge" style="color:#bdf0d2;border-color:rgba(95,208,142,.4);background:rgba(95,208,142,.1)">ผ่านแล้ว</span>{% endif %}</div>
+  <h1 style="font-size:clamp(26px,4vw,40px);color:#fff;text-wrap:balance">{{ l.title }}</h1>
+  {% if notice and not quiz %}<div class="ag-note" role="status">{{ notice }}</div>{% endif %}
+
+  {% if video %}<div class="ag-frame"><video controls preload="metadata" playsinline controlslist="nodownload" src="{{ base }}/video/{{ l.id }}" aria-label="วิดีโอ: {{ l.title }}"></video></div>
+  {% elif embed %}<div class="ag-frame"><iframe src="{{ embed }}" title="วิดีโอ: {{ l.title }}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  {% elif l.video_url %}<div class="ag-warn">วิดีโอตอนนี้กำลังอัปโหลด อ่านสรุปและทำแบบทดสอบได้ก่อน</div>{% endif %}
+
+  {% if l.summary %}<div class="ag-box"><h2>สรุปตอนนี้</h2>
+    <ul class="ag-sumlist">{% for line in l.summary.split("\n") if line.strip() %}{% set k, _, v = line.partition(": ") %}
+      <li>{% if v %}<b>{{ k }}</b>{{ v }}{% else %}{{ line }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+
+  {% if is_exam %}<div class="ag-box" style="border-color:rgba(255,85,48,.5)">
+    <h2>สอบปลายทาง Roleplay</h2>
+    <p class="mk-muted">สุ่ม 1 สถานการณ์ · ลูกค้า AI ยกข้อโต้แย้งอย่างน้อย 2 ข้อ · ผ่านที่ 70/100 และต้องไม่พลาดข้อห้ามร้ายแรง · สอบซ้ำได้ไม่จำกัด</p>
+    <div class="ag-cta">{% if gate %}{{ ui.button("ไปห้องสอบ Roleplay", href=base ~ "/exam") }}{% else %}{{ ui.button("ไปห้องสอบ Roleplay", disabled_reason="ต้องผ่านแบบทดสอบตอนที่ 7 ก่อน", id="ex") }}{% endif %}</div>
+  </div>{% endif %}
+
+  <form class="ag-box" id="quiz" method="post" action="{{ base }}/lesson/{{ l.id }}">
     {{ csrf_input(request) }}
     {% if quiz %}
-      <h2>แบบทดสอบ</h2>
-      {% for q in quiz %}{% set qi = loop.index0 %}<fieldset class="ag-q" style="border:0"><legend style="color:#fff;font-weight:600">{{ loop.index }}. {{ q.q }}</legend>
-        {% for o in q.options %}<label><input type="radio" name="q{{ qi }}" value="{{ loop.index0 }}" required> {{ o }}</label>{% endfor %}</fieldset>{% endfor %}
-      <div>{{ ui.button("ส่งคำตอบ", type="submit") }}</div>
+      <h2>แบบทดสอบ {{ quiz|length }} ข้อ</h2>
+      {% if notice %}<div class="{{ 'ag-note' if done else 'ag-warn' }}" role="status">{{ notice }}</div>{% endif %}
+      <p class="mk-small mk-muted">{% if done %}คุณผ่านตอนนี้แล้ว · ดูเฉลยและเหตุผลด้านล่าง ทำซ้ำได้เพื่อทบทวน{% else %}ต้องตอบถูกทุกข้อจึงผ่าน · ทำใหม่ได้ไม่จำกัด{% endif %}</p>
+      {% for q in quiz %}{% set qi = loop.index0 %}
+      <fieldset class="ag-q{% if qi in wrong %} bad{% elif done %} ok{% endif %}" style="border-width:1px">
+        <legend style="color:#fff;font-weight:600">{{ loop.index }}. {{ q.q }}{% if qi in wrong %} <span class="ag-badge" style="color:#ffc2ba">ข้อนี้ยังไม่ถูก</span>{% endif %}</legend>
+        {% for o in q.options %}<label{% if done and loop.index0 == q.answer %} class="opt-ok"{% endif %}><input type="radio" name="q{{ qi }}" value="{{ loop.index0 }}" required{% if done and loop.index0 == q.answer %} checked{% endif %}> <span>{{ letters[loop.index0] }}. {{ o }}</span></label>{% endfor %}
+        {% if done and q.explain %}<p class="why">เฉลย {{ letters[q.answer] }} — {{ q.explain }}</p>{% endif %}
+      </fieldset>{% endfor %}
+      <div>{{ ui.button("ส่งคำตอบ" if not done else "ส่งคำตอบอีกครั้ง", type="submit") }}</div>
     {% else %}
-      <div>{{ ui.button("เรียนจบบทนี้แล้ว" if not done else "บันทึกอีกครั้ง", type="submit") }}</div>
+      <div>{{ ui.button("เรียนจบตอนนี้แล้ว" if not done else "บันทึกอีกครั้ง", type="submit") }}</div>
     {% endif %}
   </form>
+  {% if next %}<div class="ag-cta"><a class="mk-btn mk-btn-{{ 'primary' if done else 'secondary outline' }}" href="{{ base }}/lesson/{{ next.id }}">ตอนถัดไป: ตอนที่ {{ next.module }} · {{ next.title }} →</a></div>{% endif %}
 </div>
 </section>
 {% endblock %}

@@ -29,7 +29,7 @@
       <label class="mk-small" style="display:flex;gap:8px;color:#e6e1da;margin-bottom:10px"><input type="checkbox" name="agree" value="1" required> อ่านแล้วและยอมรับสัญญาฉบับที่ {{ contract.version }}</label>
       <button class="mk-btn mk-btn-primary" type="submit">ยอมรับสัญญา</button></form>
   </div>{% endif %}
-  {% if not gate and not p.gate_waived %}<div class="ag-warn">หน้า sale page ของคุณยังไม่เปิด — เรียนบท "กติกา จริยธรรม PDPA" ในอคาเดมี่ให้ผ่านก่อน <a class="link" style="color:inherit" href="{{ base }}/academy">ไปเรียน →</a></div>{% endif %}
+  {% if not gate and not p.gate_waived %}<div class="ag-warn">หน้า sale page ของคุณยังไม่เปิด — ทำแบบทดสอบตอนที่ 7 "กติกาที่ปกป้องคุณ" ในอคาเดมี่ให้ผ่านก่อน <a class="link" style="color:inherit" href="{{ base }}/academy">ไปเรียน →</a></div>{% endif %}
 
 {% if tab == 'home' %}
   <div class="ag-kpis">
@@ -189,13 +189,29 @@
   {% endif %}
 
 {% elif tab == 'academy' %}
+  {% set ex = course.exam %}
+  {% if course.certified %}<div class="ag-cert-card"><div style="font-size:40px" aria-hidden="true">🎓</div><div style="flex:1"><b style="color:#fff;font-size:18px">คุณได้รับใบรับรอง “ตัวแทนที่ผ่านการฝึก” แล้ว</b><br><span class="mk-small mk-muted">ผ่านตอนที่ 7 และสอบ Roleplay {{ ex.score }}/100</span></div>{{ ui.button("ดูใบรับรอง", href=base ~ "/certificate") }}</div>{% endif %}
   <div class="ag-box">
-    <h2>อคาเดมี่: ขาย GEO ตั้งแต่เลือกกลุ่มลูกค้าจนปิดการขาย</h2>
-    <p class="mk-muted">เรียน {{ course.done }} จาก {{ course.total }} บท{% if course.certified %} · <b style="color:var(--mk-found)">ผ่านครบทุกบท ได้รับใบรับรองตัวแทนเจอ.AI</b>{% endif %} · บทที่มีป้าย "บังคับ" ต้องผ่านก่อนหน้า sale page จะเปิด</p>
-    <div class="ag-steps">
-      {% for r in course.rows %}<a class="ag-step{% if r.done %} done{% endif %}" href="{{ base }}/lesson/{{ r.l.id }}"><span>{{ r.l.title }}{% if r.l.required %} <span class="ag-badge">บังคับ</span>{% endif %}<br><small>{% if r.l.video_url %}วิดีโอ · {% endif %}{% if r.quiz %}มีแบบทดสอบ{% else %}อ่านสรุป{% endif %}</small></span><small>{{ "เรียนแล้ว" if r.done else "เริ่มเรียน →" }}</small></a>{% endfor %}
+    <h2>อคาเดมี่เจอ.AI: จาก 0 ถึงขายได้</h2>
+    <p class="mk-muted">วิดีโอ {{ course.total }} ตอน · แบบทดสอบ {{ course.nq }} ข้อ (ต้องตอบถูกทุกข้อในแต่ละตอน) · ผ่านแล้ว {{ course.done }}/{{ course.total }} ตอน</p>
+    <div class="ag-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ course.total }}" aria-valuenow="{{ course.done }}" aria-label="ความคืบหน้า"><i style="width:{{ (100 * course.done / course.total) | round(0) if course.total else 0 }}%"></i></div>
+    <div class="ag-kpis">
+      <div class="ag-kpi"><b>{{ "ผ่าน" if course.gate else "ยัง" }}</b><span>ตอนที่ 7 บังคับ · ปลดล็อก sale page</span></div>
+      <div class="ag-kpi"><b>{% if ex %}{{ ex.score }}<small style="font-size:14px;color:#9b958e">/100</small>{% else %}—{% endif %}</b><span>สอบ Roleplay {% if ex and ex.passed %}· ผ่านแล้ว{% elif ex %}· ครั้งล่าสุด{% else %}· ยังไม่สอบ{% endif %}</span></div>
+      <div class="ag-kpi"><b>{{ "มี" if course.certified else "—" }}</b><span>ใบรับรองตัวแทน</span></div>
     </div>
   </div>
+  {% for g in course.groups %}<div class="ag-level">
+    <h3>{{ g.level }}</h3>
+    <div class="ag-steps">
+      {% for r in g.rows %}<a class="ag-step{% if r.done %} done{% endif %}" data-n="{{ r.l.module }}" href="{{ base }}/lesson/{{ r.l.id }}"><span>{{ r.l.title }}{% if r.l.required %} <span class="ag-badge">บังคับ</span>{% endif %}<br><small>{% if r.video %}วิดีโอ · {% endif %}{% if r.quiz %}แบบทดสอบ {{ r.nq }} ข้อ{% else %}อ่านสรุป{% endif %}</small></span><small>{{ "ผ่านแล้ว" if r.done else "เริ่มเรียน →" }}</small></a>{% endfor %}
+    </div>
+    {% if g.rows and g.rows[-1].l.module == 14 %}<div class="ag-box" style="border-color:rgba(255,85,48,.45)">
+      <h2>สอบปลายทาง Roleplay</h2>
+      <p class="mk-small mk-muted">คุยกับลูกค้า AI 1 สถานการณ์ (สุ่ม) · ผ่านที่ 70/100 และไม่พลาดข้อห้ามร้ายแรง · สอบซ้ำได้ไม่จำกัด</p>
+      <div class="ag-cta">{% if course.exam_open %}{{ ui.button("ไปห้องสอบ" if not (ex and ex.passed) else "ดูผลสอบ / สอบอีกครั้ง", href=base ~ "/exam") }}{% else %}{{ ui.button("ไปห้องสอบ", disabled_reason="ต้องผ่านแบบทดสอบตอนที่ 7 ก่อน", id="exlock") }}{% endif %}</div>
+    </div>{% endif %}
+  </div>{% endfor %}
 
 {% elif tab == 'tools' %}
   <div class="ag-grid2">

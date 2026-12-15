@@ -910,6 +910,11 @@ def init_db() -> None:
         c.execute(f"""CREATE TABLE IF NOT EXISTS academy_progress (
             id {_PK}, partner_id INTEGER NOT NULL, lesson_id INTEGER NOT NULL, passed INTEGER NOT NULL DEFAULT 0, score INTEGER, at TEXT NOT NULL)""")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_academy_progress ON academy_progress(partner_id, lesson_id)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS academy_exams (
+            id {_PK}, partner_id INTEGER NOT NULL, scenario TEXT NOT NULL, objections_json TEXT, transcript_json TEXT,
+            status TEXT NOT NULL DEFAULT 'running', score INTEGER, passed INTEGER NOT NULL DEFAULT 0, breakdown_json TEXT, critical_json TEXT,
+            feedback_json TEXT, started_at TEXT NOT NULL, graded_at TEXT)""")             # สอบปลายทาง Roleplay: บทสนทนาเก็บฝั่งเซิร์ฟเวอร์ · ผ่าน = 70+ และไม่มีข้อห้ามร้ายแรง
+        c.execute("CREATE INDEX IF NOT EXISTS ix_academy_exams_partner ON academy_exams(partner_id, status)")
         c.execute(f"""CREATE TABLE IF NOT EXISTS agent_assets (
             id {_PK}, created_at TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'text', body TEXT, url TEXT,
             active INTEGER NOT NULL DEFAULT 1)""")

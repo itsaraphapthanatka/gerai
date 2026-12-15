@@ -1,0 +1,46 @@
+{# ใบรับรอง "ตัวแทนที่ผ่านการฝึก" — ออกเมื่อผ่านตอนที่ 7 + สอบ Roleplay ผ่าน · หน้าพิมพ์ได้ (A4 แนวนอน) · ไม่มีคำรับรองผลการขาย #}
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>ใบรับรองตัวแทน · {{ cert.name }}</title>
+<style>
+  @page{size:A4 landscape;margin:0}
+  *{box-sizing:border-box}
+  body{margin:0;background:#1a1a1c;font-family:"Noto Sans Thai","Sarabun",system-ui,sans-serif;color:#0a0a0a}
+  .bar{display:flex;gap:10px;justify-content:center;padding:16px}
+  .bar a,.bar button{font:600 15px inherit;font-family:inherit;padding:10px 18px;border-radius:999px;border:1px solid #444;background:#fff;color:#0a0a0a;text-decoration:none;cursor:pointer}
+  .bar button{background:#ff5530;border-color:#ff5530;color:#fff}
+  .sheet{width:min(1100px,96vw);aspect-ratio:297/210;margin:0 auto 32px;background:#fbf8f3;position:relative;overflow:hidden;
+    display:grid;place-items:center;text-align:center;padding:6% 8%;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  .sheet::before{content:"";position:absolute;inset:3%;border:2px solid #ff5530;border-radius:14px}
+  .sheet::after{content:"";position:absolute;inset:4.2%;border:1px solid rgba(255,85,48,.35);border-radius:10px}
+  .in{position:relative;display:grid;gap:clamp(6px,1.4vw,16px)}
+  .brand{font-weight:700;letter-spacing:.08em;color:#ff5530;font-size:clamp(14px,1.8vw,20px)}
+  .t{font-size:clamp(26px,4.4vw,52px);font-weight:700;line-height:1.15}
+  .lead{font-size:clamp(13px,1.5vw,18px);color:#555}
+  .name{font-size:clamp(30px,5vw,60px);font-weight:700;color:#0a0a0a;border-bottom:2px solid #0a0a0a;padding:0 24px 6px;justify-self:center}
+  .what{font-size:clamp(12px,1.35vw,16px);color:#333;max-width:62ch;justify-self:center;line-height:1.7}
+  .meta{display:flex;gap:clamp(18px,4vw,60px);justify-content:center;font-size:clamp(11px,1.2vw,14px);color:#555;margin-top:clamp(6px,1.5vw,18px)}
+  .meta b{display:block;color:#0a0a0a;font-size:clamp(13px,1.4vw,17px)}
+  .fine{font-size:clamp(9px,1vw,12px);color:#777}
+  @media print{body{background:#fff}.bar{display:none}.sheet{width:100vw;height:100vh;aspect-ratio:auto;margin:0;box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="bar"><a href="/agent/{{ p.token }}/academy">← กลับ</a><button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div>
+<main class="sheet">
+  <div class="in">
+    <div class="brand">เจอ.AI ACADEMY</div>
+    <div class="t">ใบรับรองตัวแทนที่ผ่านการฝึก</div>
+    <div class="lead">มอบให้แก่</div>
+    <div class="name">{{ cert.name }}</div>
+    <p class="what">ได้เรียนหลักสูตรตัวแทนเจอ.AI ผ่านแบบทดสอบบังคับเรื่องกติกา PDPA ค่าคอมมิชชันและภาษี และผ่านการสอบปลายทาง Roleplay ด้วยคะแนน {{ cert.score }}/100 โดยไม่มีข้อห้ามร้ายแรง</p>
+    <div class="meta"><div>วันที่ผ่าน<b>{{ cert.date }}</b></div><div>เลขที่ใบรับรอง<b>{{ cert.number }}</b></div><div>โค้ชหลักสูตร<b>ธนะสิทธิ์ (บิ๊ก)</b></div></div>
+    <p class="fine">ใบรับรองนี้ยืนยันการผ่านการฝึกอบรมเท่านั้น ไม่ใช่การรับรองผลการขายหรือผลลัพธ์ใด ๆ · ตัวแทนอิสระ ไม่ใช่พนักงานของเจอ.AI</p>
+  </div>
+</main>
+</body>
+</html>

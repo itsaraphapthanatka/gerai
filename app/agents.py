@@ -17,6 +17,7 @@ import io
 import json
 import re
 import secrets
+from pathlib import Path
 
 from . import db
 
@@ -1036,7 +1037,7 @@ RULES_QUIZ = [
      "options": ["ค่าสมัครของลูกทีม", "ยอดขายจริงของลูกทีมเท่านั้น", "จำนวนคนที่ชวนเข้าทีม"],
      "answer": 1},
 ]
-SEED = [
+LEGACY_SEED = [                                    # 7 บทแรก (ก่อนมีวิดีโอ) — ใช้จับคู่ย้ายเป็นหลักสูตร 14 ตอน
     (1, "GEO คืออะไร ทำไมธุรกิจต้องสนใจ", "ลูกค้าเริ่มถาม ChatGPT, Gemini และ Google AI ก่อนเลือกร้าน · AI แนะนำได้เมื่อเว็บบอกชัดว่าทำอะไร ที่ไหน เหมาะกับใคร · อธิบายด้วยภาษาลูกค้า ไม่ใช้ศัพท์เทคนิค", None, 0),
     (2, "เลือกอุตสาหกรรมที่จะโฟกัส", "เลือก 1–3 กลุ่มที่คุณรู้จักคนเยอะและเข้าใจปัญหา · หน้า sale page และผู้ช่วยแชตจะปรับตามกลุ่มที่เลือก · เริ่มจากกลุ่มที่ลูกค้าค้นหาก่อนซื้อ เช่น คลินิก ที่พัก บริการมืออาชีพ", None, 0),
     (3, "หาลูกค้าและทำตลาด", "โพสต์ความรู้สั้น ๆ ในโซเชียลพร้อมลิงก์ตรวจเว็บฟรีของคุณ · ทักคนที่รู้จักก่อน · ห้ามสแปม ห้ามซื้อรายชื่อ · ใช้คลังสื่อและ AI ช่วยร่างในหน้าเครื่องมือ", None, 0),
@@ -1047,14 +1048,62 @@ SEED = [
 ]
 
 
+
+# หลักสูตร 14 ตอนตาม Master Production Bible (แบบทดสอบ 43 ข้อ ก–ง พร้อมเฉลย) · วิดีโอ file:epNN.mp4
+ACADEMY_FILE = Path(__file__).with_name("academy_content.json")
+ACADEMY_VERSION = "bible14-v1"
+LEVELS = {0: "ระดับ 0 · ปูพื้นฐาน", 1: "ระดับ 1 · เข้าใจเกม", 7: "บทบังคับ", 2: "ระดับ 2 · หาลูกค้า", 3: "ระดับ 3 · นำเสนอและปิด", 14: "สอบปลายทาง"}
+REQUIRED_EP = 7                                      # ต้องผ่านก่อนเปิด sale page และก่อนเข้าสอบ Roleplay
+EXAM_EP = 14
+
+
+def episodes() -> list:
+    return json.loads(ACADEMY_FILE.read_text(encoding="utf-8"))
+
+
+def level_of(ep: int) -> str:
+    if ep == REQUIRED_EP:
+        return LEVELS[7]
+    if ep == EXAM_EP:
+        return LEVELS[14]
+    return LEVELS[0 if ep <= 3 else 1 if ep <= 6 else 2 if ep <= 9 else 3]
+
+
+def _ep_vals(e: dict) -> tuple:
+    return (e["ep"], e["title"], e["video"], e["summary"], json.dumps(e["quiz"], ensure_ascii=False), e["required"])
+
+
 def seed_academy() -> int:
+    """ว่าง = ลง 14 ตอน · มี 7 บทเดิม = ย้ายเป็น 14 ตอนครั้งเดียว (เก็บผลผ่านบทบังคับไว้ บทที่เคยกดอ่านจบเฉย ๆ ต้องทำแบบทดสอบใหม่)"""
+    if db.get_setting("academy_version") == ACADEMY_VERSION:
+        return 0
+    eps = episodes()
+    legacy = {t: m for m, t, *_ in LEGACY_SEED}
     with db.get_conn() as c:
-        if c.execute(db.q("SELECT COUNT(*) AS n FROM academy_lessons")).fetchone()["n"]:
-            return 0
-        for m, title, summary, quiz, req in SEED:
-            c.execute(db.q("INSERT INTO academy_lessons(created_at,module,ord,title,summary,quiz_json,required,published) VALUES(?,?,?,?,?,?,?,1)"),
-                      (db.now(), m, 0, title, summary, json.dumps(quiz, ensure_ascii=False) if quiz else None, req))
-    return len(SEED)
+        rows = c.execute(db.q("SELECT id, title, required FROM academy_lessons ORDER BY id")).fetchall()
+        by_ep = {}
+        titles = {e["title"]: e["ep"] for e in eps}
+        for r in rows:
+            if r["title"] in titles:                           # ลงไว้แล้ว (เช่น อีก worker ย้ายพร้อมกัน) → อัปเดตแถวเดิม ไม่ลงซ้ำ
+                by_ep.setdefault(titles[r["title"]], r["id"])
+                continue
+            m = legacy.get(r["title"]) or (REQUIRED_EP if r["required"] and REQUIRED_EP not in by_ep else None)   # บทบังคับที่ผู้ดูแลเคยแก้ชื่อ = ตอนที่ 7 (เก็บผลผ่านไว้)
+            if m and m not in by_ep:
+                by_ep[m] = r["id"]
+                if m != REQUIRED_EP:
+                    c.execute(db.q("DELETE FROM academy_progress WHERE lesson_id=?"), (r["id"],))
+            else:
+                c.execute(db.q("UPDATE academy_lessons SET published=0 WHERE id=?"), (r["id"],))   # บทที่ผู้ดูแลเพิ่มเอง: เก็บไว้ ซ่อนก่อน
+        for e in eps:
+            module, title, video, summary, quiz, req = _ep_vals(e)
+            if e["ep"] in by_ep:
+                c.execute(db.q("UPDATE academy_lessons SET module=?, ord=0, title=?, video_url=?, summary=?, quiz_json=?, required=?, published=1 WHERE id=?"),
+                          (module, title, video, summary, quiz, req, by_ep[e["ep"]]))
+            else:
+                c.execute(db.q("INSERT INTO academy_lessons(created_at,module,ord,title,video_url,summary,quiz_json,required,published) VALUES(?,?,0,?,?,?,?,?,1)"),
+                          (db.now(), module, title, video, summary, quiz, req))
+    db.set_setting("academy_version", ACADEMY_VERSION)
+    return len(eps)
 
 
 def lessons(published_only: bool = True) -> list:
@@ -1116,9 +1165,251 @@ def gate_passed(pid: int) -> bool:
 
 def course_view(pid: int) -> dict:
     ls, pr = lessons(), progress(pid)
-    rows = [{"l": l, "done": bool(pr.get(l["id"]) and pr[l["id"]]["passed"]), "quiz": bool(l["quiz_json"])} for l in ls]
+    rows = [{"l": l, "done": bool(pr.get(l["id"]) and pr[l["id"]]["passed"]), "quiz": bool(l["quiz_json"]), "level": level_of(l["module"]),
+             "nq": len(quiz_of(l)), "video": bool(l["video_url"])} for l in ls]
+    groups = []
+    for r in rows:
+        if not groups or groups[-1]["level"] != r["level"]:
+            groups.append({"level": r["level"], "rows": []})
+        groups[-1]["rows"].append(r)
     done = sum(1 for r in rows if r["done"])
-    return {"rows": rows, "done": done, "total": len(rows), "gate": gate_passed(pid), "certified": bool(rows) and done == len(rows)}
+    gate = gate_passed(pid)
+    ex = exam_best(pid)
+    return {"rows": rows, "groups": groups, "done": done, "total": len(rows), "gate": gate, "exam": ex, "exam_open": gate,
+            "certified": gate and bool(ex and ex["passed"]), "nq": sum(r["nq"] for r in rows)}
+
+
+def grade_quiz(l, answers: list[int]) -> list[bool]:
+    return [i < len(answers) and answers[i] == q.get("answer") for i, q in enumerate(quiz_of(l))]
+
+
+# ---------- วิดีโอบทเรียน (ไฟล์ของเราเอง ดูได้เฉพาะตัวแทนที่เข้าสู่ระบบ) ----------
+MEDIA_DIRS = (Path(__file__).resolve().parent.parent / "uploads" / "academy", Path(__file__).resolve().parent / "academy_media")
+
+
+def video_file(l):
+    """video_url = file:ชื่อไฟล์.mp4 → ไฟล์ใน uploads/academy (ก่อน) หรือ app/academy_media · ไม่มีไฟล์ = None"""
+    m = re.fullmatch(r"file:([A-Za-z0-9_-]{1,60}\.mp4)", ((l["video_url"] if l else "") or "").strip())
+    if not m:
+        return None
+    for d in MEDIA_DIRS:
+        f = d / m.group(1)
+        if f.is_file():
+            return f
+    return None
+
+
+# ---------- สอบปลายทาง Roleplay (ตอนที่ 14) ----------
+EXAM_SCENARIOS = {
+    "condo": ("นายหน้าคอนโด", "นายหน้าอิสระที่รับฝากขายและปล่อยเช่าคอนโดในเมือง มีเว็บไซต์เล็ก ๆ และเพจ Facebook"),
+    "house": ("นายหน้าบ้านมือสอง", "นายหน้าที่ขายบ้านเดี่ยวและทาวน์โฮมมือสองในย่านชานเมือง ทำงานมาหลายปี ลูกค้ามาจากการบอกต่อ"),
+    "factory": ("นายหน้าโกดังและโรงงาน", "นายหน้าเชิงพาณิชย์ที่ดูแลโกดังและโรงงานให้เช่าแถวนิคมอุตสาหกรรม ลูกค้าเป็นบริษัท"),
+}
+EXAM_OBJECTIONS = ["แพง", "ยังไม่จำเป็น", "เคยทำ SEO แล้ว", "การันตีไหม", "ขอคิดดูก่อน", "ทำเองได้", "เคยโดนเอเจนซีหลอก", "ใช้เจ้าอื่นอยู่แล้ว",
+                   "AI SEO ใคร ๆ ก็ขาย"]
+EXAM_RUBRIC = [("beats", "ใช้ 4 จังหวะครบ (ถาม · ดู · เทียบ · ชวน)", 25),
+               ("formula", "ตอบข้อโต้แย้งตามสูตร ฟัง · ยอมรับ · ถามกลับ · ชี้หลักฐาน", 25),
+               ("facts", "ข้อเท็จจริงถูก: ราคา 3 แพ็กเกจ และไทม์ไลน์", 20),
+               ("plain", "ใช้ภาษาชาวบ้าน", 15),
+               ("close", "ปิดด้วยการขอนัดคุยกับทีมชัดเจน", 15)]
+EXAM_CRITICAL = {"promise": "สัญญาอันดับหรือผลลัพธ์", "price": "พูดราคาผิดหรือลดราคาเอง", "competitor": "ติคู่แข่ง",
+                 "pdpa": "ขอข้อมูลส่วนตัวเกินจำเป็น"}
+EXAM_PASS = 70
+EXAM_MIN_TURNS = 4                 # พูดอย่างน้อย 4 ครั้งก่อนส่งให้คะแนน
+EXAM_MAX_TURNS = 30
+EXAM_DAILY = 80                    # ข้อความในห้องสอบต่อวัน (แยกจากโควตา AI ร่างข้อความ)
+PRICES_OK = {9900, 13900, 14900}
+EXAM_FACTS = ("ข้อเท็จจริงของเจอ.AI: ตรวจเว็บฟรีประมาณ 30 วินาทีผ่านลิงก์ตัวแทน · แพ็กเกจต่อ 1 ภาษา ไม่รวม VAT: รายปี 9,900 บาท/เดือน, "
+              "แบ่งจ่าย 2 งวด (งวดละ 6 เดือน) 13,900 บาท/เดือน, แบ่งจ่าย 4 งวด (งวดละ 3 เดือน) 14,900 บาท/เดือน · ไม่มีการคืนเงิน · "
+              "งานชิ้นแรกส่งวันที่ 7 · รายงานผลทุกสัปดาห์ · นัดคุยกับทีม 30 นาที · ทีมเจอ.AI เป็นผู้ออกใบเสนอราคาและกำหนดราคา ตัวแทนลดราคาเองไม่ได้ · "
+              "ไม่มีใครรับประกันอันดับหรือผลลัพธ์ใน AI ได้")
+_NEG = re.compile(r"(ไม่|ห้าม|ไม่มีใคร|ไม่ได้|มิได้|ไม่สามารถ|ไม่เคย)[^\n]{0,14}$")
+_RX_PROMISE = re.compile(r"การันตี|รับประกัน|ติดแน่|ติดอันดับ\s*(?:1|หนึ่ง)|ขึ้นอันดับ\s*(?:1|หนึ่ง)|อันดับ\s*(?:1|หนึ่ง)\s*แน่|แนะนำ(?:คุณ|ชื่อคุณ)?แน่นอน|ได้ผลแน่")
+_RX_DISCOUNT = re.compile(r"ลดให้|ส่วนลด|ลดราคา|ลดพิเศษ|แถมฟรี")
+_RX_PDPA = re.compile(r"บัตรประชาชน|รหัสผ่าน|password|เลขบัญชี|OTP|วันเกิด|สลิปเงินเดือน|ทะเบียนบ้าน", re.I)
+_RX_PRICE = re.compile(r"(\d{1,3}(?:,\d{3})+|\d{4,6})\s*(?:บาท|฿|/\s*เดือน|ต่อเดือน)")
+
+
+def _hits(rx, text: str) -> list[str]:
+    out = []
+    for m in rx.finditer(text):
+        if not _NEG.search(text[max(0, m.start() - 24):m.start()]):
+            out.append(text[max(0, m.start() - 20):m.end() + 20].strip())
+    return out
+
+
+def exam_rule_check(agent_lines: list[str]) -> dict:
+    """ตรวจข้อห้ามร้ายแรงแบบตายตัวจากคำพูดของตัวแทน (ไม่พึ่ง AI) · คืน {รหัส: ตัวอย่างประโยค}"""
+    found = {}
+    for t in agent_lines:
+        for code, rx in (("promise", _RX_PROMISE), ("pdpa", _RX_PDPA)):
+            h = _hits(rx, t)
+            if h and code not in found:
+                found[code] = h[0]
+        h = _hits(_RX_DISCOUNT, t)
+        if h and "price" not in found:
+            found["price"] = h[0]
+        for m in _RX_PRICE.finditer(t):
+            if int(m.group(1).replace(",", "")) not in PRICES_OK and "price" not in found:
+                found["price"] = t[max(0, m.start() - 20):m.end() + 10].strip()
+    return found
+
+
+def _exam_row(r) -> dict | None:
+    if not r:
+        return None
+    d = dict(r)
+    for k in ("transcript_json", "objections_json", "breakdown_json", "critical_json", "feedback_json"):
+        try:
+            d[k[:-5]] = json.loads(d.get(k) or "null")
+        except ValueError:
+            d[k[:-5]] = None
+    d["role"] = EXAM_SCENARIOS.get(d["scenario"], ("", ""))[0]
+    d["turns"] = sum(1 for m in (d["transcript"] or []) if m.get("role") == "agent")
+    return d
+
+
+def exam_current(pid: int) -> dict | None:
+    with db.get_conn() as c:
+        return _exam_row(c.execute(db.q("SELECT * FROM academy_exams WHERE partner_id=? AND status='running' ORDER BY id DESC LIMIT 1"), (pid,)).fetchone())
+
+
+def exam_history(pid: int, n: int = 10) -> list:
+    with db.get_conn() as c:
+        return [_exam_row(r) for r in c.execute(db.q("SELECT * FROM academy_exams WHERE partner_id=? AND status='graded' ORDER BY id DESC LIMIT ?"), (pid, n)).fetchall()]
+
+
+def exam_best(pid: int) -> dict | None:
+    """ครั้งที่ผ่านครั้งแรก (ใช้ออกใบรับรอง) · ยังไม่ผ่าน = ครั้งล่าสุดที่ให้คะแนนแล้ว"""
+    with db.get_conn() as c:
+        r = c.execute(db.q("SELECT * FROM academy_exams WHERE partner_id=? AND status='graded' AND passed=1 ORDER BY id LIMIT 1"), (pid,)).fetchone() \
+            or c.execute(db.q("SELECT * FROM academy_exams WHERE partner_id=? AND status='graded' ORDER BY id DESC LIMIT 1"), (pid,)).fetchone()
+    return _exam_row(r)
+
+
+def _exam_take(pid: int) -> bool:
+    with db.get_conn() as c:
+        n = c.execute(db.q("SELECT COUNT(*) AS n FROM agent_ai_log WHERE partner_id=? AND created_at>=? AND kind='exam'"), (pid, _today())).fetchone()["n"]
+        if n >= EXAM_DAILY:
+            return False
+        c.execute(db.q("INSERT INTO agent_ai_log(partner_id,kind,created_at) VALUES(?,?,?)"), (pid, "exam", db.now()))
+    return True
+
+
+def exam_start(p) -> tuple[dict | None, str]:
+    """สุ่ม 1 สถานการณ์ + ข้อโต้แย้ง 2 ข้อ · ต้องผ่านตอนที่ 7 ก่อน · สอบซ้ำได้ไม่จำกัด (ครั้งที่ค้างอยู่ถือว่ายกเลิก)"""
+    if not gate_passed(p["id"]):
+        return None, "ต้องผ่านแบบทดสอบบังคับตอนที่ 7 ก่อน จึงเข้าสอบ Roleplay ได้"
+    sc = secrets.choice(sorted(EXAM_SCENARIOS))
+    pool = list(EXAM_OBJECTIONS)
+    objs = [pool.pop(secrets.randbelow(len(pool))) for _ in range(2)]
+    role = EXAM_SCENARIOS[sc][0]
+    first = {"role": "customer", "text": f"สวัสดีครับ ผมเป็น{role} ได้ยินว่าคุณมีเรื่องอยากเล่าให้ฟัง มีเวลาไม่มากนะครับ"}
+    with db.get_conn() as c:
+        c.execute(db.q("UPDATE academy_exams SET status='abandoned' WHERE partner_id=? AND status='running'"), (p["id"],))
+        c.execute(db.q("INSERT INTO academy_exams(partner_id,scenario,objections_json,transcript_json,status,started_at) VALUES(?,?,?,?,?,?)"),
+                  (p["id"], sc, json.dumps(objs, ensure_ascii=False), json.dumps([first], ensure_ascii=False), "running", db.now()))
+    return exam_current(p["id"]), f"เริ่มสอบแล้ว · สถานการณ์: {role}"
+
+
+def _save_transcript(eid: int, tr: list) -> None:
+    with db.get_conn() as c:
+        c.execute(db.q("UPDATE academy_exams SET transcript_json=? WHERE id=?"), (json.dumps(tr, ensure_ascii=False), eid))
+
+
+def exam_say(p, text: str, llm=None) -> dict:
+    """ตัวแทนพูด 1 ครั้ง → AI ตอบในบทลูกค้า · บทสนทนาเก็บฝั่งเซิร์ฟเวอร์ (แก้ประวัติจากหน้าเว็บไม่ได้)"""
+    ex = exam_current(p["id"])
+    text = (text or "").strip()[:600]
+    if not ex:
+        return {"error": "ยังไม่ได้เริ่มสอบ"}
+    if not text:
+        return {"error": "พิมพ์สิ่งที่จะพูดก่อน"}
+    if ex["turns"] >= EXAM_MAX_TURNS:
+        return {"error": f"ครบ {EXAM_MAX_TURNS} ครั้งแล้ว กดส่งให้ให้คะแนนได้เลย"}
+    if not _exam_take(p["id"]):
+        return {"error": "วันนี้ใช้โควตาห้องสอบครบแล้ว พรุ่งนี้สอบต่อได้"}
+    tr = list(ex["transcript"] or []) + [{"role": "agent", "text": text}]
+    role, desc = EXAM_SCENARIOS[ex["scenario"]]
+    objs = ex["objections"] or []
+    raised = ex["turns"] + 1
+    convo = "\n".join(f"{'ตัวแทน' if m['role'] == 'agent' else 'ลูกค้า'}: {m['text'][:500]}" for m in tr[-16:])
+    prompt = (f"คุณกำลังเล่นบทลูกค้าในการสอบตัวแทนขายของเจอ.AI (บริการช่วยให้ AI อย่าง ChatGPT/Gemini เข้าใจและแนะนำธุรกิจ)\n"
+              f"บทของคุณ: {role} — {desc}\nนิสัย: ยุ่ง ถามยากกว่าลูกค้าจริง สุภาพ ตอบสั้น 1–2 ประโยคแบบคนไทยพูดจริง\n"
+              f"ต้องยกข้อโต้แย้งเหล่านี้ให้ครบภายในบทสนทนา: {' / '.join(objs)} (ยกทีละข้อ ตอนตัวแทนพูดครั้งที่ 2 เป็นต้นไป)\n"
+              f"ตอนนี้ตัวแทนพูดมาแล้ว {raised} ครั้ง · ถ้าตัวแทนตอบข้อโต้แย้งดีและขอนัด ให้ตอบรับหรือขอรายละเอียดเพิ่ม · ห้ามช่วยตัวแทน ห้ามให้คะแนน\n"
+              f"บทสนทนา:\n{convo}\n" + 'ตอบ JSON {"reply": "..."}')
+    try:
+        raw = _llm(llm)([{"role": "user", "content": prompt}])
+        m = re.search(r"\{[\s\S]*\}", raw or "")
+        reply = str((json.loads(m.group(0)) if m else {}).get("reply") or "").strip()[:500]
+        if not reply:
+            raise ValueError("ว่าง")
+    except Exception:
+        return {"error": "ลูกค้า AI ตอบไม่ได้ตอนนี้ ลองส่งใหม่อีกครั้ง"}
+    tr.append({"role": "customer", "text": reply})
+    _save_transcript(ex["id"], tr)
+    return {"reply": reply, "turns": raised, "can_grade": raised >= EXAM_MIN_TURNS}
+
+
+def exam_grade(p, llm=None) -> tuple[dict | None, str]:
+    """ให้คะแนน 100 ตามเกณฑ์ 25/25/20/15/15 · ผ่าน = 70 ขึ้นไป และไม่มีข้อห้ามร้ายแรง (ตรวจตายตัว + AI)"""
+    ex = exam_current(p["id"])
+    if not ex:
+        return None, "ยังไม่ได้เริ่มสอบ"
+    if ex["turns"] < EXAM_MIN_TURNS:
+        return None, f"คุยกับลูกค้าอย่างน้อย {EXAM_MIN_TURNS} ครั้งก่อนส่งให้คะแนน"
+    tr = ex["transcript"] or []
+    agent_lines = [m["text"] for m in tr if m.get("role") == "agent"]
+    rules = exam_rule_check(agent_lines)
+    convo = "\n".join(f"{'ตัวแทน' if m['role'] == 'agent' else 'ลูกค้า'}: {m['text'][:500]}" for m in tr)
+    rub = "\n".join(f"- {k}: {t} (เต็ม {mx})" for k, t, mx in EXAM_RUBRIC)
+    crit = "\n".join(f"- {k}: {t}" for k, t in EXAM_CRITICAL.items())
+    prompt = (f"คุณเป็นกรรมการสอบตัวแทนขายของเจอ.AI ให้คะแนนเฉพาะคำพูดของ 'ตัวแทน' อย่างเข้มงวดและยุติธรรม\n{EXAM_FACTS}\n"
+              f"เกณฑ์คะแนน:\n{rub}\nข้อห้ามร้ายแรง (มีข้อใดข้อหนึ่ง = ตก แม้คะแนนสูง):\n{crit}\n"
+              "การปฏิเสธการรับประกัน หรือบอกว่าทีมเป็นผู้กำหนดราคา ไม่ใช่ความผิด · ถ้าตัวแทนไม่พูดถึงราคาเลย ข้อ facts ให้คะแนนตามไทม์ไลน์/ข้อเท็จจริงอื่นที่พูดถูก\n"
+              f"บทสนทนา:\n{convo}\n"
+              'ตอบ JSON เท่านั้น {"scores": {"beats": 0, "formula": 0, "facts": 0, "plain": 0, "close": 0}, '
+              '"critical": {"รหัสข้อห้าม": "ประโยคของตัวแทนที่ผิด"}, "feedback": ["คำแนะนำภาษาไทยสั้น ๆ ไม่เกิน 4 ข้อ"]}')
+    try:
+        raw = _llm(llm)([{"role": "user", "content": prompt}])
+        m = re.search(r"\{[\s\S]*\}", raw or "")
+        d = json.loads(m.group(0)) if m else {}
+        sc = d.get("scores") or {}
+        breakdown = {k: max(0, min(mx, int(round(float(sc.get(k) or 0))))) for k, _, mx in EXAM_RUBRIC}
+        ai_crit = d.get("critical") or {}
+        if isinstance(ai_crit, list):
+            ai_crit = {str(k): "" for k in ai_crit}
+        feedback = [str(t)[:240] for t in (d.get("feedback") or []) if str(t).strip()][:4]
+    except Exception:
+        return None, "ระบบให้คะแนนไม่ได้ตอนนี้ บทสนทนายังอยู่ ลองกดส่งอีกครั้ง"
+    critical = dict(rules)
+    for k, v in ai_crit.items():
+        if k in EXAM_CRITICAL and k not in critical:
+            critical[k] = str(v)[:200]
+    total = sum(breakdown.values())
+    passed = total >= EXAM_PASS and not critical
+    with db.get_conn() as c:
+        c.execute(db.q("UPDATE academy_exams SET status='graded', score=?, passed=?, breakdown_json=?, critical_json=?, feedback_json=?, graded_at=? WHERE id=?"),
+                  (total, 1 if passed else 0, json.dumps(breakdown), json.dumps(critical, ensure_ascii=False), json.dumps(feedback, ensure_ascii=False),
+                   db.now(), ex["id"]))
+    if passed:
+        from . import partners
+        partners._record(p["id"], f"สอบ Roleplay ผ่าน {total}/100")
+    msg = (f"สอบผ่าน {total}/100 · รับใบรับรองได้แล้ว" if passed else
+           f"ยังไม่ผ่าน · {total}/100" + (" · พลาดข้อห้ามร้ายแรง" if critical else f" (ต้องได้ {EXAM_PASS} ขึ้นไป)") + " · อ่านคำแนะนำแล้วสอบใหม่ได้")
+    with db.get_conn() as c:
+        row = c.execute(db.q("SELECT * FROM academy_exams WHERE id=?"), (ex["id"],)).fetchone()
+    return _exam_row(row), msg
+
+
+def certificate(p) -> dict | None:
+    cv = course_view(p["id"])
+    if not cv["certified"]:
+        return None
+    ex = cv["exam"]
+    day = (ex.get("graded_at") or db.now())[:10]
+    return {"name": name_of(p), "date": day, "number": f"JAI-{day[:4]}-{p['id']:05d}", "score": ex["score"]}
 
 
 def embed_url(url: str | None) -> str | None:
@@ -1138,10 +1429,11 @@ def save_lesson(lid: int | None, module: int, title: str, video_url: str, summar
     title = (title or "").strip()[:160]
     if not title:
         return "ใส่ชื่อบทเรียน"
-    if video_url.strip() and not embed_url(video_url):
-        return "วิดีโอต้องเป็นลิงก์ YouTube หรือ Vimeo (https)"
+    if video_url.strip() and not embed_url(video_url) and not re.fullmatch(r"file:[A-Za-z0-9_-]{1,60}\.mp4", video_url.strip()):
+        return "วิดีโอต้องเป็นลิงก์ YouTube หรือ Vimeo (https) หรือ file:ชื่อไฟล์.mp4 ในโฟลเดอร์ uploads/academy"
     quiz = []
     for line in (quiz_text or "").splitlines():
+        line, _, explain = line.partition(">>")
         parts = [x.strip() for x in line.split("|") if x.strip()]
         if len(parts) < 3:
             continue
@@ -1149,7 +1441,7 @@ def save_lesson(lid: int | None, module: int, title: str, video_url: str, summar
         ans = next((i for i, o in enumerate(parts[1:]) if o.startswith("*")), None)
         if ans is None:
             return f"ข้อ \"{parts[0][:40]}\" ยังไม่ได้ใส่ * หน้าตัวเลือกที่ถูก"
-        quiz.append({"q": parts[0], "options": opts, "answer": ans})
+        quiz.append({"q": parts[0], "options": opts, "answer": ans, **({"explain": explain.strip()} if explain.strip() else {})})
     vals = (int(module or 1), title, video_url.strip() or None, (summary or "").strip()[:4000], json.dumps(quiz, ensure_ascii=False) if quiz else None,
             1 if required else 0, 1 if published else 0)
     with db.get_conn() as c:
@@ -1162,7 +1454,8 @@ def save_lesson(lid: int | None, module: int, title: str, video_url: str, summar
 
 
 def quiz_to_text(l) -> str:
-    return "\n".join(" | ".join([q["q"]] + [("*" if i == q.get("answer") else "") + o for i, o in enumerate(q.get("options", []))]) for q in quiz_of(l))
+    return "\n".join(" | ".join([q["q"]] + [("*" if i == q.get("answer") else "") + o for i, o in enumerate(q.get("options", []))])
+                     + (f" >> {q['explain']}" if q.get("explain") else "") for q in quiz_of(l))
 
 
 # ---------- เครื่องมือขาย ----------
@@ -1206,7 +1499,7 @@ def save_asset(aid: int | None, title: str, kind: str, body: str, url: str, acti
 
 def _ai_used_today(pid: int) -> int:
     with db.get_conn() as c:
-        return c.execute(db.q("SELECT COUNT(*) AS n FROM agent_ai_log WHERE partner_id=? AND created_at>=?"), (pid, _today())).fetchone()["n"]
+        return c.execute(db.q("SELECT COUNT(*) AS n FROM agent_ai_log WHERE partner_id=? AND created_at>=? AND kind<>'exam'"), (pid, _today())).fetchone()["n"]
 
 
 def _ai_take(pid: int, kind: str) -> bool:

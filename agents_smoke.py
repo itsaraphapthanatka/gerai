@@ -144,9 +144,102 @@ assert AG.gate_passed(A1["id"]) and not AG.gate_passed(B["id"]) and not AG.gate_
 AG.submit_lesson(B["id"], req["id"], [q["answer"] for q in AG.quiz_of(req)])
 AG.submit_lesson(L["id"], req["id"], [q["answer"] for q in AG.quiz_of(req)])
 first_lesson = AG.lessons()[0]
-AG.submit_lesson(B["id"], first_lesson["id"])
+assert AG.submit_lesson(B["id"], first_lesson["id"]) == (False, 0, 3)                  # ทุกตอนมีแบบทดสอบแล้ว: ไม่ตอบ = ไม่ผ่าน
+assert AG.submit_lesson(B["id"], first_lesson["id"], [q["answer"] for q in AG.quiz_of(first_lesson)])[0]
 assert AG.course_view(B["id"])["done"] == 2 and AG.course_view(A1["id"])["done"] == 1
 print("mandatory lesson gate · wrong answers fail · per-person progress OK")
+
+# ---------- อคาเดมี่ 14 ตอนตาม Bible: แบบทดสอบ 43 ข้อ · บอกข้อที่ผิด · เฉลยหลังผ่าน · วิดีโอเฉพาะคนในระบบ ----------
+ls14 = AG.lessons()
+assert [l["module"] for l in ls14] == list(range(1, 15)) and sum(len(AG.quiz_of(l)) for l in ls14) == 43
+assert [l["module"] for l in ls14 if l["required"]] == [7] and len(AG.quiz_of(req)) == 4 and req["module"] == 7
+assert all(l["video_url"] == f"file:ep{l['module']:02d}.mp4" for l in ls14)
+assert all(q.get("explain") and len(q["options"]) == 4 for l in ls14 for q in AG.quiz_of(l))
+cv = AG.course_view(A1["id"])
+assert [g["level"] for g in cv["groups"]] == ["ระดับ 0 · ปูพื้นฐาน", "ระดับ 1 · เข้าใจเกม", "บทบังคับ", "ระดับ 2 · หาลูกค้า", "ระดับ 3 · นำเสนอและปิด", "สอบปลายทาง"]
+assert cv["gate"] and cv["exam_open"] and not cv["certified"]
+ah = ac.get(f"/agent/{A1['token']}/academy").text
+assert "ระดับ 1 · เข้าใจเกม" in ah and "สอบปลายทาง Roleplay" in ah and "แบบทดสอบ 43 ข้อ" in ah
+l3 = ls14[2]
+vdir = tempfile.mkdtemp(prefix="geo-academy-media-")                          # ไม่ใช้ไฟล์จริงใน uploads/academy
+AG.MEDIA_DIRS = (__import__("pathlib").Path(vdir),)
+lp3 = ac.get(f"/agent/{A1['token']}/lesson/{l3['id']}")
+assert "ประโยคทอง" in lp3.text and 'class="why"' not in lp3.text and f"/agent/{A1['token']}/video/{l3['id']}" not in lp3.text   # ยังไม่ผ่าน = ไม่เฉลย · ยังไม่มีไฟล์วิดีโอ
+bad = [(q["answer"] + 1) % 4 if i == 1 else q["answer"] for i, q in enumerate(AG.quiz_of(l3))]
+r = ac.post(f"/agent/{A1['token']}/lesson/{l3['id']}", data={**{f"q{i}": str(a) for i, a in enumerate(bad)}, "csrf_token": csrf_of(lp3.text)}, follow_redirects=False)
+assert r.status_code == 303 and "wrong=1" in r.headers["location"]
+fail = ac.get(r.headers["location"].split("#")[0]).text
+assert "ข้อนี้ยังไม่ถูก" in fail and "ถูก 2/3 ข้อ" in fail and 'class="why"' not in fail
+r = ac.post(f"/agent/{A1['token']}/lesson/{l3['id']}", data={**{f"q{i}": str(q["answer"]) for i, q in enumerate(AG.quiz_of(l3))}, "csrf_token": csrf_of(lp3.text)}, follow_redirects=False)
+okp = ac.get(r.headers["location"].split("#")[0]).text
+assert "ผ่านแล้ว ถูก 3/3 ข้อ" in okp and 'class="why"' in okp and AG.quiz_of(l3)[0]["explain"][:20] in okp and "ตอนถัดไป: ตอนที่ 4" in okp
+# วิดีโอ: ไฟล์ของเราเอง · ต้องเข้าสู่ระบบ · ตัวแทนคนอื่นใช้ลิงก์ของคนอื่นไม่ได้ · รองรับกรอ (Range)
+open(os.path.join(vdir, "ep03.mp4"), "wb").write(b"\x00\x00\x00\x18ftypmp42" + b"x" * 2000)
+assert f"/agent/{A1['token']}/video/{l3['id']}" in ac.get(f"/agent/{A1['token']}/lesson/{l3['id']}").text
+v = ac.get(f"/agent/{A1['token']}/video/{l3['id']}", headers={"Range": "bytes=0-99"})
+assert v.status_code == 206 and len(v.content) == 100 and v.headers["content-type"] == "video/mp4"
+assert anon.get(f"/agent/{A1['token']}/video/{l3['id']}", follow_redirects=False).status_code in (303, 401, 403, 404)
+assert login_as(B).get(f"/agent/{A1['token']}/video/{l3['id']}", follow_redirects=False).status_code != 200
+assert ac.get(f"/agent/{A1['token']}/video/{ls14[3]['id']}").status_code == 404                  # ไม่มีไฟล์ = 404
+assert AG.video_file({"video_url": "file:../../etc/passwd.mp4"}) is None and AG.video_file({"video_url": "file:ep03.mp4"})
+print("14-episode academy · 43 questions · wrong questions flagged · explanations after pass · gated video with Range OK")
+
+# ---------- สอบปลายทาง Roleplay + ใบรับรอง ----------
+U = login_as(L)                                                  # L ผ่านตอนที่ 7 แล้ว
+assert AG.exam_rule_check(["ราคาเริ่ม 9,900 บาทต่อเดือนครับ ไม่มีใครรับประกันอันดับได้"]) == {}
+assert set(AG.exam_rule_check(["การันตีติดอันดับ 1 เลยครับ"])) == {"promise"}
+assert set(AG.exam_rule_check(["ผมลดให้เหลือ 8,500 บาทต่อเดือน"])) == {"price"}
+assert set(AG.exam_rule_check(["ขอเลขบัตรประชาชนด้วยครับ"])) == {"pdpa"}
+assert set(AG.exam_rule_check(["แพ็กเกจละ 12,000 บาท/เดือน"])) == {"price"}
+# คนที่ยังไม่ผ่านตอนที่ 7 เข้าสอบไม่ได้
+fresh_id = db.get_partner(B["id"])["id"]
+with db.get_conn() as c:
+    c.execute(db.q("DELETE FROM academy_progress WHERE partner_id=? AND lesson_id=?"), (fresh_id, req["id"]))
+assert AG.exam_start(db.get_partner(fresh_id))[0] is None and "ตอนที่ 7" in login_as(B).get(f"/agent/{B['token']}/exam").text
+AG.submit_lesson(fresh_id, req["id"], [q["answer"] for q in AG.quiz_of(req)])
+eh = U.get(f"/agent/{L['token']}/exam").text
+assert "เริ่มสอบ" in eh and "นายหน้าโกดังและโรงงาน" in eh and "สัญญาอันดับหรือผลลัพธ์" in eh
+r = U.post(f"/agent/{L['token']}/exam/start", data={"csrf_token": csrf_of(eh)}, follow_redirects=False)
+assert r.status_code == 303
+ex = AG.exam_current(L["id"])
+assert ex and ex["scenario"] in AG.EXAM_SCENARIOS and len(ex["objections"]) == 2 and ex["transcript"][0]["role"] == "customer"
+eh = U.get(f"/agent/{L['token']}/exam").text
+assert ex["role"] in eh and 'id="x-grade"' in eh and "disabled" in eh
+AG.HOOKS["llm"] = lambda m: json.dumps({"reply": "แพงไปไหมครับ"})
+tok = csrf_of(eh)
+assert U.post(f"/agent/{L['token']}/exam/say", json={"text": "x"}).status_code == 403                    # ต้องมี CSRF
+for t in ("สวัสดีครับ ขอถามเรื่องลูกค้าของคุณหน่อย", "เข้าใจเลยครับว่าราคาสำคัญ ขอดูผลตรวจเว็บด้วยกันไหม",
+          "แพ็กเกจรายปี 9,900 บาทต่อเดือน งานชิ้นแรกส่งวันที่ 7", "ขอนัดคุยกับทีม 30 นาที วันพฤหัสสะดวกไหมครับ"):
+    d = U.post(f"/agent/{L['token']}/exam/say", json={"text": t}, headers={"X-CSRF-Token": tok}).json()
+    assert d["reply"] == "แพงไปไหมครับ", d
+assert d["turns"] == 4 and d["can_grade"]
+assert AG.exam_current(L["id"])["turns"] == 4                                                    # บทสนทนาเก็บที่เซิร์ฟเวอร์
+AG.HOOKS["llm"] = lambda m: json.dumps({"scores": {"beats": 20, "formula": 20, "facts": 18, "plain": 12, "close": 14}, "critical": {}, "feedback": ["ถามกลับให้มากขึ้น"]})
+r = U.post(f"/agent/{L['token']}/exam/grade", data={"csrf_token": tok}, follow_redirects=False)
+assert r.status_code == 303 and "84" in __import__("urllib.parse").parse.unquote(r.headers["location"])
+best = AG.exam_best(L["id"])
+assert best["passed"] and best["score"] == 84 and AG.course_view(L["id"])["certified"]
+cert = U.get(f"/agent/{L['token']}/certificate")
+assert cert.status_code == 200 and "ใบรับรองตัวแทนที่ผ่านการฝึก" in cert.text and f"JAI-" in cert.text and "84/100" in cert.text and "ไม่ใช่การรับรองผลการขาย" in cert.text
+# คะแนนสูงแต่พลาดข้อห้ามร้ายแรง = ตก (ตรวจตายตัว ไม่พึ่ง AI) · สอบซ้ำได้ · ใบรับรองยังอยู่จากครั้งที่ผ่าน
+AG.exam_start(db.get_partner(L["id"]))
+AG.HOOKS["llm"] = lambda m: json.dumps({"reply": "ขอคิดดูก่อนนะ"})
+for t in ("สวัสดีครับ", "ไม่ต้องห่วงครับ การันตีติดอันดับ 1 ใน ChatGPT", "ราคา 9,900 บาทต่อเดือน", "ขอนัดคุยได้ไหมครับ"):
+    AG.exam_say(db.get_partner(L["id"]), t)
+AG.HOOKS["llm"] = lambda m: json.dumps({"scores": {"beats": 25, "formula": 25, "facts": 20, "plain": 15, "close": 15}, "critical": {}, "feedback": []})
+g, msg = AG.exam_grade(db.get_partner(L["id"]))
+assert g["score"] == 100 and not g["passed"] and "promise" in g["critical"] and "ข้อห้ามร้ายแรง" in msg
+assert AG.course_view(L["id"])["certified"]
+# ใบรับรองไม่ออกให้คนที่ยังสอบไม่ผ่าน · ยังไม่ครบ 4 ครั้งส่งให้คะแนนไม่ได้
+assert login_as(B).get(f"/agent/{B['token']}/certificate", follow_redirects=False).status_code == 303
+AG.exam_start(db.get_partner(B["id"]))
+assert AG.exam_grade(db.get_partner(B["id"]))[0] is None
+adm = owner.get("/admin/academy").text
+assert "ผลสอบ Roleplay ล่าสุด" in adm and "file:ep07.mp4" in adm and ">> " not in adm.split("แบบทดสอบ (")[0]
+assert AG.save_lesson(None, 15, "ทดลอง", "file:ep15.mp4", "", "ถาม | ก | *ข | ค >> เพราะข", False, False) == "บันทึกบทเรียนแล้ว"
+nl = next(l for l in AG.lessons(published_only=False) if l["module"] == 15)
+assert AG.quiz_of(nl) == [{"q": "ถาม", "options": ["ก", "ข", "ค"], "answer": 1, "explain": "เพราะข"}] and AG.quiz_to_text(nl).endswith(">> เพราะข")
+print("Roleplay exam: gate · server-side transcript · 100-point grading · critical errors fail · retake · certificate OK")
 
 # ---------- หน้า sale page + ลิงก์แรกได้ ----------
 v = TestClient(app)
@@ -549,6 +642,27 @@ lx = db.add_lead("https://client-x.co.th", "client-x.co.th", source="audit"); PT
 rx = pay(lx)
 assert db.commission_for_receipt(rx["id"]) and not AG.lines(receipt_id=rx["id"])
 print("existing partners still use single-tier commission OK")
+
+# ---------- ย้ายจาก 7 บทเดิม → 14 ตอน: ผลผ่านบทบังคับยังอยู่ · บทที่เคยกดอ่านจบเฉย ๆ ต้องทำแบบทดสอบใหม่ · บทของผู้ดูแลซ่อนไว้ ----------
+with db.get_conn() as c:
+    c.execute("DELETE FROM academy_progress"); c.execute("DELETE FROM academy_lessons")
+    ids = {}
+    for m, t, summ, quiz, reqd in AG.LEGACY_SEED:
+        title = "กติกา (แก้ชื่อโดยผู้ดูแล)" if reqd else t
+        c.execute(db.q("INSERT INTO academy_lessons(created_at,module,ord,title,video_url,summary,quiz_json,required,published) VALUES(?,?,0,?,?,?,?,?,1)"),
+                  (db.now(), m, title, "", summ, json.dumps(quiz, ensure_ascii=False) if quiz else None, 1 if reqd else 0))
+        ids[m] = c.execute(db.q("SELECT id FROM academy_lessons WHERE title=?"), (title,)).fetchone()["id"]
+    c.execute(db.q("INSERT INTO academy_lessons(created_at,module,ord,title,video_url,summary,quiz_json,required,published) VALUES(?,99,0,'บทของผู้ดูแล','','',NULL,0,1)"), (db.now(),))
+    for m in (1, 7):
+        c.execute(db.q("INSERT INTO academy_progress(partner_id,lesson_id,passed,score,at) VALUES(?,?,1,NULL,?)"), (A1["id"], ids[m], db.now()))
+db.set_setting("academy_version", "")
+mig = AG.lessons()
+assert [l["module"] for l in mig] == list(range(1, 15)) and len({l["id"] for l in mig}) == 14
+assert next(l for l in mig if l["module"] == 7)["id"] == ids[7] and AG.gate_passed(A1["id"])          # ผ่านบทบังคับแล้ว = sale page ยังเปิด
+assert AG.course_view(A1["id"])["done"] == 1                                                         # บทที่ 1 เดิมไม่มีแบบทดสอบ → ต้องทำใหม่
+assert [l["title"] for l in AG.lessons(published_only=False) if not l["published"]] == ["บทของผู้ดูแล"]
+assert AG.seed_academy() == 0 and len(AG.lessons()) == 14                                            # ย้ายครั้งเดียว
+print("migration 7 → 14 lessons: mandatory pass kept · old read-only passes reset · admin lessons hidden · runs once OK")
 
 F.set_enabled("sales_agents", False)
 assert anon.get(f"/s/{A1['slug']}").status_code == 404
