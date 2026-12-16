@@ -243,6 +243,7 @@ def _dash_ctx(p) -> dict:
             "leads": A.lead_rows(p), "lead_status": A.lead_statuses(), "closing": A.closing_on(),
             "qmenu": A.quote_menu() if A.closing_on() else None, "certified": A.certified(p["id"]), "lost_reasons": A.LOST_REASONS,
             "approvals": A.pending_approvals(p) if (is_lead and A.closing_on()) else [],
+            "cases": _published_cases() if A.closing_on() else [],
             "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50), "threads": A.agent_threads(p),
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
@@ -295,6 +296,51 @@ def agent_quote_cancel(request: Request, token: str, qid: int):
     _need(request)
     p = _agent(request, token)
     return _go(f"/agent/{token}#leads", A.cancel_quote(p, qid))
+
+
+def _own_quote(p, qid: int):
+    """ใบของลีดที่เป็นของตัวแทนคนนี้เท่านั้น"""
+    q = db.get_quote(qid)
+    lead = db.get_lead(q["lead_id"]) if q else None
+    if not q or not lead or lead["partner_id"] != p["id"]:
+        _404()
+    return q, lead
+
+
+@router.get("/agent/{token}/quote/{qid}/plan")
+def agent_plan(request: Request, token: str, qid: int, notice: str = ""):
+    """ขั้น ③½ — แผนงาน 12 เดือนแนบใบเสนอราคา"""
+    from . import sales_assets as SA, quotes as Q
+    _need(request)
+    p = _agent(request, token)
+    if not A.closing_on():
+        _404()
+    q, lead = _own_quote(p, qid)
+    return _render(request, "mk/agent_plan.html", {"p": p, "q": dict(q), "lead_site": lead["site_url"], "plan": SA.get_plan(q),
+                                                   "locked": SA._editable(q), "cat": Q.catalog_info(q) if Q.is_catalog(q) else None,
+                                                   "note": SA.PLAN_NOTE, "max_q": SA.MAX_Q, "max_do": SA.MAX_DO, "notice": notice,
+                                                   "quote_url": f"/q/{q['token']}"})
+
+
+@router.post("/agent/{token}/quote/{qid}/plan", dependencies=CSRF)
+async def agent_plan_save(request: Request, token: str, qid: int):
+    from . import sales_assets as SA
+    _need(request)
+    p = _agent(request, token)
+    if not A.closing_on():
+        _404()
+    q, lead = _own_quote(p, qid)
+    form = await request.form()
+    act = form.get("act") or "save"
+    who = f"agent:{A.name_of(p)}"
+    if act == "create":
+        _, note = SA.make_plan(q, lead, who)
+    else:
+        dos = {k[3:]: str(v) for k, v in form.items() if k.startswith("do_")}
+        note = SA.save_plan(q, str(form.get("questions") or ""), dos, who, confirm=(act == "confirm"))
+        if act == "confirm" and note.startswith("ยืนยันแผนแล้ว"):
+            db.add_lead_event(lead["id"], "agent_quote", f"ตัวแทน {A.name_of(p)} ยืนยันแผน 12 เดือนของใบ {q['number']}", who)
+    return _go(f"/agent/{token}/quote/{qid}/plan", note)
 
 
 @router.post("/agent/{token}/quote/{qid}/approve", dependencies=CSRF)
@@ -532,13 +578,50 @@ def _agents_page(request: Request, notice: str = "", login_link: dict | None = N
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
                                                         "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
                                                         "login_link": login_link, "contract": A.contract(), "closing": A.closing_on(),
-                                                        "promos": _promos(), "cat_cycles": _cat_cycles(),
+                                                        "promos": _promos(), "cat_cycles": _cat_cycles(), **_case_ctx(request),
                                                         "contract_count": sum(1 for r in rows if r["contract"])})
 
 
 def _promos() -> list[dict]:
     from . import catalog
     return [{"p": p, "usable": catalog.promo_usable(p), "cycles": catalog.promo_cycles_text(p)} for p in catalog.list_promos()[:30]]
+
+
+def _published_cases() -> list[dict]:
+    from . import sales_assets as SA
+    return SA.published()
+
+
+@router.get("/case/{cid}")
+def case_page(request: Request, cid: str):
+    """การ์ดเคสที่ตัวแทนแชร์ — เปิดได้เมื่อเจ้าของบันทึกหนังสือยินยอมแล้ว และมีผลตรวจจริงเท่านั้น"""
+    from . import sales_assets as SA
+    if not A.closing_on():
+        _404()
+    c = SA.get_case(cid)
+    card = SA.build_card(c) if (c and c.get("consent")) else None
+    if not card:
+        _404()
+    return _render(request, "mk/case_card.html", {"card": card})
+
+
+def _case_ctx(request: Request) -> dict:
+    """การ์ดเคสแสดงชื่อ/โดเมนแบรนด์ลูกค้า → เจ้าของเท่านั้น (ฝ่ายขายไม่เห็นเว็บลูกค้า)"""
+    from . import staff
+    from .main import _staff_row
+    if not staff.is_owner(_staff_row(request)):
+        return {"cases": [], "case_brands": [], "case_owner": False}
+    return {"cases": _cases(), "case_brands": _case_brands(), "case_owner": True}
+
+
+def _cases() -> list[dict]:
+    from . import sales_assets as SA
+    return [{"c": c, "card": SA.build_card(c)} for c in SA.list_cases()]
+
+
+def _case_brands() -> list[dict]:
+    from . import sales_assets as SA
+    return SA.brand_options()
 
 
 def _cat_cycles() -> dict:
@@ -579,7 +662,9 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
                         agent_override_pct: str = Form(""), agent_override_mode: str = Form(""), agent_lock_days: str = Form(""),
                         agent_chat_daily: str = Form(""), agent_ai_daily: str = Form(""), text: str = Form(""), required: str = Form(""),
                         label: str = Form(""), pct: str = Form(""), ends_on: str = Form(""), starts_on: str = Form(""),
-                        cycles: list[str] = Form([]), promo_id: int = Form(0)):
+                        cycles: list[str] = Form([]), promo_id: int = Form(0), brand_id: int = Form(0), case_id: str = Form(""),
+                        consent: str = Form(""), consent_note: str = Form(""), claim: str = Form(""), claim_ok: str = Form(""),
+                        on_quote: str = Form("")):
     _need(request)
     who = _admin(request)
     from . import partners
@@ -630,6 +715,19 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         else:
             catalog.set_promo_active(promo_id, action == "promo-on")
             note = "เปิดโปรอีกครั้งแล้ว" if action == "promo-on" else "ปิดโปรแล้ว (ใบที่ออกไปแล้วยังใช้ราคาเดิม)"
+    elif action in ("case-add", "case-save", "case-del"):              # หลักฐานลูกค้าจริง = สิทธิ์เผยแพร่ → เจ้าของเท่านั้น
+        from . import sales_assets as SA, staff
+        from .main import _staff_row
+        if not staff.is_owner(_staff_row(request)):
+            return _go("/admin/sales-agents#cases", "จัดการการ์ดเคสได้เฉพาะเจ้าของ")
+        if action == "case-add":
+            _, note = SA.add_case(brand_id, label, who)
+        elif action == "case-del":
+            note = SA.delete_case(case_id)
+        else:
+            note = SA.update_case(case_id, who, consent=consent == "1", consent_note=consent_note, claim=claim,
+                                  claim_ok=claim_ok == "1", on_quote=on_quote == "1")
+        return _go("/admin/sales-agents#cases", note)
     else:
         note = "ไม่รู้จักคำสั่ง"
     return _go("/admin/sales-agents", note)

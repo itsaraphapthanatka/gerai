@@ -1,0 +1,58 @@
+{% extends "mk/base.html" %}
+{# ขั้น ③½ — แผนงาน 12 เดือนแนบใบเสนอราคา · ร่างจากแม่แบบที่ล็อกขอบเขต · ตัวแทนแก้ "งานที่ทำ" กับคำถามเป้าหมาย · ยืนยันแล้วลูกค้าเห็น #}
+{% set nav_dark = True %}
+{% set base = "/agent/" ~ p.token %}
+{% block title %}แผน 12 เดือน · {{ q.number }}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
+<div class="mk-wrap mk-stack" style="gap:20px;max-width:960px">
+  <a class="link" style="color:#ff8a6c" href="{{ base }}#leads">← กลับไปดีลของคุณ</a>
+  <div class="ag-chips"><span class="ag-badge">ขั้น ③½ · แผน 12 เดือน</span>
+    <span class="ag-badge">{{ q.number }}{% if cat %} · {{ cat.n_langs }} ภาษา ({{ cat.lang_names }}) · {{ cat.short }}{% endif %}</span>
+    {% if plan %}<span class="ag-pill">{{ "ยืนยันแล้ว — ลูกค้าเห็น" if plan.status == "confirmed" else "ร่าง — ลูกค้ายังไม่เห็น" }}</span>{% endif %}</div>
+  <h1 style="font-size:clamp(26px,4vw,40px);color:#fff">แผนงาน 12 เดือนสำหรับ {{ lead_site }}</h1>
+  {% if notice %}<div class="{{ 'ag-warn' if (notice.startswith('เดือนที่') or notice.startswith('คำถาม') or notice.startswith('ใส่') or notice.startswith('ลูกค้ายืนยัน') or notice.startswith('ยังไม่มี') or notice.startswith('แผน 12')) else 'ag-note' }}" role="status">{{ notice }}</div>{% endif %}
+  <p class="ag-fine" style="margin:0">แผนบอกได้แค่ <b>งานที่ทำ · สิ่งที่ส่งมอบ · สิ่งที่วัด</b> ห้ามสัญญาอันดับ จำนวนลูกค้า หรือยอดขาย · หัวข้อและสิ่งที่ส่งมอบล็อกตามแคตตาล็อก แก้ได้เฉพาะถ้อยคำ "งานที่ทำ" และคำถามเป้าหมาย · แก้แล้วแผนกลับเป็นร่างจนกว่าจะกดยืนยันอีกครั้ง</p>
+
+  {% if not plan %}
+    {% if locked %}<div class="ag-warn">{{ locked }}</div>
+    {% else %}
+    <div class="ag-box">
+      <h2>ยังไม่มีแผน</h2>
+      <p class="ag-pre" style="margin:0">ระบบร่างแผนจากผลตรวจเว็บและคำถามที่เคยถาม AI ให้ลูกค้ารายนี้ แล้วคุณอ่าน แก้ถ้อยคำ และยืนยันก่อนส่งลิงก์ใบเสนอราคา</p>
+      <form method="post" action="{{ base }}/quote/{{ q.id }}/plan">{{ csrf_input(request) }}<input type="hidden" name="act" value="create">
+        <button class="mk-btn mk-btn-primary" type="submit">สร้างร่างแผน 12 เดือน</button></form>
+    </div>
+    {% endif %}
+  {% else %}
+  <form method="post" action="{{ base }}/quote/{{ q.id }}/plan" class="mk-stack" style="gap:16px">{{ csrf_input(request) }}
+    <div class="ag-box">
+      <h2>คำถามเป้าหมาย</h2>
+      <p class="ag-pre" style="margin:0">คำถามที่ลูกค้าของธุรกิจนี้พิมพ์ถาม AI จริง บรรทัดละ 1 ข้อ 3–{{ max_q }} ข้อ · ใช้วัดผลทุกสัปดาห์</p>
+      <label for="pl-q" class="ag-fine">คำถาม (บรรทัดละข้อ)</label>
+      <textarea id="pl-q" class="ag-ta" name="questions" rows="6" {% if locked %}readonly{% endif %}>{{ plan.questions|join('\n') }}</textarea>
+    </div>
+    <div class="ag-box">
+      <h2>รายเดือน</h2>
+      <table class="ag-tbl"><thead><tr><th style="width:56px">เดือน</th><th>งานที่ทำ (แก้ได้)</th><th style="width:30%">ส่งมอบ · วัดผล</th></tr></thead><tbody>
+      {% for m in plan.months %}<tr>
+        <td class="n">{{ m.m }}</td>
+        <td><b style="color:#fff">{{ m.title }}</b>
+          <label class="ag-fine" for="pl-d{{ m.m }}" style="display:block">งานที่ทำเดือนที่ {{ m.m }}</label>
+          <textarea id="pl-d{{ m.m }}" class="ag-ta" style="min-height:70px" name="do_{{ m.m }}" maxlength="{{ max_do }}" {% if locked %}readonly{% endif %}>{{ m.do }}</textarea></td>
+        <td class="ag-fine">{{ m.deliver }}{% if m.measure %}<br>{{ m.measure }}{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+      <p class="ag-fine" style="margin:0">ข้อความที่ลูกค้าเห็นท้ายแผน: “{{ note }}”</p>
+    </div>
+    {% if locked %}<div class="ag-warn">{{ locked }}</div>
+    {% else %}<div class="ag-row" style="flex-wrap:wrap">
+      <button class="mk-btn mk-btn-ghost" type="submit" name="act" value="save">บันทึกร่าง</button>
+      <button class="mk-btn mk-btn-primary" type="submit" name="act" value="confirm">ยืนยันแผน — ให้ลูกค้าเห็น</button>
+    </div>{% endif %}
+  </form>
+  {% if plan.status == "confirmed" %}<p class="ag-url">ลูกค้าเห็นแผนนี้ใน <a href="{{ quote_url }}" target="_blank" rel="noopener">หน้าใบเสนอราคา</a> (ยืนยันเมื่อ {{ plan.confirmed_at[:16].replace('T', ' ') }})</p>{% endif %}
+  {% endif %}
+</div>
+</section>
+{% endblock %}

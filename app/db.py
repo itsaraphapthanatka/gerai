@@ -897,7 +897,7 @@ def init_db() -> None:
         for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล
             _ensure_column(c, "leads", col, ddl)
         for col, ddl in (("catalog", "TEXT"), ("languages", "TEXT"), ("promo_id", "INTEGER"), ("promo_label", "TEXT"),
-                         ("agent_id", "INTEGER"), ("approval", "TEXT"), ("approved_by", "TEXT"), ("approved_at", "TEXT")):
+                         ("agent_id", "INTEGER"), ("approval", "TEXT"), ("approved_by", "TEXT"), ("approved_at", "TEXT"), ("work_plan", "TEXT")):
             _ensure_column(c, "quotes", col, ddl)     # ใบจากแคตตาล็อกตาม Bible (ราคาต่อภาษา · 1/2/4 งวด) · ตัวแทนที่ออก · การอนุมัติก่อนส่ง
         c.execute(f"""CREATE TABLE IF NOT EXISTS promos (
             id {_PK}, created_at TEXT NOT NULL, label TEXT NOT NULL, pct REAL NOT NULL, cycles TEXT, starts_on TEXT, ends_on TEXT NOT NULL,
@@ -2201,7 +2201,7 @@ QUOTE_FIELDS = {"status", "sent_at", "viewed_at", "accepted_at", "accepted_name"
                 "cycle", "period_total", "net", "setup_price", "first_total",        # เปลี่ยนรอบบิลก่อนยืนยัน
                 "package", "price", "discount_pct", "setup", "vat_pct",                          # เจ้าของสั่งปรับใบเดิม
                 "custom_price", "custom_setup", "custom_year", "custom_label", "scope_json",
-                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
+                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at", "work_plan"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
 
 
 def add_quote(lead_id: int, number: str, token: str, package: str, price: int, discount_pct: float, net: int,

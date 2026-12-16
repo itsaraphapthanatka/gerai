@@ -98,6 +98,33 @@
   </form>
 </div>
 
+{% if case_owner %}<div class="card" id="cases" style="display:grid;gap:10px;font-size:13px;margin-top:12px">
+  <h3 style="margin:0">การ์ดเคสลูกค้าจริง (หลักฐานให้ตัวแทนใช้)</h3>
+  <p class="muted" style="margin:0">สร้างจากผลถาม AI จริงที่ระบบเก็บไว้ของแบรนด์ลูกค้า (ครั้งแรก vs ล่าสุด · วันที่ · AI ตัวไหน · คำถามที่ยังไม่แนะนำก็แสดง) · ตัวแทนแก้ไม่ได้ · <b>ไม่เผยแพร่จนกว่าจะติ๊กว่าได้หนังสือยินยอมแล้ว</b> · ข้อความผลลัพธ์ทางธุรกิจ (เช่น จำนวนลูกค้าที่ได้) แสดงเมื่อติ๊กว่ามีหลักฐานเป็นลายลักษณ์อักษร</p>
+  {% for x in cases %}<form method="post" action="/admin/sales-agents/case-save" style="border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:12px;display:grid;gap:6px">{{ csrf_input(request) }}
+    <input type="hidden" name="case_id" value="{{ x.c.id }}">
+    <b>{{ x.c.title }}</b>
+    {% if x.card %}<span class="muted">ตรวจครั้งแรก {{ x.card.first_at }}: AI แนะนำ {{ x.card.first_hit }}/{{ x.card.first_n }} คำถาม · ล่าสุด {{ x.card.last_at }}: {{ x.card.last_hit }}/{{ x.card.last_n }} คำถาม</span>
+    <ul style="margin:0;padding-left:18px">{% for r in x.card.rows %}<li>{{ r.question }} — {{ r.engines|join(', ') if r.engines else "ยังไม่แนะนำ" }}</li>{% endfor %}</ul>
+    {% else %}<span class="muted">แบรนด์นี้ยังไม่มีผลถาม AI ในระบบ — การ์ดจะยังไม่แสดงที่ไหน</span>{% endif %}
+    <label><input type="checkbox" name="consent" value="1" {% if x.c.consent %}checked{% endif %}> ได้หนังสือยินยอมให้เผยแพร่ชื่อและผลแล้ว{% if x.c.consent_on %} (บันทึก {{ x.c.consent_on }}){% endif %}</label>
+    <label>รายละเอียดหนังสือยินยอม (เลขที่/วันที่ลงนาม · ช่องทางที่อนุญาต · ระยะเวลา)<br><input name="consent_note" maxlength="200" value="{{ x.c.consent_note }}" style="{{ inp }};width:100%"></label>
+    <label>ข้อความผลลัพธ์ (ถ้ามี — เล่าผลของลูกค้ารายนี้ ห้ามคำรับประกัน)<br><input name="claim" maxlength="200" value="{{ x.c.claim }}" placeholder="เช่น ภายในไม่ถึง 3 เดือน มีลูกค้า 2 รายที่บอกว่าเจอผ่าน AI" style="{{ inp }};width:100%"></label>
+    <label><input type="checkbox" name="claim_ok" value="1" {% if x.c.claim_ok %}checked{% endif %}> มีหลักฐานข้อความผลลัพธ์เป็นลายลักษณ์อักษร (CEO ยืนยัน + บันทึกของลูกค้า)</label>
+    <label><input type="checkbox" name="on_quote" value="1" {% if x.c.on_quote %}checked{% endif %}> แสดงในหน้าใบเสนอราคาของตัวแทน (ภาษาไทย)</label>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn sm" type="submit">บันทึก</button>
+      {% if x.c.consent and x.card %}<a class="link" href="/case/{{ x.c.id }}" target="_blank" rel="noopener">ดูหน้าที่ตัวแทนแชร์</a>{% endif %}
+      <button class="btn ghost sm" type="submit" formaction="/admin/sales-agents/case-del" onclick="return confirm('ลบการ์ดนี้?')">ลบ</button>
+    </div>
+  </form>{% else %}<p class="muted" style="margin:0">ยังไม่มีการ์ดเคส</p>{% endfor %}
+  <form method="post" action="/admin/sales-agents/case-add" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ csrf_input(request) }}
+    <label>แบรนด์ลูกค้า<br><select name="brand_id" required style="{{ inp }}">{% for b in case_brands %}<option value="{{ b.id }}">{{ b.name }} ({{ b.domain }}) · ตรวจแล้ว {{ b.n }} ครั้ง</option>{% endfor %}</select></label>
+    <label>ชื่อที่แสดง<br><input name="label" maxlength="80" placeholder="เช่น JKP Property" style="{{ inp }}"></label>
+    <button class="btn sm" type="submit">สร้างการ์ด</button>
+  </form>
+</div>{% endif %}
+
 <form class="card" method="post" action="/admin/sales-agents/contract" style="display:grid;gap:8px;font-size:13px;margin-top:12px">
   {{ csrf_input(request) }}<h3 style="margin:0">สัญญาตัวแทนอิสระ — ฉบับที่ {{ contract.version }}{% if contract.draft %} <span class="muted">(ร่างตั้งต้นของระบบ — ให้ทนายตรวจก่อนบังคับใช้)</span>{% endif %}</h3>
   <p class="muted" style="margin:0">แก้ข้อความ = ขึ้นฉบับใหม่ ตัวแทนทุกคนต้องกดยอมรับใหม่ในแดชบอร์ด · ระบบเก็บว่าใครยอมรับฉบับไหน เมื่อไหร่ จาก IP ไหน · ยอมรับแล้ว {{ contract_count }} / {{ rows|length }} คน</p>

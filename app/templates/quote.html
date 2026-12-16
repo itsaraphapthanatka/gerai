@@ -161,6 +161,27 @@
   <h2>{{ _("ขอบเขตงาน") }}</h2>
   <ul class="perks" style="columns:1">{% for p in scope %}<li>{{ p }}</li>{% endfor %}</ul>
   {% endif %}
+  {% if work_plan %}
+  <h2>{{ _("แผนงาน 12 เดือน") }}</h2>
+  {% if work_plan.questions %}<p style="font-size:14px;color:var(--slate);margin-bottom:6px">{{ _("คำถามเป้าหมาย — รายงานทุกสัปดาห์ว่า AI แนะนำธุรกิจในคำถามเหล่านี้หรือไม่") }}</p>
+  <ol class="terms" style="margin-bottom:12px">{% for t in work_plan.questions %}<li>{{ t }}</li>{% endfor %}</ol>{% endif %}
+  <table><thead><tr><th class="num" style="width:52px">{{ _("เดือน") }}</th><th>{{ _("งานที่ทำ") }}</th><th style="width:34%">{{ _("ส่งมอบ · วัดผล") }}</th></tr></thead><tbody>
+  {% for m in work_plan.months %}<tr><td class="num">{{ m.m }}</td><td><b>{{ m.title }}</b><br>{{ m.do }}</td><td style="color:var(--slate);font-size:13.5px">{{ m.deliver }}{% if m.measure %}<br>{{ m.measure }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  <p style="font-size:13px;color:var(--stone);margin-top:8px">{{ _("แผนงานเบื้องต้น ผลลัพธ์ขึ้นกับหลายปัจจัย ไม่ใช่การรับประกันอันดับ การถูกแนะนำ หรือจำนวนลูกค้า") }}</p>
+  {% endif %}
+  {% if case_card %}
+  <h2>{{ _("ตัวอย่างผลจากลูกค้าจริง: {name}", name=case_card.title) }}</h2>
+  <div class="grid" style="margin-bottom:10px">
+    <div class="box"><b>{{ _("ตอนเริ่ม · ตรวจ {date}", date=case_card.first_at) }}</b>{{ _("AI แนะนำใน {a} จาก {b} คำถาม", a=case_card.first_hit, b=case_card.first_n) }}</div>
+    <div class="box"><b>{{ _("ล่าสุด · ตรวจ {date}", date=case_card.last_at) }}</b>{{ _("AI แนะนำใน {a} จาก {b} คำถาม", a=case_card.last_hit, b=case_card.last_n) }}</div>
+  </div>
+  <table><thead><tr><th>{{ _("คำถามที่ถาม AI") }}</th><th>{{ _("AI ที่แนะนำ (ครั้งล่าสุด)") }}</th></tr></thead><tbody>
+  {% for r in case_card.rows %}<tr><td>{{ r.question }}</td><td>{{ r.engines|join(', ') if r.engines else _("ยังไม่แนะนำ") }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% if case_card.claim %}<p style="font-size:14.5px;margin-top:10px">{{ case_card.claim }}</p>{% endif %}
+  <p style="font-size:13px;color:var(--stone);margin-top:8px">{{ _("ผลของลูกค้ารายหนึ่ง ณ วันที่ตรวจ ไม่ใช่การรับประกันผลสำหรับธุรกิจอื่น") }}</p>
+  {% endif %}
   {% if not catalog and not (custom and q.custom_label and scope) %}
   <h2>{{ _("สิ่งที่รวมอยู่ในแพ็กเกจ {label}", label=plan.label) }}</h2>
   <ul class="perks">{% for p in plan.perks %}<li>{{ p|tr }}</li>{% endfor %}</ul>

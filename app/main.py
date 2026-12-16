@@ -244,7 +244,7 @@ def _remember_lead_lang(request: Request, lead_id) -> None:
 # จึงไม่ต้องรอ startup และ TestClient(app) ที่ไม่ได้เข้า lifespan (สเมอก์เทสต์ทุกตัว) render หน้าได้เหมือน production
 from . import i18n as _i18n
 _i18n.install(templates.env)   # _("ข้อความไทย") · |tr · html_lang() · lang_links() — แปลตามภาษาที่เลือก
-from . import csrf as _csrf, flags as _flags
+from . import csrf as _csrf, flags as _flags, sales_assets as _sa
 _csrf.install(templates.env)   # {{ csrf_input(request) }} สำหรับฟอร์มของ route ใหม่ที่ใช้ require_csrf
 from . import analytics as _an
 _an.install(templates.env)     # {{ att_fields(request) }} ที่มาของผู้ตรวจเว็บ (stage 08B · flag analytics)
@@ -1322,6 +1322,8 @@ def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") ->
             "vat": quotes.vat_pct(q), "payable": quotes.payable(q), "baht": quotes.baht,
             "stripe_ready": stripe_pay.available() and not pdf and not quotes.is_catalog(q), "stripe_mode": stripe_pay.mode(),
             "catalog": quotes.catalog_info(q) if quotes.is_catalog(q) else None, "cat_options": _cat_options(q),
+            "work_plan": _sa.public_plan(q) if quotes.is_catalog(q) else None,
+            "case_card": _sa.quote_card() if (quotes.is_catalog(q) and lang == "th") else None,
             "error": error, "pdf": pdf, "base": _public_base(), "lang": lang,
             "custom": quotes.is_custom(q), "scope": quotes.scope_lines(q), "label": quotes.label_of(q, lang)}   # ใบราคาที่เจ้าของตั้งเอง
 

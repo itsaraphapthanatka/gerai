@@ -270,5 +270,18 @@
   "ฮินดี": {"en": "Hindi", "zh": "印地语", "ja": "ヒンディー語", "ko": "힌디어"},
   "เมียนมา": {"en": "Burmese", "zh": "缅甸语", "ja": "ミャンマー語", "ko": "미얀마어"},
   "ลาว": {"en": "Lao", "zh": "老挝语", "ja": "ラオ語", "ko": "라오어"},
-  "เขมร": {"en": "Khmer", "zh": "高棉语", "ja": "クメール語", "ko": "크메르어"}
+  "เขมร": {"en": "Khmer", "zh": "高棉语", "ja": "クメール語", "ko": "크메르어"},
+  "แผนงาน 12 เดือน": {"en": "12-month work plan", "zh": "12 个月工作计划", "ja": "12か月の作業計画", "ko": "12개월 작업 계획"},
+  "งานที่ทำ": {"en": "Work", "zh": "工作内容", "ja": "作業内容", "ko": "작업 내용"},
+  "ส่งมอบ · วัดผล": {"en": "Deliverables · measurement", "zh": "交付 · 衡量", "ja": "成果物・測定", "ko": "결과물 · 측정"},
+  "แผนงานเบื้องต้น ผลลัพธ์ขึ้นกับหลายปัจจัย ไม่ใช่การรับประกันอันดับ การถูกแนะนำ หรือจำนวนลูกค้า": {"en": "Preliminary plan. Results depend on many factors; this is not a guarantee of rankings, recommendations or number of customers", "zh": "初步计划。结果取决于多种因素，并非对排名、被推荐或客户数量的保证", "ja": "暫定の計画です。結果は多くの要因に左右され、順位・推薦・顧客数を保証するものではありません", "ko": "예비 계획입니다. 결과는 여러 요인에 따라 달라지며 순위, 추천 또는 고객 수를 보장하지 않습니다"},
+  "ตัวอย่างผลจากลูกค้าจริง: {name}": {"en": "Real customer example: {name}", "zh": "真实客户案例：{name}", "ja": "実際のお客様の例：{name}", "ko": "실제 고객 사례: {name}"},
+  "ตอนเริ่ม · ตรวจ {date}": {"en": "At start · checked {date}", "zh": "开始时 · 检查于 {date}", "ja": "開始時・{date} 確認", "ko": "시작 시 · {date} 확인"},
+  "ล่าสุด · ตรวจ {date}": {"en": "Latest · checked {date}", "zh": "最新 · 检查于 {date}", "ja": "最新・{date} 確認", "ko": "최신 · {date} 확인"},
+  "AI แนะนำใน {a} จาก {b} คำถาม": {"en": "AI recommended in {a} of {b} questions", "zh": "AI 在 {b} 个问题中推荐了 {a} 个", "ja": "{b} 問中 {a} 問で AI が推薦", "ko": "AI가 {b}개 질문 중 {a}개에서 추천"},
+  "คำถามที่ถาม AI": {"en": "Question asked to AI", "zh": "向 AI 提出的问题", "ja": "AI への質問", "ko": "AI에게 한 질문"},
+  "AI ที่แนะนำ (ครั้งล่าสุด)": {"en": "AI that recommended (latest)", "zh": "推荐的 AI（最新）", "ja": "推薦した AI（最新）", "ko": "추천한 AI (최신)"},
+  "ยังไม่แนะนำ": {"en": "Not yet recommended", "zh": "尚未推荐", "ja": "まだ推薦なし", "ko": "아직 추천 안 함"},
+  "ผลของลูกค้ารายหนึ่ง ณ วันที่ตรวจ ไม่ใช่การรับประกันผลสำหรับธุรกิจอื่น": {"en": "Results of one customer as of the check date; not a guarantee of results for other businesses", "zh": "某一客户截至检查日的结果，并非对其他企业结果的保证", "ja": "あるお客様の確認日時点の結果であり、他の事業への成果保証ではありません", "ko": "한 고객의 확인일 기준 결과이며 다른 사업의 결과를 보장하지 않습니다"},
+  "คำถามเป้าหมาย — รายงานทุกสัปดาห์ว่า AI แนะนำธุรกิจในคำถามเหล่านี้หรือไม่": {"en": "Target questions — reported every week on whether AI recommends the business for them", "zh": "目标问题 — 每周报告 AI 是否在这些问题中推荐该企业", "ja": "対象の質問 — これらの質問で AI がビジネスを薦めているかを毎週報告", "ko": "목표 질문 — 이 질문들에서 AI가 사업체를 추천하는지 매주 보고"}
 }

@@ -572,7 +572,8 @@ def lead_rows(p) -> list:
                     "status": _get(l, "agent_status") or "new", "at": (l["created_at"] or "")[:10],
                     "stage": stage, "stage_label": stage_label, "follow_at": _get(l, "agent_follow_at"),
                     "quote": ({"id": q["id"], "number": q["number"], "status": q["status"], "first": q["first_total"],
-                               "url": f"{partners._base()}/q/{q['token']}", "pending": _get(q, "approval") == "pending"} if q is not None else None),
+                               "url": f"{partners._base()}/q/{q['token']}", "pending": _get(q, "approval") == "pending",
+                               "catalog": bool(_get(q, "catalog")), "plan": _plan_state(q)} if q is not None else None),
                     "has_email": bool(l["email"]),
                     "report": f"{partners._base()}/audit/{l['token']}" if l["token"] and l["audit_at"] else "",
                     "notes": [{"at": (e["created_at"] or "")[5:16].replace("T", " "), "text": e["note"]} for e in evs[:5]]})
@@ -637,6 +638,17 @@ def _quotes_of(lead_id: int) -> list:
 def open_quote(lead_id: int):
     from . import quotes as Q
     return next((q for q in _quotes_of(lead_id) if q["status"] in Q.OPEN), None)
+
+
+def _plan_state(q) -> str:
+    """แผน 12 เดือนของใบ: "" ไม่มี · draft · confirmed"""
+    raw = _get(q, "work_plan")
+    if not raw:
+        return ""
+    try:
+        return json.loads(raw).get("status") or "draft"
+    except (ValueError, TypeError):
+        return ""
 
 
 def deal_stage(lead, q=None) -> tuple[str, str]:

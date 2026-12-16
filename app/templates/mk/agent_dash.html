@@ -116,6 +116,17 @@
     </tbody></table>
   </div>
   {% endif %}
+  {% if cases %}
+  <div class="ag-box" id="cases">
+    <h2>หลักฐานจากลูกค้าจริง</h2>
+    <p class="mk-small mk-muted">สร้างจากผลถาม AI จริงในระบบ พร้อมวันที่ตรวจ · แชร์ลิงก์ได้ แต่ห้ามดัดแปลงตัวเลข และห้ามพูดเกินที่การ์ดเขียน · ผลของลูกค้ารายหนึ่ง ไม่ใช่การรับประกันผล</p>
+    {% for c in cases %}<div class="ag-row" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <b style="color:#fff">{{ c.title }}</b><span class="mk-small mk-muted">ตอนเริ่ม {{ c.first_hit }}/{{ c.first_n }} → ล่าสุด {{ c.last_hit }}/{{ c.last_n }} คำถามที่ AI แนะนำ (ตรวจ {{ c.last_at }})</span>
+      <a class="link" style="color:#ff8a6c" href="/case/{{ c.id }}" target="_blank" rel="noopener">เปิดการ์ด</a>
+      <button class="mk-btn mk-btn-ghost" type="button" onclick="navigator.clipboard.writeText(location.origin + '/case/{{ c.id }}');this.textContent='คัดลอกแล้ว ✓'">คัดลอกลิงก์</button>
+    </div>{% endfor %}
+  </div>
+  {% endif %}
   <div class="ag-box">
     <h2 id="leads">ดีลของคุณ</h2>
     <p class="mk-small mk-muted">คุณเป็นเจ้าของดีลตั้งแต่นัดคุยจนลูกค้าจ่าย · ใบเสนอราคาออกจากแคตตาล็อกของบริษัท (ราคาต่อภาษา ไม่รวม VAT: รายปี {{ "{:,}".format(qmenu.rates.year) }} · 2 งวด {{ "{:,}".format(qmenu.rates.half) }} · 4 งวด {{ "{:,}".format(qmenu.rates.quarter) }} บาท/เดือน) · ลูกค้าจ่ายผ่านลิงก์ของเจอ.AI เท่านั้น
@@ -131,6 +142,7 @@
           <span class="mk-small">ใบเสนอราคา <b style="color:#fff">{{ l.quote.number }}</b> · งวดแรก {{ "{:,}".format(l.quote.first) }} บาท</span>
           {% if not l.quote.pending and l.quote.status != 'draft' %}<a class="link" style="color:#ff8a6c" href="{{ l.quote.url }}" target="_blank" rel="noopener">เปิดหน้าใบเสนอราคา</a>
             <button class="mk-btn mk-btn-ghost" type="button" onclick="navigator.clipboard.writeText('{{ l.quote.url }}');this.textContent='คัดลอกแล้ว ✓'">คัดลอกลิงก์ส่ง LINE</button>{% endif %}
+          {% if l.quote.catalog %}<a class="mk-btn mk-btn-ghost" href="{{ base }}/quote/{{ l.quote.id }}/plan">{{ {"": "สร้างแผน 12 เดือน", "draft": "แผน 12 เดือน (ร่าง — ยังไม่ยืนยัน)", "confirmed": "แผน 12 เดือน ✓"}[l.quote.plan] }}</a>{% endif %}
           {% if l.quote.status in ('draft','sent','viewed') %}<form method="post" action="{{ base }}/quote/{{ l.quote.id }}/cancel" onsubmit="return confirm('ยกเลิกใบ {{ l.quote.number }}?')">{{ csrf_input(request) }}<button class="mk-btn mk-btn-ghost" type="submit">ยกเลิกใบนี้</button></form>{% endif %}
         </div>
         {% if not l.has_email and not l.quote.pending and l.quote.status in ('sent','viewed') %}<p class="mk-small" style="color:#ffb37a;margin:4px 0 0">ลีดนี้ไม่มีอีเมล ระบบส่งให้ไม่ได้ — คัดลอกลิงก์ส่งให้ลูกค้าทาง LINE เอง</p>{% endif %}
