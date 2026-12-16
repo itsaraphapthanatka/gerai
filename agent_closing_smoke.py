@@ -83,7 +83,7 @@ tomorrow = (dt.date.today() + dt.timedelta(days=30)).isoformat()
 yesterday = (dt.date.today() - dt.timedelta(days=1)).isoformat()
 assert C.add_promo("โปรเกิน", 50, tomorrow)[1] and C.add_promo("โปรย้อน", 10, yesterday)[1] and C.add_promo("x", 10, tomorrow)[1]
 html = owner.get("/admin/sales-agents").text
-assert "แคตตาล็อกราคาและโปร" in html and "agent_closing ปิดอยู่" in html
+assert "แคตตาล็อกราคาและโปร" in html and "ยังไม่ได้เปิดใช้" in html
 r = sales.post("/admin/sales-agents/promo-add", data={"csrf_token": csrf_of(sales.get("/admin/sales-agents").text), "label": "โปรแอบ", "pct": "10", "ends_on": tomorrow})
 assert not C.list_promos()                                                   # ฝ่ายขายเปิดโปรไม่ได้
 owner.post("/admin/sales-agents/promo-add", data={"csrf_token": csrf_of(html), "label": "โปรเปิดตัว", "pct": "10", "ends_on": tomorrow, "cycles": ["year"]})

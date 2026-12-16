@@ -224,11 +224,13 @@ def run_reminders(today: dt.date | None = None) -> dict:
     """รอบรายวัน: แจ้งตัวแทนเมื่อถึงรอบติดตาม (ครั้งเดียวต่อรอบ) · ลีดรอจังหวะที่ถึงวันกลับมาคุย"""
     from . import agents as A
     res = {"follow": 0, "nurture": 0}
+    from . import agent_rollout
+    agent_rollout.tick("agent_daily_last")
     if not A.closing_on():
         return res
     today = today or dt.date.today()
     for p in A.list_agents():
-        if p["status"] != "active":
+        if p["status"] != "active" or not A.closing_for(p):
             continue
         for lead in _leads_of(p["id"]):
             q = A.open_quote(lead["id"])
@@ -265,7 +267,7 @@ def on_viewed(q) -> None:
     """ลูกค้าเปิดดูข้อเสนอครั้งแรก → แจ้งตัวแทนเจ้าของดีล (จังหวะดีที่จะทักไป)"""
     from . import agents as A
     aid = q["agent_id"] if "agent_id" in q.keys() else None
-    if not aid or not A.closing_on():
+    if not aid or not A.closing_for(aid):
         return
     p = db.get_partner(aid)
     lead = db.get_lead(q["lead_id"])

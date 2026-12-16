@@ -177,7 +177,7 @@ def _new(lead_id: int, p, **f) -> int:
 def _mine(p, lead_id: int):
     from . import agents as A
     lead = db.get_lead(lead_id)
-    if not A.closing_on() or not lead or lead["partner_id"] != p["id"]:
+    if not A.closing_for(p) or not lead or lead["partner_id"] != p["id"]:
         return None, "ไม่พบดีลนี้"
     if lead["unsub_at"] or lead["status"] == "unsubscribed":
         return None, "ลูกค้าขอไม่รับการติดต่อแล้ว นัดไม่ได้"
@@ -274,7 +274,7 @@ def page_state(m) -> tuple[object, object, str]:
     """(ลีด, ตัวแทน, เหตุผลที่ลิงก์ใช้ไม่ได้)"""
     from . import agents as A
     lead, p = db.get_lead(m["lead_id"]), db.get_partner(m["partner_id"])
-    if (not A.closing_on() or not lead or not p or p["status"] != "active" or lead["partner_id"] != p["id"] or lead["unsub_at"]
+    if (not lead or not p or not A.closing_for(p) or p["status"] != "active" or lead["partner_id"] != p["id"] or lead["unsub_at"]
             or lead["status"] == "unsubscribed" or m["status"] not in ACTIVE):
         return lead, p, "closed"
     if m["status"] == "confirmed" and (AP.parse(m["slot_start"]) or AP.now()) <= AP.now():
@@ -492,6 +492,8 @@ def run_reminders(at: dt.datetime | None = None) -> dict:
     """เรียกถี่ได้ (ทุก 1–15 นาที): เตือนก่อน 24 ชม./1 ชม. ทั้งสองฝ่าย · เลยเวลาแล้วเตือนตัวแทนบันทึกผล · จองใกล้กว่าช่วงเตือน = ข้ามช่วงนั้น"""
     from . import agents as A
     res = {"h24": 0, "h1": 0, "after": 0}
+    from . import agent_rollout
+    agent_rollout.tick("agent_meet_last")
     if not A.closing_on():
         return res
     at = at or AP.now()

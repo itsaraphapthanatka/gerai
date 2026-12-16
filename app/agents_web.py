@@ -240,16 +240,16 @@ def _dash_ctx(p) -> dict:
     is_lead = bool(A._get(p, "is_team_lead"))
     from . import leads as L, partners
     return {"p": p, "name": A.name_of(p), "page_url": A.page_url(p) if p["slug"] else "", "live": A.live(p), "gate": A.gate_passed(p["id"]),
-            "leads": A.lead_rows(p), "lead_status": A.lead_statuses(), "closing": A.closing_on(),
-            "qmenu": A.quote_menu() if A.closing_on() else None, "certified": A.certified(p["id"]), "lost_reasons": A.LOST_REASONS,
-            "approvals": A.pending_approvals(p) if (is_lead and A.closing_on()) else [],
-            "cases": _published_cases() if A.closing_on() else [],
-            "my_help": _AD().my_help(p["id"]) if A.closing_on() else [], "help_kinds": _AD().HELP_KINDS,
-            **(_meet_ctx(p) if A.closing_on() else {}),
+            "leads": A.lead_rows(p), "lead_status": A.lead_statuses(p), "closing": A.closing_for(p),
+            "qmenu": A.quote_menu() if A.closing_for(p) else None, "certified": A.certified(p["id"]), "lost_reasons": A.LOST_REASONS,
+            "approvals": A.pending_approvals(p) if (is_lead and A.closing_for(p)) else [],
+            "cases": _published_cases() if A.closing_for(p) else [],
+            "my_help": _AD().my_help(p["id"]) if A.closing_for(p) else [], "help_kinds": _AD().HELP_KINDS,
+            **(_meet_ctx(p) if A.closing_for(p) else {}),
             "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50), "threads": A.agent_threads(p),
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
-            "course": A.course_view(p["id"]), "templates": A.TEMPLATES, "industries": A.INDUSTRIES, "photo_ai_on": A.photo_ai_on(), "line": A.line_info(p), "contract": A.contract(), "contract_ok": bool(A.contract_accepted(p["id"])), "payout": A.payout_view(p), "banks": A.BANKS, "photo_daily": A.photo_daily(),
+            "course": A.course_view(p["id"]), "templates": A.TEMPLATES, "industries": A.INDUSTRIES, "photo_ai_on": A.photo_ai_on(), "line": A.line_info(p), "contract": A.contract(p), "contract_ok": bool(A.contract_accepted(p["id"])), "payout": A.payout_view(p), "banks": A.BANKS, "photo_daily": A.photo_daily(),
             "my_inds": (A._get(p, "industries") or "").split(","), "s": A.settings(), "audit_url": f"/audit?src=agent&ref={p['code']}" if p["code"] else ""}
 
 
@@ -279,7 +279,7 @@ def agent_lead(request: Request, token: str, lead_id: int, status: str = Form(""
                follow_at: str = Form(""), reason: str = Form("")):
     _need(request)
     p = _agent(request, token)
-    if A.closing_on():
+    if A.closing_for(p):
         return _go(f"/agent/{token}#lead{lead_id}", A.set_deal(p, lead_id, status, note, follow_at, reason))
     return _go(f"/agent/{token}#leads", A.update_lead(p, lead_id, status, note))
 
@@ -310,7 +310,7 @@ def agent_call(request: Request, token: str, lead_id: int, notice: str = ""):
     """ขั้น ③ — แบบฟอร์มหลังคุย 5 ช่อง → แนะนำภาษา/รอบจ่าย + ร่างสรุปการคุย"""
     _need(request)
     p = _agent(request, token)
-    if not A.closing_on():
+    if not A.closing_for(p):
         _404()
     lead = db.get_lead(lead_id)
     if not lead or lead["partner_id"] != p["id"]:
@@ -333,7 +333,7 @@ def agent_call_save(request: Request, token: str, lead_id: int, goal: str = Form
                     budget: str = Form(""), concerns: str = Form(""), summary: str | None = Form(None), share: str = Form("")):
     _need(request)
     p = _agent(request, token)
-    if not A.closing_on():
+    if not A.closing_for(p):
         _404()
     form = {"goal": goal, "langs": langs, "decider": decider, "budget": budget, "concerns": concerns, "summary": summary, "share": share == "1"}
     call, note = _AD().save_call(p, lead_id, form, f"agent:{A.name_of(p)}")
@@ -349,7 +349,7 @@ def agent_call_save(request: Request, token: str, lead_id: int, goal: str = Form
 def agent_followed(request: Request, token: str, lead_id: int, qid: int = Form(0), step: int = Form(0), note: str = Form("")):
     _need(request)
     p = _agent(request, token)
-    if not A.closing_on():
+    if not A.closing_for(p):
         _404()
     return _go(f"/agent/{token}#lead{lead_id}", _AD().mark_followed(p, lead_id, qid, step, note))
 
@@ -360,7 +360,7 @@ def agent_close_deal(request: Request, token: str, lead_id: int, qid: int = Form
     """ลูกค้ายังไม่พร้อม/ไม่เอา → ยกเลิกใบที่เปิดอยู่ + ตั้งสถานะในครั้งเดียว"""
     _need(request)
     p = _agent(request, token)
-    if not A.closing_on():
+    if not A.closing_for(p):
         _404()
     return _go(f"/agent/{token}#lead{lead_id}", _AD().close_deal(p, lead_id, qid, status, follow_at, reason, note))
 
@@ -369,7 +369,7 @@ def agent_close_deal(request: Request, token: str, lead_id: int, qid: int = Form
 def agent_help(request: Request, token: str, kind: str = Form(""), body: str = Form(""), lead_id: int = Form(0)):
     _need(request)
     p = _agent(request, token)
-    if not A.closing_on():
+    if not A.closing_for(p):
         _404()
     return _go(f"/agent/{token}#help", _AD().ask_help(p, kind, body, lead_id))
 
@@ -385,7 +385,7 @@ def _meet_ctx(p) -> dict:
 def _closing_agent(request: Request, token: str):
     _need(request)
     p = _agent(request, token)
-    if not A.closing_on():
+    if not A.closing_for(p):
         _404()
     return p
 
@@ -546,7 +546,7 @@ def agent_plan(request: Request, token: str, qid: int, notice: str = ""):
     from . import sales_assets as SA, quotes as Q
     _need(request)
     p = _agent(request, token)
-    if not A.closing_on():
+    if not A.closing_for(p):
         _404()
     q, lead = _own_quote(p, qid)
     return _render(request, "mk/agent_plan.html", {"p": p, "q": dict(q), "lead_site": lead["site_url"], "plan": SA.get_plan(q),
@@ -560,7 +560,7 @@ async def agent_plan_save(request: Request, token: str, qid: int):
     from . import sales_assets as SA
     _need(request)
     p = _agent(request, token)
-    if not A.closing_on():
+    if not A.closing_for(p):
         _404()
     q, lead = _own_quote(p, qid)
     form = await request.form()
@@ -651,12 +651,12 @@ def agent_academy(request: Request, token: str, notice: str = ""):
 def agent_lesson(request: Request, token: str, lid: int, notice: str = ""):
     _need(request)
     p = _agent(request, token)
-    l = A.lesson(lid)
+    l = A.lesson(lid, p=p)
     if not l or not l["published"]:
         _404()
     pr = A.progress(p["id"]).get(lid)
     wrong = {int(x) for x in request.query_params.get("wrong", "").split(",") if x.isdigit()}
-    ls = [x for x in A.lessons()]
+    ls = A.lessons(p=p)
     idx = next((i for i, x in enumerate(ls) if x["id"] == lid), -1)
     nxt = ls[idx + 1] if 0 <= idx < len(ls) - 1 else None
     return _render(request, "mk/agent_lesson.html", {"p": p, "l": l, "quiz": A.quiz_of(l), "embed": A.embed_url(l["video_url"]),
@@ -669,8 +669,8 @@ def agent_lesson(request: Request, token: str, lid: int, notice: str = ""):
 def agent_video(request: Request, token: str, lid: int):
     """วิดีโอบทเรียนจากไฟล์ของเราเอง (รองรับ Range ให้กรอวิดีโอได้) · ดูได้เฉพาะตัวแทนเจ้าของลิงก์ที่เข้าสู่ระบบ"""
     _need(request)
-    _agent(request, token)
-    l = A.lesson(lid)
+    p = _agent(request, token)
+    l = A.lesson(lid, p=p)
     f = A.video_file(l) if l and l["published"] else None
     if not f:
         _404()
@@ -682,7 +682,7 @@ async def agent_lesson_submit(request: Request, token: str, lid: int):
     _need(request)
     p = _agent(request, token)
     form = await request.form()
-    l = A.lesson(lid)
+    l = A.lesson(lid, p=p)
     n = len(A.quiz_of(l)) if l else 0
     answers = []
     for i in range(n):
@@ -709,7 +709,7 @@ def agent_exam(request: Request, token: str, notice: str = ""):
     p = _agent(request, token)
     return _render(request, "mk/agent_exam.html", {"p": p, "gate": A.gate_passed(p["id"]), "cur": A.exam_current(p["id"]),
                                                    "history": A.exam_history(p["id"]), "course": A.course_view(p["id"]),
-                                                   "rubric": A.exam_rubric(), "rubric_of": A.exam_rubric, "closing": A.closing_on(), "critical": A.EXAM_CRITICAL, "pass_mark": A.EXAM_PASS,
+                                                   "rubric": A.exam_rubric(p=p), "rubric_of": A.exam_rubric, "closing": A.closing_for(p), "critical": A.EXAM_CRITICAL, "pass_mark": A.EXAM_PASS,
                                                    "scenarios": A.EXAM_SCENARIOS, "min_turns": A.EXAM_MIN_TURNS, "max_turns": A.EXAM_MAX_TURNS,
                                                    "notice": notice})
 
@@ -810,9 +810,15 @@ def _agents_page(request: Request, notice: str = "", login_link: dict | None = N
     return _render(request, "admin_sales_agents.html", {"rows": rows, "reviews": A.pending_reviews(), "s": A.settings(), "notice": notice,
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
                                                         "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
-                                                        "login_link": login_link, "contract": A.contract(), "closing": A.closing_on(),
+                                                        "login_link": login_link, "contract": A.contract(), "contract_closing": A.contract(closing=True), "closing": A.closing_on(), "rollout": _rollout(request),
                                                         "promos": _promos(), "cat_cycles": _cat_cycles(), **_case_ctx(request), "help_rows": _help_rows(request),
                                                         "contract_count": sum(1 for r in rows if r["contract"])})
+
+
+def _rollout(request: Request) -> dict | None:
+    from . import agent_rollout as RO, staff
+    from .main import _staff_row
+    return RO.view() if staff.is_owner(_staff_row(request)) else None
 
 
 def _promos() -> list[dict]:
@@ -907,7 +913,7 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
                         label: str = Form(""), pct: str = Form(""), ends_on: str = Form(""), starts_on: str = Form(""),
                         cycles: list[str] = Form([]), promo_id: int = Form(0), brand_id: int = Form(0), case_id: str = Form(""),
                         consent: str = Form(""), consent_note: str = Form(""), claim: str = Form(""), claim_ok: str = Form(""),
-                        on_quote: str = Form(""), help_id: int = Form(0), answer: str = Form("")):
+                        on_quote: str = Form(""), help_id: int = Form(0), answer: str = Form(""), mode: str = Form(""), force: str = Form(""), edition: str = Form("")):
     _need(request)
     who = _admin(request)
     from . import partners
@@ -944,7 +950,7 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
     elif action in ("gate-waive", "gate-require") and p:
         note = A.waive_gate(p["id"], action == "gate-waive", who, reason)
     elif action == "contract":
-        note = A.save_contract(text, required == "1", who)
+        note = A.save_contract(text, required == "1", who, closing=edition == "closing")
     elif action == "paid" and p:
         note = A.mark_paid(p["id"], who)
     elif action in ("promo-add", "promo-on", "promo-off"):           # โปรที่ตัวแทนเลือกได้ = ราคา → เจ้าของเท่านั้น
@@ -958,6 +964,14 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         else:
             catalog.set_promo_active(promo_id, action == "promo-on")
             note = "เปิดโปรอีกครั้งแล้ว" if action == "promo-on" else "ปิดโปรแล้ว (ใบที่ออกไปแล้วยังใช้ราคาเดิม)"
+    elif action in ("rollout", "pilot-on", "pilot-team", "pilot-off"):   # ใครปิดการขายเองได้ = เจ้าของเท่านั้น
+        from . import agent_rollout as RO, staff
+        from .main import _staff_row
+        if not staff.is_owner(_staff_row(request)):
+            return _go("/admin/sales-agents", "เลือกกลุ่มที่ปิดการขายเองได้เฉพาะเจ้าของ")
+        note = (RO.set_mode(mode, who, force == "1") if action == "rollout" else
+                RO.remove(p, who) if action == "pilot-off" else RO.add(p, who, team=action == "pilot-team"))
+        return _go("/admin/sales-agents#rollout", note)
     elif action == "help-answer":
         from . import agent_deals as AD
         return _go("/admin/sales-agents#help", AD.answer_help(help_id, answer, who))

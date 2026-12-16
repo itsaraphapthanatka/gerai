@@ -55,7 +55,7 @@ def on_paid(qid: int) -> None:
         return
     lead = db.get_lead(q["lead_id"])
     p = _agent_of(lead)
-    if not p:
+    if not p or not A.closing_for(p):
         return
     _put(q, {"asked_at": db.now()})
     A._notify_agent(p, f"🎉 {lead['domain']} จ่ายแล้ว (ใบ {q['number']}) — กรอกใบส่งต่อให้ทีมส่งมอบภายใน {DUE_HOURS} ชม. งานชิ้นแรกถึงลูกค้าภายใน {day7(q)}",

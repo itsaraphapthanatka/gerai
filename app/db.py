@@ -891,7 +891,7 @@ def init_db() -> None:
                          ("bio", "TEXT"), ("bio_pending", "TEXT"), ("bio_status", "TEXT"), ("template", "TEXT"), ("industries", "TEXT"),
                          ("photo_orig", "TEXT"), ("photo_ai", "TEXT"), ("photo_ai_status", "TEXT"),
                          ("gate_waived", "INTEGER DEFAULT 0"), ("line_uid", "TEXT"), ("line_link_code", "TEXT"),
-                         ("payout_enc", "TEXT"), ("payout_at", "TEXT"), ("meet_json", "TEXT")):                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
+                         ("payout_enc", "TEXT"), ("payout_at", "TEXT"), ("meet_json", "TEXT"), ("closing_pilot", "INTEGER DEFAULT 0")):                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
             _ensure_column(c, "partners", col, ddl)
         _ensure_column(c, "sales_chats", "partner_id", "INTEGER")
         for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT"), ("agent_call_json", "TEXT"), ("agent_follow_json", "TEXT"), ("agent_prep_json", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล
@@ -2545,7 +2545,7 @@ def leads_with_arm(prefix: str):
 
 
 # ---------- ฝ่ายพันธมิตร ----------
-PARTNER_FIELDS = {"status", "kind", "name", "company", "email", "phone", "website", "domain", "clients", "code", "touches",
+PARTNER_FIELDS = {"closing_pilot", "status", "kind", "name", "company", "email", "phone", "website", "domain", "clients", "code", "touches",
                   "last_contacted_at", "replied_at", "applied_at", "activated_at", "payout", "notes", "source", "lang",
                   # ตัวแทนขาย (app/agents.py)
                   "team_lead_id", "is_team_lead", "slug", "invite_code", "display_name", "line_id", "photo", "photo_pending",

@@ -2,9 +2,10 @@
 {% block title %}ตัวแทนขาย — เจอ.AI{% endblock %}
 {% block content %}
 {% set inp = "padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:13px" %}
+{% macro rcheck(c) %}<div style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--border)"><b style="color:{{ {'bad': '#b91c1c', 'warn': '#92400e', 'ok': '#166534'}[c.state] }}">{{ {'bad': 'ต้องแก้', 'warn': 'ควรแก้', 'ok': 'พร้อม'}[c.state] }}</b><div><b>{{ c.label }}</b> <span class="muted">{{ c.detail }}</span>{% if c.href %} <a class="link" href="{{ c.href }}">ไปแก้</a>{% endif %}</div></div>{% endmacro %}
 <h1>ตัวแทนขาย (ฟรีแลนซ์)</h1>
 <p class="muted">ตัวแทนมีหน้า sale page ของตัวเอง ลีดผูกกับลิงก์แรก {{ s.lock_days }} วัน · ค่าคอมชั้น 1 {{ "%g"|format(s.agent_pct) }}% · ชั้น 2 หัวหน้าทีม {{ "%g"|format(s.override_pct) }}% ({{ "บริษัทจ่ายเพิ่ม" if s.override_mode == 'extra' else "หักจากชั้น 1" }}) จากยอดขายจริงเท่านั้น · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}% · หน้า sale page เปิดเมื่อผ่านบทบังคับในอคาเดมี่ · <a class="link" href="/admin/academy">จัดการอคาเดมี่และคลังสื่อ</a></p>
-{% if notice %}<div class="ok-banner" id="notice" role="status">{{ notice }}</div>
+{% if notice %}<div class="{{ 'err' if 'ไม่ได้' in notice or 'ติ๊กยืนยัน' in notice else 'ok-banner' }}" id="notice" role="status">{{ notice }}</div>
 <script>document.addEventListener('DOMContentLoaded',function(){var n=document.getElementById('notice'),t=location.hash.length>1&&document.getElementById(location.hash.slice(1)),h=t&&t.querySelector('h3');if(h){h.insertAdjacentElement('afterend',n);t.scrollIntoView();}});</script>{% endif %}
 {% if login_link %}<div class="card" style="margin:10px 0;border:2px solid var(--coral,#ff5530)">
   <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ออกใหม่ = ลิงก์เก่าที่ยังไม่ใช้ใช้ไม่ได้)
@@ -81,8 +82,32 @@
   </form>
 </div>
 
+{% if rollout %}{% set ro = rollout %}<div class="card" id="rollout" style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px;font-size:13.5px;margin-top:12px">
+  <div><h3 style="margin:0 0 4px">เปิดใช้ตัวแทนปิดการขายเอง</h3>
+  <p class="muted" style="margin:0">ตอนนี้: <b style="color:var(--text)">{{ ro.modes[ro.mode] }}</b>{% if ro.mode == 'pilot' %} ({{ ro.n_on }} คน){% endif %}{% if ro.by %} · เปลี่ยนล่าสุดโดย {{ ro.by }}{% endif %} · คนที่ไม่ได้อยู่ในกลุ่มใช้แบบเดิม คือขอใบเสนอราคาจากทีม</p></div>
+  {% if ro.env %}<p style="margin:0">สวิตช์ถูกตั้งจากเซิร์ฟเวอร์ เปลี่ยนจากหน้านี้ไม่ได้</p>{% else %}
+  <form method="post" action="/admin/sales-agents/rollout" style="display:flex;gap:8px 18px;flex-wrap:wrap;align-items:center">{{ csrf_input(request) }}
+    {% for k, v in ro.modes.items() %}<label style="display:flex;gap:6px;align-items:center;min-height:32px;margin:0"><input type="radio" name="mode" value="{{ k }}" {% if ro.mode == k %}checked{% endif %}> {{ v }}</label>{% endfor %}
+    <label class="muted" style="display:flex;gap:6px;align-items:center;min-height:32px;margin:0"><input type="checkbox" name="force" value="1"> ยืนยันแม้ยังมีรายการที่ต้องแก้หรือดีลค้าง</label>
+    <button class="btn sm" type="submit">บันทึกโหมด</button></form>{% endif %}
+
+  <div><h4 style="margin:0 0 6px">ความพร้อมของระบบ <span class="muted" style="font-weight:400">{% if ro.n_bad %}ต้องแก้ {{ ro.n_bad }} · {% endif %}{% if ro.n_warn %}ควรแก้ {{ ro.n_warn }} · {% endif %}พร้อม {{ ro.checks|length - ro.n_bad - ro.n_warn }}</span></h4>
+    {% for c in ro.checks if c.state == 'bad' %}{{ rcheck(c) }}{% endfor %}{% for c in ro.checks if c.state == 'warn' %}{{ rcheck(c) }}{% endfor %}{% for c in ro.checks if c.state == 'ok' %}{{ rcheck(c) }}{% endfor %}</div>
+
+  <div><h4 style="margin:0 0 6px">กลุ่มนำร่อง</h4>
+  {% if ro.rows %}<div style="overflow-x:auto" tabindex="0" role="region" aria-label="กลุ่มนำร่อง"><table class="tbl" style="width:100%;min-width:640px"><thead><tr><th>ตัวแทน</th><th>ความพร้อม</th><th>งานค้าง</th><th></th></tr></thead><tbody>
+  {% for r in ro.rows %}<tr><td><a class="link" href="/admin/sales-agents/{{ r.id }}">{{ r.name }}</a>{% if r.lead %}<div class="muted">หัวหน้าทีม</div>{% endif %}{% if r.on %}<div style="color:#166534;font-weight:600">อยู่ในกลุ่ม{% if r.paused %} (พักไว้){% endif %}</div>{% endif %}</td>
+    <td>{% set miss = r.checks|rejectattr('ok')|map(attribute='label')|list %}{% if miss %}ยังขาด: {{ miss|join(' · ') }}{% else %}พร้อม{% endif %}</td>
+    <td>{{ r.busy|join(' · ') or '—' }}</td>
+    <td><div style="display:flex;gap:4px;flex-wrap:wrap">
+      <form method="post" action="/admin/sales-agents/{{ 'pilot-off' if r.on else 'pilot-on' }}">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ r.id }}"><button class="btn ghost sm" type="submit">{{ "ถอดออก" if r.on else "เพิ่มเข้ากลุ่ม" }}</button></form>
+      {% if r.team_n %}<form method="post" action="/admin/sales-agents/pilot-team">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ r.id }}"><button class="btn ghost sm" type="submit">เพิ่มทั้งทีม (ลูกทีม {{ r.team_n }})</button></form>{% endif %}</div></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted" style="margin:0">ยังไม่มีตัวแทนที่เปิดใช้งาน</p>{% endif %}
+  <p class="muted" style="margin:6px 0 0">ยังไม่มีใบรับรองก็เพิ่มได้ แต่หัวหน้าทีมในกลุ่มหรือทีมเจอ.AI ต้องอนุมัติใบเสนอราคาก่อนส่ง · ถอดคนที่มีงานค้างไม่ได้</p></div>
+</div>{% endif %}
+
 <div class="card" style="margin-top:12px;font-size:13px" id="promos">
-  <h3 style="margin:0 0 4px">แคตตาล็อกราคาและโปร (ตัวแทนปิดการขายเอง){% if not closing %} <span class="muted">— flag agent_closing ปิดอยู่</span>{% endif %}</h3>
+  <h3 style="margin:0 0 4px">แคตตาล็อกราคาและโปร (ตัวแทนปิดการขายเอง){% if not closing %} <span class="muted">— ยังไม่ได้เปิดใช้</span>{% endif %}</h3>
   <p class="muted" style="margin:0 0 8px">ราคาต่อ 1 ภาษา ไม่รวม VAT: {% for k, v in cat_cycles.items() %}{{ v }}{% if not loop.last %} · {% endif %}{% endfor %} · ตัวแทนเลือกได้แค่รอบจ่าย ภาษา และโปรที่เปิดอยู่ด้านล่าง</p>
   {% if promos %}<table class="tbl" style="width:100%;margin-bottom:10px"><thead><tr><th>โปร</th><th>ลด</th><th>รอบจ่าย</th><th>ช่วงเวลา</th><th>สถานะ</th><th></th></tr></thead><tbody>
     {% for r in promos %}<tr><td>{{ r.p.label }}</td><td>{{ '%g'|format(r.p.pct) }}%</td><td>{{ r.cycles }}</td><td>{{ r.p.starts_on or 'ตอนนี้' }} – {{ r.p.ends_on }}</td>
@@ -146,6 +171,14 @@
   <label><input type="checkbox" name="required" value="1" {% if contract.required %}checked{% endif %}> บังคับยอมรับก่อนหน้า sale page เปิด (หน้าของคนที่ยังไม่ยอมรับจะปิดทันที)</label>
   <div><button class="btn ghost sm" type="submit">บันทึกสัญญา</button></div>
 </form>
+
+{% if rollout and (rollout.mode == 'pilot' or contract_closing.closing or (rollout.mode == 'all' and not contract.draft)) %}<form class="card" id="contract-closing" method="post" action="/admin/sales-agents/contract" style="display:grid;gap:8px;font-size:13px;margin-top:12px">
+  {{ csrf_input(request) }}<input type="hidden" name="edition" value="closing"><h3 style="margin:0">สัญญาตัวแทน ฉบับปิดการขายเอง{% if contract_closing.closing %} — ฉบับที่ {{ contract_closing.version }}{% else %} <span class="muted">(ยังไม่ได้บันทึกแยก)</span>{% endif %}</h3>
+  <p class="muted" style="margin:0">ใช้เฉพาะตัวแทนที่ปิดการขายเอง{% if not contract_closing.closing %} · ตรวจข้อ 2 (ส่งใบเสนอราคาเอง) และข้อ 5 (ค่าคอมตามงวด) ก่อนบันทึก{% endif %} · แก้แล้วคนกลุ่มนี้ต้องกดยอมรับใหม่</p>
+  <textarea name="text" rows="10" aria-label="ข้อความสัญญาฉบับปิดการขายเอง" style="{{ inp }};width:100%">{{ contract_closing.text }}</textarea>
+  <label><input type="checkbox" name="required" value="1" {% if contract_closing.required %}checked{% endif %}> บังคับยอมรับก่อนขาย (ใช้ร่วมกันทั้งสองฉบับ)</label>
+  <div><button class="btn ghost sm" type="submit">บันทึกสัญญาฉบับปิดการขายเอง</button></div>
+</form>{% endif %}
 
 <h2 style="margin-top:20px">รายการค่าคอมล่าสุด</h2>
 {% if can(request, "partners.payouts", "edit") %}<form method="get" action="/admin/sales-agents/pnd3.csv" style="display:flex;gap:6px;align-items:center;margin:6px 0 10px">

@@ -130,46 +130,59 @@ def _closing_draft() -> str:
         "งวดที่ไม่ได้ชำระไม่มีค่านายหน้า ค่านายหน้าจากการต่ออายุสัญญาของลูกค้าตกลงแยกต่างหาก")
 
 
-def contract() -> dict:
+def contract(p=None, closing: bool | None = None) -> dict:
     """สัญญาฉบับปัจจุบัน · required = บังคับยอมรับก่อนหน้าขายเปิด (ปิดไว้จนกว่าทนายตรวจข้อความเสร็จ)
+    · p = ฉบับของตัวแทนคนนี้ (คนที่ปิดการขายเองใช้ฉบับปิดการขายเองถ้าบันทึกไว้ ไม่งั้นใช้ฉบับปกติ)
     · ยังไม่เคยบันทึกข้อความเอง + เปิด agent_closing = ร่างฉบับ 2 (ข้อ 2 ส่งใบเสนอราคาเอง · ข้อ 5 ค่าคอมตามงวด)"""
-    saved = db.get_setting("agent_contract_text")
-    if saved:
+    closing = closing_for(p) if closing is None else closing
+    saved, csaved = db.get_setting("agent_contract_text"), db.get_setting("agent_contract_closing_text")
+    if closing and csaved:
+        text, version = csaved, int(db.get_setting("agent_contract_closing_version") or CONTRACT_CLOSING_V)
+    elif saved:
         text, version = saved, int(db.get_setting("agent_contract_version") or 1)
-    elif closing_on():
+    elif closing:
         text, version = _closing_draft(), CONTRACT_CLOSING_V
     else:
         text, version = CONTRACT_DRAFT, 1
-    return {"text": text, "version": version,
-            "required": db.get_setting("agent_contract_required") == "1", "draft": not db.get_setting("agent_contract_text"),
+    return {"text": text, "version": version, "closing": bool(closing and csaved),          # closing = มีฉบับปิดการขายเองที่บันทึกไว้แยก
+            "required": db.get_setting("agent_contract_required") == "1", "draft": not (saved or (closing and csaved)),
             "sha": hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
 
-def save_contract(text: str, required: bool, who: str) -> str:
+def _next_contract_version() -> int:
+    """เลขฉบับใช้ร่วมกันทั้งสองแบบ ไม่ซ้ำกับฉบับที่มีคนยอมรับไปแล้ว (หลักฐานอ้างด้วยเลขฉบับ)"""
+    with db.get_conn() as c:
+        top = c.execute("SELECT MAX(version) AS v FROM agent_contract_accepts").fetchone()["v"] or 0
+    return 1 + max(int(top), contract()["version"], *[int(db.get_setting(k) or 0) for k in ("agent_contract_version", "agent_contract_closing_version")])
+
+
+def save_contract(text: str, required: bool, who: str, closing: bool = False) -> str:
     """แก้ข้อความ = ขึ้นฉบับใหม่ (ทุกคนต้องยอมรับใหม่) · เปลี่ยนแค่ตัวเลือกบังคับ = ฉบับเดิม"""
     text = (text or "").replace("\r\n", "\n").strip()
-    cur = contract()
+    cur = contract(closing=True) if closing else contract()
+    closing = closing or cur["closing"]                             # เปิดให้ทุกคน + มีฉบับปิดการขายเอง = ฉบับที่ใช้จริงคือฉบับนั้น
     msg = []
-    if text and text != cur["text"]:
+    if text and (text != cur["text"] or (closing and not cur["closing"])):
         if len(text) < 200:
             return "ข้อความสัญญาสั้นเกินไป"
-        db.set_setting("agent_contract_text", text[:20000])
-        db.set_setting("agent_contract_version", str(cur["version"] + 1))
-        msg.append(f"บันทึกสัญญาฉบับที่ {cur['version'] + 1} แล้ว — ตัวแทนทุกคนต้องยอมรับฉบับใหม่")
+        k, v = "agent_contract_closing" if closing else "agent_contract", _next_contract_version()
+        db.set_setting(k + "_text", text[:20000])
+        db.set_setting(k + "_version", str(v))
+        msg.append(f"บันทึกสัญญา{'ฉบับปิดการขายเอง ' if closing else ''}ฉบับที่ {v} แล้ว — {'ตัวแทนที่ปิดการขายเอง' if closing else 'ตัวแทนทุกคน'}ต้องยอมรับฉบับใหม่")
     db.set_setting("agent_contract_required", "1" if required else "0")
     msg.append("บังคับยอมรับก่อนหน้าขายเปิด" if required else "ยังไม่บังคับ (แสดงให้ยอมรับได้)")
     return " · ".join(msg) + f" ({who})"
 
 
 def contract_accepted(pid: int, version: int | None = None) -> dict | None:
-    v = version or contract()["version"]
+    v = version or contract(db.get_partner(pid))["version"]
     with db.get_conn() as c:
         return c.execute(db.q("SELECT * FROM agent_contract_accepts WHERE partner_id=? AND version=?"), (pid, v)).fetchone()
 
 
 def accept_contract(pid: int, ip: str = "", ua: str = "") -> str:
     from . import partners
-    cur = contract()
+    cur = contract(db.get_partner(pid))
     if contract_accepted(pid, cur["version"]):
         return "ยอมรับสัญญาฉบับนี้ไว้แล้ว"
     with db.get_conn() as c:
@@ -520,7 +533,7 @@ def pending_reviews() -> list:
 def live(p) -> bool:
     """หน้าเปิดให้ลูกค้าเห็นได้: ตัวแทนที่อนุมัติแล้ว + ผ่านบทบังคับในอคาเดมี่ (หรือผู้ดูแลยกเว้นให้)"""
     return (is_agent(p) and p["status"] == "active" and (bool(_get(p, "gate_waived")) or gate_passed(p["id"]))
-            and (not contract()["required"] or bool(contract_accepted(p["id"]))))
+            and (not contract(p)["required"] or bool(contract_accepted(p["id"]))))
 
 
 def waive_gate(pid: int, on: bool, who: str, reason: str = "") -> str:
@@ -565,13 +578,13 @@ def lead_rows(p) -> list:
     """ลีดของตัวแทน + สถานะที่ตัวแทนอัปเดต + โน้ตล่าสุด + ลิงก์ผลตรวจ (ไว้อธิบายลูกค้า)"""
     from . import leads as L, partners, agent_deals as AD, agent_meet as AM, agent_handoff as AH
     out = []
-    closing = closing_on()
+    closing = closing_for(p)
     for l in own_leads(p):
         evs = [e for e in db.list_lead_events(l["id"], 30) if e["kind"] in ("agent_note", "agent_status", "agent_quote", "agent_follow", "agent_meet", "agent_handoff")]
         q = open_quote(l["id"]) or next((x for x in db.list_quotes(l["id"]) if x["status"] == "paid"), None)
         stage, stage_label = deal_stage(l, q)
         out.append({"id": l["id"], "domain": l["domain"], "team_status": L.STATUS_LABEL.get(l["status"], l["status"]),
-                    "status": _get(l, "agent_status") or "new", "at": (l["created_at"] or "")[:10],
+                    "status": (lambda st: st if closing else DEAL_TO_LEGACY.get(st, st))(_get(l, "agent_status") or "new"), "at": (l["created_at"] or "")[:10],
                     "stage": stage, "stage_label": stage_label, "follow_at": _get(l, "agent_follow_at"),
                     "quote": ({"id": q["id"], "number": q["number"], "status": q["status"], "first": q["first_total"],
                                "url": f"{partners._base()}/q/{q['token']}", "pending": _get(q, "approval") == "pending",
@@ -621,6 +634,7 @@ LOST_REASONS = {"price": "แพง", "not_ready": "ยังไม่พร้�
 QUOTE_STAGE = {"pending": "รออนุมัติข้อเสนอ", "draft": "ร่าง", "sent": "ส่งข้อเสนอแล้ว", "viewed": "ลูกค้าเปิดดูข้อเสนอแล้ว",
                "accepted": "ตกลงแล้ว รอจ่าย", "claimed": "แจ้งจ่ายแล้ว รอบัญชียืนยัน", "paid": "ปิดได้ ✓"}
 LEGACY_TO_DEAL = {"quote": "met", "not_interested": "lost"}
+DEAL_TO_LEGACY = {"met": "meeting", "nurture": "contacted", "lost": "not_interested"}      # ออกจากกลุ่มปิดการขายเองแล้ว
 
 
 def closing_on() -> bool:
@@ -628,8 +642,23 @@ def closing_on() -> bool:
     return flags.enabled(FLAG) and flags.enabled(CLOSING_FLAG)
 
 
-def lead_statuses() -> dict:
-    return DEAL_STATUS if closing_on() else AGENT_LEAD_STATUS
+def closing_scope() -> str:
+    """all = ทุกคน (ค่าเริ่มต้นเดิม) · pilot = เฉพาะตัวแทนที่เจ้าของเลือก (app/agent_rollout.py)"""
+    return "pilot" if db.get_setting("agent_closing_scope") == "pilot" else "all"
+
+
+def closing_for(p=None) -> bool:
+    """ตัวแทนคนนี้ปิดการขายเองได้ไหม · p = แถวตัวแทน หรือ id · None = ถามแบบไม่ผูกคน (จริงเมื่อเปิดให้ทุกคน)"""
+    if not closing_on():
+        return False
+    if closing_scope() == "all":
+        return True
+    p = db.get_partner(p) if isinstance(p, int) else p
+    return bool(p) and bool(_get(p, "closing_pilot"))
+
+
+def lead_statuses(p=None) -> dict:
+    return DEAL_STATUS if closing_for(p) else AGENT_LEAD_STATUS
 
 
 def certified(pid: int) -> bool:
@@ -666,8 +695,9 @@ def deal_stage(lead, q=None) -> tuple[str, str]:
         if key in QUOTE_STAGE:
             return key, QUOTE_STAGE[key]
     st = _get(lead, "agent_status") or "new"
-    st = LEGACY_TO_DEAL.get(st, st) if closing_on() else st
-    return st, lead_statuses().get(st, st)
+    closing = closing_for(_get(lead, "partner_id"))
+    st = (LEGACY_TO_DEAL if closing else DEAL_TO_LEGACY).get(st, st)
+    return st, (DEAL_STATUS if closing else AGENT_LEAD_STATUS).get(st, st)
 
 
 def quote_menu() -> dict:
@@ -678,13 +708,13 @@ def quote_menu() -> dict:
 
 def _approver(p):
     tl = db.get_partner(_get(p, "team_lead_id")) if _get(p, "team_lead_id") else None
-    return tl if (tl is not None and is_agent(tl) and tl["status"] == "active" and tl["id"] != p["id"]) else None
+    return tl if (tl is not None and is_agent(tl) and tl["status"] == "active" and tl["id"] != p["id"] and closing_for(tl)) else None     # หัวหน้านอกกลุ่ม = ทีมเจอ.AI อนุมัติ
 
 
 def make_quote(p, lead_id: int, cycle: str, langs, promo_id=None) -> tuple[dict | None, str]:
     """ตัวแทนออกใบเสนอราคาจากแคตตาล็อก (ราคาล็อก) · ได้ใบรับรองแล้ว = ส่งลูกค้าทันที · ยังไม่ได้ = รอหัวหน้าทีม (ไม่มีหัวหน้า = ผู้ดูแล) อนุมัติ"""
     from . import catalog as C, pipeline
-    if not closing_on():
+    if not closing_for(p):
         return None, "ยังไม่เปิดให้ตัวแทนส่งใบเสนอราคาเอง"
     if not live(p):
         return None, "ต้องผ่านตอนที่ 7 และยอมรับสัญญาตัวแทนก่อน"
@@ -842,6 +872,10 @@ def transfer_lead(lead_id: int, to_pid: int | None, reason: str, who: str) -> st
     if to is not None and (not is_agent(to) or to["status"] != "active"):
         return "โอนได้เฉพาะตัวแทนที่ใช้งานอยู่"
     old = db.get_partner(lead["partner_id"]) if lead["partner_id"] else None
+    if to is not None and not closing_for(to) and closing_for(old):
+        q = open_quote(lead_id)
+        if q is not None and _get(q, "agent_id"):
+            return f"ดีลนี้มีใบเสนอราคา {q['number']} ที่ตัวแทนออกเองค้างอยู่ — โอนให้คนที่ปิดการขายเองได้ หรือโอนให้ทีมขายภายใน"
     if closing_on() and (to is None or old is None or to["id"] != old["id"]):
         from . import agent_meet
         agent_meet.on_deal_closed(lead_id, "เปลี่ยนตัวแทนที่ดูแล")          # นัดอยู่ในปฏิทินของตัวแทนเดิม
@@ -860,13 +894,13 @@ def _receipts(lead_ids: list[int]) -> float:
 def team_summary(p) -> list[dict]:
     """มุมมองหัวหน้าทีม: ตัวเลขของลูกทีมแต่ละคน · ไม่มีชื่อเว็บ เบอร์ อีเมลลูกค้า"""
     from . import agent_handoff as AH
-    out, closing = [], closing_on()
+    out = []
     for m in members(p):
         ls = own_leads(m)
         ln = lines(m["id"], level=1)
         out.append({"name": name_of(m), "status": m["status"], "leads": len(ls), "won": sum(1 for l in ls if l["status"] == "won"),
                     "sales": _receipts([l["id"] for l in ls]), "commission": round(sum(x["amount"] for x in ln if x["status"] != "void"), 2),
-                    "gate": gate_passed(m["id"]), "chats": chat_count(m["id"]), "kpi": AH.metrics(m) if closing else None})
+                    "gate": gate_passed(m["id"]), "chats": chat_count(m["id"]), "kpi": AH.metrics(m) if closing_for(m) else None})
     return out
 
 
@@ -1390,10 +1424,10 @@ def _closing_eps() -> dict:
     return {e["ep"]: (b, e) for b in episodes() for e in _closing_file()["episodes"] if e["ep"] == b["ep"]}
 
 
-def closing_view(l):
+def closing_view(l, p=None, closing: bool | None = None):
     """flag agent_closing เปิด → บทที่ยังเป็นเนื้อหาตั้งต้นแสดงฉบับ "ตัวแทนปิดเอง" (ชื่อ · สรุป · ข้อสอบ) + clips = ช่วงวิดีโอที่ยังพูดแบบเดิม
     ฐานข้อมูลไม่เปลี่ยน ปิด flag = กลับเป็นเดิม · ส่วนที่ผู้ดูแลแก้เองใช้ของผู้ดูแล"""
-    if not l or l["module"] not in _closing_eps() or not closing_on():
+    if not l or l["module"] not in _closing_eps() or not (closing_for(p) if closing is None else closing):
         return l
     base, e = _closing_eps()[l["module"]]
     d = dict(l)
@@ -1414,19 +1448,19 @@ def closing_view(l):
     return d
 
 
-def lessons(published_only: bool = True) -> list:
+def lessons(published_only: bool = True, p=None, closing: bool | None = None) -> list:
     """published_only = มุมตัวแทน (ได้ฉบับปิดการขายเองเมื่อเปิด flag) · False = หน้าแก้ของผู้ดูแล (ข้อมูลดิบ)"""
     seed_academy()
     with db.get_conn() as c:
         sql = "SELECT * FROM academy_lessons" + (" WHERE published=1" if published_only else "") + " ORDER BY module, ord, id"
         rows = c.execute(db.q(sql)).fetchall()
-    return [closing_view(r) for r in rows] if published_only else rows
+    return [closing_view(r, p, closing) for r in rows] if published_only else rows
 
 
-def lesson(lid: int, raw: bool = False):
+def lesson(lid: int, raw: bool = False, p=None):
     with db.get_conn() as c:
         l = c.execute(db.q("SELECT * FROM academy_lessons WHERE id=?"), (lid,)).fetchone()
-    return l if raw else closing_view(l)
+    return l if raw else closing_view(l, p)
 
 
 def quiz_of(l) -> list:
@@ -1454,7 +1488,7 @@ def _set_progress(pid: int, lid: int, passed: bool, score: int | None) -> None:
 
 def submit_lesson(pid: int, lid: int, answers: list[int] | None = None) -> tuple[bool, int, int]:
     """บทไม่มีแบบทดสอบ = กดเรียนจบได้ · มีแบบทดสอบ = ต้องถูกทุกข้อ · คืน (ผ่าน, ถูก, ทั้งหมด)"""
-    l = lesson(lid)
+    l = lesson(lid, p=pid)
     if not l or not l["published"]:
         return False, 0, 0
     qz = quiz_of(l)
@@ -1475,7 +1509,7 @@ def gate_passed(pid: int) -> bool:
 
 
 def course_view(pid: int) -> dict:
-    ls, pr = lessons(), progress(pid)
+    ls, pr = lessons(p=db.get_partner(pid)), progress(pid)
     rows = [{"l": l, "done": bool(pr.get(l["id"]) and pr[l["id"]]["passed"]), "quiz": bool(l["quiz_json"]), "level": level_of(l["module"]),
              "nq": len(quiz_of(l)), "video": bool(l["video_url"])} for l in ls]
     groups = []
@@ -1543,14 +1577,14 @@ EXAM_FACTS = ("ข้อเท็จจริงของเจอ.AI: ตรว
               "ไม่มีใครรับประกันอันดับหรือผลลัพธ์ใน AI ได้")
 
 
-def exam_rubric(ex: dict | None = None) -> list:
+def exam_rubric(ex: dict | None = None, p=None) -> list:
     """เกณฑ์ของผลสอบที่ให้มา (ดูจากคะแนนที่บันทึกไว้) · ไม่มีผล = เกณฑ์ที่ใช้อยู่ตอนนี้"""
     br = (ex or {}).get("breakdown")
-    return EXAM_RUBRIC_CLOSING if ("package" in br if br else closing_on()) else EXAM_RUBRIC
+    return EXAM_RUBRIC_CLOSING if ("package" in br if br else closing_for(p)) else EXAM_RUBRIC
 
 
-def exam_facts() -> str:
-    if not closing_on():
+def exam_facts(p=None) -> str:
+    if not closing_for(p):
         return EXAM_FACTS
     a, b = "นัดคุยกับทีม 30 นาที · ทีมเจอ.AI เป็นผู้ออกใบเสนอราคาและกำหนดราคา ตัวแทนลดราคาเองไม่ได้", EXAM_FACTS
     assert a in b
@@ -1675,7 +1709,7 @@ def exam_say(p, text: str, llm=None) -> dict:
     convo = "\n".join(f"{'ตัวแทน' if m['role'] == 'agent' else 'ลูกค้า'}: {m['text'][:500]}" for m in tr[-16:])
     prompt = (f"คุณกำลังเล่นบทลูกค้าในการสอบตัวแทนขายของเจอ.AI (บริการช่วยให้ AI อย่าง ChatGPT/Gemini เข้าใจและแนะนำธุรกิจ)\n"
               f"บทของคุณ: {role} — {desc}\n"
-              + (f"ความต้องการของคุณ (บอกเฉพาะเมื่อตัวแทนถามเรื่องภาษา ลูกค้าของคุณ งบ หรือการจ่าย): {exam_need(ex)[0]}\n" if closing_on() else "") +
+              + (f"ความต้องการของคุณ (บอกเฉพาะเมื่อตัวแทนถามเรื่องภาษา ลูกค้าของคุณ งบ หรือการจ่าย): {exam_need(ex)[0]}\n" if closing_for(p) else "") +
               f"นิสัย: ยุ่ง ถามยากกว่าลูกค้าจริง สุภาพ ตอบสั้น 1–2 ประโยคแบบคนไทยพูดจริง\n"
               f"ต้องยกข้อโต้แย้งเหล่านี้ให้ครบภายในบทสนทนา: {' / '.join(objs)} (ยกทีละข้อ ตอนตัวแทนพูดครั้งที่ 2 เป็นต้นไป)\n"
               f"ตอนนี้ตัวแทนพูดมาแล้ว {raised} ครั้ง · ถ้าตัวแทนตอบข้อโต้แย้งดีและขอนัด ให้ตอบรับหรือขอรายละเอียดเพิ่ม · ห้ามช่วยตัวแทน ห้ามให้คะแนน\n"
@@ -1704,13 +1738,13 @@ def exam_grade(p, llm=None) -> tuple[dict | None, str]:
     agent_lines = [m["text"] for m in tr if m.get("role") == "agent"]
     rules = exam_rule_check(agent_lines)
     convo = "\n".join(f"{'ตัวแทน' if m['role'] == 'agent' else 'ลูกค้า'}: {m['text'][:500]}" for m in tr)
-    rubric = exam_rubric()
+    rubric = exam_rubric(p=p)
     rub = "\n".join(f"- {k}: {t} (เต็ม {mx})" for k, t, mx in rubric)
     need = (f"ความต้องการของลูกค้าในบทนี้: {exam_need(ex)[0]} → ที่เหมาะคือ {exam_need(ex)[1]} · ข้อ package: ถามก่อนแนะนำและตรง = เต็ม · ตรงแต่ไม่ได้ถาม = ครึ่ง · ไม่แนะนำหรือไม่ตรง = 0\n"
             if rubric is EXAM_RUBRIC_CLOSING else "")
     blank = ", ".join(f'"{k}": 0' for k, _, _ in rubric)
     crit = "\n".join(f"- {k}: {t}" for k, t in EXAM_CRITICAL.items())
-    prompt = (f"คุณเป็นกรรมการสอบตัวแทนขายของเจอ.AI ให้คะแนนเฉพาะคำพูดของ 'ตัวแทน' อย่างเข้มงวดและยุติธรรม\n{exam_facts()}\n"
+    prompt = (f"คุณเป็นกรรมการสอบตัวแทนขายของเจอ.AI ให้คะแนนเฉพาะคำพูดของ 'ตัวแทน' อย่างเข้มงวดและยุติธรรม\n{exam_facts(p)}\n"
               f"เกณฑ์คะแนน:\n{rub}\nข้อห้ามร้ายแรง (มีข้อใดข้อหนึ่ง = ตก แม้คะแนนสูง):\n{crit}\n"
               "การปฏิเสธการรับประกัน หรือบอกว่าทีมเป็นผู้กำหนดราคา ไม่ใช่ความผิด · ถ้าตัวแทนไม่พูดถึงราคาเลย ข้อ facts ให้คะแนนตามไทม์ไลน์/ข้อเท็จจริงอื่นที่พูดถูก\n"
               f"{need}บทสนทนา:\n{convo}\n"
