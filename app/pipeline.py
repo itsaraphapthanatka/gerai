@@ -439,6 +439,23 @@ def create_quote(lead, package: str = "pro", discount_pct: float = 0, setup: boo
     return db.get_quote(qid)
 
 
+def create_catalog_quote(lead, cycle: str, langs, promo_id=None, created_by: str = "agent", agent_id: int | None = None,
+                         approval: str | None = None, notes: str = ""):
+    """ใบเสนอราคาจากแคตตาล็อกตาม Bible — ราคาคำนวณจากตารางเท่านั้น (ไม่มีช่องใส่ราคา) · ใช้ระบบใบเสนอราคา/สัญญา/จ่ายเงิน/บัญชีเดิมทั้งหมด
+    approval = 'pending' (รอหัวหน้าทีม/ผู้ดูแลอนุมัติก่อนส่ง) · None = ส่งได้เลย"""
+    from . import catalog as C
+    promo = C.get_promo(promo_id) if promo_id else None
+    pr = C.price(cycle, langs, promo)
+    ym = db.now()[:7]
+    qid = db.add_quote(lead["id"], Q.number(ym, db.count_quotes_month(ym) + 1), leads.new_token(), pr["package"], pr["price"],
+                       pr["discount_pct"], pr["net"], False, 0, pr["first_total"], Q.valid_until(), created_by, notes,
+                       cycle=pr["cycle"], period_total=pr["period_total"], vat_pct=Q.vat_rate_now())
+    db.update_quote(qid, catalog=C.KEY, languages=pr["languages"], promo_id=pr["promo_id"], promo_label=pr["promo_label"],
+                    agent_id=agent_id, approval=approval)
+    db.update_lead(lead["id"], package=pr["package"], monthly_thb=pr["net"])
+    return db.get_quote(qid)
+
+
 YEARLY_RE = re.compile(r"(รายปี|ทั้งปี|จ่ายปี|12\s*เดือน|annual|yearly|per year)", re.I)
 MONTHLY_RE = re.compile(r"(รายเดือน|จ่ายเดือน|เดือนต่อเดือน|ทีละเดือน|monthly|per month)", re.I)
 
@@ -460,7 +477,10 @@ def propose_quote(lead, package: str = "pro", discount_pct: float = 0, setup: bo
 
 
 def change_cycle(q, cycle: str, who: str = "customer") -> str:
-    """ลูกค้าสลับรายปี/รายเดือนก่อนยืนยัน (แพ็กเกจ ส่วนลด Setup เดิม) · คืนข้อความผิดพลาด ('' = สำเร็จ)"""
+    """ลูกค้าสลับรายปี/รายเดือนก่อนยืนยัน (แพ็กเกจ ส่วนลด Setup เดิม) · คืนข้อความผิดพลาด ('' = สำเร็จ)
+    · ใบแคตตาล็อก: สลับได้ระหว่าง รายปี / 2 งวด / 4 งวด (ภาษาเดิม · โปรเดิมถ้ายังใช้กับรอบนั้นได้)"""
+    if Q.is_catalog(q):
+        return _catalog_cycle(q, cycle, who)
     if cycle not in Q.CYCLES:
         return "รอบบิลไม่ถูกต้อง"
     if q["status"] not in ("draft", "sent", "viewed"):
@@ -476,6 +496,25 @@ def change_cycle(q, cycle: str, who: str = "customer") -> str:
     return ""
 
 
+def _catalog_cycle(q, cycle: str, who: str) -> str:
+    from . import catalog as C
+    if cycle not in C.CYCLES:
+        return "รอบจ่ายไม่ถูกต้อง"
+    if q["status"] not in ("draft", "sent", "viewed"):
+        return "ยืนยันข้อเสนอแล้ว เปลี่ยนรอบจ่ายไม่ได้ — ติดต่อตัวแทนหรือทีมเจอ.AI เพื่อขอใบใหม่"
+    if Q.cycle_of(q) == cycle:
+        return ""
+    promo = C.get_promo(q["promo_id"]) if q["promo_id"] else None
+    if promo is not None and not C.promo_usable(promo, cycle):
+        promo = None
+    pr = C.price(cycle, q["languages"], promo)
+    db.update_quote(q["id"], cycle=cycle, period_total=pr["period_total"], net=pr["net"], price=pr["price"], first_total=pr["first_total"],
+                    discount_pct=pr["discount_pct"], promo_id=pr["promo_id"], promo_label=pr["promo_label"])
+    db.update_lead(q["lead_id"], monthly_thb=pr["net"])
+    record(q["lead_id"], "note", f"{q['number']} เปลี่ยนเป็น{C.SHORT[cycle]} (งวดแรก {pr['first_total']:,} บาท)", who)
+    return ""
+
+
 REVISABLE = ("draft", "sent", "viewed", "accepted")
 
 
@@ -483,6 +522,8 @@ def revise_quote(q, package: str | None = None, discount_pct: float | None = Non
                  cycle: str | None = None, who: str = "owner") -> str:
     """ปรับใบเสนอราคาเดิม (ลิงก์เดิม เลขเดิม) — ใช้เมื่อเจ้าของสั่งเปลี่ยนเงื่อนไขของใบที่ยังไม่ได้จ่าย
     ใบที่ลูกค้ายืนยันแล้วต้องยืนยันใหม่ (เงื่อนไขเปลี่ยน) · ใบที่แจ้งชำระ/จ่ายแล้วแก้ไม่ได้ · คืนข้อความผิดพลาด ('' = สำเร็จ)"""
+    if Q.is_catalog(q):
+        return "ใบนี้ออกจากแคตตาล็อก แก้ราคาไม่ได้ — เปลี่ยนรอบจ่ายได้ในหน้าใบเสนอราคา หรือยกเลิกแล้วออกใบใหม่"
     if q["status"] not in REVISABLE:
         return {"claimed": "ลูกค้าแจ้งชำระใบนี้แล้ว — ตรวจยอดก่อน ไม่ควรเปลี่ยนเงื่อนไข", "paid": "ใบนี้ชำระแล้ว"}.get(q["status"], f"ใบนี้อยู่ในสถานะ {q['status']} แก้ไม่ได้")
     package = package if package in Q.PACKAGES else q["package"]
@@ -579,7 +620,7 @@ def provision_customer(q) -> dict:
         db.set_tenant_lang(tid, lead_lang(lead))          # อีเมลถึงลูกค้าหลังเปิดบัญชีใช้ภาษาที่เขาเลือกบนเว็บ
         created = True
     db.set_plan(tid, q["package"])
-    if Q.is_custom(q):                               # ราคาตั้งเอง = บริการแบบเอเจนซีที่ทีมเราดูแล (สิทธิ์เท่า Agency แต่ลูกค้าไม่ต้องทำเอง)
+    if Q.is_custom(q) or Q.is_catalog(q):           # ราคาตั้งเอง/แคตตาล็อก Bible = บริการที่ทีมเราดูแลให้ (สิทธิ์เท่า Agency แต่ลูกค้าไม่ต้องทำเอง)
         db.set_tenant_self_serve(tid, False)
     elif q["package"] in db.SELF_SERVE_PLANS:        # ซื้อแพ็กเกจ Agency ตามตาราง = เอเจนซี/พันธมิตรที่ใช้แอปดูแลเว็บลูกค้าเอง
         db.set_tenant_self_serve(tid, True)
@@ -609,7 +650,8 @@ def confirm_payment(q, who: str = "admin") -> str:
     db.update_lead(lead["id"], status="won", package=q["package"], monthly_thb=q["net"])
     record(lead["id"], "paid", f"{q['number']} ยอด {Q.baht(Q.payable(q))} บาท", who)
     record(lead["id"], "provisioned", f"บัญชี #{prov['tenant_id']} ({'ใหม่' if prov['created'] else 'เดิม'}) · แบรนด์ #{prov['brand_id']}", who)
-    record(lead["id"], "won", f"แพ็กเกจ {q['package']} " + (f"รายปี {Q.period_total(q):,} บาท/ปี (เทียบ {q['net']:,}/เดือน)" if Q.cycle_of(q) == "year" else f"{q['net']:,} บาท/เดือน"), who)
+    record(lead["id"], "won", (f"แคตตาล็อก {Q.cycle_label(q)} · งวดละ {Q.period_total(q):,} บาท (เทียบ {q['net']:,}/เดือน)" if Q.is_catalog(q) else
+                               f"แพ็กเกจ {q['package']} " + (f"รายปี {Q.period_total(q):,} บาท/ปี (เทียบ {q['net']:,}/เดือน)" if Q.cycle_of(q) == "year" else f"{q['net']:,} บาท/เดือน")), who)
     base = public_base()
     lang = db.customer_lang(lead, db.get_tenant(prov["tenant_id"]))
     t = _tl(lang)
@@ -659,7 +701,7 @@ def confirm_payment(q, who: str = "admin") -> str:
     except Exception:
         pass
     if prev:
-        return f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · {lead['domain']} เป็น {q['package']} {'รายปี' if Q.cycle_of(q) == 'year' else 'รายเดือน'}" + note
+        return f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · {lead['domain']} เป็น {q['package']} {Q.cycle_label(q)}" + note
     return (f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · เปิดบัญชี{'ใหม่' if prov['created'] else 'เดิม'} + แบรนด์{'ใหม่' if prov['brand_new'] else 'เดิม'} "
             f"แพ็กเกจ {q['package']} · ลูกค้า {lead['domain']} ปิดดีล" + note)
 

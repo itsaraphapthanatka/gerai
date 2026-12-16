@@ -114,10 +114,32 @@ CONTRACT_DRAFT = """ร่างสัญญาตัวแทนอิสระ
 9. การแก้ไข: เจอ.AI อาจปรับสัญญานี้ โดยแจ้งในแดชบอร์ด ตัวแทนต้องยอมรับฉบับใหม่ก่อนหน้าขายจะเปิดต่อ"""
 
 
+CONTRACT_CLOSING_V = 2             # ฉบับร่างเมื่อเปิด agent_closing (ตัวแทนส่งใบเสนอราคาจากแคตตาล็อกเอง) — ตัวแทนเดิมต้องยอมรับใหม่
+
+
+def _closing_draft() -> str:
+    t = CONTRACT_DRAFT.replace(
+        "2. หน้าที่: แนะนำบริการของเจอ.AI ให้ผู้สนใจ ส่งต่อทีมเจอ.AI ทำใบเสนอราคาและสัญญา ตัวแทนไม่กำหนดราคา ไม่ให้ส่วนลด และไม่รับชำระเงินจากลูกค้า",
+        "2. หน้าที่: แนะนำบริการของเจอ.AI นัดคุยและนำเสนอกับผู้สนใจด้วยตนเอง และส่งใบเสนอราคาที่ระบบของเจอ.AI ออกจากแคตตาล็อกราคาของบริษัท "
+        "ตัวแทนไม่กำหนดราคาเอง ไม่ให้ส่วนลดนอกจากโปรที่เจอ.AI เปิดไว้ในระบบ ไม่แก้ไขเงื่อนไขสัญญาบริการ และไม่รับชำระเงินจากลูกค้า "
+        "(ลูกค้าชำระผ่านช่องทางของเจอ.AI เท่านั้น) ตัวแทนที่ยังไม่ได้ใบรับรองจากอคาเดมี่ต้องให้หัวหน้าทีมหรือเจอ.AI อนุมัติใบเสนอราคาก่อนส่ง")
+    return t.replace(
+        "ใบเสร็จที่ถูกยกเลิกหรือคืนเงิน = ไม่มีค่านายหน้า",
+        "ใบเสร็จที่ถูกยกเลิกหรือคืนเงิน = ไม่มีค่านายหน้า ลูกค้าที่แบ่งชำระเป็นงวด ค่านายหน้าคิดเฉพาะงวดที่ลูกค้าชำระจริง "
+        "งวดที่ไม่ได้ชำระไม่มีค่านายหน้า ค่านายหน้าจากการต่ออายุสัญญาของลูกค้าตกลงแยกต่างหาก")
+
+
 def contract() -> dict:
-    """สัญญาฉบับปัจจุบัน · required = บังคับยอมรับก่อนหน้าขายเปิด (ปิดไว้จนกว่าทนายตรวจข้อความเสร็จ)"""
-    text = db.get_setting("agent_contract_text") or CONTRACT_DRAFT
-    return {"text": text, "version": int(db.get_setting("agent_contract_version") or 1),
+    """สัญญาฉบับปัจจุบัน · required = บังคับยอมรับก่อนหน้าขายเปิด (ปิดไว้จนกว่าทนายตรวจข้อความเสร็จ)
+    · ยังไม่เคยบันทึกข้อความเอง + เปิด agent_closing = ร่างฉบับ 2 (ข้อ 2 ส่งใบเสนอราคาเอง · ข้อ 5 ค่าคอมตามงวด)"""
+    saved = db.get_setting("agent_contract_text")
+    if saved:
+        text, version = saved, int(db.get_setting("agent_contract_version") or 1)
+    elif closing_on():
+        text, version = _closing_draft(), CONTRACT_CLOSING_V
+    else:
+        text, version = CONTRACT_DRAFT, 1
+    return {"text": text, "version": version,
             "required": db.get_setting("agent_contract_required") == "1", "draft": not db.get_setting("agent_contract_text"),
             "sha": hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
@@ -544,8 +566,14 @@ def lead_rows(p) -> list:
     out = []
     for l in own_leads(p):
         evs = [e for e in db.list_lead_events(l["id"], 30) if e["kind"] in ("agent_note", "agent_status", "agent_quote")]
+        q = open_quote(l["id"]) or next((x for x in db.list_quotes(l["id"]) if x["status"] == "paid"), None)
+        stage, stage_label = deal_stage(l, q)
         out.append({"id": l["id"], "domain": l["domain"], "team_status": L.STATUS_LABEL.get(l["status"], l["status"]),
                     "status": _get(l, "agent_status") or "new", "at": (l["created_at"] or "")[:10],
+                    "stage": stage, "stage_label": stage_label, "follow_at": _get(l, "agent_follow_at"),
+                    "quote": ({"id": q["id"], "number": q["number"], "status": q["status"], "first": q["first_total"],
+                               "url": f"{partners._base()}/q/{q['token']}", "pending": _get(q, "approval") == "pending"} if q is not None else None),
+                    "has_email": bool(l["email"]),
                     "report": f"{partners._base()}/audit/{l['token']}" if l["token"] and l["audit_at"] else "",
                     "notes": [{"at": (e["created_at"] or "")[5:16].replace("T", " "), "text": e["note"]} for e in evs[:5]]})
     return out
@@ -575,6 +603,202 @@ def update_lead(p, lead_id: int, status: str = "", note: str = "") -> str:
         db.add_lead_event(lead_id, "agent_note", note, actor)
         msgs.append("บันทึกโน้ตแล้ว")
     return " · ".join(msgs) or "ไม่มีอะไรเปลี่ยน"
+
+
+# ---------- ปิดการขายเอง (flag agent_closing): ใบเสนอราคาจากแคตตาล็อก · อนุมัติ · สถานะดีล ----------
+CLOSING_FLAG = "agent_closing"
+DEAL_STATUS = {"new": "ใหม่ ยังไม่ได้ติดต่อ", "contacted": "ติดต่อแล้ว", "meeting": "นัดคุยแล้ว", "met": "คุยแล้ว",
+               "nurture": "รอจังหวะ (มีวันกลับมาคุย)", "lost": "ไม่ได้ดีล"}
+LOST_REASONS = {"price": "แพง", "not_ready": "ยังไม่พร้อม", "other_vendor": "ใช้เจ้าอื่น", "unreachable": "ติดต่อไม่ได้", "other": "อื่น ๆ"}
+QUOTE_STAGE = {"pending": "รออนุมัติข้อเสนอ", "draft": "ร่าง", "sent": "ส่งข้อเสนอแล้ว", "viewed": "ลูกค้าเปิดดูข้อเสนอแล้ว",
+               "accepted": "ตกลงแล้ว รอจ่าย", "claimed": "แจ้งจ่ายแล้ว รอบัญชียืนยัน", "paid": "ปิดได้ ✓"}
+LEGACY_TO_DEAL = {"quote": "met", "not_interested": "lost"}
+
+
+def closing_on() -> bool:
+    from . import flags
+    return flags.enabled(FLAG) and flags.enabled(CLOSING_FLAG)
+
+
+def lead_statuses() -> dict:
+    return DEAL_STATUS if closing_on() else AGENT_LEAD_STATUS
+
+
+def certified(pid: int) -> bool:
+    """ได้ใบรับรอง = ผ่านตอนที่ 7 + สอบ Roleplay ผ่าน → ส่งใบเสนอราคาได้เองโดยไม่ต้องรออนุมัติ"""
+    ex = exam_best(pid)
+    return gate_passed(pid) and bool(ex and ex["passed"])
+
+
+def _quotes_of(lead_id: int) -> list:
+    return db.list_quotes(lead_id)
+
+
+def open_quote(lead_id: int):
+    from . import quotes as Q
+    return next((q for q in _quotes_of(lead_id) if q["status"] in Q.OPEN), None)
+
+
+def deal_stage(lead, q=None) -> tuple[str, str]:
+    """สถานะที่โชว์: ระบบเปลี่ยนเองจากใบเสนอราคา (ตัวแทนแก้ไม่ได้) · ไม่มีใบเปิดอยู่ = สถานะที่ตัวแทนตั้ง"""
+    q = q if q is not None else (open_quote(lead["id"]) or next((x for x in _quotes_of(lead["id"]) if x["status"] == "paid"), None))
+    if q is not None:
+        key = "pending" if (q["status"] == "draft" and _get(q, "approval") == "pending") else q["status"]
+        if key in QUOTE_STAGE:
+            return key, QUOTE_STAGE[key]
+    st = _get(lead, "agent_status") or "new"
+    st = LEGACY_TO_DEAL.get(st, st) if closing_on() else st
+    return st, lead_statuses().get(st, st)
+
+
+def quote_menu() -> dict:
+    from . import catalog as C
+    return {"cycles": {k: v[0] for k, v in C.CYCLES.items()}, "langs": C.LANGS, "promos": C.active_promos(), "max_langs": C.MAX_LANGS,
+            "rates": {k: v[2] for k, v in C.CYCLES.items()}, "promo_cycles": {p["id"]: C.promo_cycles_text(p) for p in C.active_promos()}}
+
+
+def _approver(p):
+    tl = db.get_partner(_get(p, "team_lead_id")) if _get(p, "team_lead_id") else None
+    return tl if (tl is not None and is_agent(tl) and tl["status"] == "active" and tl["id"] != p["id"]) else None
+
+
+def make_quote(p, lead_id: int, cycle: str, langs, promo_id=None) -> tuple[dict | None, str]:
+    """ตัวแทนออกใบเสนอราคาจากแคตตาล็อก (ราคาล็อก) · ได้ใบรับรองแล้ว = ส่งลูกค้าทันที · ยังไม่ได้ = รอหัวหน้าทีม (ไม่มีหัวหน้า = ผู้ดูแล) อนุมัติ"""
+    from . import catalog as C, pipeline
+    if not closing_on():
+        return None, "ยังไม่เปิดให้ตัวแทนส่งใบเสนอราคาเอง"
+    if not live(p):
+        return None, "ต้องผ่านตอนที่ 7 และยอมรับสัญญาตัวแทนก่อน"
+    lead = db.get_lead(lead_id)
+    if not lead or lead["partner_id"] != p["id"]:
+        return None, "ไม่พบลีดนี้"
+    if lead["status"] == "unsubscribed":
+        return None, "ลูกค้าขอไม่รับการติดต่อแล้ว ส่งใบเสนอราคาไม่ได้"
+    q0 = open_quote(lead_id)
+    if q0 is not None:
+        return None, f"มีใบเสนอราคา {q0['number']} ที่ยังเปิดอยู่ — ยกเลิกใบเดิมก่อนออกใบใหม่"
+    promo = None
+    if promo_id:
+        promo = C.get_promo(promo_id)
+        if not C.promo_usable(promo, cycle):
+            return None, "โปรนี้หมดเขตแล้ว หรือใช้กับรอบจ่ายนี้ไม่ได้"
+    try:
+        C.price(cycle, langs, promo)
+    except ValueError as e:
+        return None, str(e)
+    ok = certified(p["id"])
+    actor = f"agent:{name_of(p)}"
+    q = pipeline.create_catalog_quote(lead, cycle, langs, promo["id"] if promo else None, created_by=actor, agent_id=p["id"],
+                                      approval=None if ok else "pending")
+    db.add_lead_event(lead_id, "agent_quote", f"ตัวแทน {name_of(p)} ออกใบเสนอราคา {q['number']} ({C.SHORT[cycle]} · {C.lang_names(langs)})", actor)
+    if ok:
+        msg = pipeline.send_quote(q, who=actor)
+        return dict(db.get_quote(q["id"])), msg
+    tl = _approver(p)
+    if tl is not None:
+        _notify_agent(tl, f"🧾 {name_of(p)} ขออนุมัติใบเสนอราคา {q['number']} ({C.SHORT[cycle]} · {len(C.parse_langs(langs))} ภาษา · งวดแรก {q['first_total']:,} บาท) — เปิดแดชบอร์ดเพื่ออนุมัติ")
+        who = f"หัวหน้าทีม {name_of(tl)}"
+    else:
+        pipeline.alert_admins(f"🧾 ตัวแทน {name_of(p)} (ยังไม่ได้ใบรับรอง) ขออนุมัติใบเสนอราคา {q['number']} — ตรวจแล้วกดส่งที่หน้าลีด",
+                              f"/admin/leads/{lead_id}", "lead", subject=f"ขออนุมัติใบเสนอราคา {q['number']}")
+        who = "ทีมเจอ.AI"
+    return dict(q), f"สร้างใบเสนอราคา {q['number']} แล้ว รอ{who}อนุมัติก่อนส่ง (ได้ใบรับรองแล้วจะส่งได้เองทันที)"
+
+
+def cancel_quote(p, qid: int) -> str:
+    """ตัวแทนยกเลิกใบของตัวเองที่ลูกค้ายังไม่ยืนยัน (เช่น เลือกภาษาผิด) — ยืนยันแล้ว/จ่ายแล้วต้องให้ทีมจัดการ"""
+    q = db.get_quote(qid)
+    lead = db.get_lead(q["lead_id"]) if q else None
+    if not q or not lead or lead["partner_id"] != p["id"]:
+        return "ไม่พบใบเสนอราคานี้"
+    if q["status"] not in ("draft", "sent", "viewed"):
+        return "ลูกค้ายืนยันใบนี้แล้ว ยกเลิกเองไม่ได้ — กดขอความช่วยเหลือจากทีม"
+    db.update_quote(qid, status="cancelled", approval=("cancelled" if _get(q, "approval") == "pending" else _get(q, "approval")))
+    db.add_lead_event(lead["id"], "agent_quote", f"ตัวแทน {name_of(p)} ยกเลิกใบเสนอราคา {q['number']}", f"agent:{name_of(p)}")
+    return f"ยกเลิกใบ {q['number']} แล้ว"
+
+
+def pending_approvals(tl) -> list[dict]:
+    """ใบที่ลูกทีมขออนุมัติ — โชว์เฉพาะแพ็กเกจ/ยอด ไม่โชว์ชื่อเว็บหรือช่องทางติดต่อลูกค้า (PDPA)"""
+    from . import quotes as Q
+    out = []
+    for m in members(tl):
+        for l in own_leads(m):
+            for q in _quotes_of(l["id"]):
+                if q["status"] == "draft" and _get(q, "approval") == "pending":
+                    c = Q.catalog_info(q)
+                    out.append({"id": q["id"], "number": q["number"], "agent": name_of(m), "cycle": c["short"], "langs": c["lang_names"],
+                                "first": q["first_total"], "total": c["contract_total"], "promo": c["promo"], "at": (q["created_at"] or "")[:16].replace("T", " ")})
+    return out
+
+
+def approve_quote(tl, qid: int, ok: bool, note: str = "") -> str:
+    from . import pipeline
+    q = db.get_quote(qid)
+    lead = db.get_lead(q["lead_id"]) if q else None
+    m = db.get_partner(lead["partner_id"]) if lead and lead["partner_id"] else None
+    if not q or m is None or _approver(m) is None or _approver(m)["id"] != tl["id"]:
+        return "ไม่พบใบที่รออนุมัติ"
+    if q["status"] != "draft" or _get(q, "approval") != "pending":
+        return "ใบนี้ไม่ได้รออนุมัติแล้ว"
+    who = f"หัวหน้าทีม:{name_of(tl)}"
+    note = (note or "").strip()[:300]
+    if not ok:
+        db.update_quote(qid, status="cancelled", approval="rejected", approved_by=who, approved_at=db.now())
+        db.add_lead_event(lead["id"], "agent_quote", f"{who} ไม่อนุมัติ {q['number']}" + (f": {note}" if note else ""), who)
+        _notify_agent(m, f"ใบเสนอราคา {q['number']} ไม่ผ่านการอนุมัติ" + (f" — {note}" if note else "") + " ออกใบใหม่ได้ที่แดชบอร์ด")
+        return f"ไม่อนุมัติ {q['number']} แล้ว แจ้งลูกทีมแล้ว"
+    db.update_quote(qid, approval="approved", approved_by=who, approved_at=db.now())
+    res = pipeline.send_quote(db.get_quote(qid), who=who)
+    _notify_agent(m, f"✅ {q['number']} อนุมัติแล้ว ระบบส่งให้ลูกค้าแล้ว — ติดตามต่อได้เลย")
+    return f"อนุมัติ {q['number']} แล้ว · {res}"
+
+
+def set_deal(p, lead_id: int, status: str, note: str = "", follow_at: str = "", reason: str = "") -> str:
+    """สถานะที่ตัวแทนตั้งเองเมื่อเปิด agent_closing · รอจังหวะต้องมีวันกลับมาคุย · ไม่ได้ดีลต้องเลือกเหตุผล"""
+    lead = db.get_lead(lead_id)
+    if not lead or lead["partner_id"] != p["id"]:
+        return "ไม่พบลีดนี้"
+    actor = f"agent:{name_of(p)}"
+    msgs = []
+    note = (note or "").strip()[:1000]
+    cur = deal_stage(lead)[0]
+    if status in DEAL_STATUS and status != cur:
+        if cur in QUOTE_STAGE and status not in ("lost", "nurture"):
+            return "ดีลนี้มีใบเสนอราคาเดินอยู่ ระบบอัปเดตสถานะให้เอง (เปลี่ยนเป็นรอจังหวะ/ไม่ได้ดีลได้ หลังยกเลิกใบ)"
+        if cur in QUOTE_STAGE:
+            return "ยกเลิกใบเสนอราคาที่เปิดอยู่ก่อน แล้วค่อยเปลี่ยนเป็นรอจังหวะหรือไม่ได้ดีล"
+        extra = {}
+        if status == "nurture":
+            try:
+                d = dt.date.fromisoformat((follow_at or "").strip()[:10])
+            except ValueError:
+                return "รอจังหวะ: ใส่วันที่จะกลับมาคุย"
+            if d <= dt.date.today():
+                return "วันกลับมาคุยต้องเป็นวันในอนาคต"
+            extra = {"agent_follow_at": d.isoformat()}
+            label = f"รอจังหวะ กลับมาคุย {d.isoformat()}"
+        elif status == "lost":
+            if reason not in LOST_REASONS:
+                return "ไม่ได้ดีล: เลือกเหตุผลก่อน"
+            extra = {"agent_lost_reason": reason}
+            label = f"ไม่ได้ดีล ({LOST_REASONS[reason]})"
+        else:
+            label = DEAL_STATUS[status]
+        db.update_lead(lead_id, agent_status=status, **extra)
+        db.add_lead_event(lead_id, "agent_status", f"ตัวแทนอัปเดต: {label}", actor)
+        msgs.append(f"สถานะ: {label}")
+    if note:
+        db.add_lead_event(lead_id, "agent_note", note, actor)
+        msgs.append("บันทึกโน้ตแล้ว")
+    return " · ".join(msgs) or "ไม่มีอะไรเปลี่ยน"
+
+
+def follow_due(today: str | None = None) -> list:
+    """ลีดที่ตั้ง 'รอจังหวะ' และถึงวันกลับมาคุยแล้ว (แดชบอร์ดขึ้นเตือน)"""
+    today = today or dt.date.today().isoformat()
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM leads WHERE agent_status='nurture' AND agent_follow_at IS NOT NULL AND agent_follow_at<=?"), (today,)).fetchall()
 
 
 def lead_is_agents(lead) -> bool:

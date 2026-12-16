@@ -80,6 +80,24 @@
   </form>
 </div>
 
+<div class="card" style="margin-top:12px;font-size:13px" id="promos">
+  <h3 style="margin:0 0 4px">แคตตาล็อกราคาและโปร (ตัวแทนปิดการขายเอง){% if not closing %} <span class="muted">— flag agent_closing ปิดอยู่</span>{% endif %}</h3>
+  <p class="muted" style="margin:0 0 8px">ราคาต่อ 1 ภาษา ไม่รวม VAT: {% for k, v in cat_cycles.items() %}{{ v }}{% if not loop.last %} · {% endif %}{% endfor %} · ตัวแทนเลือกได้แค่รอบจ่าย ภาษา และโปรที่เปิดอยู่ด้านล่าง</p>
+  {% if promos %}<table class="tbl" style="width:100%;margin-bottom:10px"><thead><tr><th>โปร</th><th>ลด</th><th>รอบจ่าย</th><th>ช่วงเวลา</th><th>สถานะ</th><th></th></tr></thead><tbody>
+    {% for r in promos %}<tr><td>{{ r.p.label }}</td><td>{{ '%g'|format(r.p.pct) }}%</td><td>{{ r.cycles }}</td><td>{{ r.p.starts_on or 'ตอนนี้' }} – {{ r.p.ends_on }}</td>
+      <td>{{ "ใช้ได้" if r.usable else ("ปิดอยู่" if not r.p.active else "ยังไม่เริ่ม/หมดเขต") }}</td>
+      <td><form method="post" action="/admin/sales-agents/{{ 'promo-off' if r.p.active else 'promo-on' }}">{{ csrf_input(request) }}<input type="hidden" name="promo_id" value="{{ r.p.id }}"><button class="btn ghost sm" type="submit">{{ "ปิด" if r.p.active else "เปิด" }}</button></form></td></tr>{% endfor %}
+  </tbody></table>{% else %}<p class="muted">ยังไม่มีโปร — ตัวแทนขายราคาปกติเท่านั้น</p>{% endif %}
+  <form method="post" action="/admin/sales-agents/promo-add" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ csrf_input(request) }}
+    <label>ชื่อโปร<br><input name="label" required maxlength="80" placeholder="เช่น โปรเปิดตัว ม.ค." style="{{ inp }}"></label>
+    <label>ลด (%)<br><input name="pct" required inputmode="decimal" style="{{ inp }};width:70px"></label>
+    <label>เริ่ม (ไม่ใส่ = วันนี้)<br><input type="date" name="starts_on" style="{{ inp }}"></label>
+    <label>หมดเขต<br><input type="date" name="ends_on" required style="{{ inp }}"></label>
+    <span>ใช้กับ: {% for k, v in cat_cycles.items() %}<label style="font-weight:400"><input type="checkbox" name="cycles" value="{{ k }}"> {{ v.split(' · ')[0] }}</label> {% endfor %}<span class="muted">(ไม่ติ๊ก = ทุกรอบ)</span></span>
+    <button class="btn sm" type="submit">เปิดโปร</button>
+  </form>
+</div>
+
 <form class="card" method="post" action="/admin/sales-agents/contract" style="display:grid;gap:8px;font-size:13px;margin-top:12px">
   {{ csrf_input(request) }}<h3 style="margin:0">สัญญาตัวแทนอิสระ — ฉบับที่ {{ contract.version }}{% if contract.draft %} <span class="muted">(ร่างตั้งต้นของระบบ — ให้ทนายตรวจก่อนบังคับใช้)</span>{% endif %}</h3>
   <p class="muted" style="margin:0">แก้ข้อความ = ขึ้นฉบับใหม่ ตัวแทนทุกคนต้องกดยอมรับใหม่ในแดชบอร์ด · ระบบเก็บว่าใครยอมรับฉบับไหน เมื่อไหร่ จาก IP ไหน · ยอมรับแล้ว {{ contract_count }} / {{ rows|length }} คน</p>

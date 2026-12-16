@@ -240,7 +240,9 @@ def _dash_ctx(p) -> dict:
     is_lead = bool(A._get(p, "is_team_lead"))
     from . import leads as L, partners
     return {"p": p, "name": A.name_of(p), "page_url": A.page_url(p) if p["slug"] else "", "live": A.live(p), "gate": A.gate_passed(p["id"]),
-            "leads": A.lead_rows(p), "lead_status": A.AGENT_LEAD_STATUS,
+            "leads": A.lead_rows(p), "lead_status": A.lead_statuses(), "closing": A.closing_on(),
+            "qmenu": A.quote_menu() if A.closing_on() else None, "certified": A.certified(p["id"]), "lost_reasons": A.LOST_REASONS,
+            "approvals": A.pending_approvals(p) if (is_lead and A.closing_on()) else [],
             "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50), "threads": A.agent_threads(p),
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
@@ -270,10 +272,37 @@ async def agent_profile(request: Request, token: str, bg: BackgroundTasks, displ
 
 
 @router.post("/agent/{token}/lead/{lead_id}", dependencies=CSRF)
-def agent_lead(request: Request, token: str, lead_id: int, status: str = Form(""), note: str = Form("")):
+def agent_lead(request: Request, token: str, lead_id: int, status: str = Form(""), note: str = Form(""),
+               follow_at: str = Form(""), reason: str = Form("")):
     _need(request)
     p = _agent(request, token)
+    if A.closing_on():
+        return _go(f"/agent/{token}#lead{lead_id}", A.set_deal(p, lead_id, status, note, follow_at, reason))
     return _go(f"/agent/{token}#leads", A.update_lead(p, lead_id, status, note))
+
+
+@router.post("/agent/{token}/lead/{lead_id}/quote", dependencies=CSRF)
+def agent_quote(request: Request, token: str, lead_id: int, cycle: str = Form(""), langs: list[str] = Form([]), promo_id: str = Form("")):
+    """ตัวแทนออกใบเสนอราคาจากแคตตาล็อก — ไม่มีช่องราคา (ระบบคำนวณจากตาราง)"""
+    _need(request)
+    p = _agent(request, token)
+    _, msg = A.make_quote(p, lead_id, cycle, langs, int(promo_id) if promo_id.isdigit() else None)
+    return _go(f"/agent/{token}#lead{lead_id}", msg)
+
+
+@router.post("/agent/{token}/quote/{qid}/cancel", dependencies=CSRF)
+def agent_quote_cancel(request: Request, token: str, qid: int):
+    _need(request)
+    p = _agent(request, token)
+    return _go(f"/agent/{token}#leads", A.cancel_quote(p, qid))
+
+
+@router.post("/agent/{token}/quote/{qid}/approve", dependencies=CSRF)
+def agent_quote_approve(request: Request, token: str, qid: int, ok: str = Form(""), note: str = Form("")):
+    """หัวหน้าทีมอนุมัติ/ไม่อนุมัติใบของลูกทีมที่ยังไม่ได้ใบรับรอง"""
+    _need(request)
+    p = _agent(request, token)
+    return _go(f"/agent/{token}#approvals", A.approve_quote(p, qid, ok == "1", note))
 
 
 @router.post("/agent/{token}/contract", dependencies=CSRF)
@@ -502,8 +531,19 @@ def _agents_page(request: Request, notice: str = "", login_link: dict | None = N
     return _render(request, "admin_sales_agents.html", {"rows": rows, "reviews": A.pending_reviews(), "s": A.settings(), "notice": notice,
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
                                                         "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
-                                                        "login_link": login_link, "contract": A.contract(),
+                                                        "login_link": login_link, "contract": A.contract(), "closing": A.closing_on(),
+                                                        "promos": _promos(), "cat_cycles": _cat_cycles(),
                                                         "contract_count": sum(1 for r in rows if r["contract"])})
+
+
+def _promos() -> list[dict]:
+    from . import catalog
+    return [{"p": p, "usable": catalog.promo_usable(p), "cycles": catalog.promo_cycles_text(p)} for p in catalog.list_promos()[:30]]
+
+
+def _cat_cycles() -> dict:
+    from . import catalog
+    return {k: f"{catalog.SHORT[k]} · {v[2]:,} บาท/เดือน/ภาษา" for k, v in catalog.CYCLES.items()}
 
 
 @router.get("/admin/sales-agents/pnd3.csv")
@@ -537,7 +577,9 @@ def admin_agent(request: Request, pid: int, notice: str = ""):
 def admin_agents_action(request: Request, action: str, pid: int = Form(0), name: str = Form(""), email: str = Form(""), phone: str = Form(""),
                         to: str = Form(""), lead_id: int = Form(0), reason: str = Form(""), agent_pct: str = Form(""),
                         agent_override_pct: str = Form(""), agent_override_mode: str = Form(""), agent_lock_days: str = Form(""),
-                        agent_chat_daily: str = Form(""), agent_ai_daily: str = Form(""), text: str = Form(""), required: str = Form("")):
+                        agent_chat_daily: str = Form(""), agent_ai_daily: str = Form(""), text: str = Form(""), required: str = Form(""),
+                        label: str = Form(""), pct: str = Form(""), ends_on: str = Form(""), starts_on: str = Form(""),
+                        cycles: list[str] = Form([]), promo_id: int = Form(0)):
     _need(request)
     who = _admin(request)
     from . import partners
@@ -577,6 +619,17 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         note = A.save_contract(text, required == "1", who)
     elif action == "paid" and p:
         note = A.mark_paid(p["id"], who)
+    elif action in ("promo-add", "promo-on", "promo-off"):           # โปรที่ตัวแทนเลือกได้ = ราคา → เจ้าของเท่านั้น
+        from . import catalog, staff
+        from .main import _staff_row
+        if not staff.is_owner(_staff_row(request)):
+            return _go("/admin/sales-agents", "เปิด/ปิดโปรได้เฉพาะเจ้าของ")
+        if action == "promo-add":
+            _, err = catalog.add_promo(label, pct, ends_on, cycles, starts_on, who)
+            note = err or "เปิดโปรแล้ว — ตัวแทนเลือกใช้ได้จนถึงวันหมดเขต"
+        else:
+            catalog.set_promo_active(promo_id, action == "promo-on")
+            note = "เปิดโปรอีกครั้งแล้ว" if action == "promo-on" else "ปิดโปรแล้ว (ใบที่ออกไปแล้วยังใช้ราคาเดิม)"
     else:
         note = "ไม่รู้จักคำสั่ง"
     return _go("/admin/sales-agents", note)

@@ -21,7 +21,7 @@ from . import db, mailer, office
 
 VAT_RATE = 7
 WHT_RATE = 3
-INVOICE_LEAD = {"month": 7, "year": 30}          # ออกใบแจ้งหนี้ก่อนครบรอบกี่วัน
+INVOICE_LEAD = {"month": 7, "year": 30, "half": 14, "quarter": 14}          # ออกใบแจ้งหนี้ก่อนครบรอบกี่วัน
 REMIND_AFTER = (0, 3, 7)                         # วันหลังครบกำหนดที่ส่งเตือน (ครั้งละ 1 ฉบับ)
 OVERDUE_OWNER = 7
 SUSPEND_ASK = 14
@@ -132,6 +132,9 @@ def th_date(s) -> str:
 
 def _months(q) -> int:
     from . import quotes as Q
+    if Q.is_catalog(q):                                  # แคตตาล็อก Bible: รายปี 12 · 2 งวด 6 · 4 งวด 3 เดือนต่องวด
+        from . import catalog
+        return catalog.months(Q.cycle_of(q))
     return 12 if Q.cycle_of(q) == "year" else 1
 
 
@@ -173,6 +176,12 @@ def _items(q, first: bool) -> list[dict]:
     label = billing.PLANS[q["package"]]["label"]
     yearly = Q.cycle_of(q) == "year"
     disc = f" ลดพิเศษ {q['discount_pct']:.0f}%" if q["discount_pct"] else ""
+    if Q.is_catalog(q):                                  # แคตตาล็อก Bible: 1 บรรทัดต่องวด
+        c = Q.catalog_info(q)
+        n = c["instalments"]
+        return [{"desc": f"ค่าบริการเจอ.AI GEO {c['n_langs']} ภาษา ({c['lang_names']}) {c['short']}"
+                         + (f" งวดละ {c['months']} เดือน" if n > 1 else " 12 เดือน") + (f" · {c['promo']} ลด {c['pct']:g}%" if c["pct"] else ""),
+                 "amount": float(Q.period_total(q))}]
     if Q.is_custom(q):                                   # ราคาที่เจ้าของตั้งเอง: ตามขอบเขตงานที่ตกลง (ไม่มีส่วนลดตาราง)
         items = [{"desc": f"ค่าบริการเจอ.AI {Q.label_of(q)} ตามขอบเขตงานที่ตกลง {'รายปี' if yearly else 'รายเดือน'}", "amount": float(Q.period_total(q))}]
         if first and q["setup"] and q["setup_price"]:

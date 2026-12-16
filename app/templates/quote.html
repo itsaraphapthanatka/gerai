@@ -87,7 +87,16 @@
   <table>
     <thead><tr><th>{{ _("บริการ") }}</th><th>{{ _("รอบ") }}</th><th class="num">{{ _("บาท") }}</th></tr></thead>
     <tbody>
-      {% if custom %}
+      {% if catalog %}
+      {% set c = catalog %}
+      <tr><td>{{ _("บริการ GEO ต่อภาษา") }} × {{ c.n_langs }}<div class="why" style="color:var(--slate);font-size:13px">{{ c.lang_list|map('tr')|join(', ') }} · {{ _("{price} บาท/เดือน/ภาษา", price="{:,}".format(c.rate)) }}</div></td><td>{{ c.cycle_label|tr }}</td><td class="num">{{ "{:,}".format(c.list_month) }}/{{ _("เดือน") }}</td></tr>
+      {% if c.pct %}<tr><td>{{ c.promo }} ({{ _("ลด {pct}%", pct="%g"|format(c.pct)) }})</td><td></td><td class="num">−{{ "{:,}".format(c.list_month - c.net) }}/{{ _("เดือน") }}</td></tr>{% endif %}
+      <tr><td>{{ _("ค่าบริการต่อเดือน") }}</td><td></td><td class="num">{{ "{:,}".format(c.net) }}</td></tr>
+      {% if c.instalments > 1 %}<tr><td>{{ _("ชำระ {k} งวด งวดละ {m} เดือน (รวมทั้งปีสัญญา {total} บาท)", k=c.instalments, m=c.months, total="{:,}".format(c.contract_total)) }}</td><td></td><td class="num">{{ "{:,}".format(c.per) }}/{{ _("งวด") }}</td></tr>{% endif %}
+      <tr class="{{ '' if vat else 'total' }}"><td>{{ _("ยอดชำระงวดแรก") if c.instalments > 1 else _("ยอดชำระครั้งเดียว 12 เดือน") }}{% if vat %} {{ _("(ก่อน VAT)") }}{% else %} {{ _("(ยังไม่รวม VAT)") }}{% endif %}</td><td></td><td class="num">{{ "{:,}".format(q.first_total) }}</td></tr>
+      {% if vat %}<tr><td>{{ _("ภาษีมูลค่าเพิ่ม {v}%", v="%g"|format(vat)) }}</td><td></td><td class="num">{{ baht(payable - q.first_total) }}</td></tr>
+      <tr class="total"><td>{{ _("ยอดชำระงวดแรก") }} {{ _("(รวม VAT)") }}</td><td></td><td class="num">{{ baht(payable) }}</td></tr>{% endif %}
+      {% elif custom %}
       {% set first_label = _("ยอดชำระงวดแรก") if (q.setup and q.setup_price) or not yearly else _("ยอดชำระครั้งเดียวทั้งปี") %}
       {% if yearly %}
       {% set list_year = q.price * 12 %}
@@ -133,11 +142,26 @@
   </div>
   {% endif %}
 
-  {% if custom and scope %}
+  {% if catalog and not pdf and q.status in ('draft','sent','viewed') and cat_options %}
+  <h2>{{ _("เลือกรอบจ่าย") }}</h2>
+  {% for o in cat_options %}
+  <div class="item" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap{% if o.cycle == q.cycle %};border-color:var(--primary){% endif %}">
+    <div><div class="lb">{{ o.cycle_label|tr }}</div><div class="why">{{ _("เดือนละ {net} บาท", net="{:,}".format(o.net)) }}{% if o.instalments > 1 %} · {{ _("งวดละ {per} บาท", per="{:,}".format(o.period_total)) }}{% endif %} · {{ _("รวม 12 เดือน {total} บาท", total="{:,}".format(o.contract_total)) }}</div></div>
+    {% if o.cycle == q.cycle %}<span class="pill ok">{{ _("ที่เลือกอยู่") }}</span>{% else %}
+    <form method="post" action="/q/{{ q.token }}/cycle"><input type="hidden" name="cycle" value="{{ o.cycle }}"><input class="hp" type="text" name="website" tabindex="-1" autocomplete="off">
+      <button type="submit" style="font:inherit;padding:8px 16px;border-radius:999px;background:#fff;color:var(--primary);border:1px solid var(--hairline);cursor:pointer">{{ _("เลือกแบบนี้") }}</button></form>{% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if catalog %}
+  <h2>{{ _("สิ่งที่ได้รับ") }}</h2>
+  <ul class="perks" style="columns:1">{% for p in catalog.scope %}<li>{{ p|tr }}</li>{% endfor %}</ul>
+  {% elif custom and scope %}
   <h2>{{ _("ขอบเขตงาน") }}</h2>
   <ul class="perks" style="columns:1">{% for p in scope %}<li>{{ p }}</li>{% endfor %}</ul>
   {% endif %}
-  {% if not (custom and q.custom_label and scope) %}
+  {% if not catalog and not (custom and q.custom_label and scope) %}
   <h2>{{ _("สิ่งที่รวมอยู่ในแพ็กเกจ {label}", label=plan.label) }}</h2>
   <ul class="perks">{% for p in plan.perks %}<li>{{ p|tr }}</li>{% endfor %}</ul>
   {% endif %}
@@ -202,6 +226,22 @@
     {% elif q.status == 'cancelled' %}
       <div class="warn">{{ _("ใบเสนอราคานี้ถูกยกเลิกแล้ว") }}</div>
     {% endif %}
+  {% endif %}
+
+  {% if pdf or catalog %}
+  {% set signed = company.name and company.tax_id and company.signer and company.signature %}
+  <div style="margin-top:30px;display:flex;justify-content:flex-end">
+    <div style="text-align:center;min-width:240px;font-size:13.5px">
+      {% if signed %}
+      <img src="{{ company.signature }}" alt="" style="max-height:70px;max-width:220px">
+      <div style="border-top:1px solid var(--hairline);padding-top:6px">{{ company.signer }}</div>
+      <div style="color:var(--slate)">{{ _("ผู้เสนอราคา ในนาม {name}", name=company.name) }}</div>
+      <div style="color:var(--slate)">{{ _("วันที่ {date}", date=(q.created_at or '')[:10]) }}</div>
+      {% else %}
+      <div style="border:1px dashed var(--hairline);border-radius:10px;padding:12px;color:var(--slate)">{{ _("ใบเสนอราคาออกโดยระบบเจอ.AI — ฉบับนี้ยังไม่มีลายเซ็นบริษัท") }}</div>
+      {% endif %}
+    </div>
+  </div>
   {% endif %}
 
   <p class="foot">{{ _("เจอ.AI ไม่รับประกันอันดับหรือผลลัพธ์ แต่วัดและรายงานตัวเลขจริงทุกเดือน") }} · {% if custom %}{{ _("ราคาและขอบเขตงานตามที่ตกลงกับทีมเจอ.AI") }}{% else %}{{ _("ใบเสนอราคานี้สร้างจากระบบอัตโนมัติ ราคาตามตารางแพ็กเกจมาตรฐาน") }}{% endif %}{% if not pdf %} · <a href="{{ base }}/audit/{{ lead.token }}{{ lq }}">{{ _("ดูผลตรวจเว็บ") }}</a>{% endif %}</p>

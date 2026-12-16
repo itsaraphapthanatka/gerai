@@ -209,7 +209,7 @@ def script(lead) -> dict:
     disc = execs.MANDATE["max_discount_pct"]
     yearly = bool(q) and Q.cycle_of(q) == "year"
     if q and Q.is_custom(q):                                     # ราคาที่คุณตั้งเองไว้แล้ว
-        price = (f"{Q.label_of(q)} {Q.CYCLES[Q.cycle_of(q)]} " + (f"{Q.period_total(q):,} บาท/ปี (เทียบ {q['net']:,} บาท/เดือน)" if yearly else f"{q['net']:,} บาท/เดือน")
+        price = (f"{Q.label_of(q)} {Q.cycle_label(q)} " + (f"{Q.period_total(q):,} บาท/ปี (เทียบ {q['net']:,} บาท/เดือน)" if yearly else f"{q['net']:,} บาท/เดือน")
                  + (f" + GEO Setup {q['setup_price']:,} บาท" if q["setup"] and q["setup_price"] else "") + f" · งวดแรก {Q.baht(Q.payable(q))} บาท"
                  + (" รวม VAT" if Q.vat_pct(q) else "") + (" · ขอบเขต: " + "; ".join(Q.scope_lines(q))[:200] if Q.scope_lines(q) else ""))
     else:

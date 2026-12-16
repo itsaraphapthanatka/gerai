@@ -82,7 +82,7 @@ def knowledge(lead=None) -> list[str]:
         qs = [q for q in db.list_quotes(lead["id"]) if q["status"] in Q.OPEN]
         if qs:
             q = qs[0]
-            facts.append(f"ใบเสนอราคาที่เปิดอยู่: {q['number']} {Q.label_of(q)} {Q.CYCLES[Q.cycle_of(q)]} "
+            facts.append(f"ใบเสนอราคาที่เปิดอยู่: {q['number']} {Q.label_of(q)} {Q.cycle_label(q)} "
                          f"ยอดชำระ {Q.baht(Q.payable(q))} บาท · สถานะ {Q.STATUS_LABEL.get(q['status'], q['status'])} · ดู/ยืนยันที่ {pipeline.quote_url(q)}")
     return facts
 

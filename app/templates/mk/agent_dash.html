@@ -101,6 +101,69 @@
     </div>
   </div>
 
+{% if closing %}
+  {% if approvals %}
+  <div class="ag-box" id="approvals">
+    <h2>รออนุมัติใบเสนอราคาของลูกทีม ({{ approvals|length }})</h2>
+    <p class="mk-small mk-muted">ลูกทีมที่ยังไม่ได้ใบรับรองต้องให้คุณอนุมัติก่อนระบบส่งให้ลูกค้า · ราคาออกจากแคตตาล็อก แก้ไม่ได้ · ไม่แสดงชื่อเว็บลูกค้า (PDPA)</p>
+    <table class="ag-tbl"><thead><tr><th>ใบ</th><th>ลูกทีม</th><th>รอบจ่าย</th><th>ภาษา</th><th>งวดแรก</th><th>รวม 12 เดือน</th><th></th></tr></thead><tbody>
+    {% for a in approvals %}<tr><td>{{ a.number }}<div class="mk-small mk-muted">{{ a.at }}</div></td><td>{{ a.agent }}</td><td>{{ a.cycle }}{% if a.promo %}<div class="mk-small mk-muted">{{ a.promo }}</div>{% endif %}</td><td>{{ a.langs }}</td>
+      <td class="n">{{ "{:,}".format(a.first) }}</td><td class="n">{{ "{:,}".format(a.total) }}</td>
+      <td><form method="post" action="{{ base }}/quote/{{ a.id }}/approve" class="ag-row" style="flex-wrap:wrap;gap:6px">{{ csrf_input(request) }}
+        <input name="note" maxlength="300" placeholder="หมายเหตุ (ถ้าไม่อนุมัติ)" aria-label="หมายเหตุ" style="flex:1 1 140px">
+        <button class="mk-btn mk-btn-primary" name="ok" value="1" type="submit">อนุมัติและส่ง</button>
+        <button class="mk-btn mk-btn-ghost" name="ok" value="0" type="submit">ไม่อนุมัติ</button></form></td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% endif %}
+  <div class="ag-box">
+    <h2 id="leads">ดีลของคุณ</h2>
+    <p class="mk-small mk-muted">คุณเป็นเจ้าของดีลตั้งแต่นัดคุยจนลูกค้าจ่าย · ใบเสนอราคาออกจากแคตตาล็อกของบริษัท (ราคาต่อภาษา ไม่รวม VAT: รายปี {{ "{:,}".format(qmenu.rates.year) }} · 2 งวด {{ "{:,}".format(qmenu.rates.half) }} · 4 งวด {{ "{:,}".format(qmenu.rates.quarter) }} บาท/เดือน) · ลูกค้าจ่ายผ่านลิงก์ของเจอ.AI เท่านั้น
+      {% if not certified %}<br><b style="color:#ffb37a">ยังไม่ได้ใบรับรอง:</b> ใบเสนอราคาจะรอ{{ "หัวหน้าทีม" if p.team_lead_id else "ทีมเจอ.AI" }}อนุมัติก่อนส่ง — สอบ Roleplay ผ่านแล้วส่งได้เองทันที{% endif %}</p>
+    {% if leads %}<div class="mk-stack" style="gap:12px">
+      {% for l in leads %}<article class="ag-thread{% if l.stage == 'new' %} wait{% endif %}" id="lead{{ l.id }}">
+        <header><b style="color:#fff;font-size:15px">{{ l.domain or 'ลีด #' ~ l.id }}</b><span>เข้ามา {{ l.at }}</span><span class="ag-pill">{{ l.stage_label }}</span>
+          {% if l.stage == 'nurture' and l.follow_at %}<span>กลับมาคุย {{ l.follow_at }}</span>{% endif %}
+          {% if l.report %}<a class="link" style="color:#ff8a6c" href="{{ l.report }}" target="_blank" rel="noopener">ดูผลตรวจเว็บ</a>{% endif %}</header>
+        {% for n in l.notes %}<div class="mk-small" style="color:#d9d4cd"><span class="mk-muted">{{ n.at }}</span> · {{ n.text }}</div>{% endfor %}
+        {% if l.quote %}
+        <div class="ag-row" style="flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px">
+          <span class="mk-small">ใบเสนอราคา <b style="color:#fff">{{ l.quote.number }}</b> · งวดแรก {{ "{:,}".format(l.quote.first) }} บาท</span>
+          {% if not l.quote.pending and l.quote.status != 'draft' %}<a class="link" style="color:#ff8a6c" href="{{ l.quote.url }}" target="_blank" rel="noopener">เปิดหน้าใบเสนอราคา</a>
+            <button class="mk-btn mk-btn-ghost" type="button" onclick="navigator.clipboard.writeText('{{ l.quote.url }}');this.textContent='คัดลอกแล้ว ✓'">คัดลอกลิงก์ส่ง LINE</button>{% endif %}
+          {% if l.quote.status in ('draft','sent','viewed') %}<form method="post" action="{{ base }}/quote/{{ l.quote.id }}/cancel" onsubmit="return confirm('ยกเลิกใบ {{ l.quote.number }}?')">{{ csrf_input(request) }}<button class="mk-btn mk-btn-ghost" type="submit">ยกเลิกใบนี้</button></form>{% endif %}
+        </div>
+        {% if not l.has_email and not l.quote.pending and l.quote.status in ('sent','viewed') %}<p class="mk-small" style="color:#ffb37a;margin:4px 0 0">ลีดนี้ไม่มีอีเมล ระบบส่งให้ไม่ได้ — คัดลอกลิงก์ส่งให้ลูกค้าทาง LINE เอง</p>{% endif %}
+        {% elif l.stage not in ('lost',) %}
+        <details style="margin-top:6px"><summary class="mk-small" style="cursor:pointer;color:#ff8a6c">ออกใบเสนอราคา</summary>
+          <form method="post" action="{{ base }}/lead/{{ l.id }}/quote" class="mk-stack" style="gap:8px;margin-top:8px">{{ csrf_input(request) }}
+            <fieldset style="border:0;padding:0;margin:0"><legend class="mk-small mk-muted">รอบจ่าย</legend>
+              {% for k, v in qmenu.cycles.items() %}<label class="mk-small" style="display:block"><input type="radio" name="cycle" value="{{ k }}" {% if loop.first %}checked{% endif %}> {{ v }} — {{ "{:,}".format(qmenu.rates[k]) }} บาท/เดือน/ภาษา</label>{% endfor %}</fieldset>
+            <fieldset style="border:0;padding:0;margin:0"><legend class="mk-small mk-muted">ภาษา (ราคาคิดต่อภาษา · สูงสุด {{ qmenu.max_langs }})</legend>
+              {% for k, v in qmenu.langs.items() %}<label class="mk-small" style="display:inline-block;margin-right:10px"><input type="checkbox" name="langs" value="{{ k }}" {% if k == 'th' %}checked{% endif %}> {{ v }}</label>{% endfor %}</fieldset>
+            {% if qmenu.promos %}<label class="mk-small">โปรที่เปิดอยู่ <select class="ag-sel" name="promo_id"><option value="">ไม่ใช้โปร</option>{% for pr in qmenu.promos %}<option value="{{ pr.id }}">{{ pr.label }} ลด {{ '%g'|format(pr.pct) }}% ({{ qmenu.promo_cycles[pr.id] }}) ถึง {{ pr.ends_on }}</option>{% endfor %}</select></label>{% endif %}
+            <div><button class="mk-btn mk-btn-primary" type="submit">{{ "สร้างและส่งให้ลูกค้า" if certified else "สร้างแล้วส่งขออนุมัติ" }}</button></div>
+            <p class="mk-small mk-muted" style="margin:0">ระบบคำนวณยอดเอง ลูกค้าสลับรอบจ่ายเองได้ในหน้าใบเสนอราคาก่อนยืนยัน · ใบใช้ได้ 14 วัน</p>
+          </form>
+        </details>
+        {% endif %}
+        <form class="ag-row" method="post" action="{{ base }}/lead/{{ l.id }}" style="flex-wrap:wrap;margin-top:6px">{{ csrf_input(request) }}
+          {% if l.quote %}<span class="mk-small mk-muted" style="flex:0 1 auto">สถานะเปลี่ยนตามใบเสนอราคาอัตโนมัติ · จดโน้ตได้</span>
+          {% else %}
+          <label class="mk-skip" for="ls{{ l.id }}">สถานะ</label>
+          <select class="ag-sel" id="ls{{ l.id }}" name="status" style="flex:0 1 200px">{% for k, v in lead_status.items() %}<option value="{{ k }}" {% if l.stage == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+          <label class="mk-small mk-muted">กลับมาคุย <input type="date" name="follow_at" value="{{ l.follow_at or '' }}" style="width:150px"></label>
+          <label class="mk-skip" for="lr{{ l.id }}">เหตุผลไม่ได้ดีล</label>
+          <select class="ag-sel" id="lr{{ l.id }}" name="reason" style="flex:0 1 160px"><option value="">เหตุผล (ถ้าไม่ได้ดีล)</option>{% for k, v in lost_reasons.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+          {% endif %}
+          <label class="mk-skip" for="ln{{ l.id }}">โน้ต</label>
+          <input id="ln{{ l.id }}" name="note" maxlength="1000" placeholder="จดโน้ต เช่น คุยแล้ว ลูกค้าอยากได้ไทย+อังกฤษ" autocomplete="off" style="flex:1 1 200px">
+          <button class="mk-btn mk-btn-primary" type="submit">บันทึก</button></form>
+      </article>{% endfor %}
+    </div>
+    {% else %}<p class="mk-muted">ยังไม่มีลีด — แชร์ลิงก์หน้า sale page หรือตรวจเว็บให้ลูกค้าด้วยลิงก์ของคุณ</p>{% endif %}
+  </div>
+{% else %}
   <div class="ag-box">
     <h2 id="leads">ลีดของคุณ</h2>
     <p class="mk-small mk-muted">อัปเดตสถานะและจดโน้ตได้เอง · เลือก "ขอใบเสนอราคาจากทีม" เมื่อลูกค้าพร้อม ทีมเจอ.AI จะได้รับแจ้งและทำใบเสนอราคาให้</p>
@@ -119,6 +182,7 @@
     </div>
     {% else %}<p class="mk-muted">ยังไม่มีลีด — แชร์ลิงก์หน้า sale page หรือตรวจเว็บให้ลูกค้าด้วยลิงก์ของคุณ</p>{% endif %}
   </div>
+{% endif %}
 
   <div class="ag-box" id="notify">
     <h2>รับแจ้งเตือนทาง LINE</h2>

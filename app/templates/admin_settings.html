@@ -287,6 +287,14 @@
     <label style="margin-top:12px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="contract_reviewed" value="1" {% if company.contract_reviewed %}checked{% endif %}> ทนาย/ที่ปรึกษากฎหมายตรวจสัญญามาตรฐานแล้ว (เอาป้าย "ร่าง" ออก)</label>
     <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
   </form>
+  <form method="post" action="/admin/settings/company/signature" enctype="multipart/form-data" style="margin-top:22px;border-top:1px solid var(--line,#e5e7eb);padding-top:16px">{{ csrf_input(request) }}
+    <label>ลายเซ็น/ตราบริษัท บนใบเสนอราคา PDF (ลูกค้าองค์กร)</label>
+    <p class="keymask" style="margin:2px 0 8px">PNG/JPG พื้นใส ไม่เกิน 300 KB · ใบเสนอราคา PDF จะมีลายเซ็นเมื่อกรอกชื่อบริษัท เลขผู้เสียภาษี ผู้ลงนาม และอัปโหลดลายเซ็นครบ — ยังไม่ครบ ใบ PDF จะเขียนว่า "ยังไม่มีลายเซ็นบริษัท"</p>
+    {% if company.signature %}<img src="{{ company.signature }}" alt="ลายเซ็นปัจจุบัน" style="max-height:70px;display:block;margin-bottom:8px">{% endif %}
+    <input type="file" name="signature" accept=".png,.jpg,.jpeg">
+    <label style="margin-top:8px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="remove" value="1"> ลบลายเซ็นที่มีอยู่</label>
+    <div style="margin-top:10px"><button type="submit">บันทึกลายเซ็น</button></div>
+  </form>
 </div>
 
 <style>

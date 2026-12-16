@@ -1305,7 +1305,8 @@ def _company() -> dict:
             "tax_id": db.get_setting("company_tax_id") or "", "signer": db.get_setting("company_signer") or "",
             "phone": db.get_setting("company_phone") or "", "email": db.get_setting("company_email") or "",
             "branch": db.get_setting("company_branch") or "สำนักงานใหญ่", "vat": db.get_setting("company_vat") == "1",
-            "contract_reviewed": db.get_setting("contract_reviewed") == "1"}
+            "contract_reviewed": db.get_setting("contract_reviewed") == "1",
+            "signer_title": db.get_setting("company_signer_title") or "", "signature": db.get_setting("company_signature") or ""}
 
 
 def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") -> dict:
@@ -1319,9 +1320,21 @@ def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") ->
             "ppid": ppid, "ppname": ppname,
             "qr": promptpay.qr_data_uri(ppid, quotes.payable(q)) if (ppid and q["status"] == "accepted" and not pdf) else None,
             "vat": quotes.vat_pct(q), "payable": quotes.payable(q), "baht": quotes.baht,
-            "stripe_ready": stripe_pay.available() and not pdf, "stripe_mode": stripe_pay.mode(),
+            "stripe_ready": stripe_pay.available() and not pdf and not quotes.is_catalog(q), "stripe_mode": stripe_pay.mode(),
+            "catalog": quotes.catalog_info(q) if quotes.is_catalog(q) else None, "cat_options": _cat_options(q),
             "error": error, "pdf": pdf, "base": _public_base(), "lang": lang,
             "custom": quotes.is_custom(q), "scope": quotes.scope_lines(q), "label": quotes.label_of(q, lang)}   # ใบราคาที่เจ้าของตั้งเอง
+
+
+def _cat_options(q) -> list:
+    """ใบแคตตาล็อก: ราคาอีก 2 รอบจ่ายของภาษาชุดเดิม ให้ลูกค้าเทียบและสลับเองก่อนยืนยัน"""
+    if not quotes.is_catalog(q):
+        return []
+    from . import catalog as _cat
+    try:
+        return _cat.options(q["languages"], _cat.get_promo(q["promo_id"]) if q["promo_id"] else None)
+    except ValueError:
+        return []
 
 
 def _contract_ctx(q, lead, pdf: bool = False, lang: str = "th") -> dict:
@@ -1429,7 +1442,7 @@ def quote_stripe(request: Request, token: str):
     q = db.get_quote_by_token(token)
     if not q:
         return _redirect("/")
-    if q["status"] not in ("accepted", "claimed"):
+    if q["status"] not in ("accepted", "claimed") or quotes.is_catalog(q):     # ใบแคตตาล็อก (แบ่งงวด) จ่าย PromptPay/โอนตามใบแจ้งหนี้
         return _redirect(f"/q/{token}")
     lead = db.get_lead(q["lead_id"])
     try:
@@ -1761,6 +1774,8 @@ def admin_quote_send(request: Request, qid: int):
     q = db.get_quote(qid)
     if not q:
         return _redirect("/admin/leads")
+    if (q["approval"] if "approval" in q.keys() else None) == "pending":     # ใบของตัวแทนที่ยังไม่ได้ใบรับรอง (ไม่มีหัวหน้าทีม) — ผู้ดูแลอนุมัติด้วยการกดส่ง
+        db.update_quote(qid, approval="approved", approved_by=request.session.get("email") or "admin", approved_at=db.now())
     note = pipeline.send_quote(q, request.session.get("email") or "admin")
     for d in db.list_decisions("proposed", 300):                     # ข้อเสนอ 'ใบเสนอราคา' ของใบนี้ถือว่าอนุมัติแล้ว
         if d["kind"] == "quote" and json.loads(d["payload_json"] or "{}").get("quote_id") == qid:
@@ -4652,6 +4667,27 @@ def admin_settings_company(request: Request, name: str = Form(""), address: str 
     db.set_setting("company_phone", phone.strip()[:40])                 # ท้ายอีเมลถึงลูกค้า
     db.set_setting("company_email", email.strip()[:120])
     db.set_setting("contract_reviewed", "1" if contract_reviewed else "0")
+    return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
+
+
+@app.post("/admin/settings/company/signature", dependencies=[Depends(_csrf.require_csrf)])
+async def admin_settings_signature(request: Request, signature: UploadFile = File(None), remove: str = Form("")):
+    """ลายเซ็น/ตราบริษัทสำหรับใบเสนอราคา PDF แบบบริษัท — เก็บเป็น data URI (Gotenberg ไม่มีเน็ต ต้องฝังในเอกสาร)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    import base64
+    if remove:
+        db.set_setting("company_signature", "")
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
+    data = await signature.read() if signature is not None else b""
+    if not data:
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="เลือกไฟล์ลายเซ็นก่อน"))
+    if len(data) > 300 * 1024:
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="ไฟล์ลายเซ็นใหญ่เกิน 300 KB"))
+    mime = "image/png" if data.startswith(b"\x89PNG\r\n\x1a\n") else ("image/jpeg" if data.startswith(b"\xff\xd8\xff") else "")
+    if not mime:
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="รองรับเฉพาะ PNG หรือ JPG"))
+    db.set_setting("company_signature", f"data:{mime};base64," + base64.b64encode(data).decode())
     return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
 
 

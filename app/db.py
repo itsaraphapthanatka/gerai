@@ -894,6 +894,14 @@ def init_db() -> None:
                          ("payout_enc", "TEXT"), ("payout_at", "TEXT")):                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
             _ensure_column(c, "partners", col, ddl)
         _ensure_column(c, "sales_chats", "partner_id", "INTEGER")
+        for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล
+            _ensure_column(c, "leads", col, ddl)
+        for col, ddl in (("catalog", "TEXT"), ("languages", "TEXT"), ("promo_id", "INTEGER"), ("promo_label", "TEXT"),
+                         ("agent_id", "INTEGER"), ("approval", "TEXT"), ("approved_by", "TEXT"), ("approved_at", "TEXT")):
+            _ensure_column(c, "quotes", col, ddl)     # ใบจากแคตตาล็อกตาม Bible (ราคาต่อภาษา · 1/2/4 งวด) · ตัวแทนที่ออก · การอนุมัติก่อนส่ง
+        c.execute(f"""CREATE TABLE IF NOT EXISTS promos (
+            id {_PK}, created_at TEXT NOT NULL, label TEXT NOT NULL, pct REAL NOT NULL, cycles TEXT, starts_on TEXT, ends_on TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1, created_by TEXT)""")    # โปรที่เจ้าของเปิด (มีวันหมดเขตเสมอ) — ตัวแทนเลือกได้ ตั้งเองไม่ได้
         _ensure_column(c, "leads", "agent_status", "TEXT")                # สถานะที่ตัวแทนอัปเดตเอง (แยกจากสถานะดีลของทีม)        # แชตจากหน้า sale page ของตัวแทนคนไหน (แยกของใครของมัน)
         c.execute(f"""CREATE TABLE IF NOT EXISTS commission_lines (
             id {_PK}, created_at TEXT NOT NULL, receipt_id INTEGER NOT NULL, lead_id INTEGER, partner_id INTEGER NOT NULL,
@@ -1829,7 +1837,8 @@ def get_content_gaps(brand_id: int):
 # ---- ลูกค้าเป้าหมาย (leads) + การตัดสินใจของผู้บริหารเอเจนต์ ----
 LEAD_FIELDS = {"name", "email", "contact", "consent", "status", "score", "audit_json", "audit_at", "token", "notes", "ip", "site_url", "domain",
                "line_user_id", "package", "monthly_thb", "last_contacted_at", "unsub_at", "src", "deep_json", "deep_ai_json", "call_json", "exp_arm", "partner_id", "email_src", "lang", "snapshot_json",
-               "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by", "agent_status"}
+               "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by", "agent_status",
+               "agent_follow_at", "agent_lost_reason"}
 
 
 def add_lead(site_url: str, domain: str, source: str = "audit", name: str = "", email: str = "", contact: str = "",
@@ -2191,7 +2200,8 @@ QUOTE_FIELDS = {"status", "sent_at", "viewed_at", "accepted_at", "accepted_name"
                 "buyer_name", "buyer_tax_id", "buyer_branch", "buyer_address",
                 "cycle", "period_total", "net", "setup_price", "first_total",        # เปลี่ยนรอบบิลก่อนยืนยัน
                 "package", "price", "discount_pct", "setup", "vat_pct",                          # เจ้าของสั่งปรับใบเดิม
-                "custom_price", "custom_setup", "custom_year", "custom_label", "scope_json"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
+                "custom_price", "custom_setup", "custom_year", "custom_label", "scope_json",
+                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
 
 
 def add_quote(lead_id: int, number: str, token: str, package: str, price: int, discount_pct: float, net: int,
