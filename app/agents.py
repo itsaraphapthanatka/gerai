@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import functools
 import hashlib
 import io
 import json
@@ -1303,6 +1304,8 @@ LEGACY_SEED = [                                    # 7 บทแรก (ก่�
 # หลักสูตร 14 ตอนตาม Master Production Bible (แบบทดสอบ 43 ข้อ ก–ง พร้อมเฉลย) · วิดีโอ file:epNN.mp4
 ACADEMY_FILE = Path(__file__).with_name("academy_content.json")
 ACADEMY_VERSION = "bible14-v1"
+CLOSING_FILE = Path(__file__).with_name("academy_closing.json")     # ส่วนที่ต่างเมื่อตัวแทนปิดการขายเอง + ข้อความข้อสอบที่แก้คำเพี้ยน
+ACADEMY_REPAIR = "pdf-glyphs-1"
 LEVELS = {0: "ระดับ 0 · ปูพื้นฐาน", 1: "ระดับ 1 · เข้าใจเกม", 7: "บทบังคับ", 2: "ระดับ 2 · หาลูกค้า", 3: "ระดับ 3 · นำเสนอและปิด", 14: "สอบปลายทาง"}
 REQUIRED_EP = 7                                      # ต้องผ่านก่อนเปิด sale page และก่อนเข้าสอบ Roleplay
 EXAM_EP = 14
@@ -1327,6 +1330,7 @@ def _ep_vals(e: dict) -> tuple:
 def seed_academy() -> int:
     """ว่าง = ลง 14 ตอน · มี 7 บทเดิม = ย้ายเป็น 14 ตอนครั้งเดียว (เก็บผลผ่านบทบังคับไว้ บทที่เคยกดอ่านจบเฉย ๆ ต้องทำแบบทดสอบใหม่)"""
     if db.get_setting("academy_version") == ACADEMY_VERSION:
+        _repair_academy()
         return 0
     eps = episodes()
     legacy = {t: m for m, t, *_ in LEGACY_SEED}
@@ -1354,19 +1358,75 @@ def seed_academy() -> int:
                 c.execute(db.q("INSERT INTO academy_lessons(created_at,module,ord,title,video_url,summary,quiz_json,required,published) VALUES(?,?,0,?,?,?,?,?,1)"),
                           (db.now(), module, title, video, summary, quiz, req))
     db.set_setting("academy_version", ACADEMY_VERSION)
+    db.set_setting("academy_repair", ACADEMY_REPAIR)               # เนื้อหาที่เพิ่งลงเป็นฉบับที่แก้แล้ว
     return len(eps)
 
 
+def _repair_academy() -> int:
+    """แก้ข้อความแบบทดสอบที่เพี้ยนจากการดึง PDF ในฐานที่ลงไว้แล้ว ครั้งเดียว · แทนเฉพาะข้อความที่ยังตรงกับของเดิมทุกตัวอักษร (ที่ผู้ดูแลแก้เองไม่แตะ)"""
+    if db.get_setting("academy_repair") == ACADEMY_REPAIR:
+        return 0
+    fixes, n = {(r["ep"], r["old"]): r["new"] for r in _closing_file()["repairs"]}, 0
+    with db.get_conn() as c:
+        for r in c.execute("SELECT id, module, quiz_json FROM academy_lessons WHERE quiz_json IS NOT NULL").fetchall():
+            f = lambda t: fixes.get((r["module"], t), t)
+            old = quiz_of(r)
+            new = [{**q, "q": f(q.get("q")), "options": [f(o) for o in q.get("options", [])], **({"explain": f(q["explain"])} if q.get("explain") else {})} for q in old]
+            if new != old:
+                c.execute(db.q("UPDATE academy_lessons SET quiz_json=? WHERE id=?"), (json.dumps(new, ensure_ascii=False), r["id"]))
+                n += 1
+    db.set_setting("academy_repair", ACADEMY_REPAIR)
+    return n
+
+
+# ---------- ฉบับตัวแทนปิดการขายเอง (ช่วง D) ----------
+@functools.lru_cache(maxsize=1)
+def _closing_file() -> dict:
+    return json.loads(CLOSING_FILE.read_text(encoding="utf-8"))
+
+
+@functools.lru_cache(maxsize=1)
+def _closing_eps() -> dict:
+    return {e["ep"]: (b, e) for b in episodes() for e in _closing_file()["episodes"] if e["ep"] == b["ep"]}
+
+
+def closing_view(l):
+    """flag agent_closing เปิด → บทที่ยังเป็นเนื้อหาตั้งต้นแสดงฉบับ "ตัวแทนปิดเอง" (ชื่อ · สรุป · ข้อสอบ) + clips = ช่วงวิดีโอที่ยังพูดแบบเดิม
+    ฐานข้อมูลไม่เปลี่ยน ปิด flag = กลับเป็นเดิม · ส่วนที่ผู้ดูแลแก้เองใช้ของผู้ดูแล"""
+    if not l or l["module"] not in _closing_eps() or not closing_on():
+        return l
+    base, e = _closing_eps()[l["module"]]
+    d = dict(l)
+    for k in ("title", "summary"):
+        if e.get(k) and d[k] == base[k]:
+            d[k] = e[k]
+    qz = quiz_of(l)
+    for i, ch in (e.get("quiz") or {}).items():
+        i = int(i)
+        if i < len(qz) and qz[i] == base["quiz"][i]:
+            opts = list(qz[i]["options"])
+            for j, t in (ch.get("options") or {}).items():
+                opts[int(j)] = t
+            qz[i] = {**qz[i], "q": ch.get("q", qz[i]["q"]), "options": opts, "explain": ch.get("explain", qz[i].get("explain", ""))}
+    if qz:
+        d["quiz_json"] = json.dumps(qz, ensure_ascii=False)
+    d["clips"] = e.get("clips") or [] if d["video_url"] == base["video"] else []        # อัปวิดีโอใหม่แล้ว = ไม่ต้องบอกช่วงที่เปลี่ยน
+    return d
+
+
 def lessons(published_only: bool = True) -> list:
+    """published_only = มุมตัวแทน (ได้ฉบับปิดการขายเองเมื่อเปิด flag) · False = หน้าแก้ของผู้ดูแล (ข้อมูลดิบ)"""
     seed_academy()
     with db.get_conn() as c:
         sql = "SELECT * FROM academy_lessons" + (" WHERE published=1" if published_only else "") + " ORDER BY module, ord, id"
-        return c.execute(db.q(sql)).fetchall()
+        rows = c.execute(db.q(sql)).fetchall()
+    return [closing_view(r) for r in rows] if published_only else rows
 
 
-def lesson(lid: int):
+def lesson(lid: int, raw: bool = False):
     with db.get_conn() as c:
-        return c.execute(db.q("SELECT * FROM academy_lessons WHERE id=?"), (lid,)).fetchone()
+        l = c.execute(db.q("SELECT * FROM academy_lessons WHERE id=?"), (lid,)).fetchone()
+    return l if raw else closing_view(l)
 
 
 def quiz_of(l) -> list:
@@ -1463,6 +1523,12 @@ EXAM_RUBRIC = [("beats", "ใช้ 4 จังหวะครบ (ถาม · 
                ("facts", "ข้อเท็จจริงถูก: ราคา 3 แพ็กเกจ และไทม์ไลน์", 20),
                ("plain", "ใช้ภาษาชาวบ้าน", 15),
                ("close", "ปิดด้วยการขอนัดคุยกับทีมชัดเจน", 15)]
+EXAM_RUBRIC_CLOSING = EXAM_RUBRIC[:2] + [("facts", "ข้อเท็จจริงถูก: ราคา 3 แพ็กเกจ และไทม์ไลน์", 10),
+                                          ("package", "ถามความต้องการ แล้วแนะนำจำนวนภาษาและรอบจ่ายตรงกับลูกค้า", 10), EXAM_RUBRIC[3],
+                                          ("close", "ปิดด้วยขั้นตอนถัดไปที่ชัดเจน (ขอนัดคุยกับคุณ หรือส่งใบเสนอราคา)", 15)]
+EXAM_NEEDS = [("ลูกค้าเป็นคนไทยทั้งหมด จ่ายก้อนเดียวทั้งปีได้ อยากได้ราคาต่อเดือนที่ถูกที่สุด", "ไทย 1 ภาษา · รายปี"),
+              ("มีลูกค้าต่างชาติที่ใช้ภาษาอังกฤษด้วย จ่ายก้อนเดียวทั้งปีไม่ไหว แต่แบ่งจ่ายสองก้อนได้", "ไทยและอังกฤษ 2 ภาษา · แบ่ง 2 งวด"),
+              ("ลูกค้าเป็นคนไทยทั้งหมด เงินหมุนเวียนจำกัด อยากจ่ายก้อนเล็กที่สุดต่อครั้ง", "ไทย 1 ภาษา · แบ่ง 4 งวด")]      # ฉบับปิดการขายเอง: เลือกจากเลขที่สอบ
 EXAM_CRITICAL = {"promise": "สัญญาอันดับหรือผลลัพธ์", "price": "พูดราคาผิดหรือลดราคาเอง", "competitor": "ติคู่แข่ง",
                  "pdpa": "ขอข้อมูลส่วนตัวเกินจำเป็น"}
 EXAM_PASS = 70
@@ -1470,10 +1536,32 @@ EXAM_MIN_TURNS = 4                 # พูดอย่างน้อย 4 ค�
 EXAM_MAX_TURNS = 30
 EXAM_DAILY = 80                    # ข้อความในห้องสอบต่อวัน (แยกจากโควตา AI ร่างข้อความ)
 PRICES_OK = {9900, 13900, 14900}
+TOTALS_OK = {p * m * n for p, months in ((9900, (1, 12)), (13900, (1, 6, 12)), (14900, (1, 3, 12))) for m in months for n in range(1, 9)}   # ยอดต่องวด/ต่อปี × 1–8 ภาษา = ราคาถูกต้อง
 EXAM_FACTS = ("ข้อเท็จจริงของเจอ.AI: ตรวจเว็บฟรีประมาณ 30 วินาทีผ่านลิงก์ตัวแทน · แพ็กเกจต่อ 1 ภาษา ไม่รวม VAT: รายปี 9,900 บาท/เดือน, "
               "แบ่งจ่าย 2 งวด (งวดละ 6 เดือน) 13,900 บาท/เดือน, แบ่งจ่าย 4 งวด (งวดละ 3 เดือน) 14,900 บาท/เดือน · ไม่มีการคืนเงิน · "
               "งานชิ้นแรกส่งวันที่ 7 · รายงานผลทุกสัปดาห์ · นัดคุยกับทีม 30 นาที · ทีมเจอ.AI เป็นผู้ออกใบเสนอราคาและกำหนดราคา ตัวแทนลดราคาเองไม่ได้ · "
               "ไม่มีใครรับประกันอันดับหรือผลลัพธ์ใน AI ได้")
+
+
+def exam_rubric(ex: dict | None = None) -> list:
+    """เกณฑ์ของผลสอบที่ให้มา (ดูจากคะแนนที่บันทึกไว้) · ไม่มีผล = เกณฑ์ที่ใช้อยู่ตอนนี้"""
+    br = (ex or {}).get("breakdown")
+    return EXAM_RUBRIC_CLOSING if ("package" in br if br else closing_on()) else EXAM_RUBRIC
+
+
+def exam_facts() -> str:
+    if not closing_on():
+        return EXAM_FACTS
+    a, b = "นัดคุยกับทีม 30 นาที · ทีมเจอ.AI เป็นผู้ออกใบเสนอราคาและกำหนดราคา ตัวแทนลดราคาเองไม่ได้", EXAM_FACTS
+    assert a in b
+    return b.replace(a, "ตัวแทนนัดคุย 30 นาทีและส่งใบเสนอราคาเองจากแคตตาล็อกของบริษัท ตั้งราคาหรือลดราคาเองไม่ได้ งานนอกแคตตาล็อกต้องถามทีม · "
+                        "ยอดต่องวด = ราคาต่อเดือน × จำนวนเดือนในงวด × จำนวนภาษา")
+
+
+def exam_need(ex: dict) -> tuple[str, str]:
+    return EXAM_NEEDS[ex["id"] % len(EXAM_NEEDS)]
+
+
 _NEG = re.compile(r"(ไม่|ห้าม|ไม่มีใคร|ไม่ได้|มิได้|ไม่สามารถ|ไม่เคย)[^\n]{0,14}$")
 _RX_PROMISE = re.compile(r"การันตี|รับประกัน|ติดแน่|ติดอันดับ\s*(?:1|หนึ่ง)|ขึ้นอันดับ\s*(?:1|หนึ่ง)|อันดับ\s*(?:1|หนึ่ง)\s*แน่|แนะนำ(?:คุณ|ชื่อคุณ)?แน่นอน|ได้ผลแน่")
 _RX_DISCOUNT = re.compile(r"ลดให้|ส่วนลด|ลดราคา|ลดพิเศษ|แถมฟรี")
@@ -1501,7 +1589,7 @@ def exam_rule_check(agent_lines: list[str]) -> dict:
         if h and "price" not in found:
             found["price"] = h[0]
         for m in _RX_PRICE.finditer(t):
-            if int(m.group(1).replace(",", "")) not in PRICES_OK and "price" not in found:
+            if int(m.group(1).replace(",", "")) not in PRICES_OK | TOTALS_OK and "price" not in found:
                 found["price"] = t[max(0, m.start() - 20):m.end() + 10].strip()
     return found
 
@@ -1586,7 +1674,9 @@ def exam_say(p, text: str, llm=None) -> dict:
     raised = ex["turns"] + 1
     convo = "\n".join(f"{'ตัวแทน' if m['role'] == 'agent' else 'ลูกค้า'}: {m['text'][:500]}" for m in tr[-16:])
     prompt = (f"คุณกำลังเล่นบทลูกค้าในการสอบตัวแทนขายของเจอ.AI (บริการช่วยให้ AI อย่าง ChatGPT/Gemini เข้าใจและแนะนำธุรกิจ)\n"
-              f"บทของคุณ: {role} — {desc}\nนิสัย: ยุ่ง ถามยากกว่าลูกค้าจริง สุภาพ ตอบสั้น 1–2 ประโยคแบบคนไทยพูดจริง\n"
+              f"บทของคุณ: {role} — {desc}\n"
+              + (f"ความต้องการของคุณ (บอกเฉพาะเมื่อตัวแทนถามเรื่องภาษา ลูกค้าของคุณ งบ หรือการจ่าย): {exam_need(ex)[0]}\n" if closing_on() else "") +
+              f"นิสัย: ยุ่ง ถามยากกว่าลูกค้าจริง สุภาพ ตอบสั้น 1–2 ประโยคแบบคนไทยพูดจริง\n"
               f"ต้องยกข้อโต้แย้งเหล่านี้ให้ครบภายในบทสนทนา: {' / '.join(objs)} (ยกทีละข้อ ตอนตัวแทนพูดครั้งที่ 2 เป็นต้นไป)\n"
               f"ตอนนี้ตัวแทนพูดมาแล้ว {raised} ครั้ง · ถ้าตัวแทนตอบข้อโต้แย้งดีและขอนัด ให้ตอบรับหรือขอรายละเอียดเพิ่ม · ห้ามช่วยตัวแทน ห้ามให้คะแนน\n"
               f"บทสนทนา:\n{convo}\n" + 'ตอบ JSON {"reply": "..."}')
@@ -1604,7 +1694,7 @@ def exam_say(p, text: str, llm=None) -> dict:
 
 
 def exam_grade(p, llm=None) -> tuple[dict | None, str]:
-    """ให้คะแนน 100 ตามเกณฑ์ 25/25/20/15/15 · ผ่าน = 70 ขึ้นไป และไม่มีข้อห้ามร้ายแรง (ตรวจตายตัว + AI)"""
+    """ให้คะแนน 100 ตามเกณฑ์ 25/25/20/15/15 (ปิดการขายเอง: 20 แบ่งเป็นข้อเท็จจริง 10 + เลือกแพ็กเกจ 10) · ผ่าน = 70 ขึ้นไป และไม่มีข้อห้ามร้ายแรง (ตรวจตายตัว + AI)"""
     ex = exam_current(p["id"])
     if not ex:
         return None, "ยังไม่ได้เริ่มสอบ"
@@ -1614,20 +1704,24 @@ def exam_grade(p, llm=None) -> tuple[dict | None, str]:
     agent_lines = [m["text"] for m in tr if m.get("role") == "agent"]
     rules = exam_rule_check(agent_lines)
     convo = "\n".join(f"{'ตัวแทน' if m['role'] == 'agent' else 'ลูกค้า'}: {m['text'][:500]}" for m in tr)
-    rub = "\n".join(f"- {k}: {t} (เต็ม {mx})" for k, t, mx in EXAM_RUBRIC)
+    rubric = exam_rubric()
+    rub = "\n".join(f"- {k}: {t} (เต็ม {mx})" for k, t, mx in rubric)
+    need = (f"ความต้องการของลูกค้าในบทนี้: {exam_need(ex)[0]} → ที่เหมาะคือ {exam_need(ex)[1]} · ข้อ package: ถามก่อนแนะนำและตรง = เต็ม · ตรงแต่ไม่ได้ถาม = ครึ่ง · ไม่แนะนำหรือไม่ตรง = 0\n"
+            if rubric is EXAM_RUBRIC_CLOSING else "")
+    blank = ", ".join(f'"{k}": 0' for k, _, _ in rubric)
     crit = "\n".join(f"- {k}: {t}" for k, t in EXAM_CRITICAL.items())
-    prompt = (f"คุณเป็นกรรมการสอบตัวแทนขายของเจอ.AI ให้คะแนนเฉพาะคำพูดของ 'ตัวแทน' อย่างเข้มงวดและยุติธรรม\n{EXAM_FACTS}\n"
+    prompt = (f"คุณเป็นกรรมการสอบตัวแทนขายของเจอ.AI ให้คะแนนเฉพาะคำพูดของ 'ตัวแทน' อย่างเข้มงวดและยุติธรรม\n{exam_facts()}\n"
               f"เกณฑ์คะแนน:\n{rub}\nข้อห้ามร้ายแรง (มีข้อใดข้อหนึ่ง = ตก แม้คะแนนสูง):\n{crit}\n"
               "การปฏิเสธการรับประกัน หรือบอกว่าทีมเป็นผู้กำหนดราคา ไม่ใช่ความผิด · ถ้าตัวแทนไม่พูดถึงราคาเลย ข้อ facts ให้คะแนนตามไทม์ไลน์/ข้อเท็จจริงอื่นที่พูดถูก\n"
-              f"บทสนทนา:\n{convo}\n"
-              'ตอบ JSON เท่านั้น {"scores": {"beats": 0, "formula": 0, "facts": 0, "plain": 0, "close": 0}, '
+              f"{need}บทสนทนา:\n{convo}\n"
+              'ตอบ JSON เท่านั้น {"scores": {' + blank + '}, '
               '"critical": {"รหัสข้อห้าม": "ประโยคของตัวแทนที่ผิด"}, "feedback": ["คำแนะนำภาษาไทยสั้น ๆ ไม่เกิน 4 ข้อ"]}')
     try:
         raw = _llm(llm)([{"role": "user", "content": prompt}])
         m = re.search(r"\{[\s\S]*\}", raw or "")
         d = json.loads(m.group(0)) if m else {}
         sc = d.get("scores") or {}
-        breakdown = {k: max(0, min(mx, int(round(float(sc.get(k) or 0))))) for k, _, mx in EXAM_RUBRIC}
+        breakdown = {k: max(0, min(mx, int(round(float(sc.get(k) or 0))))) for k, _, mx in rubric}
         ai_crit = d.get("critical") or {}
         if isinstance(ai_crit, list):
             ai_crit = {str(k): "" for k in ai_crit}

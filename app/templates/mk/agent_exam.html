@@ -21,7 +21,7 @@
   {% elif cur %}
   <div class="ag-box">
     <h2>สถานการณ์: {{ cur.role }}</h2>
-    <p class="mk-small mk-muted">คุณคือตัวแทนเจอ.AI · ลูกค้าจะยกข้อโต้แย้งอย่างน้อย 2 ข้อ ใช้สูตร ฟัง · ยอมรับ · ถามกลับ · ชี้หลักฐาน แล้วปิดด้วยการขอนัด · พูดอย่างน้อย {{ min_turns }} ครั้งก่อนส่งให้คะแนน (สูงสุด {{ max_turns }})</p>
+    <p class="mk-small mk-muted">คุณคือตัวแทนเจอ.AI · ลูกค้าจะยกข้อโต้แย้งอย่างน้อย 2 ข้อ ใช้สูตร ฟัง · ยอมรับ · ถามกลับ · ชี้หลักฐาน {% if closing %}ถามความต้องการก่อนแนะนำภาษาและรอบจ่าย แล้วปิดด้วยการขอนัดคุยกับคุณหรือส่งใบเสนอราคา{% else %}แล้วปิดด้วยการขอนัด{% endif %} · พูดอย่างน้อย {{ min_turns }} ครั้งก่อนส่งให้คะแนน (สูงสุด {{ max_turns }})</p>
     <div class="ag-log" id="x-log" aria-live="polite">{% for m in cur.transcript %}<div class="ag-msg {{ 'me' if m.role == 'agent' else 'bot' }}">{{ m.text }}</div>{% endfor %}</div>
     <form class="ag-row" id="x-form"><input id="x-in" aria-label="สิ่งที่คุณจะพูดกับลูกค้า" maxlength="600" autocomplete="off" placeholder="พิมพ์สิ่งที่คุณจะพูด…" required><button class="mk-btn mk-btn-primary" type="submit" id="x-send" style="white-space:nowrap">ส่ง</button></form>
     <p class="mk-small mk-muted" id="x-turns">พูดไปแล้ว {{ cur.turns }} ครั้ง</p>
@@ -47,7 +47,7 @@
     <h2>ผลสอบครั้งล่าสุด · {{ last.role }}</h2>
     <div class="ag-score">{{ last.score }}<small> / 100 · {{ "ผ่าน" if last.passed else "ยังไม่ผ่าน" }}</small></div>
     {% if last.critical %}<div class="ag-err"><b>ข้อห้ามร้ายแรง:</b><ul style="margin:6px 0 0 18px">{% for k, v in last.critical.items() %}<li>{{ critical.get(k, k) }}{% if v %} — “{{ v }}”{% endif %}</li>{% endfor %}</ul></div>{% endif %}
-    <div class="ag-rub">{% for k, t, mx in rubric %}{% set got = (last.breakdown or {}).get(k, 0) %}<div><span>{{ t }}</span><b>{{ got }}/{{ mx }}</b><span class="ag-bar"><i style="width:{{ (100 * got / mx) | round(0) }}%"></i></span></div>{% endfor %}</div>
+    <div class="ag-rub">{% for k, t, mx in rubric_of(last) %}{% set got = (last.breakdown or {}).get(k, 0) %}<div><span>{{ t }}</span><b>{{ got }}/{{ mx }}</b><span class="ag-bar"><i style="width:{{ (100 * got / mx) | round(0) }}%"></i></span></div>{% endfor %}</div>
     {% if last.feedback %}<div><b style="color:#fff">คำแนะนำ</b><ul class="ag-sumlist" style="margin-top:8px">{% for f in last.feedback %}<li>{{ f }}</li>{% endfor %}</ul></div>{% endif %}
     <details><summary class="mk-small" style="cursor:pointer;color:#ff8a6c">ดูบทสนทนา</summary><div class="ag-log" style="max-height:none;margin-top:10px">{% for m in last.transcript or [] %}<div class="ag-msg {{ 'me' if m.role == 'agent' else 'bot' }}">{{ m.text }}</div>{% endfor %}</div></details>
     {% if course.certified %}<div class="ag-cta">{{ ui.button("ดูใบรับรอง", href=base ~ "/certificate") }}</div>{% endif %}

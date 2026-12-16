@@ -19,6 +19,11 @@
   {% elif embed %}<div class="ag-frame"><iframe src="{{ embed }}" title="วิดีโอ: {{ l.title }}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   {% elif l.video_url %}<div class="ag-warn">วิดีโอตอนนี้กำลังอัปโหลด อ่านสรุปและทำแบบทดสอบได้ก่อน</div>{% endif %}
 
+  {% if l.clips %}<div class="ag-warn" id="changed"><b>ตอนนี้คุณปิดการขายเองแล้ว วิดีโอบางช่วงยังพูดแบบเดิม</b>
+    <ul class="ag-sumlist" style="margin-top:8px">{% for c in l.clips %}<li>{% if c.at %}<b>{% if video %}<button type="button" class="link" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer" data-at="{{ c.at }}" aria-label="เล่นวิดีโอจากนาที {{ c.at }}">{{ c.at }}–{{ c.to }}</button>{% else %}{{ c.at }}–{{ c.to }}{% endif %}</b>{% endif %}{{ c.now }}</li>{% endfor %}</ul>
+    <p class="mk-small" style="margin:8px 0 0">สรุปและแบบทดสอบด้านล่างเป็นฉบับปัจจุบัน{% if done %} · ผลผ่านเดิมของคุณยังใช้ได้{% endif %}</p></div>
+    {% if video %}<script>document.querySelectorAll('#changed [data-at]').forEach(b=>b.onclick=()=>{const v=document.querySelector('video'),[m,s]=b.dataset.at.split(':');v.currentTime=m*60+ +s;v.play();v.scrollIntoView({block:'center'})})</script>{% endif %}{% endif %}
+
   {% if l.summary %}<div class="ag-box"><h2>สรุปตอนนี้</h2>
     <ul class="ag-sumlist">{% for line in l.summary.split("\n") if line.strip() %}{% set k, _, v = line.partition(": ") %}
       <li>{% if v %}<b>{{ k }}</b>{{ v }}{% else %}{{ line }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}

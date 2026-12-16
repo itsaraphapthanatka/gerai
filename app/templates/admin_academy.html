@@ -6,6 +6,7 @@
 <h1>อคาเดมี่ตัวแทน + คลังสื่อ</h1>
 <p class="muted">หลักสูตร 14 ตอนตาม Master Bible (แบบทดสอบ 43 ข้อ) · วิดีโอใส่ได้ 2 แบบ: ลิงก์ YouTube (unlisted)/Vimeo หรือ <code>file:ep01.mp4</code> = ไฟล์ในโฟลเดอร์ <code>uploads/academy/</code> บนเซิร์ฟเวอร์ (ดูได้เฉพาะตัวแทนที่เข้าสู่ระบบ) · ตอน "บังคับ" ต้องผ่านแบบทดสอบครบทุกข้อก่อนหน้า sale page จะเปิด และก่อนเข้าสอบ Roleplay</p>
 {% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% if closing_eps %}<p class="muted">เปิด "ตัวแทนปิดการขายเอง" อยู่: ตัวแทนเห็นตอนที่ {{ closing_eps|join(", ") }} เป็นฉบับปิดการขายเอง (ชื่อ สรุป ข้อสอบ และช่วงวิดีโอที่เปลี่ยน) · ตารางและฟอร์มนี้แสดงเนื้อหาตั้งต้น ส่วนที่คุณแก้เองจะแสดงตามที่คุณแก้ · ใส่วิดีโอใหม่แล้ว กล่องบอกช่วงที่เปลี่ยนจะหายไปเอง</p>{% endif %}
 
 <table class="tbl" style="width:100%;font-size:13.5px"><thead><tr><th>บท</th><th>ชื่อ</th><th>วิดีโอ</th><th>แบบทดสอบ</th><th>บังคับ</th><th>เผยแพร่</th><th></th></tr></thead><tbody>
 {% for l in lessons %}<tr><td>{{ l.module }}</td><td>{{ l.title }}</td><td>{{ l.video_url or "—" }}</td><td>{{ nq.get(l.id) or "—" }}</td><td>{{ "บังคับ" if l.required else "" }}</td><td>{{ "เผยแพร่" if l.published else "ซ่อน" }}</td><td><a class="link" href="/admin/academy?edit={{ l.id }}">แก้</a></td></tr>{% endfor %}

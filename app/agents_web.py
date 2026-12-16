@@ -709,7 +709,7 @@ def agent_exam(request: Request, token: str, notice: str = ""):
     p = _agent(request, token)
     return _render(request, "mk/agent_exam.html", {"p": p, "gate": A.gate_passed(p["id"]), "cur": A.exam_current(p["id"]),
                                                    "history": A.exam_history(p["id"]), "course": A.course_view(p["id"]),
-                                                   "rubric": A.EXAM_RUBRIC, "critical": A.EXAM_CRITICAL, "pass_mark": A.EXAM_PASS,
+                                                   "rubric": A.exam_rubric(), "rubric_of": A.exam_rubric, "closing": A.closing_on(), "critical": A.EXAM_CRITICAL, "pass_mark": A.EXAM_PASS,
                                                    "scenarios": A.EXAM_SCENARIOS, "min_turns": A.EXAM_MIN_TURNS, "max_turns": A.EXAM_MAX_TURNS,
                                                    "notice": notice})
 
@@ -984,7 +984,7 @@ def admin_academy(request: Request, notice: str = "", edit: int = 0, asset: int 
     _need(request)
     _admin(request)
     ls = A.lessons(published_only=False)
-    cur = A.lesson(edit) if edit else None
+    cur = A.lesson(edit, raw=True) if edit else None
     cur_a = next((a for a in A.assets(False) if a["id"] == asset), None) if asset else None
     with db.get_conn() as c:
         exams = c.execute(db.q("SELECT e.id, e.partner_id, e.scenario, e.score, e.passed, e.critical_json, e.graded_at, p.name FROM academy_exams e "
@@ -992,7 +992,7 @@ def admin_academy(request: Request, notice: str = "", edit: int = 0, asset: int 
     return _render(request, "admin_academy.html", {"lessons": ls, "cur": cur, "quiz_text": A.quiz_to_text(cur) if cur else "", "notice": notice,
                                                    "exams": [{**dict(e), "role": A.EXAM_SCENARIOS.get(e["scenario"], ("",))[0],
                                                               "crit": [A.EXAM_CRITICAL.get(k, k) for k in json.loads(e["critical_json"] or "{}")]} for e in exams],
-                                                   "nq": {l["id"]: len(A.quiz_of(l)) for l in ls},
+                                                   "nq": {l["id"]: len(A.quiz_of(l)) for l in ls}, "closing_eps": sorted(A._closing_eps()) if A.closing_on() else [],
                                                    "assets": A.assets(False), "cur_a": cur_a})
 
 
