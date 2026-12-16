@@ -16,6 +16,12 @@ TIMEOUT = 10
 KEYS = ("line_channel_token", "line_channel_secret")
 
 
+def send_only() -> bool:
+    """sandbox ใช้ OA ตัวเดียวกับเว็บจริงได้ แต่ส่งออกอย่างเดียว: webhook ยังชี้เว็บจริง · ห้าม broadcast ถึงผู้ติดตามจริง · ผูกเจ้าของด้วย User ID แทนรหัสในแชต"""
+    import os
+    return (os.getenv("GEO_ENV") or "").strip().lower() == "sandbox"
+
+
 def _get(key: str) -> str:
     v = (db.get_setting(key) or "").strip()
     if not v:
@@ -56,6 +62,9 @@ def oa_id(fetch: bool = True) -> str:
     """LINE ID ของ OA (Basic ID เช่น @jorai) ใช้สร้างลิงก์ "คุยต่อใน LINE"
     ลำดับ: env GEO_LINE_OA_ID → ค่าที่แอดมินใส่เอง → ค่าที่ถามจาก OA ที่เชื่อมอยู่ (GET /v2/bot/info · เก็บไว้ ไม่ถามซ้ำ) · รูปแบบผิด = ว่าง"""
     import os
+    if send_only():                                    # ลูกค้าที่กดจาก sandbox จะไปโผล่ในแชตของเว็บจริง → ใช้เฉพาะค่าที่ใส่เอง
+        v = (os.getenv("GEO_LINE_OA_ID") or db.get_setting("line_oa_id") or "").strip()
+        return v if _OA_ID.match(v) else ""
     v = (os.getenv("GEO_LINE_OA_ID") or db.get_setting("line_oa_id") or db.get_setting("line_oa_id_auto") or "").strip()
     if not v and fetch and config():
         v = fetch_basic_id()
@@ -115,6 +124,15 @@ def owner_id() -> str | None:
     return db.get_setting("line_owner_user_id") or None
 
 
+def set_owner_by_id(uid: str) -> bool:
+    """ผูกเจ้าของด้วย User ID (LINE Developers → Basic settings → Your user ID) · เฉพาะ sandbox · คืน False เมื่อรูปแบบผิด"""
+    uid = (uid or "").strip()
+    if not send_only() or not __import__("re").fullmatch(r"U[0-9a-f]{32}", uid):
+        return False
+    set_owner(uid)
+    return True
+
+
 def set_owner(uid: str) -> None:
     db.set_setting("line_owner_user_id", uid)
     db.set_setting("line_link_code", f"{secrets.randbelow(900000) + 100000}")   # ใช้แล้วเปลี่ยนรหัส กันคนอื่นผูกทับ
@@ -125,7 +143,7 @@ def public_config() -> dict:
     oid = owner_id()
     return {"token_set": bool(_get("line_channel_token")), "secret_set": bool(_get("line_channel_secret")), "ready": bool(c), "bot_name": bot_name(),
             "owner_set": bool(oid), "owner_mask": (oid[:4] + "…" + oid[-3:]) if oid else "", "link_code": link_code(),
-            "webhook_path": "/line/webhook", "status": status(), "oa_id": oa_id(fetch=False),
+            "webhook_path": "/line/webhook", "send_only": send_only(), "status": status(), "oa_id": oa_id(fetch=False),
             "oa_id_manual": (db.get_setting("line_oa_id") or ""), "oa_id_source": oa_id_source()}
 
 
@@ -191,18 +209,22 @@ def push_messages(user_id: str, messages: list[dict]) -> bool:
 
 
 def broadcast_messages(messages: list[dict]) -> bool:
-    """ส่งข้อความหลายแบบ (รูป + ข้อความ) ถึงผู้ติดตามทุกคน"""
+    """ส่งข้อความหลายแบบ (รูป + ข้อความ) ถึงผู้ติดตามทุกคน · sandbox = ไม่ส่ง"""
+    if send_only():
+        return False
     return _post("/message/broadcast", {"messages": messages[:5]})
 
 
 def broadcast(texts: list[str]) -> bool:
-    """ส่งถึงผู้ติดตาม OA ทุกคน (นับโควตาต่อผู้รับ — แผนฟรี 200 ข้อความ/เดือน)"""
+    """ส่งถึงผู้ติดตาม OA ทุกคน (นับโควตาต่อผู้รับ — แผนฟรี 200 ข้อความ/เดือน) · sandbox = ไม่ส่ง"""
+    if send_only():
+        return False
     return _post("/message/broadcast", {"messages": _messages(texts)})
 
 
 def notify_owner(text: str) -> bool:
     oid = owner_id()
-    return push(oid, [text]) if oid else False
+    return push(oid, [("[sandbox] " if send_only() else "") + text]) if oid else False
 
 
 def parse_events(body: dict) -> list[dict]:

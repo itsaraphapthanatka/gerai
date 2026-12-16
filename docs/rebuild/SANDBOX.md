@@ -14,7 +14,7 @@
 | ฐานข้อมูล | ข้อมูลลูกค้าจริง | แยก (volume ของ project geo-sandbox) |
 | flag ของใหม่ | ปิด | เปิดทุกตัว ยกเว้น line_appointments |
 | Google | index ได้ | `GEO_SITE_NOINDEX=1` — ทุกหน้า noindex + robots.txt `Disallow: /` |
-| อีเมล/LINE/SMS/Stripe | ตั้งไว้ | ไม่ได้ตั้ง = ไม่ส่งออก (ห้ามใส่ของจริง) |
+| อีเมล/LINE/SMS/Stripe | ตั้งไว้ | ไม่ได้ตั้ง = ไม่ส่งออก (ห้ามใส่ของจริง · ยกเว้น LINE OA ดูด้านล่าง) |
 | AI/ค้นหาที่เสียเงิน | ตามที่ตั้ง | คีย์ว่าง |
 | งานตั้งเวลา | cron + GEO_AUTORUN | `GEO_AUTORUN=0` ไม่มี cron |
 
@@ -40,6 +40,12 @@ cd /website/sandbox-geo.appreview.cloud/html
 docker compose -p geo-sandbox -f docker-compose.yml -f /website/edge-configs/gerai-sandbox/docker-compose.sandbox.yml up -d geo-app
 ```
 เปิด/ปิด flag ทีละตัวโดยไม่แตะ `.env` ได้จากหน้า flag ในหลังบ้านของ sandbox — แต่ค่าใน `.env` ชนะค่าในหน้าแอดมิน
+
+## LINE OA ตัวเดียวกับเว็บจริง (ส่งออกอย่างเดียว)
+เปิดเองเมื่อ `GEO_ENV=sandbox` (`line_oa.send_only`)
+- ใส่ token/secret ชุดเดิมที่ `/admin/settings` (ห้ามออก token ใหม่) และ User ID ของเจ้าของ · Webhook URL ชี้เว็บจริงไว้ตามเดิม
+- ระบบกัน broadcast ทั้งหมด · แจ้งเตือนเจ้าของขึ้นต้น `[sandbox]` · ปุ่ม "คุยต่อใน LINE" ปิดไว้จนกว่าจะใส่ LINE ID เอง
+- ปุ่มในการ์ดและการผูก LINE ของตัวแทนใช้ไม่ได้ เพราะต้องผ่าน webhook · โควตาข้อความใช้ร่วมกับเว็บจริง
 
 ## ข้อควรรู้
 - คำสั่ง docker compose ของ sandbox ต้องมี `-p geo-sandbox` และไฟล์ override ทุกครั้ง ไม่งั้น compose ไปยึด container/image ของเว็บจริง

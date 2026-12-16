@@ -335,9 +335,9 @@ def send_test(email: str) -> str:
     me = {"id": 0, "company": "", "name": "เจ้าของ", "domain": "", "email": email, "token": "test"}
     if line_oa.config() and line_oa.owner_id():
         if line_oa.push_messages(line_oa.owner_id(), [sample(me), customer_line.sample()]):
-            return "ส่งการ์ดทดสอบ 2 ใบเข้า LINE ของเจ้าของแล้ว (สรุปเช้าของตัวแทน และรายงานลูกค้า) ลองกดปุ่มในแชตดูด้วย"
+            return "ส่งการ์ดทดสอบ 2 ใบเข้า LINE ของเจ้าของแล้ว (สรุปเช้าของตัวแทน และรายงานลูกค้า)" + (" ปุ่มในแชตไม่ทำงานบน sandbox" if line_oa.send_only() else " ลองกดปุ่มในแชตดูด้วย")
         return "ส่ง LINE ไม่ได้ เช็ก Channel access token และโควตาข้อความ แล้วลองใหม่"
-    why = "ยังไม่ได้ผูก LINE ของเจ้าของ (พิมพ์รหัสจากหน้าตั้งค่าในแชต OA)" if line_oa.config() else "ยังไม่ได้ใส่คีย์ LINE OA"
+    why = "ยังไม่ได้ผูก LINE ของเจ้าของ (พิมพ์รหัสจากหน้าตั้งค่าในแชต OA)" if line_oa.config() and not line_oa.send_only() else "ยังไม่ได้ใส่ User ID ของเจ้าของ" if line_oa.config() else "ยังไม่ได้ใส่คีย์ LINE OA"
     if mailer.config() and mailer.is_deliverable(email):
         try:
             mailer.send_plain(email, "เจอ.AI: ทดสอบแจ้งเตือนตัวแทน", "ข้อความทดสอบจากหน้าตัวแทนขาย อีเมลส่งได้ปกติ")

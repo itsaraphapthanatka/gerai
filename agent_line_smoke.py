@@ -136,4 +136,22 @@ for m in pushes()[0][1]["messages"]:
     t = check(m); assert "ตัวอย่างสมมติ" in t and "ag:draft" not in t and "ag:done" not in t and m["altText"].startswith("[ทดสอบ]")
 OK[0] = False; assert "ส่ง LINE ไม่ได้" in test(own)
 print("owner test: sends sample cards to the owner only · clear reason when LINE is not ready OK")
+
+# ---------- sandbox ใช้ OA เดียวกับเว็บจริง ----------
+OK[0] = True; db.set_setting("line_owner_user_id", ""); UID = "U" + "a1" * 16
+save = lambda c, **d: c.post("/admin/settings/line", data={"csrf_token": csrf(c.get("/admin/settings").text), **d}).text
+assert 'name="owner_uid"' not in own.get("/admin/settings").text and "ผูกเจ้าของไม่สำเร็จ" in save(own, owner_uid=UID) and not LO.owner_id()        # เว็บจริงผูกด้วยรหัสในแชตเท่านั้น
+assert LO.broadcast(["x"])
+os.environ["GEO_ENV"] = "sandbox"; POSTS.clear(); db.set_setting("line_oa_id_auto", "@real")
+assert not LO.broadcast(["x"]) and not LO.broadcast_messages([{"type": "text", "text": "x"}]) and not POSTS and LO.oa_id() == ""
+h = own.get("/admin/settings").text; assert 'name="owner_uid"' in h and "ส่งออกอย่างเดียว" in h and "พิมพ์รหัส" not in h
+assert "ยังไม่ได้ใส่ User ID" in test(own)
+for bad in ("Uabc", "@jorai", "C" + "a1" * 16):
+    assert "ผูกเจ้าของไม่สำเร็จ" in save(own, owner_uid=bad) and not LO.owner_id()
+save(mgr, owner_uid=UID) if "owner_uid" in mgr.get("/admin/settings").text else None; assert not LO.owner_id()
+save(own, owner_uid=UID); assert LO.owner_id() == UID and LO.config()["token"] == "tok"
+assert "2 ใบ" in test(own) and "ปุ่มในแชตไม่ทำงาน" in own.get("/admin/settings").text and pushes()[0][1]["to"] == UID
+POSTS.clear(); LO.notify_owner("hi"); assert POSTS[0][1]["messages"][0]["text"] == "[sandbox] hi"
+os.environ.pop("GEO_ENV")
+print("sandbox: send-only · no broadcast · owner linked by user ID, owner account only · production unchanged OK")
 print("agent_line_smoke OK")

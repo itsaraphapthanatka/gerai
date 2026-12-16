@@ -4476,9 +4476,11 @@ def admin_settings_llm(request: Request, task: str = Form(""), model: str = Form
 
 @app.post("/admin/settings/line")
 def admin_settings_line(request: Request, token: str = Form(""), secret: str = Form(""), unlink: str = Form(""), bot_name: str = Form(""),
-                        oa_id: str | None = Form(None)):
+                        oa_id: str | None = Form(None), owner_uid: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
+    if owner_uid.strip() and (not staff.is_owner(_staff_row(request)) or not line_oa.set_owner_by_id(owner_uid)):
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="ผูกเจ้าของไม่สำเร็จ: ต้องเป็นบัญชีเจ้าของ และ User ID ต้องขึ้นต้นด้วย U ตามด้วยอักขระ 32 ตัว"))
     if unlink:
         db.set_setting("line_owner_user_id", "")
     else:
@@ -4486,7 +4488,7 @@ def admin_settings_line(request: Request, token: str = Form(""), secret: str = F
         db.set_setting("line_bot_name", bot_name.strip()[:60])
         if oa_id is not None and not line_oa.save_oa_id(oa_id):
             return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="LINE ID ของ OA ต้องเป็นแบบ @jorai (ตัวอักษรอังกฤษ ตัวเลข . _ -)"))
-        if not db.get_setting("line_oa_id") and line_oa.available():
+        if not db.get_setting("line_oa_id") and line_oa.available() and not line_oa.send_only():
             line_oa.fetch_basic_id(force=True)            # ใช้ OA ที่เชื่อมอยู่: ถาม LINE ID จาก LINE ให้เลย (อ่านอย่างเดียว)
     return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
 

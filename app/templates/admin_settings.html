@@ -199,17 +199,26 @@
     <label style="margin-top:12px">ชื่อที่บอทใช้แนะนำตัวในแชท</label>
     <input type="text" name="bot_name" value="{{ line.bot_name }}" placeholder="ตามชื่อ OA (ว่าง = เจอ.AI)" maxlength="60">
     <label style="margin-top:12px">LINE ID ของ OA (Basic ID) — ใช้กับปุ่ม "คุยต่อใน LINE" ในรายงาน</label>
-    <input type="text" name="oa_id" value="{{ line.oa_id_manual }}" placeholder="{{ ('ใช้ ' ~ line.oa_id ~ ' จาก OA ที่เชื่อมอยู่ — เว้นว่างไว้ได้') if line.oa_id_source == 'auto' else 'เว้นว่าง = ใช้ LINE ID ของ OA ที่เชื่อมอยู่ (ระบบถามจาก LINE ให้)' }}" maxlength="42" autocomplete="off">
+    <input type="text" name="oa_id" value="{{ line.oa_id_manual }}" placeholder="{{ 'เว้นว่างไว้บน sandbox' if line.send_only else ('ใช้ ' ~ line.oa_id ~ ' จาก OA ที่เชื่อมอยู่ — เว้นว่างไว้ได้') if line.oa_id_source == 'auto' else 'เว้นว่าง = ใช้ LINE ID ของ OA ที่เชื่อมอยู่ (ระบบถามจาก LINE ให้)' }}" maxlength="42" autocomplete="off">
     {% if line.oa_id %}<div class="muted" style="font-size:11.5px;margin-top:4px">ปุ่ม "คุยต่อใน LINE" จะพาไป <code>{{ line.oa_id }}</code>{% if line.oa_id_source == 'auto' %} (ระบบอ่านจาก OA ที่เชื่อมอยู่){% endif %}</div>{% endif %}
+    {% if line.send_only %}<label style="margin-top:12px">User ID ของเจ้าของ {% if line.owner_set %}<span class="pill ok" style="font-size:9px">ผูกแล้ว {{ line.owner_mask }}</span>{% endif %}</label>
+    <input type="text" name="owner_uid" placeholder="{{ 'เว้นว่างเพื่อคงเดิม' if line.owner_set else 'ขึ้นต้นด้วย U จาก LINE Developers → Basic settings → Your user ID' }}" maxlength="40" autocomplete="off">{% endif %}
     <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
   </form>
-  <div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.8">
+  {% if line.send_only %}<div class="muted" style="font-size:12.5px;margin-top:14px;line-height:1.8">
+    <b style="color:var(--text)">sandbox ใช้ OA เดิมแบบส่งออกอย่างเดียว</b><br>
+    1. คัดลอก token และ secret <b>ชุดเดิม</b>ที่เว็บจริงใช้อยู่ อย่ากดออก token ใหม่ ของเดิมจะใช้ไม่ได้<br>
+    2. อย่าเปลี่ยน Webhook URL ให้ชี้เว็บจริงไว้ตามเดิม<br>
+    3. ใส่ User ID ของเจ้าของ และต้องเป็นเพื่อนกับ OA แล้ว<br>
+    sandbox ประกาศถึงผู้ติดตามทุกคนไม่ได้ · ปุ่มในแชตไม่ทำงาน เพราะการกดไปถึงเว็บจริง · ข้อความที่ส่งนับโควตารวมกับเว็บจริง
+    {% if line.owner_set %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}</div>
+  {% else %}<div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.8">
     1. LINE Developers → สร้าง Messaging API channel (หรือใช้ OA เดิม) → เปิด <b>Use webhook</b> และตั้ง Webhook URL เป็น <code>{{ public_base }}{{ line.webhook_path }}</code> · ปิด Auto-reply ของ OA Manager<br>
     2. วาง token และ secret ด้านบน แล้วกด Verify ใน LINE Developers (ต้องตอบ 200)<br>
     3. ผูกเจ้าของ: เพิ่ม OA เป็นเพื่อนแล้วพิมพ์รหัส <code style="font-size:13px">{{ line.link_code }}</code> ในแชต — {% if line.owner_set %}ผูกแล้ว (<code>{{ line.owner_mask }}</code>){% else %}ยังไม่ผูก{% endif %}
     {% if line.owner_set %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}<br>
     แผนฟรีของ LINE ส่ง push ได้ 200 ข้อความ/เดือน (reply ไม่นับ) — ผลตรวจที่ตอบในแชตใช้ reply ส่วนผลที่ตรวจเสร็จทีหลังและแจ้งเตือนเจ้าของใช้ push
-  </div>
+  </div>{% endif %}
 </div>
 
 <div class="card">
