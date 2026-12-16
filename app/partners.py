@@ -144,6 +144,11 @@ def run(now: dt.datetime | None = None, limit: int | None = None, force: bool = 
         res["agent_reminders"] = agent_deals.run_reminders(now.date())
     except Exception:
         pass
+    try:                                                # ใบส่งต่อที่ยังไม่กรอกครบ 24 ชม.
+        from . import agent_handoff
+        res["handoff_reminders"] = agent_handoff.run_reminders(now)
+    except Exception:
+        pass
     if not enabled() and not force:
         res["skipped"] = "ปิดอยู่"
         db.set_setting("partner_last", json.dumps(res, ensure_ascii=False))

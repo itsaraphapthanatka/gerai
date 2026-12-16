@@ -705,6 +705,11 @@ def confirm_payment(q, who: str = "admin") -> str:
         success.kickoff_quote(q)                       # ดูแลหลังการขายเริ่มทันที: แผน 30 วัน + Autopilot รอบแรก
     except Exception:
         pass
+    try:
+        from . import agent_handoff
+        agent_handoff.on_paid(q["id"])                 # ลีดของตัวแทนขาย: เปิดใบส่งต่อ + แจ้งตัวแทน (flag agent_closing)
+    except Exception:
+        pass
     if prev:
         return f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · {lead['domain']} เป็น {q['package']} {Q.cycle_label(q)}" + note
     return (f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · เปิดบัญชี{'ใหม่' if prov['created'] else 'เดิม'} + แบรนด์{'ใหม่' if prov['brand_new'] else 'เดิม'} "

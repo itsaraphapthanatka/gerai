@@ -98,6 +98,8 @@ def save_call(p, lead_id: int, form: dict, who: str) -> tuple[dict | None, str]:
         db.add_lead_event(lead_id, "agent_call", f"ตัวแทน {A.name_of(p)} บันทึกหลังคุย", who)
     if A.deal_stage(lead)[0] in ("new", "contacted", "meeting"):
         db.update_lead(lead_id, agent_status="met")
+    from . import agent_meet
+    agent_meet.on_call_saved(p, lead_id)               # นัดที่ถึงเวลาแล้ว = คุยจริง (ใช้คิดตัวชี้วัด)
     return call, ("บันทึกหลังคุยแล้ว — ดูภาษาและรอบจ่ายที่แนะนำ แล้วออกใบเสนอราคาจากดีลได้เลย" if first else "บันทึกแล้ว")
 
 

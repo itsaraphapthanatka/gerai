@@ -245,6 +245,7 @@ def _dash_ctx(p) -> dict:
             "approvals": A.pending_approvals(p) if (is_lead and A.closing_on()) else [],
             "cases": _published_cases() if A.closing_on() else [],
             "my_help": _AD().my_help(p["id"]) if A.closing_on() else [], "help_kinds": _AD().HELP_KINDS,
+            **(_meet_ctx(p) if A.closing_on() else {}),
             "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50), "threads": A.agent_threads(p),
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
@@ -371,6 +372,163 @@ def agent_help(request: Request, token: str, kind: str = Form(""), body: str = F
     if not A.closing_on():
         _404()
     return _go(f"/agent/{token}#help", _AD().ask_help(p, kind, body, lead_id))
+
+
+# ---------- ช่วง C: นัดคุย · ใบเตรียมคุย · ใบส่งต่อ ----------
+def _meet_ctx(p) -> dict:
+    from . import agent_meet as AM, agent_handoff as AH
+    g = AM.cfg(p)
+    return {"cal": g, "cal_ready": AM.ready(p), "meet_formats": AM.FORMATS, "weekdays": AM.AP.WEEKDAY_TH, "kpi": AH.metrics(p),
+            "open_slots": [(x, AM.AP.label(x)) for x in AM.slots(p)], "slot_pick": AM.suggest(p)}
+
+
+def _closing_agent(request: Request, token: str):
+    _need(request)
+    p = _agent(request, token)
+    if not A.closing_on():
+        _404()
+    return p
+
+
+def _closing_lead(request: Request, token: str, lead_id: int):
+    p = _closing_agent(request, token)
+    lead = db.get_lead(lead_id)
+    if not lead or lead["partner_id"] != p["id"]:
+        _404()
+    return p, lead
+
+
+@router.post("/agent/{token}/calendar", dependencies=CSRF)
+def agent_calendar(request: Request, token: str, days: list[str] = Form([]), times: str = Form(""), duration_min: str = Form("30"), lead_hours: str = Form("4"),
+                   horizon_days: str = Form("14"), blackout: str = Form(""), fmt: str = Form("video", alias="format"), url: str = Form(""), place: str = Form("")):
+    """ปฏิทินนัดคุยของตัวแทน"""
+    p = _closing_agent(request, token)
+    from . import agent_meet as AM
+    return _go(f"/agent/{token}#calendar", AM.save_cfg(p, {"days": days, "times": times, "duration_min": duration_min, "lead_hours": lead_hours,
+                                                           "horizon_days": horizon_days, "blackout": blackout, "format": fmt, "url": url, "place": place}))
+
+
+@router.post("/agent/{token}/lead/{lead_id}/meet", dependencies=CSRF)
+def agent_meet_action(request: Request, token: str, lead_id: int, action: str = Form(""), slot: list[str] = Form([]), when: str = Form(""),
+                      url: str = Form(""), reason: str = Form("")):
+    """นัดของดีลนี้: ส่งลิงก์ · บันทึกนัดที่ตกลงแล้ว · ใส่ลิงก์ประชุม · ยกเลิก · ลูกค้าไม่มา"""
+    p, _lead = _closing_lead(request, token, lead_id)
+    from . import agent_meet as AM
+    if action == "offer":
+        note = AM.offer(p, lead_id, slot)
+    elif action == "set":
+        note = AM.book_by_agent(p, lead_id, when)
+    elif action == "url":
+        note = AM.set_url(p, lead_id, url)
+    elif action == "cancel":
+        note = AM.agent_cancel(p, lead_id, reason)
+    elif action == "no-show":
+        note = AM.result(p, lead_id, True)
+    else:
+        note = "ไม่รู้จักคำสั่ง"
+    return _go(f"/agent/{token}#lead{lead_id}", note)
+
+
+@router.get("/agent/{token}/lead/{lead_id}/prep")
+def agent_prep_page(request: Request, token: str, lead_id: int, notice: str = "", ind: str = ""):
+    """ขั้น ② — ใบเตรียมคุย"""
+    p, lead = _closing_lead(request, token, lead_id)
+    from . import agent_meet as AM, agent_prep as PR, partners
+    return _render(request, "mk/agent_prep.html", {"p": p, "lead": dict(lead), "v": PR.build(p, lead, ind), "meet": AM.card(p, lead), "industries": A.INDUSTRIES,
+                                                   "max_pick": PR.MAX_PICK, "notice": notice, "cases": _published_cases(),
+                                                   "report": f"{partners._base()}/audit/{lead['token']}" if lead["token"] and lead["audit_at"] else ""})
+
+
+@router.post("/agent/{token}/lead/{lead_id}/prep", dependencies=CSRF)
+def agent_prep_save(request: Request, token: str, lead_id: int, ind: str = Form(""), picks: list[str] = Form([])):
+    p, _lead = _closing_lead(request, token, lead_id)
+    from . import agent_prep as PR
+    return _go(f"/agent/{token}/lead/{lead_id}/prep", PR.save(p, lead_id, ind, picks))
+
+
+def _handoff_page(request: Request, p, lead, notice: str = "", form: dict | None = None):
+    from . import agent_handoff as AH
+    v = AH.view(AH.quote_of(lead["id"]))
+    if not v:
+        _404()
+    return _render(request, "mk/agent_handoff.html", {"p": p, "lead": dict(lead), "v": v, "f": form or (v if v.get("at") else AH.prefill(lead)), "failed": form is not None,
+                                                      "channels": AH.CHANNELS, "notice": notice}, 422 if form is not None else 200)
+
+
+@router.get("/agent/{token}/lead/{lead_id}/handoff")
+def agent_handoff_page(request: Request, token: str, lead_id: int, notice: str = ""):
+    """ขั้น ⑧ — ใบส่งต่อทีมส่งมอบ (เปิดหลังยืนยันยอด)"""
+    return _handoff_page(request, *_closing_lead(request, token, lead_id), notice)
+
+
+@router.post("/agent/{token}/lead/{lead_id}/handoff", dependencies=CSRF)
+def agent_handoff_save(request: Request, token: str, lead_id: int, promises: str = Form(""), contact_name: str = Form(""), contact_value: str = Form(""),
+                       channel: str = Form(""), best_time: str = Form(""), web_owner: str = Form(""), notes: str = Form(""), kickoff: str = Form("")):
+    p, lead = _closing_lead(request, token, lead_id)
+    from . import agent_handoff as AH
+    form = {"promises": promises, "contact_name": contact_name, "contact_value": contact_value, "channel": channel, "best_time": best_time,
+            "web_owner": web_owner, "notes": notes, "kickoff": kickoff == "1"}
+    ok, note = AH.save(p, lead_id, form)
+    if not ok:
+        return _handoff_page(request, p, lead, note, form)
+    return _go(f"/agent/{token}#lead{lead_id}", note)
+
+
+def _meeting(request: Request, tok: str):
+    _need(request)
+    from . import agent_meet as AM
+    m = AM.by_token(tok) if A.closing_on() else None
+    if not m:
+        _404()
+    return m
+
+
+def _meet_page(request: Request, m, form: dict | None = None, errors: dict | None = None, notice: str = "", move: bool = False):
+    from . import agent_meet as AM
+    lead, p, why = AM.page_state(m)
+    lb = AM.AP.label
+    ch = AM.choices(m, p) if not why else {"offered": [], "other": []}
+    return _render(request, "mk/meet.html", {
+        "m": dict(m), "agent": A.name_of(p) if p else "", "photo": (p["photo"] if p else "") or "", "why": why, "when": lb(m["slot_start"]) if m["slot_start"] else "",
+        "offered": [(x, lb(x)) for x in ch["offered"]], "other": [(x, lb(x)) for x in ch["other"]], "fmt": AM.FORMATS.get(m["format"], ""),
+        "where": AM._where(m, p) if p else "", "meet_url": AM.meet_url(m, p) if p else "", "consent": AM.CONSENT, "form": form or {}, "errors": errors or {},
+        "notice": notice, "move": move or (bool(errors) and m["status"] == "confirmed"), "has_phone": bool(lead and lead["contact"]), "has_email": bool(lead and lead["email"])}, 422 if errors else 200)
+
+
+@router.get("/meet/{tok}")
+def meet_page(request: Request, tok: str, notice: str = "", move: int = 0):
+    """หน้าเลือกเวลานัดของลูกค้า (ลิงก์ลับต่อดีล)"""
+    return _meet_page(request, _meeting(request, tok), notice=notice, move=bool(move))
+
+
+@router.post("/meet/{tok}", dependencies=CSRF)
+def meet_book(request: Request, tok: str, slot: str = Form(""), name: str = Form(""), email: str = Form(""), phone: str = Form(""), consent: str = Form("")):
+    m = _meeting(request, tok)
+    from . import agent_meet as AM
+    form = {"slot": slot, "name": name, "email": email, "phone": phone, "consent": consent == "1"}
+    ok, errors = AM.book(m, form)
+    if not ok:
+        return _meet_page(request, AM.by_token(tok), form, errors)
+    return _go(f"/meet/{tok}", "ยืนยันเวลาแล้ว")
+
+
+@router.post("/meet/{tok}/cancel", dependencies=CSRF)
+def meet_cancel(request: Request, tok: str, reason: str = Form("")):
+    m = _meeting(request, tok)
+    from . import agent_meet as AM
+    if not AM.page_state(m)[2] and m["status"] == "confirmed":
+        AM.cancel(m, "customer", " ".join(reason.split())[:300])
+    return _go(f"/meet/{tok}")
+
+
+@router.get("/meet/{tok}/invite.ics")
+def meet_ics(request: Request, tok: str):
+    m = _meeting(request, tok)
+    from . import agent_meet as AM
+    _l, p, why = AM.page_state(m)
+    if why or m["status"] != "confirmed":
+        _404()
+    return Response(AM.ics(m, p), media_type="text/calendar; charset=utf-8", headers={**NOINDEX, "Content-Disposition": 'attachment; filename="jorai-meeting.ics"'})
 
 
 def _own_quote(p, qid: int):

@@ -461,6 +461,13 @@ def move(iid: int, action: str, note: str = "") -> tuple[bool, str]:
         return False, "ไม่รู้จักคำสั่ง"
     refresh(ws["id"])
     if ok:
+        if action == "deliver" and not internal and ws.get("lead_id"):
+            try:
+                from . import agent_handoff, agents
+                if agents.closing_on():
+                    agent_handoff.first_work(ws["lead_id"], "delivery", it["title"])   # แจ้งตัวแทนเจ้าของดีลเมื่อส่งงานชิ้นแรก (ครั้งเดียว)
+            except Exception:
+                pass
         return True, ""
     hint = {"planned": "กด \"เริ่ม\" ก่อน", "in_progress": "กด \"ส่งตรวจ\" หรือ \"ส่งมอบ\"", "review": "กด \"ส่งมอบ\" หรือให้ลูกค้ารับงาน",
             "blocked": "กด \"เริ่ม\" เมื่อแก้ปัญหาแล้ว", "stale": "ข้อมูลธุรกิจเปลี่ยน ต้องร่างแผนใหม่"}.get(it["status"], "")

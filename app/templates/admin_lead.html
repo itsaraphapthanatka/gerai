@@ -121,6 +121,26 @@
 {% endif %}
 {% if lead['status'] == 'unsubscribed' %}<div class="err-banner">ลูกค้าขอไม่รับการติดต่อเมื่อ {{ (lead['unsub_at'] or '')[:16].replace('T',' ') }} — ระบบไม่ส่งข้อความใด ๆ ถึงรายนี้อีก</div>{% endif %}
 
+{% if handoff %}
+<div class="card" id="handoff" style="display:grid;gap:10px;font-size:13px">
+  <h2 style="margin:0;font-size:15px">📦 ใบส่งต่อจากตัวแทน · {{ handoff.number }}</h2>
+  <div><b>{{ handoff.label if handoff.step != 'todo' else 'ตัวแทนยังไม่กรอกใบส่งต่อ' }}</b> · งานชิ้นแรกภายใน <b>{{ handoff.day7 }}</b> (วันที่ 7 นับจากวันยืนยันยอด)</div>
+  {% if handoff.flag %}<div class="err-banner">ตัวแทนเขียนคำที่อาจเป็นการสัญญาผลลัพธ์ ("{{ handoff.flag }}") — คุยกับลูกค้าให้ตรงกันก่อนเริ่มงาน</div>{% endif %}
+  {% if handoff.step != 'todo' %}
+  <div><span class="muted">สิ่งที่ตกลงกับลูกค้าในการคุย</span><div style="white-space:pre-line">{{ handoff.promises }}</div></div>
+  <div><span class="muted">ผู้ติดต่อ</span> {{ handoff.contact_name }} · {{ handoff.channel_label }} {{ handoff.contact_value }}{% if handoff.best_time %} · สะดวก {{ handoff.best_time }}{% endif %}</div>
+  {% if handoff.web_owner %}<div><span class="muted">คนดูแลเว็บ</span> {{ handoff.web_owner }}</div>{% endif %}
+  {% if handoff.notes %}<div><span class="muted">เรื่องอื่นที่ทีมควรรู้</span><div style="white-space:pre-line">{{ handoff.notes }}</div></div>{% endif %}
+  <div>{{ 'ลูกค้าอยากให้ตัวแทนเข้าคอลเริ่มงานด้วย' if handoff.kickoff else 'ตัวแทนไม่ต้องเข้าคอลเริ่มงาน' }} <span class="muted">· ส่งโดย {{ handoff.by }} {{ handoff.at[:16].replace('T', ' ') }}</span></div>
+  {% endif %}
+  {% if handoff.call and handoff.call.summary %}<details><summary>สรุปการคุย และใบเสนอราคา</summary><div style="white-space:pre-line;margin-top:6px">{{ handoff.call.summary }}</div>
+    <a class="link" href="/q/{{ handoff.token }}" target="_blank" rel="noopener">เปิดใบเสนอราคาและแผน 12 เดือน</a></details>{% endif %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+  {% if handoff.step == 'sent' %}<form method="post" action="/admin/leads/{{ lead['id'] }}/handoff">{{ csrf_input(request) }}<input type="hidden" name="action" value="receive"><button class="btn sm" type="submit">รับงาน</button></form>{% endif %}
+  {% if handoff.step in ('sent', 'received') %}<form method="post" action="/admin/leads/{{ lead['id'] }}/handoff">{{ csrf_input(request) }}<input type="hidden" name="action" value="first-work"><button class="btn {{ 'ghost ' if handoff.step == 'sent' }}sm" type="submit">ส่งงานชิ้นแรกให้ลูกค้าแล้ว</button></form>{% endif %}
+  </div>
+</div>
+{% endif %}
 <div class="card ld-deal" id="deal-{{ lead['id'] }}">
   <div class="ld-steps" aria-label="ขั้นดีล">
     {% set _ci = (crm.stages|map('first')|list).index(crm.column) if crm.column in (crm.stages|map('first')|list) else -1 %}

@@ -1,0 +1,42 @@
+{# นัดคุยในการ์ดดีล (include จาก mk/agent_dash.html ในลูปของ l) — ยังไม่นัด · ส่งลิงก์แล้ว · นัดแล้ว · เลยเวลา #}
+{% set m = l.meet %}
+{% if m and m.status == 'confirmed' and not l.unsub %}
+<div class="{{ 'ag-warn' if m.past else 'ag-note' }}" style="margin:6px 0" id="meet{{ l.id }}">
+  {% if m.past %}<b>ถึงเวลานัดแล้ว ({{ m.when }} น.)</b> — คุยเสร็จแล้วบันทึกภายใน 2 ชม.
+  <div class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><a class="mk-btn mk-btn-primary" href="{{ base }}/lead/{{ l.id }}/call">บันทึกหลังคุย</a>
+    {% if m.meet_url %}<a class="mk-btn mk-btn-ghost" href="{{ m.meet_url }}" target="_blank" rel="noopener noreferrer">เปิดห้องประชุม</a>{% endif %}
+    <form method="post" action="{{ base }}/lead/{{ l.id }}/meet">{{ csrf_input(request) }}<button class="mk-btn mk-btn-ghost" name="action" value="no-show" type="submit">ลูกค้าไม่มา</button></form></div>
+  {% else %}<b>นัดคุย {{ m.when }} น.</b> · {{ m.format }}{% if m.name %} · {{ m.name }}{% endif %}
+  {% if m.video and not m.meet_url %}<div class="mk-small" style="color:#ffb37a">ยังไม่มีลิงก์ประชุม ใส่ก่อนถึงเวลา ลูกค้าจะเห็นในหน้านัด</div>{% endif %}
+  <div class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><a class="mk-btn mk-btn-primary" href="{{ base }}/lead/{{ l.id }}/prep">เปิดใบเตรียมคุย</a>
+    {% if m.meet_url %}<a class="mk-btn mk-btn-ghost" href="{{ m.meet_url }}" target="_blank" rel="noopener noreferrer">เปิดห้องประชุม</a>{% endif %}
+    <button class="mk-btn mk-btn-ghost" type="button" onclick="navigator.clipboard.writeText('{{ m.url }}');this.textContent='คัดลอกแล้ว ✓'">คัดลอกหน้านัดของลูกค้า</button></div>
+  <details style="margin-top:8px"{% if m.video and not m.meet_url %} open{% endif %}><summary class="mk-small" style="cursor:pointer">ลิงก์ประชุม เลื่อน หรือยกเลิก</summary>
+    {% if m.video %}<form method="post" action="{{ base }}/lead/{{ l.id }}/meet" class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px">{{ csrf_input(request) }}<input type="hidden" name="action" value="url">
+      <label class="mk-skip" for="mu{{ l.id }}">ลิงก์ประชุมของนัดนี้</label><input id="mu{{ l.id }}" type="url" name="url" maxlength="500" value="{{ m.own_url }}" placeholder="ลิงก์ประชุมเฉพาะนัดนี้ https://…" style="flex:1 1 220px"><button class="mk-btn mk-btn-ghost" type="submit">บันทึกลิงก์</button></form>{% endif %}
+    <form method="post" action="{{ base }}/lead/{{ l.id }}/meet" class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">{{ csrf_input(request) }}<input type="hidden" name="action" value="set">
+      <label class="mk-small">เลื่อนเป็น <input type="datetime-local" name="when" required style="width:230px"></label><button class="mk-btn mk-btn-ghost" type="submit">เลื่อนนัด</button></form>
+    <form method="post" action="{{ base }}/lead/{{ l.id }}/meet" class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px" onsubmit="return confirm('ยกเลิกนัดนี้? ระบบจะแจ้งลูกค้า')">{{ csrf_input(request) }}<input type="hidden" name="action" value="cancel">
+      <label class="mk-skip" for="mr{{ l.id }}">เหตุผล</label><input id="mr{{ l.id }}" name="reason" maxlength="200" placeholder="เหตุผล (บันทึกภายใน)" style="flex:1 1 180px"><button class="mk-btn mk-btn-ghost" type="submit">ยกเลิกนัด</button></form>
+  </details>{% endif %}
+</div>
+{% elif l.stage not in ('lost', 'paid') and not l.unsub %}
+  {% if m and m.status == 'offered' %}
+  <div class="ag-note" style="margin:6px 0" id="meet{{ l.id }}"><b>{{ m.label }}</b> · เสนอ {{ m.offered|join(" / ") }}
+    {% if m.stale %}<div class="mk-small" style="color:#ffb37a">เวลาที่เสนอผ่านไปแล้ว เลือกเวลาใหม่ด้านล่าง (ลิงก์เดิมยังใช้ได้)</div>{% endif %}
+    <label class="mk-skip" for="mt{{ l.id }}">ข้อความขอนัด</label><textarea id="mt{{ l.id }}" class="ag-ta" style="min-height:130px;margin-top:6px">{{ m.text }}</textarea>
+    <div class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:6px"><button class="mk-btn mk-btn-primary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('mt{{ l.id }}').value);this.textContent='คัดลอกแล้ว ✓'">คัดลอกข้อความ</button>
+      <form method="post" action="{{ base }}/lead/{{ l.id }}/meet">{{ csrf_input(request) }}<button class="mk-btn mk-btn-ghost" name="action" value="cancel" type="submit">ปิดลิงก์นัด</button></form></div>
+  </div>
+  {% elif m and m.status in ('no_show', 'cancelled') and m.when and l.stage in ('new', 'contacted', 'meeting') %}
+  <div class="mk-small" style="color:#ffb37a">นัด {{ m.when }} น. — {{ m.label }}{% if m.reason %} ({{ m.reason }}){% endif %} ส่งลิงก์นัดใหม่ได้</div>
+  {% endif %}
+  <details style="margin-top:6px"{% if m and m.status == 'offered' and m.stale %} open{% endif %}><summary class="mk-small" style="cursor:pointer;color:#ff8a6c">{{ "เปลี่ยนเวลาที่เสนอ หรือบันทึกนัดที่ตกลงแล้ว" if m and m.status == 'offered' else "นัดคุย " ~ cal.duration_min ~ " นาที" }}</summary>
+    {% if open_slots %}<form method="post" action="{{ base }}/lead/{{ l.id }}/meet" class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px;align-items:flex-end">{{ csrf_input(request) }}<input type="hidden" name="action" value="offer">
+      {% for i in (0, 1) %}<label class="mk-small" style="flex:1 1 170px">เสนอเวลาที่ {{ i + 1 }}<select class="ag-sel" name="slot">{% for v, t in open_slots %}<option value="{{ v }}" {% if slot_pick|length > i and slot_pick[i] == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>{% endfor %}
+      <button class="mk-btn mk-btn-primary" type="submit">{{ "เปลี่ยนเวลาที่เสนอ" if m and m.status == 'offered' else "สร้างลิงก์นัด" }}</button></form>
+    {% else %}<p class="mk-small" style="margin:8px 0">ยังไม่มีเวลาว่างในปฏิทิน <a class="link" style="color:#ff8a6c" href="#calendar">ตั้งปฏิทินก่อน</a> ลูกค้าจะเลือกเวลาเองได้</p>{% endif %}
+    <form method="post" action="{{ base }}/lead/{{ l.id }}/meet" class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">{{ csrf_input(request) }}<input type="hidden" name="action" value="set">
+      <label class="mk-small">ตกลงเวลากับลูกค้าแล้ว <input type="datetime-local" name="when" required style="width:230px"></label><button class="mk-btn mk-btn-ghost" type="submit">บันทึกนัด</button></form>
+  </details>
+{% endif %}

@@ -225,7 +225,13 @@ def main():
             print(f"jobs · {datetime.datetime.now().isoformat(timespec='minutes')} " + ", ".join(f"#{j}:{r}" for j, r in res))
         return
     if args.crm:
-        from app import crm
+        from app import agent_meet, crm
+        try:                                               # เตือนนัดของตัวแทนขายก่อน 24 ชม./1 ชม. (flag agent_closing ปิด = ไม่ทำอะไร)
+            m = agent_meet.run_reminders()
+            if any(m.values()):
+                print(f"agent-meet · เตือนก่อน 24 ชม. {m['h24']} · ก่อน 1 ชม. {m['h1']} · ให้บันทึกผล {m['after']}")
+        except Exception as e:
+            print(f"agent-meet · ล้ม: {type(e).__name__}")
         res = crm.run_reminders()
         if res["n"]:                                       # เงียบเมื่อไม่มีอะไรถึงกำหนด (รันทุก 15 นาที — log ไม่บวม)
             print(f"crm · {datetime.datetime.now().isoformat(timespec='minutes')} เตือน {res['n']} รายการ: "

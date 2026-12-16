@@ -465,6 +465,11 @@ def _maybe_start_scheduler():
                 _jobs.run_once(limit=5)
             except Exception:
                 pass
+            try:                                           # เตือนนัดของตัวแทนขาย (flag agent_closing) · ชนกับ cron --crm ได้ เพราะจองสิทธิ์ส่งก่อน
+                from . import agent_meet as _meet
+                _meet.run_reminders()
+            except Exception:
+                pass
             time.sleep(60)  # เช็คทุก 60 วิ → ยิงตรงเวลาเป๊ะระดับนาที
 
     threading.Thread(target=loop, daemon=True, name="geo-autorun").start()
@@ -1577,7 +1582,13 @@ def _lead_ctx(lead, notice: str = "") -> dict:
                 "S": _sl} if _sl.enabled() else None
     except Exception:
         _opp = None
-    return {**_crm.lead_panel(lead), "brief": _brief, "line_bot": _line_bot, "appt": _appt, "AP": _ap, "sales_v2": _opp, "customer": {"id": _cb["id"], "name": _cb["name"]} if _cb else None,
+    try:                                                                # ใบส่งต่อจากตัวแทนขาย (flag agent_closing)
+        from . import agent_handoff as _ah, agent_deals as _ad, agents as _ag
+        _hq = _ah.quote_of(lead["id"]) if _ag.closing_on() else None
+        _hand = {**_ah.view(_hq), "token": _hq["token"], "call": _ad.call_of(lead)} if _hq else None
+    except Exception:
+        _hand = None
+    return {**_crm.lead_panel(lead), "handoff": _hand, "brief": _brief, "line_bot": _line_bot, "appt": _appt, "AP": _ap, "sales_v2": _opp, "customer": {"id": _cb["id"], "name": _cb["name"]} if _cb else None,
             "acct_docs": [dict(x) for x in db.list_acct_docs(lead_id=lead["id"], limit=50)], "acct_title": _ac.title,
             "acct_status": _ac.STATUS_TH, "buyer_quote": dict(_bq) if _bq else None,
             "cs": _cs.status(lead) if lead["status"] == "won" else None,
@@ -1619,6 +1630,19 @@ def admin_lead_line_bot(request: Request, lead_id: int, action: str = Form("")):
     db.add_lead_event(lead_id, "note", ("พักบอท LINE" if action == "pause" else "เปิดบอท LINE กลับ") + f" ({n} ห้องแชต)", request.session.get("email") or "admin")
     msg = (f"พักบอทแล้ว {line_plan.PAUSE_HOURS} ชม. — ตอบลูกค้าเองใน LINE OA Manager" if action == "pause" else "เปิดบอทกลับแล้ว") if n else "ลีดนี้ยังไม่มีแชต LINE ที่ผูกไว้"
     return _redirect(f"/admin/leads/{lead_id}?notice={quote(msg)}#brief")
+
+
+@app.post("/admin/leads/{lead_id}/handoff", dependencies=[Depends(_csrf.require_csrf)])
+def admin_lead_handoff(request: Request, lead_id: int, action: str = Form(""), note: str = Form("")):
+    """ใบส่งต่อจากตัวแทนขาย: ทีมรับงาน / ส่งงานชิ้นแรกแล้ว → แจ้งตัวแทน"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import agent_handoff as AH, agents as A
+    if not A.closing_on() or not db.get_lead(lead_id) or action not in ("receive", "first-work"):
+        return _redirect(f"/admin/leads/{lead_id}")
+    who = request.session.get("email") or "admin"
+    msg = AH.receive(lead_id, who) if action == "receive" else AH.first_work(lead_id, who, note)
+    return _redirect(f"/admin/leads/{lead_id}?notice={quote(msg)}#handoff")
 
 
 @app.post("/admin/appointments/{appt_id}/{action}", dependencies=[Depends(_csrf.require_csrf)])
@@ -3901,7 +3925,7 @@ def self_geo_article(request: Request, cid: int):
 
 # หน้าในโดเมนของเจอ.AI ที่ไม่ควรถูกค้นเจอ (หลังบ้าน · แอปลูกค้า · ลิงก์ลับที่มี token)
 SELF_DISALLOW = ("/admin", "/app$", "/app/", "/brands", "/account", "/upgrade", "/notifications", "/q/", "/contract", "/bill/",
-                 "/doc/", "/audit/", "/u/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/", "/s/", "/agent/", "/join/")
+                 "/doc/", "/audit/", "/u/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/", "/s/", "/agent/", "/join/", "/meet/")
 
 
 def _self_summary() -> str:

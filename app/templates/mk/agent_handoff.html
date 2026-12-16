@@ -1,0 +1,37 @@
+{% extends "mk/base.html" %}
+{# ขั้น ⑧ — ใบส่งต่อทีมส่งมอบ: กรอกหลังยืนยันยอด · ทีมรับงานแล้ว = อ่านอย่างเดียว #}
+{% set nav_dark = True %}
+{% set base = "/agent/" ~ p.token %}
+{% set ro = v.step in ('received', 'done') %}
+{% block title %}ใบส่งต่อ · {{ lead.domain }}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
+<div class="mk-wrap mk-stack" style="gap:20px;max-width:860px">
+  <a class="link" style="color:#ff8a6c" href="{{ base }}#lead{{ lead.id }}">← กลับไปดีลของคุณ</a>
+  <span class="ag-badge" style="align-self:flex-start;justify-self:start">ขั้น ⑧ · ใบส่งต่อทีมส่งมอบ</span>
+  <h1 style="font-size:clamp(26px,4vw,40px);color:#fff">ส่งต่อ {{ lead.domain }}</h1>
+  {% if notice %}<div class="{{ 'ag-warn' if failed else 'ag-note' }}" role="{{ 'alert' if failed else 'status' }}">{{ notice }}{% if failed and not ro %} · ยังไม่ได้ส่ง สิ่งที่กรอกยังอยู่ครบ{% endif %}</div>{% endif %}
+  <p style="margin:0;color:#e6e1da">ใบ {{ v.number }} จ่ายแล้ว · งานชิ้นแรกถึงลูกค้าภายใน <b style="color:#fff">{{ v.day7 }}</b> · {{ v.label }}</p>
+  {% if v.flag and not failed %}<div class="ag-warn">ข้อความที่ตกลงกับลูกค้ามีคำที่อาจเป็นการสัญญาผลลัพธ์ ({{ v.flag }}) ทีมจะคุยกับลูกค้าให้ตรงกันก่อนเริ่มงาน</div>{% endif %}
+  <form method="post" action="{{ base }}/lead/{{ lead.id }}/handoff" class="ag-box">{{ csrf_input(request) }}
+    <fieldset style="border:0;padding:0;margin:0;display:grid;gap:12px;min-width:0"{% if ro %} disabled{% endif %}>
+    <label class="mk-small" for="h-pr">1. สิ่งที่ตกลงกับลูกค้าในการคุย</label>
+    <p class="ag-fine" style="margin:0">เขียนตามจริงทุกอย่าง แม้พูดเกินไป ทีมต้องรู้ก่อนเริ่มงาน · ไม่มีอะไรเพิ่ม เขียนว่า “ตามใบเสนอราคา”</p>
+    <textarea id="h-pr" class="ag-ta" name="promises" maxlength="1500" required>{{ f.promises or '' }}</textarea>
+    <div class="ag-row" style="flex-wrap:wrap">
+      <label class="mk-small" style="flex:1 1 220px">2. ผู้ติดต่อ<input class="ag-in" name="contact_name" maxlength="120" required value="{{ f.contact_name or '' }}"></label>
+      <label class="mk-small" style="flex:1 1 150px">ช่องทางที่สะดวก<select class="ag-sel" name="channel">{% for k, t in channels.items() %}<option value="{{ k }}" {% if f.channel == k %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+      <label class="mk-small" style="flex:1 1 220px">LINE ID เบอร์ หรืออีเมล<input class="ag-in" name="contact_value" maxlength="200" required value="{{ f.contact_value or '' }}"></label></div>
+    <label class="mk-small" for="h-bt">3. เวลาที่สะดวกให้ติดต่อ</label><input class="ag-in" id="h-bt" name="best_time" maxlength="200" value="{{ f.best_time or '' }}" placeholder="เช่น จ.–ศ. หลังบ่ายสอง">
+    <label class="mk-small" for="h-wo">4. ใครดูแลเว็บอยู่ตอนนี้</label><input class="ag-in" id="h-wo" name="web_owner" maxlength="300" value="{{ f.web_owner or '' }}" placeholder="เช่น ทีมในบริษัท · ฟรีแลนซ์ · ไม่ทราบ">
+    <p class="ag-fine" style="margin:0">ห้ามขอหรือใส่รหัสผ่านของลูกค้า ทีมขอสิทธิ์เข้าเว็บผ่านระบบเอง</p>
+    <label class="mk-small" for="h-no">5. เรื่องอื่นที่ทีมควรรู้</label><textarea id="h-no" class="ag-ta" name="notes" maxlength="1500">{{ f.notes or '' }}</textarea>
+    <label class="mk-small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="kickoff" value="1" {% if f.kickoff %}checked{% endif %} style="width:auto;flex:none;margin-top:4px"> ลูกค้าอยากให้ฉันเข้าคอลเริ่มงานด้วย</label>
+    {% if not ro %}<div><button class="mk-btn mk-btn-primary" type="submit">{{ "บันทึกการแก้ไข" if v.at else "ส่งให้ทีมส่งมอบ" }}</button></div>{% endif %}
+    </fieldset>
+    {% if ro %}<p class="ag-fine" style="margin:0">ทีมรับงานแล้ว แก้ไม่ได้ · มีข้อมูลเพิ่ม <a class="link" style="color:#ff8a6c" href="{{ base }}#help">ส่งให้ทีมที่กล่องขอความช่วยเหลือ</a></p>{% endif %}
+  </form>
+</div>
+</section>
+{% endblock %}

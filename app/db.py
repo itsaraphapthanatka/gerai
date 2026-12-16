@@ -891,13 +891,13 @@ def init_db() -> None:
                          ("bio", "TEXT"), ("bio_pending", "TEXT"), ("bio_status", "TEXT"), ("template", "TEXT"), ("industries", "TEXT"),
                          ("photo_orig", "TEXT"), ("photo_ai", "TEXT"), ("photo_ai_status", "TEXT"),
                          ("gate_waived", "INTEGER DEFAULT 0"), ("line_uid", "TEXT"), ("line_link_code", "TEXT"),
-                         ("payout_enc", "TEXT"), ("payout_at", "TEXT")):                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
+                         ("payout_enc", "TEXT"), ("payout_at", "TEXT"), ("meet_json", "TEXT")):                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
             _ensure_column(c, "partners", col, ddl)
         _ensure_column(c, "sales_chats", "partner_id", "INTEGER")
-        for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT"), ("agent_call_json", "TEXT"), ("agent_follow_json", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล
+        for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT"), ("agent_call_json", "TEXT"), ("agent_follow_json", "TEXT"), ("agent_prep_json", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล
             _ensure_column(c, "leads", col, ddl)
         for col, ddl in (("catalog", "TEXT"), ("languages", "TEXT"), ("promo_id", "INTEGER"), ("promo_label", "TEXT"),
-                         ("agent_id", "INTEGER"), ("approval", "TEXT"), ("approved_by", "TEXT"), ("approved_at", "TEXT"), ("work_plan", "TEXT")):
+                         ("agent_id", "INTEGER"), ("approval", "TEXT"), ("approved_by", "TEXT"), ("approved_at", "TEXT"), ("work_plan", "TEXT"), ("handoff_json", "TEXT")):
             _ensure_column(c, "quotes", col, ddl)     # ใบจากแคตตาล็อกตาม Bible (ราคาต่อภาษา · 1/2/4 งวด) · ตัวแทนที่ออก · การอนุมัติก่อนส่ง
         c.execute(f"""CREATE TABLE IF NOT EXISTS agent_help (
             id {_PK},
@@ -911,6 +911,32 @@ def init_db() -> None:
             answered_by TEXT,
             answered_at TEXT
         )""")                                          # ตัวแทนขอความช่วยเหลือจากทีม (SLA 4 ชม. ทำการ)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_meetings (
+            id {_PK},
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            token TEXT NOT NULL UNIQUE,
+            lead_id INTEGER NOT NULL,
+            partner_id INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'offered',
+            offered_json TEXT,
+            slot_start TEXT,
+            duration_min INTEGER NOT NULL DEFAULT 30,
+            format TEXT NOT NULL DEFAULT 'video',
+            url TEXT,
+            contact_name TEXT,
+            consent_at TEXT,
+            consent_text TEXT,
+            booked_by TEXT,
+            confirmed_at TEXT,
+            cancelled_by TEXT,
+            reason TEXT,
+            reminded_24h TEXT,
+            reminded_1h TEXT,
+            nudged_at TEXT
+        )""")                                          # นัดคุยของตัวแทนแต่ละคน (คนละปฏิทินกับ appointments ของทีม)
+        c.execute("CREATE INDEX IF NOT EXISTS ix_agent_meetings_lead ON agent_meetings(lead_id)")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_agent_meetings_partner ON agent_meetings(partner_id, status)")
         c.execute(f"""CREATE TABLE IF NOT EXISTS promos (
             id {_PK}, created_at TEXT NOT NULL, label TEXT NOT NULL, pct REAL NOT NULL, cycles TEXT, starts_on TEXT, ends_on TEXT NOT NULL,
             active INTEGER NOT NULL DEFAULT 1, created_by TEXT)""")    # โปรที่เจ้าของเปิด (มีวันหมดเขตเสมอ) — ตัวแทนเลือกได้ ตั้งเองไม่ได้
@@ -1850,7 +1876,7 @@ def get_content_gaps(brand_id: int):
 LEAD_FIELDS = {"name", "email", "contact", "consent", "status", "score", "audit_json", "audit_at", "token", "notes", "ip", "site_url", "domain",
                "line_user_id", "package", "monthly_thb", "last_contacted_at", "unsub_at", "src", "deep_json", "deep_ai_json", "call_json", "exp_arm", "partner_id", "email_src", "lang", "snapshot_json",
                "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by", "agent_status",
-               "agent_follow_at", "agent_lost_reason", "agent_call_json", "agent_follow_json"}
+               "agent_follow_at", "agent_lost_reason", "agent_call_json", "agent_follow_json", "agent_prep_json"}
 
 
 def add_lead(site_url: str, domain: str, source: str = "audit", name: str = "", email: str = "", contact: str = "",
@@ -2213,7 +2239,7 @@ QUOTE_FIELDS = {"status", "sent_at", "viewed_at", "accepted_at", "accepted_name"
                 "cycle", "period_total", "net", "setup_price", "first_total",        # เปลี่ยนรอบบิลก่อนยืนยัน
                 "package", "price", "discount_pct", "setup", "vat_pct",                          # เจ้าของสั่งปรับใบเดิม
                 "custom_price", "custom_setup", "custom_year", "custom_label", "scope_json",
-                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at", "work_plan"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
+                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at", "work_plan", "handoff_json"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
 
 
 def add_quote(lead_id: int, number: str, token: str, package: str, price: int, discount_pct: float, net: int,
@@ -2523,7 +2549,7 @@ PARTNER_FIELDS = {"status", "kind", "name", "company", "email", "phone", "websit
                   "last_contacted_at", "replied_at", "applied_at", "activated_at", "payout", "notes", "source", "lang",
                   # ตัวแทนขาย (app/agents.py)
                   "team_lead_id", "is_team_lead", "slug", "invite_code", "display_name", "line_id", "photo", "photo_pending",
-                  "bio", "bio_pending", "bio_status", "template", "industries", "photo_orig", "photo_ai", "photo_ai_status", "gate_waived", "line_uid", "line_link_code", "payout_enc", "payout_at"}
+                  "bio", "bio_pending", "bio_status", "template", "industries", "photo_orig", "photo_ai", "photo_ai_status", "gate_waived", "line_uid", "line_link_code", "payout_enc", "payout_at", "meet_json"}
 
 
 def add_partner(**f) -> int:

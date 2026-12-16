@@ -562,11 +562,11 @@ AGENT_LEAD_STATUS = {"new": "ใหม่ ยังไม่ได้ติด�
 
 def lead_rows(p) -> list:
     """ลีดของตัวแทน + สถานะที่ตัวแทนอัปเดต + โน้ตล่าสุด + ลิงก์ผลตรวจ (ไว้อธิบายลูกค้า)"""
-    from . import leads as L, partners, agent_deals as AD
+    from . import leads as L, partners, agent_deals as AD, agent_meet as AM, agent_handoff as AH
     out = []
     closing = closing_on()
     for l in own_leads(p):
-        evs = [e for e in db.list_lead_events(l["id"], 30) if e["kind"] in ("agent_note", "agent_status", "agent_quote", "agent_follow")]
+        evs = [e for e in db.list_lead_events(l["id"], 30) if e["kind"] in ("agent_note", "agent_status", "agent_quote", "agent_follow", "agent_meet", "agent_handoff")]
         q = open_quote(l["id"]) or next((x for x in db.list_quotes(l["id"]) if x["status"] == "paid"), None)
         stage, stage_label = deal_stage(l, q)
         out.append({"id": l["id"], "domain": l["domain"], "team_status": L.STATUS_LABEL.get(l["status"], l["status"]),
@@ -581,7 +581,8 @@ def lead_rows(p) -> list:
         if closing:
             call = AD.call_of(l)
             out[-1].update({"unsub": bool(_get(l, "unsub_at")), "call": call, "rec": AD.recommend(call) if call else None,
-                            "follow": AD.follow_state(p, l, q) if (q is not None and q["status"] in ("sent", "viewed")) else None})
+                            "follow": AD.follow_state(p, l, q) if (q is not None and q["status"] in ("sent", "viewed")) else None,
+                            "meet": AM.card(p, l), "handoff": AH.view(AH.quote_of(l["id"])) if l["status"] == "won" else None})
     return out
 
 
@@ -805,6 +806,11 @@ def set_deal(p, lead_id: int, status: str, note: str = "", follow_at: str = "", 
         db.update_lead(lead_id, agent_status=status, **extra)
         db.add_lead_event(lead_id, "agent_status", f"ตัวแทนอัปเดต: {label}", actor)
         msgs.append(f"สถานะ: {label}")
+        if status == "lost":
+            from . import agent_meet
+            gone = agent_meet.on_deal_closed(lead_id, "ดีลปิดแล้ว")       # นัดที่ค้างไม่ต้องเตือนต่อ
+            if gone:
+                msgs.append(gone)
     if note:
         db.add_lead_event(lead_id, "agent_note", note, actor)
         msgs.append("บันทึกโน้ตแล้ว")
@@ -835,6 +841,9 @@ def transfer_lead(lead_id: int, to_pid: int | None, reason: str, who: str) -> st
     if to is not None and (not is_agent(to) or to["status"] != "active"):
         return "โอนได้เฉพาะตัวแทนที่ใช้งานอยู่"
     old = db.get_partner(lead["partner_id"]) if lead["partner_id"] else None
+    if closing_on() and (to is None or old is None or to["id"] != old["id"]):
+        from . import agent_meet
+        agent_meet.on_deal_closed(lead_id, "เปลี่ยนตัวแทนที่ดูแล")          # นัดอยู่ในปฏิทินของตัวแทนเดิม
     db.update_lead(lead_id, partner_id=to["id"] if to else None)
     db.add_lead_event(lead_id, "partner_ref", f"โอนลีดจาก {name_of(old) if old else '—'} → {name_of(to) if to else 'ไม่มีตัวแทน'} · เหตุผล: {reason.strip()[:200]}", who)
     return "โอนลีดแล้ว"
@@ -849,13 +858,14 @@ def _receipts(lead_ids: list[int]) -> float:
 
 def team_summary(p) -> list[dict]:
     """มุมมองหัวหน้าทีม: ตัวเลขของลูกทีมแต่ละคน · ไม่มีชื่อเว็บ เบอร์ อีเมลลูกค้า"""
-    out = []
+    from . import agent_handoff as AH
+    out, closing = [], closing_on()
     for m in members(p):
         ls = own_leads(m)
         ln = lines(m["id"], level=1)
         out.append({"name": name_of(m), "status": m["status"], "leads": len(ls), "won": sum(1 for l in ls if l["status"] == "won"),
                     "sales": _receipts([l["id"] for l in ls]), "commission": round(sum(x["amount"] for x in ln if x["status"] != "void"), 2),
-                    "gate": gate_passed(m["id"]), "chats": chat_count(m["id"])})
+                    "gate": gate_passed(m["id"]), "chats": chat_count(m["id"]), "kpi": AH.metrics(m) if closing else None})
     return out
 
 

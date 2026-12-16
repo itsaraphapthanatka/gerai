@@ -39,6 +39,20 @@
     <div class="ag-kpi"><b>{{ "{:,.0f}".format(tot.paid) }}</b><span>บาท จ่ายแล้ว</span></div>
   </div>
 
+  {% if closing %}
+  {% macro rate(x, label, empty) %}<div class="ag-kpi"><b>{% if x.pct is not none %}{{ x.pct }}%{% else %}—{% endif %}</b><span>{{ label }}<br>{% if x.of %}{{ x.n }} จาก {{ x.of }}{% else %}{{ empty }}{% endif %}</span></div>{% endmacro %}
+  <div class="ag-box" id="metrics">
+    <h2>ตัวชี้วัดการปิดการขาย</h2>
+    <div class="ag-kpis" style="grid-template-columns:repeat(auto-fit,minmax(125px,1fr))">
+      {{ rate(kpi.meet, "นัดแล้วได้คุยจริง", "ยังไม่มีนัดที่บันทึกผล") }}
+      {{ rate(kpi.quote24, "คุยแล้วส่งข้อเสนอภายใน 24 ชม.", "ยังไม่มีบันทึกหลังคุย") }}
+      {{ rate(kpi.won, "ส่งข้อเสนอแล้วปิดได้", "ยังไม่ได้ส่งข้อเสนอ") }}
+      <div class="ag-kpi"><b>{{ kpi.days if kpi.days is not none else "—" }}</b><span>วันเฉลี่ยจากคุยถึงลูกค้าจ่าย<br>{% if kpi.n_days %}จาก {{ kpi.n_days }} ดีล{% else %}ยังไม่มีดีลที่ปิดได้{% endif %}</span></div>
+    </div>
+    <p class="mk-small mk-muted" style="margin:0">นับตั้งแต่เริ่มใช้ระบบ{% if kpi.lost %} · เหตุผลที่ไม่ได้ดีลบ่อยสุด: {% for x in kpi.lost %}{{ x.label }} ({{ x.n }}){% if not loop.last %} · {% endif %}{% endfor %}{% endif %}{% if kpi.waiting %} · <b style="color:#ffb37a">มี {{ kpi.waiting }} นัดที่เลยเวลาแล้วและยังไม่บันทึกผล</b>{% endif %}</p>
+  </div>
+  {% endif %}
+
   <div class="ag-grid2">
     <div class="ag-box" id="link">
       <h2>ลิงก์ของคุณ</h2>
@@ -116,6 +130,28 @@
     </tbody></table>
   </div>
   {% endif %}
+  <div class="ag-box" id="calendar">
+    <h2>ปฏิทินนัดคุยของคุณ</h2>
+    {% if cal_ready %}<p style="margin:0;color:#e6e1da">รับนัด {% for d in cal.days %}{{ weekdays[d] }}{% if not loop.last %} {% endif %}{% endfor %} · เวลา {{ cal.times|join(", ") }} · {{ cal.duration_min }} นาที · {{ meet_formats[cal.format] }}</p>
+    {% if cal.format == 'video' and not cal.url %}<p class="mk-small" style="color:#ffb37a;margin:0">ยังไม่มีลิงก์ประชุมประจำ ใส่ที่นี่ หรือใส่แยกในแต่ละนัด</p>{% endif %}
+    {% if not open_slots %}<p class="mk-small" style="color:#ffb37a;margin:0">ตอนนี้ไม่มีเวลาว่างใน {{ cal.horizon_days }} วันข้างหน้า เพิ่มวันหรือเวลา</p>{% endif %}
+    {% else %}<p class="mk-small mk-muted" style="margin:0">ตั้งครั้งเดียว แล้วส่งลิงก์ให้ลูกค้าเลือกเวลาเองได้จากทุกดีล · ประชุมผ่าน Google Meet, Zoom หรือ LINE ของคุณเอง</p>{% endif %}
+    <details{% if not cal_ready %} open{% endif %}><summary class="mk-small" style="cursor:pointer;color:#ff8a6c">{{ "แก้ปฏิทิน" if cal_ready else "ตั้งปฏิทิน" }}</summary>
+    <form method="post" action="{{ base }}/calendar" class="mk-stack" style="gap:10px;margin-top:10px">{{ csrf_input(request) }}
+      <fieldset style="border:0;padding:0;margin:0"><legend class="mk-small">วันที่รับนัด</legend><div class="ag-check">{% for d in weekdays %}<label><input type="checkbox" name="days" value="{{ loop.index0 }}" {% if loop.index0 in cal.days or (not cal_ready and loop.index0 < 5) %}checked{% endif %}> {{ d }}</label>{% endfor %}</div></fieldset>
+      <label class="mk-small" for="cal-t">เวลาเริ่มที่รับนัด คั่นด้วยจุลภาค (ไม่เกิน 8 ช่วงต่อวัน)</label>
+      <input class="ag-in" id="cal-t" name="times" required value="{{ cal.times|join(', ') }}" placeholder="10:00, 13:30, 16:00">
+      <div class="ag-row" style="flex-wrap:wrap">
+        <label class="mk-small" style="flex:1 1 140px">คุยนานกี่นาที<input class="ag-in" type="number" name="duration_min" min="15" max="120" value="{{ cal.duration_min }}"></label>
+        <label class="mk-small" style="flex:1 1 140px">จองล่วงหน้าอย่างน้อย (ชม.)<input class="ag-in" type="number" name="lead_hours" min="1" max="72" value="{{ cal.lead_hours }}"></label>
+        <label class="mk-small" style="flex:1 1 140px">เปิดให้จองกี่วันข้างหน้า<input class="ag-in" type="number" name="horizon_days" min="1" max="30" value="{{ cal.horizon_days }}"></label>
+        <label class="mk-small" style="flex:1 1 160px">คุยทางไหน<select class="ag-sel" name="format">{% for k, v in meet_formats.items() %}<option value="{{ k }}" {% if cal.format == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label></div>
+      <label class="mk-small" for="cal-u">ลิงก์ประชุมประจำ (วิดีโอคอล)</label><input class="ag-in" id="cal-u" name="url" type="url" maxlength="500" value="{{ cal.url }}" placeholder="https://meet.google.com/…">
+      <label class="mk-small" for="cal-p">สถานที่ (ถ้านัดพบกัน)</label><input class="ag-in" id="cal-p" name="place" maxlength="200" value="{{ cal.place }}">
+      <label class="mk-small" for="cal-b">วันหยุดที่ไม่รับนัด คั่นด้วยจุลภาค</label><input class="ag-in" id="cal-b" name="blackout" value="{{ cal.blackout|join(', ') }}" placeholder="2026-12-31, 2027-01-01">
+      <div><button class="mk-btn mk-btn-primary" type="submit">บันทึกปฏิทิน</button></div>
+    </form></details>
+  </div>
   <div class="ag-box" id="help">
     <h2>ขอความช่วยเหลือจากทีม</h2>
     <p class="mk-small mk-muted">ทีมตอบภายใน 4 ชม. ทำการ (จ.–ศ. 9:00–18:00) · ดีลยังเป็นของคุณ ค่าคอมไม่ลด · เรื่องราคาพิเศษ/งานนอกแคตตาล็อก ทีมตั้งราคาแล้วเจ้าของอนุมัติ</p>
@@ -155,8 +191,13 @@
         <header><b style="color:#fff;font-size:15px">{{ l.domain or 'ลีด #' ~ l.id }}</b><span>เข้ามา {{ l.at }}</span><span class="ag-pill">{{ l.stage_label }}</span>
           {% if l.stage == 'nurture' and l.follow_at %}<span>กลับมาคุย {{ l.follow_at }}</span>{% endif %}
           {% if l.report %}<a class="link" style="color:#ff8a6c" href="{{ l.report }}" target="_blank" rel="noopener">ดูผลตรวจเว็บ</a>{% endif %}
+          {% if l.stage not in ('lost', 'paid') %}<a class="link" style="color:#ff8a6c" href="{{ base }}/lead/{{ l.id }}/prep">ใบเตรียมคุย</a>{% endif %}
           {% if l.stage != 'lost' %}<a class="link" style="color:#ff8a6c" href="{{ base }}/lead/{{ l.id }}/call">{{ "บันทึกหลังคุย ✓" if l.call else "บันทึกหลังคุย" }}</a>{% endif %}</header>
         {% if l.unsub %}<div class="ag-warn" style="margin:6px 0">ลูกค้าขอไม่รับการติดต่อ — ระบบหยุดเตือนติดตามแล้ว อย่าทักลูกค้าเรื่องการขายอีก{% if l.quote and l.quote.status in ('sent','viewed') %} และปิดดีลด้านล่าง{% endif %}</div>{% endif %}
+        {% if l.handoff %}<div class="{{ 'ag-warn' if l.handoff.step == 'todo' else 'ag-note' }}" style="margin:6px 0" id="handoff{{ l.id }}">
+          <b>{{ l.handoff.label }}</b>{% if l.handoff.step != 'done' %} · งานชิ้นแรกถึงลูกค้าภายใน {{ l.handoff.day7 }}{% endif %}
+          <div style="margin-top:8px"><a class="mk-btn {{ 'mk-btn-primary' if l.handoff.step == 'todo' else 'mk-btn-ghost' }}" href="{{ base }}/lead/{{ l.id }}/handoff">{{ {"todo": "กรอกใบส่งต่อ", "sent": "แก้ใบส่งต่อ"}.get(l.handoff.step, "เปิดใบส่งต่อ") }}</a></div></div>{% endif %}
+        {% include "mk/_agent_meet.html" %}
         {% if l.follow %}<div class="ag-warn" style="margin:6px 0" id="follow{{ l.id }}">
           {% if l.follow.step == 'decide' %}<b>{{ l.follow.text }}</b>
           {% else %}<b>ถึงรอบติดตามวันที่ {{ l.follow.step }}</b>{% if l.follow.viewed %} · ลูกค้าเปิดดูข้อเสนอแล้ว{% endif %}
@@ -306,8 +347,8 @@
   <div class="ag-box">
     <h2>ทีมของคุณ</h2>
     <p class="mk-small mk-muted">เห็นเฉพาะตัวเลขสรุป (ไม่แสดงชื่อเว็บหรือช่องทางติดต่อลูกค้าของลูกทีม ตาม PDPA)</p>
-    {% if team %}<table class="ag-tbl"><thead><tr><th>ลูกทีม</th><th>ลีด</th><th>ปิดได้</th><th>ยอดขาย (บาท)</th><th>แชต</th><th>ผ่านบทบังคับ</th></tr></thead><tbody>
-      {% for m in team %}<tr><td>{{ m.name }}</td><td class="n">{{ m.leads }}</td><td class="n">{{ m.won }}</td><td class="n">{{ "{:,.0f}".format(m.sales) }}</td><td class="n">{{ m.chats }}</td><td>{{ "ผ่าน" if m.gate else "ยัง" }}</td></tr>{% endfor %}</tbody></table>
+    {% if team %}<div style="overflow-x:auto" tabindex="0" role="region" aria-label="ตัวเลขของลูกทีม"><table class="ag-tbl"><thead><tr><th>ลูกทีม</th><th>ลีด</th><th>ปิดได้</th><th>ยอดขาย (บาท)</th><th>แชต</th><th>ผ่านบทบังคับ</th>{% if closing %}<th>ได้คุยตามนัด</th><th>ส่งข้อเสนอใน 24 ชม.</th><th>ข้อเสนอปิดได้</th><th>วันเฉลี่ยถึงจ่าย</th><th>เหตุผลไม่ได้ดีล</th>{% endif %}</tr></thead><tbody>
+      {% for m in team %}<tr><td>{{ m.name }}</td><td class="n">{{ m.leads }}</td><td class="n">{{ m.won }}</td><td class="n">{{ "{:,.0f}".format(m.sales) }}</td><td class="n">{{ m.chats }}</td><td>{{ "ผ่าน" if m.gate else "ยัง" }}</td>{% if closing and m.kpi %}{% for x in (m.kpi.meet, m.kpi.quote24, m.kpi.won) %}<td class="n">{% if x.of %}{{ x.pct }}% <span class="mk-muted">({{ x.n }}/{{ x.of }})</span>{% else %}—{% endif %}</td>{% endfor %}<td class="n">{{ m.kpi.days if m.kpi.days is not none else "—" }}</td><td>{% for x in m.kpi.lost %}{{ x.label }} ({{ x.n }}){% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
     {% else %}<p class="mk-muted">ยังไม่มีลูกทีม — ส่งลิงก์ชวนเข้าทีมด้านบน</p>{% endif %}
   </div>
   {% endif %}
