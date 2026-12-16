@@ -249,6 +249,7 @@
     <label style="margin-top:12px">Webhook signing secret (whsec_…) {% if stripe.whsec_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
     <input type="password" name="whsec" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if stripe.whsec_set else 'Developers → Webhooks → Add endpoint → Signing secret' }}" autocomplete="off">
     {% if stripe.whsec_mask %}<div class="keymask">ในระบบ: <code>{{ stripe.whsec_mask }}</code></div>{% endif %}
+    <label style="margin-top:12px;font-weight:400"><input type="checkbox" name="catalog_live" value="1" {% if stripe.catalog_live %}checked{% endif %}> เปิดรับบัตรสำหรับใบเสนอราคาแคตตาล็อก (ต่อภาษา · รายปี/2 งวด/4 งวด) ในโหมด live — โหมด test เปิดให้เสมอเพื่อทดสอบ</label>
     <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
   </form>
   <form method="post" action="/admin/settings/stripe/webhook" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">

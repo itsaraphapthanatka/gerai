@@ -1320,7 +1320,7 @@ def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") ->
             "ppid": ppid, "ppname": ppname,
             "qr": promptpay.qr_data_uri(ppid, quotes.payable(q)) if (ppid and q["status"] == "accepted" and not pdf) else None,
             "vat": quotes.vat_pct(q), "payable": quotes.payable(q), "baht": quotes.baht,
-            "stripe_ready": stripe_pay.available() and not pdf and not quotes.is_catalog(q), "stripe_mode": stripe_pay.mode(),
+            "stripe_ready": stripe_pay.available() and not pdf and (not quotes.is_catalog(q) or stripe_pay.catalog_ready()), "stripe_mode": stripe_pay.mode(),
             "catalog": quotes.catalog_info(q) if quotes.is_catalog(q) else None, "cat_options": _cat_options(q),
             "work_plan": _sa.public_plan(q) if quotes.is_catalog(q) else None,
             "case_card": _sa.quote_card() if (quotes.is_catalog(q) and lang == "th") else None,
@@ -1444,7 +1444,7 @@ def quote_stripe(request: Request, token: str):
     q = db.get_quote_by_token(token)
     if not q:
         return _redirect("/")
-    if q["status"] not in ("accepted", "claimed") or quotes.is_catalog(q):     # ใบแคตตาล็อก (แบ่งงวด) จ่าย PromptPay/โอนตามใบแจ้งหนี้
+    if q["status"] not in ("accepted", "claimed") or (quotes.is_catalog(q) and not stripe_pay.catalog_ready()):   # ใบแคตตาล็อก: live ต้องให้เจ้าของเปิดก่อน
         return _redirect(f"/q/{token}")
     lead = db.get_lead(q["lead_id"])
     try:
@@ -4622,11 +4622,12 @@ def admin_skill_save(request: Request, name: str, text: str = Form("")):
 
 
 @app.post("/admin/settings/stripe")
-def admin_settings_stripe(request: Request, secret: str = Form(""), whsec: str = Form("")):
+def admin_settings_stripe(request: Request, secret: str = Form(""), whsec: str = Form(""), catalog_live: str = Form("")):
     """บันทึกคีย์ · ถ้าใส่ secret key แล้วยังไม่มี webhook secret → ตั้ง webhook ให้เองทันที"""
     if not _is_admin(request):
         return _redirect("/login")
     stripe_pay.save_config(secret, whsec)
+    db.set_setting("stripe_catalog_live", "1" if catalog_live == "1" else "")   # ใบแคตตาล็อกจ่ายบัตรในโหมด live (test เปิดเสมอ)
     error = None
     if stripe_pay.available() and not stripe_pay.webhook_secret():
         try:
