@@ -1324,8 +1324,14 @@ def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") ->
             "catalog": quotes.catalog_info(q) if quotes.is_catalog(q) else None, "cat_options": _cat_options(q),
             "work_plan": _sa.public_plan(q) if quotes.is_catalog(q) else None,
             "case_card": _sa.quote_card() if (quotes.is_catalog(q) and lang == "th") else None,
+            "call_summary": _call_summary(q) if (quotes.is_catalog(q) and lang == "th") else "",
             "error": error, "pdf": pdf, "base": _public_base(), "lang": lang,
             "custom": quotes.is_custom(q), "scope": quotes.scope_lines(q), "label": quotes.label_of(q, lang)}   # ใบราคาที่เจ้าของตั้งเอง
+
+
+def _call_summary(q) -> str:
+    from . import agent_deals
+    return agent_deals.quote_summary(q)
 
 
 def _cat_options(q) -> list:

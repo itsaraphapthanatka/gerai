@@ -161,6 +161,10 @@
   <h2>{{ _("ขอบเขตงาน") }}</h2>
   <ul class="perks" style="columns:1">{% for p in scope %}<li>{{ p }}</li>{% endfor %}</ul>
   {% endif %}
+  {% if call_summary %}
+  <h2>{{ _("สรุปจากการคุยกับตัวแทน") }}</h2>
+  <div class="box" style="white-space:pre-line;margin-bottom:6px">{{ call_summary }}</div>
+  {% endif %}
   {% if work_plan %}
   <h2>{{ _("แผนงาน 12 เดือน") }}</h2>
   {% if work_plan.questions %}<p style="font-size:14px;color:var(--slate);margin-bottom:6px">{{ _("คำถามเป้าหมาย — รายงานทุกสัปดาห์ว่า AI แนะนำธุรกิจในคำถามเหล่านี้หรือไม่") }}</p>

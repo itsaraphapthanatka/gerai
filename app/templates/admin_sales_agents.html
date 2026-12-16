@@ -4,7 +4,8 @@
 {% set inp = "padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:13px" %}
 <h1>ตัวแทนขาย (ฟรีแลนซ์)</h1>
 <p class="muted">ตัวแทนมีหน้า sale page ของตัวเอง ลีดผูกกับลิงก์แรก {{ s.lock_days }} วัน · ค่าคอมชั้น 1 {{ "%g"|format(s.agent_pct) }}% · ชั้น 2 หัวหน้าทีม {{ "%g"|format(s.override_pct) }}% ({{ "บริษัทจ่ายเพิ่ม" if s.override_mode == 'extra' else "หักจากชั้น 1" }}) จากยอดขายจริงเท่านั้น · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}% · หน้า sale page เปิดเมื่อผ่านบทบังคับในอคาเดมี่ · <a class="link" href="/admin/academy">จัดการอคาเดมี่และคลังสื่อ</a></p>
-{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% if notice %}<div class="ok-banner" id="notice" role="status">{{ notice }}</div>
+<script>document.addEventListener('DOMContentLoaded',function(){var n=document.getElementById('notice'),t=location.hash.length>1&&document.getElementById(location.hash.slice(1)),h=t&&t.querySelector('h3');if(h){h.insertAdjacentElement('afterend',n);t.scrollIntoView();}});</script>{% endif %}
 {% if login_link %}<div class="card" style="margin:10px 0;border:2px solid var(--coral,#ff5530)">
   <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ออกใหม่ = ลิงก์เก่าที่ยังไม่ใช้ใช้ไม่ได้)
   <div style="display:flex;gap:6px;margin-top:8px"><input id="ll" readonly value="{{ login_link.url }}" style="flex:1;padding:6px 8px;border-radius:8px;border:1px solid var(--border)" onclick="this.select()">
@@ -96,6 +97,19 @@
     <span>ใช้กับ: {% for k, v in cat_cycles.items() %}<label style="font-weight:400"><input type="checkbox" name="cycles" value="{{ k }}"> {{ v.split(' · ')[0] }}</label> {% endfor %}<span class="muted">(ไม่ติ๊ก = ทุกรอบ)</span></span>
     <button class="btn sm" type="submit">เปิดโปร</button>
   </form>
+</div>
+
+<div class="card" id="help" style="display:grid;gap:10px;font-size:13px;margin-top:12px">
+  <h3 style="margin:0">คำขอความช่วยเหลือจากตัวแทน {% set late = help_rows|selectattr('late')|list %}{% if late %}<span class="pill" style="background:#fee2e2;color:#991b1b">เกินเวลา {{ late|length }}</span>{% endif %}</h3>
+  <p class="muted" style="margin:0">ตอบภายใน 4 ชม. ทำการ (จ.–ศ. 9:00–18:00) · คำตอบส่งถึงตัวแทนทาง LINE/อีเมล และขึ้นในแดชบอร์ด · ราคาพิเศษ/งานนอกแคตตาล็อก: ทีมตั้งราคาแล้วให้เจ้าของอนุมัติ</p>
+  {% if help_rows %}<table class="tbl" style="width:100%"><thead><tr><th>ส่งเมื่อ</th><th>ตัวแทน</th><th>เรื่อง</th><th>ตอบภายใน</th><th>คำตอบ</th></tr></thead><tbody>
+  {% for h in help_rows %}<tr><td>{{ h.created_at[:16].replace('T', ' ') }}</td><td>{{ h.agent_name }}{% if h.domain %}<div class="muted">{{ h.domain }}</div>{% endif %}</td>
+    <td>{{ h.kind_label }}<div style="white-space:pre-line">{{ h.body }}</div></td>
+    <td>{% if h.status == 'open' %}<span {% if h.late %}style="color:#b91c1c;font-weight:600"{% endif %}>{{ h.due }}{% if h.late %} · เกินแล้ว{% endif %}</span>{% else %}<span class="muted">ตอบแล้ว</span>{% endif %}</td>
+    <td>{% if h.status == 'open' %}<form method="post" action="/admin/sales-agents/help-answer" style="display:grid;gap:6px">{{ csrf_input(request) }}<input type="hidden" name="help_id" value="{{ h.id }}">
+      <textarea name="answer" rows="3" required maxlength="2000" style="{{ inp }};width:100%"></textarea><button class="btn sm" type="submit">ตอบ</button></form>
+      {% else %}<span style="white-space:pre-line">{{ h.answer }}</span><div class="muted">{{ h.answered_by }} · {{ (h.answered_at or '')[:16].replace('T', ' ') }}</div>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>{% else %}<p class="muted" style="margin:0">ยังไม่มีคำขอ</p>{% endif %}
 </div>
 
 {% if case_owner %}<div class="card" id="cases" style="display:grid;gap:10px;font-size:13px;margin-top:12px">

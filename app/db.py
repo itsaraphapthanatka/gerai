@@ -894,11 +894,23 @@ def init_db() -> None:
                          ("payout_enc", "TEXT"), ("payout_at", "TEXT")):                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
             _ensure_column(c, "partners", col, ddl)
         _ensure_column(c, "sales_chats", "partner_id", "INTEGER")
-        for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล
+        for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT"), ("agent_call_json", "TEXT"), ("agent_follow_json", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล
             _ensure_column(c, "leads", col, ddl)
         for col, ddl in (("catalog", "TEXT"), ("languages", "TEXT"), ("promo_id", "INTEGER"), ("promo_label", "TEXT"),
                          ("agent_id", "INTEGER"), ("approval", "TEXT"), ("approved_by", "TEXT"), ("approved_at", "TEXT"), ("work_plan", "TEXT")):
             _ensure_column(c, "quotes", col, ddl)     # ใบจากแคตตาล็อกตาม Bible (ราคาต่อภาษา · 1/2/4 งวด) · ตัวแทนที่ออก · การอนุมัติก่อนส่ง
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_help (
+            id {_PK},
+            created_at TEXT NOT NULL,
+            partner_id INTEGER NOT NULL,
+            lead_id INTEGER,
+            kind TEXT NOT NULL,
+            body TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            answer TEXT,
+            answered_by TEXT,
+            answered_at TEXT
+        )""")                                          # ตัวแทนขอความช่วยเหลือจากทีม (SLA 4 ชม. ทำการ)
         c.execute(f"""CREATE TABLE IF NOT EXISTS promos (
             id {_PK}, created_at TEXT NOT NULL, label TEXT NOT NULL, pct REAL NOT NULL, cycles TEXT, starts_on TEXT, ends_on TEXT NOT NULL,
             active INTEGER NOT NULL DEFAULT 1, created_by TEXT)""")    # โปรที่เจ้าของเปิด (มีวันหมดเขตเสมอ) — ตัวแทนเลือกได้ ตั้งเองไม่ได้
@@ -1838,7 +1850,7 @@ def get_content_gaps(brand_id: int):
 LEAD_FIELDS = {"name", "email", "contact", "consent", "status", "score", "audit_json", "audit_at", "token", "notes", "ip", "site_url", "domain",
                "line_user_id", "package", "monthly_thb", "last_contacted_at", "unsub_at", "src", "deep_json", "deep_ai_json", "call_json", "exp_arm", "partner_id", "email_src", "lang", "snapshot_json",
                "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by", "agent_status",
-               "agent_follow_at", "agent_lost_reason"}
+               "agent_follow_at", "agent_lost_reason", "agent_call_json", "agent_follow_json"}
 
 
 def add_lead(site_url: str, domain: str, source: str = "audit", name: str = "", email: str = "", contact: str = "",

@@ -1,0 +1,45 @@
+{% extends "mk/base.html" %}
+{# ขั้น ③ — แบบฟอร์มหลังคุย 5 ช่อง → ระบบแนะนำภาษา/รอบจ่าย + ร่างสรุปการคุยให้ตัวแทนแก้ · สรุปขึ้นหน้าข้อเสนอเมื่อเลือกให้แสดง #}
+{% set nav_dark = True %}
+{% set base = "/agent/" ~ p.token %}
+{% block title %}บันทึกหลังคุย · {{ lead.domain }}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
+<div class="mk-wrap mk-stack" style="gap:20px;max-width:860px">
+  <a class="link" style="color:#ff8a6c" href="{{ base }}#lead{{ lead.id }}">← กลับไปดีลของคุณ</a>
+  <span class="ag-badge" style="justify-self:start;align-self:flex-start">ขั้น ③ · บันทึกหลังคุย</span>
+  <h1 style="font-size:clamp(26px,4vw,40px);color:#fff">หลังคุยกับ {{ lead.domain }}</h1>
+  {% if notice %}<div class="{{ 'ag-warn' if failed or 'แล้ว' not in notice else 'ag-note' }}" role="{{ 'alert' if failed else 'status' }}">{{ notice }}{% if failed %} · ยังไม่ได้บันทึก สิ่งที่กรอกยังอยู่ครบ แก้แล้วกดบันทึกอีกครั้ง{% endif %}</div>{% endif %}
+  <p class="ag-fine" style="margin:0">กรอกภายใน 2 ชม. หลังคุย · จดสิ่งที่ลูกค้าพูด ไม่ใช่สิ่งที่เราสัญญา · ผู้ตัดสินใจและรอบจ่ายเป็นข้อมูลภายใน ไม่ขึ้นหน้าข้อเสนอ</p>
+
+  {% if rec %}
+  <div class="ag-box" id="rec">
+    <h2>ที่ระบบแนะนำ</h2>
+    <p style="margin:0;color:#fff"><b>{{ rec.lang_names }}</b> · {{ rec.short }} — เดือนละ {{ "{:,}".format(rec.net) }} บาท · งวดแรก {{ "{:,}".format(rec.first) }} บาท (ยังไม่รวม VAT)</p>
+    <p class="ag-fine" style="margin:0">{{ rec.why }}</p>
+    {% if not has_quote %}<p class="ag-fine" style="margin:0">เมนูออกใบเสนอราคาในดีลเลือกภาษาและรอบจ่ายนี้ไว้ให้แล้ว <a class="link" style="color:#ff8a6c" href="{{ base }}#lead{{ lead.id }}">ไปออกใบเสนอราคา →</a></p>{% endif %}
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ base }}/lead/{{ lead.id }}/call" class="ag-box">{{ csrf_input(request) }}
+    <label class="ag-fine" for="c-goal">1. เป้าหมายของลูกค้า — อยากได้อะไรจากการถูก AI แนะนำ</label>
+    <textarea id="c-goal" class="ag-ta" style="min-height:70px" name="goal" maxlength="500" required>{{ f.goal if f else '' }}</textarea>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="ag-fine">2. ภาษาที่ลูกค้าต้องการ (ราคาคิดต่อภาษา · สูงสุด {{ max_langs }})</legend>
+      {% for k, v in langs.items() %}<label class="mk-small" style="display:inline-block;margin-right:10px"><input type="checkbox" name="langs" value="{{ k }}" {% if (f and k in f.langs) or (not f and k == 'th') %}checked{% endif %}> {{ v }}</label>{% endfor %}</fieldset>
+    <label class="ag-fine" for="c-dec">3. ผู้ตัดสินใจ (ชื่อ/ตำแหน่ง · ใครต้องเห็นข้อเสนอด้วย)</label>
+    <input id="c-dec" class="ag-in" name="decider" maxlength="200" value="{{ f.decider if f else '' }}">
+    <fieldset style="border:0;padding:0;margin:0"><legend class="ag-fine">4. รอบจ่ายที่ลูกค้าสะดวก</legend>
+      {% for k, v in budget.items() %}<label class="mk-small" style="display:inline-block;margin-right:12px"><input type="radio" name="budget" value="{{ k }}" {% if (f and f.budget == k) or (not f and k == 'unsure') %}checked{% endif %}> {{ v }}</label>{% endfor %}</fieldset>
+    <label class="ag-fine" for="c-con">5. ข้อกังวลของลูกค้า</label>
+    <textarea id="c-con" class="ag-ta" style="min-height:70px" name="concerns" maxlength="500">{{ f.concerns if f else '' }}</textarea>
+    {% if call %}
+    <label class="ag-fine" for="c-sum">สรุปการคุย (ระบบร่างจากที่กรอก — แก้ได้ · ลบให้ว่างแล้วบันทึก = ร่างใหม่)</label>
+    <textarea id="c-sum" class="ag-ta" style="min-height:150px" name="summary" maxlength="1500">{{ f.summary or "" }}</textarea>
+    <label class="mk-small"><input type="checkbox" name="share" value="1" {% if f.share %}checked{% endif %}> แสดงสรุปนี้ในหน้าใบเสนอราคาของลูกค้า</label>
+    {% endif %}
+    <div><button class="mk-btn mk-btn-primary" type="submit">{{ "บันทึก" if call else "บันทึกและให้ระบบแนะนำ" }}</button></div>
+  </form>
+</div>
+</section>
+{% endblock %}

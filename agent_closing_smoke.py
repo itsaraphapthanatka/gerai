@@ -29,7 +29,7 @@ db.init_db()
 ALERTS, SENT = [], []
 P.alert_admins = lambda *a, **kw: ALERTS.append(a[0] if a else "")
 P._send_text = lambda lead, subject, body, plain=False: (SENT.append((lead["id"], subject, body)), "อีเมล")[1]
-AG._notify_agent = lambda p, text: AG.NOTIFY.append((p["id"], text))
+AG._notify_agent = lambda p, text, **k: AG.NOTIFY.append((p["id"], text))
 PW = bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode()
 X.set_mandate("refund_days", 0)
 

@@ -562,10 +562,11 @@ AGENT_LEAD_STATUS = {"new": "ใหม่ ยังไม่ได้ติด�
 
 def lead_rows(p) -> list:
     """ลีดของตัวแทน + สถานะที่ตัวแทนอัปเดต + โน้ตล่าสุด + ลิงก์ผลตรวจ (ไว้อธิบายลูกค้า)"""
-    from . import leads as L, partners
+    from . import leads as L, partners, agent_deals as AD
     out = []
+    closing = closing_on()
     for l in own_leads(p):
-        evs = [e for e in db.list_lead_events(l["id"], 30) if e["kind"] in ("agent_note", "agent_status", "agent_quote")]
+        evs = [e for e in db.list_lead_events(l["id"], 30) if e["kind"] in ("agent_note", "agent_status", "agent_quote", "agent_follow")]
         q = open_quote(l["id"]) or next((x for x in db.list_quotes(l["id"]) if x["status"] == "paid"), None)
         stage, stage_label = deal_stage(l, q)
         out.append({"id": l["id"], "domain": l["domain"], "team_status": L.STATUS_LABEL.get(l["status"], l["status"]),
@@ -577,6 +578,10 @@ def lead_rows(p) -> list:
                     "has_email": bool(l["email"]),
                     "report": f"{partners._base()}/audit/{l['token']}" if l["token"] and l["audit_at"] else "",
                     "notes": [{"at": (e["created_at"] or "")[5:16].replace("T", " "), "text": e["note"]} for e in evs[:5]]})
+        if closing:
+            call = AD.call_of(l)
+            out[-1].update({"unsub": bool(_get(l, "unsub_at")), "call": call, "rec": AD.recommend(call) if call else None,
+                            "follow": AD.follow_state(p, l, q) if (q is not None and q["status"] in ("sent", "viewed")) else None})
     return out
 
 
@@ -1242,18 +1247,18 @@ def unlink_line(p) -> str:
     return "เลิกผูก LINE แล้ว"
 
 
-def _notify_agent(p, text: str) -> None:
+def _notify_agent(p, text: str, subject: str = "เจอ.AI: มีลูกค้าทักจากหน้าของคุณ", anchor: str = "chats") -> None:
     from . import partners, mailer, line_oa
     partners._record(p["id"], text)
     NOTIFY.append((p["id"], text))
     try:
         if _get(p, "line_uid"):
-            line_oa.push(p["line_uid"], [text + "\nตอบในแดชบอร์ด: " + dash_url(p) + "#chats"])
+            line_oa.push(p["line_uid"], [text + "\nดูในแดชบอร์ด: " + dash_url(p) + "#" + anchor])
     except Exception:
         pass
     try:
         if p["email"] and mailer.is_deliverable(p["email"]) and mailer.config():
-            mailer.send_plain(p["email"], "เจอ.AI: มีลูกค้าทักจากหน้าของคุณ", f"{text}\n\nดูในแดชบอร์ด: {dash_url(p)}")
+            mailer.send_plain(p["email"], subject, f"{text}\n\nดูในแดชบอร์ด: {dash_url(p)}#{anchor}")
     except Exception:
         pass
 

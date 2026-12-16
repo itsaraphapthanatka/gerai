@@ -28,7 +28,7 @@ db.init_db()
 ALERTS = []
 P.alert_admins = lambda *a, **kw: ALERTS.append(a[0] if a else "")
 P._send_text = lambda lead, subject, body, plain=False: "อีเมล"
-AG._notify_agent = lambda p, text: None
+AG._notify_agent = lambda p, text, **k: None
 mailer.config = lambda: {"host": "x"}; mailer.send = lambda *a, **k: None
 X.set_mandate("refund_days", 0)
 PW = bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode()

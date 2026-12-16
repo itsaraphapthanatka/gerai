@@ -244,6 +244,7 @@ def _dash_ctx(p) -> dict:
             "qmenu": A.quote_menu() if A.closing_on() else None, "certified": A.certified(p["id"]), "lost_reasons": A.LOST_REASONS,
             "approvals": A.pending_approvals(p) if (is_lead and A.closing_on()) else [],
             "cases": _published_cases() if A.closing_on() else [],
+            "my_help": _AD().my_help(p["id"]) if A.closing_on() else [], "help_kinds": _AD().HELP_KINDS,
             "lines": A.lines(p["id"]), "tot": A.totals(p["id"]), "lst": A.LINE_STATUS_TH, "chats": A.chats_of(p["id"], 50), "threads": A.agent_threads(p),
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
@@ -296,6 +297,80 @@ def agent_quote_cancel(request: Request, token: str, qid: int):
     _need(request)
     p = _agent(request, token)
     return _go(f"/agent/{token}#leads", A.cancel_quote(p, qid))
+
+
+def _AD():
+    from . import agent_deals
+    return agent_deals
+
+
+@router.get("/agent/{token}/lead/{lead_id}/call")
+def agent_call(request: Request, token: str, lead_id: int, notice: str = ""):
+    """ขั้น ③ — แบบฟอร์มหลังคุย 5 ช่อง → แนะนำภาษา/รอบจ่าย + ร่างสรุปการคุย"""
+    _need(request)
+    p = _agent(request, token)
+    if not A.closing_on():
+        _404()
+    lead = db.get_lead(lead_id)
+    if not lead or lead["partner_id"] != p["id"]:
+        _404()
+    return _call_page(request, p, lead, notice)
+
+
+def _call_page(request: Request, p, lead, notice: str = "", form: dict | None = None):
+    """form = ค่าที่เพิ่งกรอกแต่ไม่ผ่านการตรวจ → โชว์กลับให้แก้ ไม่ต้องพิมพ์ใหม่"""
+    from . import catalog as C
+    call = _AD().call_of(lead)
+    return _render(request, "mk/agent_call.html", {"p": p, "lead": dict(lead), "call": call, "f": form or call, "failed": form is not None,
+                                                   "rec": _AD().recommend(call) if (call and form is None) else None,
+                                                   "budget": _AD().BUDGET, "langs": C.LANGS, "max_langs": C.MAX_LANGS, "notice": notice,
+                                                   "has_quote": A.open_quote(lead["id"]) is not None}, 422 if form is not None else 200)
+
+
+@router.post("/agent/{token}/lead/{lead_id}/call", dependencies=CSRF)
+def agent_call_save(request: Request, token: str, lead_id: int, goal: str = Form(""), langs: list[str] = Form([]), decider: str = Form(""),
+                    budget: str = Form(""), concerns: str = Form(""), summary: str | None = Form(None), share: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    if not A.closing_on():
+        _404()
+    form = {"goal": goal, "langs": langs, "decider": decider, "budget": budget, "concerns": concerns, "summary": summary, "share": share == "1"}
+    call, note = _AD().save_call(p, lead_id, form, f"agent:{A.name_of(p)}")
+    if call is None:
+        lead = db.get_lead(lead_id)
+        if not lead or lead["partner_id"] != p["id"]:
+            _404()
+        return _call_page(request, p, lead, note, form)
+    return _go(f"/agent/{token}/lead/{lead_id}/call", note)
+
+
+@router.post("/agent/{token}/lead/{lead_id}/followed", dependencies=CSRF)
+def agent_followed(request: Request, token: str, lead_id: int, qid: int = Form(0), step: int = Form(0), note: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    if not A.closing_on():
+        _404()
+    return _go(f"/agent/{token}#lead{lead_id}", _AD().mark_followed(p, lead_id, qid, step, note))
+
+
+@router.post("/agent/{token}/lead/{lead_id}/close", dependencies=CSRF)
+def agent_close_deal(request: Request, token: str, lead_id: int, qid: int = Form(0), status: str = Form(""), follow_at: str = Form(""),
+                     reason: str = Form(""), note: str = Form("")):
+    """ลูกค้ายังไม่พร้อม/ไม่เอา → ยกเลิกใบที่เปิดอยู่ + ตั้งสถานะในครั้งเดียว"""
+    _need(request)
+    p = _agent(request, token)
+    if not A.closing_on():
+        _404()
+    return _go(f"/agent/{token}#lead{lead_id}", _AD().close_deal(p, lead_id, qid, status, follow_at, reason, note))
+
+
+@router.post("/agent/{token}/help", dependencies=CSRF)
+def agent_help(request: Request, token: str, kind: str = Form(""), body: str = Form(""), lead_id: int = Form(0)):
+    _need(request)
+    p = _agent(request, token)
+    if not A.closing_on():
+        _404()
+    return _go(f"/agent/{token}#help", _AD().ask_help(p, kind, body, lead_id))
 
 
 def _own_quote(p, qid: int):
@@ -578,7 +653,7 @@ def _agents_page(request: Request, notice: str = "", login_link: dict | None = N
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
                                                         "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
                                                         "login_link": login_link, "contract": A.contract(), "closing": A.closing_on(),
-                                                        "promos": _promos(), "cat_cycles": _cat_cycles(), **_case_ctx(request),
+                                                        "promos": _promos(), "cat_cycles": _cat_cycles(), **_case_ctx(request), "help_rows": _help_rows(request),
                                                         "contract_count": sum(1 for r in rows if r["contract"])})
 
 
@@ -603,6 +678,16 @@ def case_page(request: Request, cid: str):
     if not card:
         _404()
     return _render(request, "mk/case_card.html", {"card": card})
+
+
+def _help_rows(request: Request) -> list[dict]:
+    """คำขอความช่วยเหลือจากตัวแทน — ชื่อเว็บลูกค้าเห็นเฉพาะคนที่ดูลีดของตัวแทนได้ (เหมือนหน้าตัวแทน)"""
+    from . import agent_deals as AD
+    rows = AD.open_help()
+    if _scoped(request):
+        for r in rows:
+            r["domain"] = ""
+    return rows
 
 
 def _case_ctx(request: Request) -> dict:
@@ -664,7 +749,7 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
                         label: str = Form(""), pct: str = Form(""), ends_on: str = Form(""), starts_on: str = Form(""),
                         cycles: list[str] = Form([]), promo_id: int = Form(0), brand_id: int = Form(0), case_id: str = Form(""),
                         consent: str = Form(""), consent_note: str = Form(""), claim: str = Form(""), claim_ok: str = Form(""),
-                        on_quote: str = Form("")):
+                        on_quote: str = Form(""), help_id: int = Form(0), answer: str = Form("")):
     _need(request)
     who = _admin(request)
     from . import partners
@@ -715,6 +800,9 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         else:
             catalog.set_promo_active(promo_id, action == "promo-on")
             note = "เปิดโปรอีกครั้งแล้ว" if action == "promo-on" else "ปิดโปรแล้ว (ใบที่ออกไปแล้วยังใช้ราคาเดิม)"
+    elif action == "help-answer":
+        from . import agent_deals as AD
+        return _go("/admin/sales-agents#help", AD.answer_help(help_id, answer, who))
     elif action in ("case-add", "case-save", "case-del"):              # หลักฐานลูกค้าจริง = สิทธิ์เผยแพร่ → เจ้าของเท่านั้น
         from . import sales_assets as SA, staff
         from .main import _staff_row

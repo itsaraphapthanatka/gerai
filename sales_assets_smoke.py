@@ -26,7 +26,7 @@ from app.main import app
 db.init_db()
 P.alert_admins = lambda *a, **kw: None
 P._send_text = lambda lead, subject, body, plain=False: "อีเมล"
-AG._notify_agent = lambda p, text: None
+AG._notify_agent = lambda p, text, **k: None
 PW = bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode()
 X.set_mandate("refund_days", 0)
 

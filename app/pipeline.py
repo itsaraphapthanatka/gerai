@@ -574,6 +574,11 @@ def view_quote(q) -> None:
     if q["status"] == "sent":
         db.update_quote(q["id"], status="viewed", viewed_at=db.now())
         record(q["lead_id"], "quote_viewed", q["number"], "customer")
+        try:
+            from . import agent_deals
+            agent_deals.on_viewed(q)                    # ใบของตัวแทน → แจ้งตัวแทนว่าลูกค้าเปิดดูแล้ว
+        except Exception:
+            pass
 
 
 def accept_quote(q, name: str, ip: str = "") -> str:
