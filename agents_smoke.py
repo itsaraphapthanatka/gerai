@@ -537,7 +537,7 @@ print("agent updates own leads: status · notes · quote request alerts team · 
 # ---------- แจ้งเตือนทาง LINE ----------
 import app.line_oa as LO
 pushed = []
-LO.push = lambda uid, texts: pushed.append((uid, texts)) or True
+LO.push_messages = lambda uid, msgs: pushed.append((uid, [str(m) for m in msgs])) or True
 code = AG.line_code(db.get_partner(A1["id"]))
 assert re.fullmatch(r"AG\d{6}", code)
 assert AG.link_line("U1", "hello") is None and "ใช้ไม่ได้" in AG.link_line("U1", "AG000000")

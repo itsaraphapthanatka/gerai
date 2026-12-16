@@ -745,7 +745,8 @@ def make_quote(p, lead_id: int, cycle: str, langs, promo_id=None) -> tuple[dict 
         return dict(db.get_quote(q["id"])), msg
     tl = _approver(p)
     if tl is not None:
-        _notify_agent(tl, f"🧾 {name_of(p)} ขออนุมัติใบเสนอราคา {q['number']} ({C.SHORT[cycle]} · {len(C.parse_langs(langs))} ภาษา · งวดแรก {q['first_total']:,} บาท) — เปิดแดชบอร์ดเพื่ออนุมัติ")
+        _notify_agent(tl, f"🧾 {name_of(p)} ขออนุมัติใบเสนอราคา {q['number']} ({C.SHORT[cycle]} · {len(C.parse_langs(langs))} ภาษา · งวดแรก {q['first_total']:,} บาท) — เปิดแดชบอร์ดเพื่ออนุมัติ",
+                      subject="เจอ.AI: ใบเสนอราคารออนุมัติ", anchor="approvals")
         who = f"หัวหน้าทีม {name_of(tl)}"
     else:
         pipeline.alert_admins(f"🧾 ตัวแทน {name_of(p)} (ยังไม่ได้ใบรับรอง) ขออนุมัติใบเสนอราคา {q['number']} — ตรวจแล้วกดส่งที่หน้าลีด",
@@ -795,11 +796,11 @@ def approve_quote(tl, qid: int, ok: bool, note: str = "") -> str:
     if not ok:
         db.update_quote(qid, status="cancelled", approval="rejected", approved_by=who, approved_at=db.now())
         db.add_lead_event(lead["id"], "agent_quote", f"{who} ไม่อนุมัติ {q['number']}" + (f": {note}" if note else ""), who)
-        _notify_agent(m, f"ใบเสนอราคา {q['number']} ไม่ผ่านการอนุมัติ" + (f" — {note}" if note else "") + " ออกใบใหม่ได้ที่แดชบอร์ด")
+        _notify_agent(m, f"ใบเสนอราคา {q['number']} ไม่ผ่านการอนุมัติ" + (f" — {note}" if note else "") + " ออกใบใหม่ได้ที่แดชบอร์ด", subject="เจอ.AI: ใบเสนอราคาไม่ผ่านการอนุมัติ", anchor=f"lead{lead['id']}")
         return f"ไม่อนุมัติ {q['number']} แล้ว แจ้งลูกทีมแล้ว"
     db.update_quote(qid, approval="approved", approved_by=who, approved_at=db.now())
     res = pipeline.send_quote(db.get_quote(qid), who=who)
-    _notify_agent(m, f"✅ {q['number']} อนุมัติแล้ว ระบบส่งให้ลูกค้าแล้ว — ติดตามต่อได้เลย")
+    _notify_agent(m, f"✅ {q['number']} อนุมัติแล้ว ระบบส่งให้ลูกค้าแล้ว — ติดตามต่อได้เลย", subject="เจอ.AI: ใบเสนอราคาอนุมัติแล้ว", anchor=f"lead{lead['id']}")
     return f"อนุมัติ {q['number']} แล้ว · {res}"
 
 
@@ -1283,7 +1284,7 @@ def link_line(user_id: str, text: str) -> str | None:
             db.update_partner(p["id"], line_uid=user_id, line_link_code=f"AG{secrets.randbelow(900000) + 100000}")   # รหัสใช้ได้ครั้งเดียว
             from . import partners
             partners._record(p["id"], "ผูก LINE รับแจ้งเตือนแล้ว")
-            return f"ผูก LINE กับบัญชีตัวแทน {name_of(p)} แล้ว ✓ ลูกค้าทักจากหน้าของคุณ หรือทิ้งเบอร์ไว้ ระบบจะแจ้งมาที่นี่"
+            return f"ผูก LINE กับบัญชีตัวแทน {name_of(p)} แล้ว ✓ จากนี้แจ้งเตือนของคุณจะมาที่นี่ เช่น ลูกค้าทัก ยืนยันนัด และงานที่ถึงรอบ (ส่ง LINE ได้แล้วจะไม่ส่งอีเมลซ้ำ)"
     return "รหัสนี้ใช้ไม่ได้ — เปิดแดชบอร์ดตัวแทนเพื่อดูรหัสล่าสุด"
 
 
@@ -1292,20 +1293,16 @@ def unlink_line(p) -> str:
     return "เลิกผูก LINE แล้ว"
 
 
-def _notify_agent(p, text: str, subject: str = "เจอ.AI: มีลูกค้าทักจากหน้าของคุณ", anchor: str = "chats") -> None:
-    from . import partners, mailer, line_oa
+def _notify_agent(p, text: str, subject: str = "เจอ.AI: มีลูกค้าทักจากหน้าของคุณ", anchor: str = "chats", card=None) -> None:
+    """LINE (การ์ด) ก่อน ส่งไม่ได้ค่อยอีเมล · card = ฟังก์ชันสร้างการ์ดเฉพาะเรื่อง (ไม่ใส่ = การ์ดทั่วไป)"""
+    from . import agent_line, partners
     partners._record(p["id"], text)
     NOTIFY.append((p["id"], text))
     try:
-        if _get(p, "line_uid"):
-            line_oa.push(p["line_uid"], [text + "\nดูในแดชบอร์ด: " + dash_url(p) + "#" + anchor])
+        msg = card() if card else agent_line.simple_card(p, text, subject, anchor)
     except Exception:
-        pass
-    try:
-        if p["email"] and mailer.is_deliverable(p["email"]) and mailer.config():
-            mailer.send_plain(p["email"], subject, f"{text}\n\nดูในแดชบอร์ด: {dash_url(p)}#{anchor}")
-    except Exception:
-        pass
+        msg = agent_line.simple_card(p, text, subject, anchor)
+    agent_line.deliver(p, f"{text}\nดูในแดชบอร์ด: {dash_url(p)}#{anchor}", [msg], subject, f"{text}\n\nดูในแดชบอร์ด: {dash_url(p)}#{anchor}")
 
 
 # ---------- อคาเดมี่ ----------

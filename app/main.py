@@ -307,6 +307,8 @@ def _startup():
     if db.get_setting("agency_mode") is None:      # ค่าเริ่มต้นของ production = โหมดเอเจนซี (แอดมินปิดได้ที่ /admin แล้วค่านี้คงอยู่)
         db.set_setting("agency_mode", "1")
     _maybe_start_scheduler()
+    from . import agent_rollout                    # ตัวเตือนของตัวแทนขาย (ไม่มีค่าใช้จ่าย) วิ่งแม้ไม่เปิด GEO_AUTORUN
+    agent_rollout.start_jobs()
 
 
 def _topup_questions(b, n: int) -> list[dict]:
@@ -463,11 +465,6 @@ def _maybe_start_scheduler():
             try:                                           # stage 10: คิวงานถาวร (flag durable_jobs ปิด = ไม่ทำอะไร) · ชนกับ cron --jobs ได้ เพราะ claim เป็น CAS
                 from . import jobs as _jobs
                 _jobs.run_once(limit=5)
-            except Exception:
-                pass
-            try:                                           # เตือนนัดของตัวแทนขาย (flag agent_closing) · ชนกับ cron --crm ได้ เพราะจองสิทธิ์ส่งก่อน
-                from . import agent_meet as _meet
-                _meet.run_reminders()
             except Exception:
                 pass
             time.sleep(60)  # เช็คทุก 60 วิ → ยิงตรงเวลาเป๊ะระดับนาที

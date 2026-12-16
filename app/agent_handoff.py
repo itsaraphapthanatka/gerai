@@ -58,8 +58,12 @@ def on_paid(qid: int) -> None:
     if not p or not A.closing_for(p):
         return
     _put(q, {"asked_at": db.now()})
+    from . import agent_line as L
     A._notify_agent(p, f"🎉 {lead['domain']} จ่ายแล้ว (ใบ {q['number']}) — กรอกใบส่งต่อให้ทีมส่งมอบภายใน {DUE_HOURS} ชม. งานชิ้นแรกถึงลูกค้าภายใน {day7(q)}",
-                    subject="เจอ.AI: ลูกค้าจ่ายแล้ว กรอกใบส่งต่อ", anchor=f"lead{lead['id']}")
+                    subject="เจอ.AI: ลูกค้าจ่ายแล้ว กรอกใบส่งต่อ", anchor=f"lead{lead['id']}",
+                    card=lambda: L.card(f"{lead['domain']} จ่ายแล้ว กรอกใบส่งต่อภายใน {DUE_HOURS} ชม.", title="ลูกค้าจ่ายแล้ว", tag="ข่าวดี", tone="green", who=lead["domain"],
+                                        steps=(["จ่ายแล้ว", "ใบส่งต่อ", "ทีมรับงาน", "งานชิ้นแรก"], 1, f"ขั้นที่ 2 จาก 4: กรอกใบส่งต่อภายใน {DUE_HOURS} ชม."), body=f"งานชิ้นแรกถึงลูกค้าภายใน {L._day(dt.date.fromisoformat(day7(q)))}" if day7(q) else "",
+                                        buttons=[L.link(p, "กรอกใบส่งต่อ", f"/lead/{lead['id']}/handoff", True, "green")]))
 
 
 def prefill(lead) -> dict:
@@ -138,7 +142,7 @@ def first_work(lead_id: int, who: str, note: str = "") -> str:
     return "บันทึกแล้ว — แจ้งตัวแทนแล้ว"
 
 
-def run_reminders(now: dt.datetime | None = None) -> int:
+def run_reminders(now: dt.datetime | None = None, sink: list | None = None) -> int:
     """รอบรายวัน: ครบ 24 ชม. แล้วยังไม่กรอก → เตือนตัวแทนครั้งเดียว + แจ้งทีม"""
     from . import agents as A, pipeline
     if not A.closing_on():
@@ -157,7 +161,7 @@ def run_reminders(now: dt.datetime | None = None) -> int:
         if not p:
             continue
         _put(q, {**d, "reminded_at": db.now()})
-        A._notify_agent(p, f"ยังไม่ได้กรอกใบส่งต่อของ {lead['domain']} (ครบ {DUE_HOURS} ชม. แล้ว) ทีมรอข้อมูลนี้ก่อนเริ่มงาน", subject="เจอ.AI: ยังไม่ได้กรอกใบส่งต่อ",
+        sink.append(p["id"]) if sink is not None else A._notify_agent(p, f"ยังไม่ได้กรอกใบส่งต่อของ {lead['domain']} (ครบ {DUE_HOURS} ชม. แล้ว) ทีมรอข้อมูลนี้ก่อนเริ่มงาน", subject="เจอ.AI: ยังไม่ได้กรอกใบส่งต่อ",
                         anchor=f"lead{lead['id']}")
         pipeline.alert_admins(f"ตัวแทน {A.name_of(p)} ยังไม่กรอกใบส่งต่อ {lead['domain']} เกิน {DUE_HOURS} ชม.", f"/admin/leads/{lead['id']}#handoff", "agent_handoff",
                               subject=f"ใบส่งต่อยังไม่มา: {lead['domain']}")

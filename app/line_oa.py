@@ -183,6 +183,13 @@ def push(user_id: str, texts: list[str]) -> bool:
     return _post("/message/push", {"to": user_id, "messages": _messages(texts)})
 
 
+def push_messages(user_id: str, messages: list[dict]) -> bool:
+    """ส่งการ์ด (Flex) หรือหลายแบบถึงคนเดียว · หลายการ์ดในครั้งเดียวนับโควตาเป็น 1 ข้อความ"""
+    if not user_id or not messages:
+        return False
+    return _post("/message/push", {"to": user_id, "messages": messages[:5]})
+
+
 def broadcast_messages(messages: list[dict]) -> bool:
     """ส่งข้อความหลายแบบ (รูป + ข้อความ) ถึงผู้ติดตามทุกคน"""
     return _post("/message/broadcast", {"messages": messages[:5]})

@@ -342,7 +342,8 @@ def book(m, form: dict) -> tuple[str, dict]:
         analytics.emit("meeting_booked", lead["id"], {})
     need = " · ยังไม่มีลิงก์ประชุม ใส่ในดีลก่อนถึงเวลา" if (m["format"] == "video" and not meet_url(m, p)) else ""
     A._notify_agent(p, f"📅 {lead['domain']} {'เลื่อนนัดเป็น' if moved else 'ยืนยันนัดคุย'} {AP.label(slot)} น. — เปิดใบเตรียมคุยได้ในดีล{need}",
-                    subject="เจอ.AI: ลูกค้ายืนยันเวลานัดคุย", anchor=f"lead{lead['id']}")
+                    subject="เจอ.AI: ลูกค้ายืนยันเวลานัดคุย", anchor=f"lead{lead['id']}",
+                    card=lambda: _meet_card(p, lead, m, "ลูกค้าเลื่อนนัด" if moved else "ลูกค้ายืนยันนัดแล้ว", "นัดคุย"))
     _to_customer(lead, "ยืนยันนัดคุยกับเจอ.AI", ("เลื่อนนัดแล้ว " if moved else "ยืนยันนัดแล้ว ") + _detail(m, p))
     return "ok", {}
 
@@ -410,7 +411,8 @@ def cancel(m, by: str, reason: str = "", tell_customer: bool = True) -> bool:
         db.add_lead_event(lead["id"], "agent_meet", f"{ {'customer': 'ลูกค้า', 'agent': 'ตัวแทน'}.get(by, 'ระบบ') }ยกเลิกนัด {w}" + (f" — {reason[:200]}" if reason else ""), by)
         if by == "customer" and p:
             A._notify_agent(p, f"{lead['domain']} ยกเลิกนัด {w} น." + (f" — {reason[:200]}" if reason else "") + " ส่งลิงก์นัดใหม่ได้จากดีล",
-                            subject="เจอ.AI: ลูกค้ายกเลิกนัด", anchor=f"lead{lead['id']}")
+                            subject="เจอ.AI: ลูกค้ายกเลิกนัด", anchor=f"lead{lead['id']}",
+                            card=lambda: _meet_card(p, lead, m, "ลูกค้ายกเลิกนัด", "นัดคุย", gone=reason or "ลูกค้าไม่ได้บอกเหตุผล"))
         elif tell_customer:
             _to_customer(lead, "ยกเลิกนัดคุยกับเจอ.AI", f"นัดคุย {w} น. ยกเลิกแล้ว ถ้ายังอยากคุย ตอบกลับข้อความนี้หรือทักตัวแทนได้เลย")
     return True
@@ -488,6 +490,18 @@ def _claim(m, col: str) -> bool:
         return (cur.rowcount or 0) == 1
 
 
+def _meet_card(p, lead, m, title: str, tag: str, gone: str = "") -> dict:
+    """การ์ด LINE ของนัด: เวลาตัวใหญ่ · ยังไม่มีลิงก์ประชุม = ปุ่มใส่ลิงก์มาก่อน"""
+    from . import agent_line as L
+    s = AP.parse(m["slot_start"])
+    need = m["format"] == "video" and not meet_url(m, p)
+    tone = "red" if gone else "blue"
+    prep = L.link(p, "ใบเตรียมคุย", f"/lead/{lead['id']}/prep", not need, tone)
+    btns = [L.link(p, "เปิดดีล ส่งนัดใหม่", f"#lead{lead['id']}", True, tone)] if gone else ([L.link(p, "ใส่ลิงก์ประชุม", f"#lead{lead['id']}", True, tone)] if need else []) + [prep]
+    return L.card(f"{title}: {lead['domain']} {AP.label(m['slot_start'])} น.", title=title, tag=tag, tone=tone, who=lead["domain"], big=f"{s:%H:%M} น.",
+                  sub=f"{L._day(s.date())} · {FORMATS.get(m['format'], '')} {m['duration_min']} นาที", body=gone[:200] if gone else ("ยังไม่มีลิงก์ประชุม" if need else ""), buttons=btns)
+
+
 def run_reminders(at: dt.datetime | None = None) -> dict:
     """เรียกถี่ได้ (ทุก 1–15 นาที): เตือนก่อน 24 ชม./1 ชม. ทั้งสองฝ่าย · เลยเวลาแล้วเตือนตัวแทนบันทึกผล · จองใกล้กว่าช่วงเตือน = ข้ามช่วงนั้น"""
     from . import agents as A
@@ -518,7 +532,8 @@ def run_reminders(at: dt.datetime | None = None) -> dict:
                 continue
             need = " · ยังไม่มีลิงก์ประชุม ใส่ในดีลด้วย" if (m["format"] == "video" and not meet_url(m, p)) else ""
             A._notify_agent(p, f"เตือนนัด{word}: {lead['domain']} {AP.label(m['slot_start'])} น. — อ่านใบเตรียมคุยก่อนเริ่ม 10 นาที{need}",
-                            subject="เจอ.AI: เตือนนัดคุยลูกค้า", anchor=f"lead{lead['id']}")
+                            subject="เจอ.AI: เตือนนัดคุยลูกค้า", anchor=f"lead{lead['id']}",
+                            card=lambda: _meet_card(p, lead, m, f"นัดคุย{word}", "เตือนนัด"))
             _to_customer(lead, "เตือนนัดคุยกับเจอ.AI", f"เตือนนัด{word} " + _detail(m, p))
             res[key] += 1
     return res

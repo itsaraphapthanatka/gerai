@@ -867,8 +867,9 @@ def handle_line_webhook(body: dict) -> list[str]:
         elif ev["type"] == "message" and ev["text"]:
             out.append(line_text(ev["user_id"], ev["text"], ev["reply_token"]))
         elif ev["type"] == "postback":
-            from . import line_plan
-            out.append(line_plan.postback(ev["user_id"], ev.get("data") or "", ev["reply_token"]))
+            from . import agent_line, line_plan
+            mod = agent_line if (ev.get("data") or "").startswith("ag:") else line_plan      # ag: = ปุ่มในการ์ดของตัวแทน
+            out.append(mod.postback(ev["user_id"], ev.get("data") or "", ev["reply_token"]))
         else:
             out.append(ev["type"] or "ignored")
     return out

@@ -220,8 +220,9 @@ def close_deal(p, lead_id: int, qid: int, status: str, follow_at: str = "", reas
     return f"ยกเลิกใบ {q['number']} แล้ว · " + A.set_deal(p, lead_id, status, note, follow_at, reason)
 
 
-def run_reminders(today: dt.date | None = None) -> dict:
-    """รอบรายวัน: แจ้งตัวแทนเมื่อถึงรอบติดตาม (ครั้งเดียวต่อรอบ) · ลีดรอจังหวะที่ถึงวันกลับมาคุย"""
+def run_reminders(today: dt.date | None = None, sink: list | None = None) -> dict:
+    """รอบรายวัน: แจ้งตัวแทนเมื่อถึงรอบติดตาม (ครั้งเดียวต่อรอบ) · ลีดรอจังหวะที่ถึงวันกลับมาคุย
+    sink = ไม่แจ้งทีละดีล แค่จดรหัสตัวแทนที่มีเรื่องใหม่ (agent_line.daily รวมเป็นสรุปเช้าข้อความเดียว)"""
     from . import agents as A
     res = {"follow": 0, "nurture": 0}
     from . import agent_rollout
@@ -242,7 +243,7 @@ def run_reminders(today: dt.date | None = None) -> dict:
                 if str(st["step"]) not in sent:
                     sent[str(st["step"])] = db.now()
                     db.update_lead(lead["id"], agent_follow_json=json.dumps(log, ensure_ascii=False))
-                    A._notify_agent(p, f"ถึงรอบติดตามวันที่ {st['step']} ของ {lead['domain']} (ใบ {q['number']}) — มีข้อความร่างให้คัดลอกในแดชบอร์ด",
+                    sink.append(p["id"]) if sink is not None else A._notify_agent(p, f"ถึงรอบติดตามวันที่ {st['step']} ของ {lead['domain']} (ใบ {q['number']}) — มีข้อความร่างให้คัดลอกในแดชบอร์ด",
                                     subject="เจอ.AI: ถึงรอบติดตามลูกค้า", anchor="follow")
                     res["follow"] += 1
             fa = lead["agent_follow_at"] if "agent_follow_at" in lead.keys() else None
@@ -252,7 +253,7 @@ def run_reminders(today: dt.date | None = None) -> dict:
                 if key not in log:
                     log[key] = db.now()
                     db.update_lead(lead["id"], agent_follow_json=json.dumps(log, ensure_ascii=False))
-                    A._notify_agent(p, f"ถึงวันกลับมาคุยกับ {lead['domain']} ที่ตั้งไว้ ({fa})", subject="เจอ.AI: ถึงวันกลับมาคุยกับลูกค้า",
+                    sink.append(p["id"]) if sink is not None else A._notify_agent(p, f"ถึงวันกลับมาคุยกับ {lead['domain']} ที่ตั้งไว้ ({fa})", subject="เจอ.AI: ถึงวันกลับมาคุยกับลูกค้า",
                                     anchor="leads")
                     res["nurture"] += 1
     return res

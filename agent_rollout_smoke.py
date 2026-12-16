@@ -135,11 +135,39 @@ print("contracts: separate edition for the group · version numbers never reused
 st = lambda k: next(c for c in RO.readiness() if k in c["label"])["state"]
 assert st("ช่องทางรับเงิน") == "bad" and st("ตัวเตือนนัด") == "bad" and st("ส่งข้อความ") == "bad"
 db.set_setting("promptpay_id", "0812345678"); assert st("ช่องทางรับเงิน") == "ok"
-AM.run_reminders(); AD.run_reminders(); assert st("ตัวเตือนนัด") == "ok" and st("ตัวเตือนติดตาม") == "ok"
+AM.run_reminders(); AD.run_reminders(); assert st("ตัวเตือนนัด") == "ok" and st("สรุปเช้า") == "ok"
 db.set_setting("agent_meet_last", (dt.datetime.now() - dt.timedelta(hours=3)).isoformat()); assert st("ตัวเตือนนัด") == "bad"
 import app.stripe_pay as SP
 SP_mode = SP.mode; SP.mode = lambda: "test"; assert st("บัตรเครดิตเป็นโหมดทดสอบ") == "bad"; SP.mode = SP_mode
 ck = {c["label"]: c["ok"] for c in RO.agent_checks(X)}; assert ck["สัญญา"] and ck["ตอนที่ 7"] and ck["ใบรับรอง (เกณฑ์เดิม)"] is False
 h = own.get("/admin/sales-agents").text; assert 'id="rollout"' in h and 'id="contract-closing"' in h and "อยู่ในกลุ่ม" in h
 print("readiness: real settings and job heartbeats · per-agent gaps · old-rubric certificates flagged OK")
+
+# ---------- ตัวเตือนวิ่งเองในแอป ----------
+import app.agent_line as AL
+calls = []
+real = AM.run_reminders, AL.daily
+AM.run_reminders, AL.daily = (lambda *a: calls.append("meet")), (lambda *a: calls.append("daily"))
+D = lambda h, d=1: dt.datetime(2031, 5, d, h, 30)
+RO.run_jobs(D(3)); assert calls == ["meet"]                                                         # กลางคืนไม่ส่งสรุป
+calls.clear(); RO.run_jobs(D(9)); RO.run_jobs(D(9)); assert calls == ["meet", "daily", "meet"]        # สรุปวันละครั้ง แม้ cron เรียกซ้ำ
+AM.run_reminders = lambda *a: 1 / 0; calls.clear(); RO.run_jobs(D(9, 3)); assert calls == ["daily"]   # ตัวหนึ่งล้ม อีกตัวยังวิ่ง
+F.set_enabled("sales_agents", False); calls.clear(); assert RO.run_jobs(D(9, 4)) == {} and not calls; F.set_enabled("sales_agents", True)
+AM.run_reminders, AL.daily = real
+for k in ("agent_daily_last", "agent_daily_claim", "agent_jobs_last"):
+    db.set_setting(k, "")
+assert st("สรุปเช้า") == "bad"; RO.run_jobs(dt.datetime.now().replace(hour=22)); assert st("สรุปเช้า") == "ok" and not db.get_setting("agent_daily_last")      # ตัวตั้งเวลาวิ่งแล้ว รอรอบ 9:00
+for k in ("agent_meet_last", "agent_daily_last", "agent_daily_claim"):
+    db.set_setting(k, "")
+RO.run_jobs(dt.datetime.now().replace(hour=10)); assert st("ตัวเตือนนัด") == "ok" and st("สรุปเช้า") == "ok"
+os.environ["GEO_AGENT_REMINDERS"] = "0"; assert RO.start_jobs() is False; del os.environ["GEO_AGENT_REMINDERS"]
+db.set_setting("agent_meet_last", "")
+with TestClient(app) as c:                                                                          # เปิดแอปจริง (startup) โดยไม่มี GEO_AUTORUN
+    import time
+    for _ in range(50):
+        if db.get_setting("agent_meet_last"):
+            break
+        time.sleep(0.1)
+assert db.get_setting("agent_meet_last") and RO.start_jobs() is False                               # เริ่มเธรดครั้งเดียว
+print("jobs: run inside the app without GEO_AUTORUN · daily once, daytime only · isolated failures OK")
 print("agent_rollout_smoke OK")

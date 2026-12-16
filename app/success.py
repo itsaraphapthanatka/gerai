@@ -214,6 +214,14 @@ def report_message(c: dict, month: int) -> tuple[str, str, str, str]:
     return subject, html, text, f"/brands/{b['id']}/report"
 
 
+def _send_report(c: dict, month: int) -> str:
+    """รายงานรายเดือน: อีเมล + แจ้งในแอปเหมือนเดิม · ลูกค้าที่ผูก LINE ได้การ์ดสรุปเพิ่ม"""
+    from . import customer_line
+    s, h, t, l = report_message(c, month)
+    how = _send(c, s, h, t, l)
+    return how + (" + การ์ด LINE" if customer_line.send_report(c, month) else "")
+
+
 def _yearly(c: dict) -> bool:
     from . import quotes as Q
     return Q.cycle_of(c["quote"]) == "year"
@@ -322,8 +330,7 @@ def step(c: dict, now: dt.datetime) -> list[str]:
     ws = delivery.for_brand(b["id"]) if (delivery.on() and retention.on()) else None
     if ws:                                         # stage 16: ลูกค้าที่มีพื้นที่งาน → ดูแลตามขั้นที่ติด ไม่ใช่ตามวันอย่างเดียว
         def _report(month):
-            s_, h_, t_, l_ = report_message(c, month)
-            _record(c, "cs_report", f"เดือน {month} · {_send(c, s_, h_, t_, l_)}")
+            _record(c, "cs_report", f"เดือน {month} · {_send_report(c, month)}")
             return f"report:{month}"
         return out + retention.cs_step(c, ws, now, done, _record, _report)
     if days >= 3 and "cs_installed" not in done:
@@ -358,8 +365,7 @@ def step(c: dict, now: dt.datetime) -> list[str]:
                 out.append("risk:content")
     month = days // 30 + 1
     if days % 30 >= 25 and not any(n.startswith(f"เดือน {month}") for n in done.get("cs_report", [])):
-        s, h, t, l = report_message(c, month)
-        _record(c, "cs_report", f"เดือน {month} · {_send(c, s, h, t, l)}")
+        _record(c, "cs_report", f"เดือน {month} · {_send_report(c, month)}")
         out.append(f"report:{month}")
     if _yearly(c) and c["paid_at"]:
         year = days // 365 + 1

@@ -12,7 +12,7 @@ import os
 from . import db
 
 MODES = {"off": "ปิด", "pilot": "เฉพาะกลุ่มนำร่อง", "all": "ตัวแทนทุกคน"}
-TICKS = {"agent_meet_last": 45, "agent_daily_last": 26 * 60}        # งานเบื้องหลังที่ต้องวิ่ง: นาทีที่ยังถือว่าปกติ
+TICKS = {"agent_jobs_last": 10, "agent_meet_last": 45, "agent_daily_last": 26 * 60}        # งานเบื้องหลังที่ต้องวิ่ง: นาทีที่ยังถือว่าปกติ
 
 
 def mode() -> str:
@@ -132,6 +132,58 @@ def _tick_age(key: str) -> tuple[bool, str]:
     return dt.datetime.now() - last <= dt.timedelta(minutes=TICKS[key]), f"วิ่งล่าสุด {last.strftime('%Y-%m-%d %H:%M')}"
 
 
+DAILY_HOURS = range(9, 20)                                           # เตือนรายวันเฉพาะกลางวัน ไม่ปลุกตัวแทนกลางคืน
+_STARTED = False
+
+
+def _claim_day(day: str) -> bool:
+    """หลายโปรเซสแย่งกันได้ มีตัวเดียวที่ได้รอบของวันนี้"""
+    with db.get_conn() as c:
+        c.execute(db.q("INSERT INTO settings(key,val) VALUES(?,?) ON CONFLICT DO NOTHING"), ("agent_daily_claim", ""))
+        return (c.execute(db.q("UPDATE settings SET val=? WHERE key=? AND val<>?"), (day, "agent_daily_claim", day)).rowcount or 0) == 1
+
+
+def run_jobs(now: dt.datetime | None = None) -> dict:
+    """ตัวเตือนของตัวแทนขาย เรียกได้ทุกนาที: เตือนนัดทุกรอบ · สรุปเช้า (ติดตาม ใบส่งต่อ นัดวันนี้) วันละครั้ง"""
+    from . import agent_line, agent_meet, agents as A
+    if not A.on():
+        return {}
+    tick("agent_jobs_last")
+    now, res = now or dt.datetime.now(), {}
+    jobs = [("meet", agent_meet.run_reminders)]
+    day = now.date().isoformat()
+    if now.hour in DAILY_HOURS and _claim_day(day):
+        jobs.append(("daily", lambda: agent_line.daily(now)))
+    for k, fn in jobs:                                               # ตัวหนึ่งล้มไม่ทำให้อีกตัวหยุด
+        try:
+            res[k] = fn()
+        except Exception as e:
+            res[k] = None
+            print(f"agent-reminders · {k} ล้ม: {type(e).__name__}")
+    return res
+
+
+def start_jobs() -> bool:
+    """เธรดตัวเตือนในแอป — แยกจาก GEO_AUTORUN เพราะไม่เรียก AI และไม่มีค่าใช้จ่าย · ปิดได้ด้วย GEO_AGENT_REMINDERS=0"""
+    global _STARTED
+    if _STARTED or os.getenv("GEO_AGENT_REMINDERS", "1").strip().lower() in ("0", "false", "no", "off"):
+        return False
+    import threading
+    import time
+
+    def loop():
+        while True:
+            try:
+                run_jobs()
+            except Exception as e:
+                print(f"agent-reminders · ล้ม: {type(e).__name__}")
+            time.sleep(60)
+
+    _STARTED = True
+    threading.Thread(target=loop, daemon=True, name="agent-reminders").start()
+    return True
+
+
 def readiness() -> list[dict]:
     """ตรวจจากค่าจริงในระบบ · ok พร้อม · warn ใช้ได้แต่ควรแก้ · bad ต้องแก้ก่อนใช้กับลูกค้าจริง"""
     from . import accounting, agents as A, line_oa, mailer, stripe_pay
@@ -165,9 +217,11 @@ def readiness() -> list[dict]:
         add_("bad", "ระบบส่งข้อความไม่ได้", "ยังไม่ได้ตั้งอีเมลหรือ LINE OA ใบเสนอราคาและการเตือนนัดจะไม่ถึงใคร", "/admin/email")
     else:
         add_("ok" if mail else "warn", "ส่งข้อความ", ("อีเมล" if mail else "ยังไม่ได้ตั้งอีเมล ลูกค้าที่ไม่มี LINE จะไม่ได้ใบเสนอราคา") + (" · LINE OA" if line else ""), "" if mail else "/admin/email")
-    for key, label, why in (("agent_meet_last", "ตัวเตือนนัด 24 ชม. / 1 ชม.", "ต้องวิ่งทุก 15 นาที (run_monitors.py --crm)"),
-                            ("agent_daily_last", "ตัวเตือนติดตาม 1-3-7-14 และใบส่งต่อ", "ต้องวิ่งทุกวัน (run_monitors.py --partners)")):
+    for key, label, why in (("agent_meet_last", "ตัวเตือนนัด 24 ชม. / 1 ชม.", "แอปเรียกเองทุกนาที ถ้ายังไม่วิ่งให้เช็กว่าไม่ได้ตั้ง GEO_AGENT_REMINDERS=0"),
+                            ("agent_daily_last", "สรุปเช้า: ติดตาม 1-3-7-14 และใบส่งต่อ", "แอปเรียกเองวันละครั้งระหว่าง 9:00–20:00 น.")):
         good, when = _tick_age(key)
+        if key == "agent_daily_last" and not good and _tick_age("agent_jobs_last")[0] and db.get_setting("agent_daily_claim") != dt.date.today().isoformat():
+            good, when = True, "ตัวตั้งเวลาทำงานแล้ว รอบแรกจะวิ่งช่วง 9:00–20:00 น."
         add_("ok" if good else "bad", label, when if good else f"{when} — {why}")
     left = [l for l in A.lessons(p=None, closing=True) if "clips" in l.keys() and l["clips"]]
     if left:

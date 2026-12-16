@@ -139,14 +139,9 @@ def run(now: dt.datetime | None = None, limit: int | None = None, force: bool = 
     now = now or dt.datetime.now()
     res = {"at": db.now(), "found": 0, "added": 0, "proposed": 0, "followups": 0, "approved_commissions": 0, "domains": []}
     res["approved_commissions"] = approve_due(now)
-    try:                                                # ตัวแทนปิดการขายเอง: เตือนรอบติดตาม 1-3-7-14 · วันกลับมาคุย (flag agent_closing)
-        from . import agent_deals
-        res["agent_reminders"] = agent_deals.run_reminders(now.date())
-    except Exception:
-        pass
-    try:                                                # ใบส่งต่อที่ยังไม่กรอกครบ 24 ชม.
-        from . import agent_handoff
-        res["handoff_reminders"] = agent_handoff.run_reminders(now)
+    try:                                                # ตัวแทนปิดการขายเอง: สรุปเช้า (แอปเรียกเองอยู่แล้ว รอบนี้เก็บตก · วันละครั้ง ช่วงกลางวัน)
+        from . import agent_rollout
+        res["agent_reminders"] = agent_rollout.run_jobs(now).get("daily")
     except Exception:
         pass
     if not enabled() and not force:
