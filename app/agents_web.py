@@ -964,7 +964,7 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         else:
             catalog.set_promo_active(promo_id, action == "promo-on")
             note = "เปิดโปรอีกครั้งแล้ว" if action == "promo-on" else "ปิดโปรแล้ว (ใบที่ออกไปแล้วยังใช้ราคาเดิม)"
-    elif action in ("rollout", "rollout-test", "pilot-on", "pilot-team", "pilot-off"):   # ใครปิดการขายเองได้ = เจ้าของเท่านั้น
+    elif action in ("rollout", "rollout-test", "contract-require", "pilot-on", "pilot-team", "pilot-off"):   # ใครปิดการขายเองได้ = เจ้าของเท่านั้น
         from . import agent_rollout as RO, staff
         from .main import _staff_row
         if not staff.is_owner(_staff_row(request)):
@@ -972,6 +972,8 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         if action == "rollout-test":                                    # ส่งหาเจ้าของคนเดียว ข้อมูลสมมติ
             from . import agent_line
             return _go("/admin/sales-agents#rollout", agent_line.send_test(_staff_row(request)["email"]))
+        if action == "contract-require":
+            return _go("/admin/sales-agents#rollout", RO.require_contract())
         note = (RO.set_mode(mode, who, force == "1") if action == "rollout" else
                 RO.remove(p, who) if action == "pilot-off" else RO.add(p, who, team=action == "pilot-team"))
         return _go("/admin/sales-agents#rollout", note)

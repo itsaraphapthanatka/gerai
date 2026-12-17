@@ -184,13 +184,26 @@ def start_jobs() -> bool:
     return True
 
 
+CONTRACT_MARK = "ฉบับร่าง"
+
+
+def require_contract() -> str:
+    """เปิดบังคับยอมรับสัญญาโดยไม่แตะข้อความและเลขฉบับ"""
+    from . import agents as A, line_oa
+    if CONTRACT_MARK in A.contract(closing=True)["text"] and not line_oa.send_only():
+        return "ยังบังคับไม่ได้ สัญญายังเป็นฉบับร่าง"
+    db.set_setting("agent_contract_required", "1")
+    return "บังคับยอมรับสัญญาแล้ว ตัวแทนที่ยังไม่ยอมรับต้องกดยอมรับในแดชบอร์ดก่อนขาย"
+
+
 def readiness() -> list[dict]:
-    """ตรวจจากค่าจริงในระบบ · ok พร้อม · warn ใช้ได้แต่ควรแก้ · bad ต้องแก้ก่อนใช้กับลูกค้าจริง"""
+    """ตรวจจากค่าจริงในระบบ · ok พร้อม · skip ไม่ต้องทำบน sandbox · warn ใช้ได้แต่ควรแก้ · bad ต้องแก้ก่อนใช้กับลูกค้าจริง"""
     from . import accounting, agents as A, line_oa, mailer, stripe_pay
+    sandbox = line_oa.send_only()
     out = []
 
-    def add_(state: str, label: str, detail: str, href: str = "") -> None:
-        out.append({"state": state, "label": label, "detail": detail, "href": href})
+    def add_(state: str, label: str, detail: str, href: str = "", act: str = "") -> None:
+        out.append({"state": state, "label": label, "detail": detail, "href": href, "act": act})
 
     pp = (db.get_setting("promptpay_id") or os.getenv("PROMPTPAY_ID", "")).strip()
     card, sm = stripe_pay.catalog_ready(), stripe_pay.mode()
@@ -201,22 +214,34 @@ def readiness() -> list[dict]:
     else:
         add_("ok", "ช่องทางรับเงิน", " · ".join(x for x in ("พร้อมเพย์" if pp else "", "บัตรผ่าน Stripe" if card else "") if x))
     cc = A.contract(closing=True)
-    if cc["draft"]:
-        add_("warn", "สัญญาตัวแทนฉบับปิดการขายเองยังเป็นร่าง", "ให้ที่ปรึกษากฎหมายตรวจ แล้วบันทึกเป็นฉบับจริง", "#contract-closing")
+    draft = cc["draft"] or CONTRACT_MARK in cc["text"]                  # กดบันทึกร่างเดิมเฉย ๆ ยังไม่นับว่าทนายตรวจแล้ว
+    if draft:
+        add_("warn", "สัญญาตัวแทนฉบับปิดการขายเองยังเป็นร่าง", "ให้ที่ปรึกษากฎหมายตรวจ แล้วลบคำว่า \"ฉบับร่าง\" ที่หัวสัญญาก่อนบันทึก", "#contract-closing")
     elif not cc["closing"]:
         add_("bad", "สัญญาตัวแทนยังไม่มีฉบับปิดการขายเอง", "ฉบับที่บันทึกไว้เป็นฉบับปกติ ตรวจข้อ 2 (ใบเสนอราคา) และข้อ 5 (ค่าคอมตามงวด) แล้วบันทึกฉบับปิดการขายเอง", "#contract-closing")
     else:
         add_("ok", "สัญญาตัวแทนฉบับปิดการขายเอง", f"ฉบับที่ {cc['version']}")
     if not cc["required"]:
-        add_("warn", "ยังไม่บังคับยอมรับสัญญา", "ตัวแทนส่งใบเสนอราคาได้แม้ยังไม่กดยอมรับ", "#contract-closing")
+        if draft and not sandbox:
+            add_("warn", "ยังไม่บังคับยอมรับสัญญา", "เปิดได้หลังสัญญาเป็นฉบับจริง ไม่งั้นตัวแทนจะต้องยอมรับร่าง")
+        else:
+            n = sum(1 for a in A.list_agents() if A.live(a) and not A.contract_accepted(a["id"]))
+            add_("warn", "ยังไม่บังคับยอมรับสัญญา", "ตัวแทนส่งใบเสนอราคาได้แม้ยังไม่กดยอมรับ"
+                 + (f" · เปิดแล้วหน้าขายของ {n} คนที่ยังไม่ยอมรับจะปิดจนกว่าจะกดยอมรับ" if n else ""), act="require")
+    else:
+        add_("ok", "บังคับยอมรับสัญญา", "ตัวแทนต้องกดยอมรับก่อนขาย")
     s = accounting.seller()
     miss = [t for t, v in (("ชื่อบริษัท", db.get_setting("company_name")), ("ที่อยู่", s["address"]), ("เลขผู้เสียภาษี", accounting.valid_tax_id(s["tax_id"])), ("ผู้ลงนาม", s["signer"])) if not v]
-    add_("warn" if miss else "ok", "ข้อมูลบริษัทบนใบเสนอราคา", ("ยังขาด " + " · ".join(miss)) if miss else s["name"], "/admin/settings" if miss else "")
+    add_("warn" if miss else "ok", "ข้อมูลบริษัทบนใบเสนอราคา", ("ยังขาด " + " · ".join(miss)) if miss else s["name"], "/admin/settings#company" if miss else "")
     mail, line = bool(mailer.config()), bool(line_oa.config())
     if not mail and not line:
         add_("bad", "ระบบส่งข้อความไม่ได้", "ยังไม่ได้ตั้งอีเมลหรือ LINE OA ใบเสนอราคาและการเตือนนัดจะไม่ถึงใคร", "/admin/email")
+    elif not mail and sandbox:
+        add_("skip", "อีเมล", "sandbox ไม่ส่งอีเมลออกโดยตั้งใจ · LINE OA พร้อม · เว็บจริงต้องตั้งอีเมลก่อนเปิดใช้")
     else:
-        add_("ok" if mail else "warn", "ส่งข้อความ", ("อีเมล" if mail else "ยังไม่ได้ตั้งอีเมล ลูกค้าที่ไม่มี LINE จะไม่ได้ใบเสนอราคา") + (" · LINE OA" if line else ""), "" if mail else "/admin/email")
+        add_("ok" if mail else "warn", "ส่งข้อความ", ("อีเมล" if mail else "ยังไม่ได้ตั้งอีเมล ลูกค้าที่ไม่มี LINE จะไม่ได้ใบเสนอราคา") + (" · LINE OA พร้อม" if line else ""), "" if mail else "/admin/email")
+    if dt.datetime.now().astimezone().utcoffset() != dt.timedelta(hours=7):
+        add_("warn", "นาฬิกาเซิร์ฟเวอร์ไม่ใช่เวลาไทย", f"ตอนนี้เซิร์ฟเวอร์บอก {dt.datetime.now():%H:%M} น. สรุปเช้าจะส่งผิดเวลา ให้ผู้ดูแลตั้ง TZ=Asia/Bangkok")
     for key, label, why in (("agent_meet_last", "ตัวเตือนนัด 24 ชม. / 1 ชม.", "แอปเรียกเองทุกนาที ถ้ายังไม่วิ่งให้เช็กว่าไม่ได้ตั้ง GEO_AGENT_REMINDERS=0"),
                             ("agent_daily_last", "สรุปเช้า: ติดตาม 1-3-7-14 และใบส่งต่อ", "แอปเรียกเองวันละครั้งระหว่าง 9:00–20:00 น.")):
         good, when = _tick_age(key)
@@ -255,4 +280,4 @@ def view() -> dict:
     rows.sort(key=lambda r: (not r["on"], r["name"]))
     checks = readiness()
     return {"mode": m, "modes": MODES, "env": env_locked(), "by": db.get_setting("agent_closing_mode_by") or "", "rows": rows, "n_on": sum(r["on"] for r in rows),
-            "checks": checks, "n_bad": sum(c["state"] == "bad" for c in checks), "n_warn": sum(c["state"] == "warn" for c in checks)}
+            "checks": checks, "n_bad": sum(c["state"] == "bad" for c in checks), "n_warn": sum(c["state"] == "warn" for c in checks), "n_ok": sum(c["state"] == "ok" for c in checks)}

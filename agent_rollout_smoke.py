@@ -122,9 +122,9 @@ print("modes: all blocked while not ready · busy agents kept in the group · of
 
 # ---------- สัญญาสองฉบับ ----------
 A.accept_contract(Y["id"]); A.accept_contract(X["id"]); assert A.contract_accepted(Y["id"])["version"] == 1 and A.contract_accepted(X["id"])["version"] == 2
-base = A.contract()["text"]; act("contract", text=base + "\nข้อความปกติที่ทนายตรวจแล้ว")
+base = A.contract()["text"].replace("ฉบับร่าง — ต้องให้ที่ปรึกษากฎหมายตรวจก่อนใช้จริง", "ฉบับจริง"); act("contract", text=base + "\nข้อความปกติที่ทนายตรวจแล้ว")
 assert A.contract(Y)["version"] == 3 and A.contract(X)["version"] == 3 and next(c for c in RO.readiness() if "ฉบับปิดการขายเอง" in c["label"])["state"] == "bad"
-act("contract", text=A.contract(closing=True)["text"] + "\nฉบับปิดการขายเองที่ทนายตรวจแล้ว", edition="closing", required="1")
+act("contract", text=A.contract(closing=True)["text"].replace("ฉบับร่าง — ต้องให้ที่ปรึกษากฎหมายตรวจก่อนใช้จริง", "ฉบับจริง") + "\nฉบับปิดการขายเองที่ทนายตรวจแล้ว", edition="closing", required="1")
 assert A.contract(X)["version"] == 4 and A.contract(X)["closing"] and A.contract(Y)["version"] == 3 and "ฉบับปิดการขายเอง" not in A.contract(Y)["text"]
 assert A.contract_accepted(X["id"], 2) and not A.contract_accepted(X["id"]) and not A.live(X) and A.make_quote(X, lx, "year", ["th"])[0] is None
 A.accept_contract(X["id"]); assert A.live(X) and A.contract_accepted(X["id"])["text_sha"] == A.contract(X)["sha"]
@@ -137,10 +137,19 @@ assert st("ช่องทางรับเงิน") == "bad" and st("ตั�
 db.set_setting("promptpay_id", "0812345678"); assert st("ช่องทางรับเงิน") == "ok"
 AM.run_reminders(); AD.run_reminders(); assert st("ตัวเตือนนัด") == "ok" and st("สรุปเช้า") == "ok"
 db.set_setting("agent_meet_last", (dt.datetime.now() - dt.timedelta(hours=3)).isoformat()); assert st("ตัวเตือนนัด") == "bad"
-import app.stripe_pay as SP
+import app.stripe_pay as SP, app.line_oa as LO, app.mailer as M
 SP_mode = SP.mode; SP.mode = lambda: "test"; assert st("บัตรเครดิตเป็นโหมดทดสอบ") == "bad"; SP.mode = SP_mode
 ck = {c["label"]: c["ok"] for c in RO.agent_checks(X)}; assert ck["สัญญา"] and ck["ตอนที่ 7"] and ck["ใบรับรอง (เกณฑ์เดิม)"] is False
 h = own.get("/admin/sales-agents").text; assert 'id="rollout"' in h and 'id="contract-closing"' in h and "อยู่ในกลุ่ม" in h
+# บังคับยอมรับ: ปุ่มเดียว ไม่แตะข้อความ · ร่างบังคับได้เฉพาะ sandbox · บันทึกร่างเดิมไม่นับว่าตรวจแล้ว
+v = A.contract(closing=True)["version"]; keep = db.get_setting("agent_contract_closing_text"); db.set_setting("agent_contract_required", "0"); assert st("ยังไม่บังคับ") == "warn"
+act("contract-require"); assert A.contract(closing=True)["required"] and A.contract(closing=True)["version"] == v and st("บังคับยอมรับสัญญา") == "ok"
+db.set_setting("agent_contract_required", "0"); db.set_setting("agent_contract_closing_text", A._closing_draft())
+assert st("ยังเป็นร่าง") == "warn"; act("contract-require"); assert not A.contract(closing=True)["required"]
+sv = LO.config, M.config; LO.config, M.config = (lambda: {"token": "t", "secret": "s"}), (lambda: None); assert st("ส่งข้อความ") == "warn"
+os.environ["GEO_ENV"] = "sandbox"; assert st("อีเมล") == "skip"; act("contract-require"); assert A.contract(closing=True)["required"]; del os.environ["GEO_ENV"]
+LO.config, M.config = sv; db.set_setting("agent_contract_closing_text", keep)
+assert "TZ=Asia/Bangkok" in open("Dockerfile", encoding="utf-8").read()
 print("readiness: real settings and job heartbeats · per-agent gaps · old-rubric certificates flagged OK")
 
 # ---------- ตัวเตือนวิ่งเองในแอป ----------

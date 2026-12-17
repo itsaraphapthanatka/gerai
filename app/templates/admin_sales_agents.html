@@ -2,7 +2,7 @@
 {% block title %}ตัวแทนขาย — เจอ.AI{% endblock %}
 {% block content %}
 {% set inp = "padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:13px" %}
-{% macro rcheck(c) %}<div style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--border)"><b style="color:{{ {'bad': '#b91c1c', 'warn': '#92400e', 'ok': '#166534'}[c.state] }}">{{ {'bad': 'ต้องแก้', 'warn': 'ควรแก้', 'ok': 'พร้อม'}[c.state] }}</b><div><b>{{ c.label }}</b> <span class="muted">{{ c.detail }}</span>{% if c.href %} <a class="link" href="{{ c.href }}">ไปแก้</a>{% endif %}</div></div>{% endmacro %}
+{% macro rcheck(c, request) %}<div style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--border)"><b style="color:{{ {'bad': '#b91c1c', 'warn': '#92400e', 'ok': '#166534', 'skip': '#475569'}[c.state] }}">{{ {'bad': 'ต้องแก้', 'warn': 'ควรแก้', 'ok': 'พร้อม', 'skip': 'ข้ามได้'}[c.state] }}</b><div><b>{{ c.label }}</b> <span class="muted">{{ c.detail }}</span>{% if c.href %} <a class="link" href="{{ c.href }}">ไปแก้</a>{% endif %}{% if c.act == 'require' %} <form method="post" action="/admin/sales-agents/contract-require" style="display:inline" onsubmit="return confirm('บังคับให้ตัวแทนทุกคนยอมรับสัญญาก่อนขาย? คนที่ยังไม่ยอมรับ หน้าขายจะปิดจนกว่าจะกดยอมรับ')">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">เปิดบังคับ</button></form>{% endif %}</div></div>{% endmacro %}
 <h1>ตัวแทนขาย (ฟรีแลนซ์)</h1>
 <p class="muted">ตัวแทนมีหน้า sale page ของตัวเอง ลีดผูกกับลิงก์แรก {{ s.lock_days }} วัน · ค่าคอมชั้น 1 {{ "%g"|format(s.agent_pct) }}% · ชั้น 2 หัวหน้าทีม {{ "%g"|format(s.override_pct) }}% ({{ "บริษัทจ่ายเพิ่ม" if s.override_mode == 'extra' else "หักจากชั้น 1" }}) จากยอดขายจริงเท่านั้น · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}% · หน้า sale page เปิดเมื่อผ่านบทบังคับในอคาเดมี่ · <a class="link" href="/admin/academy">จัดการอคาเดมี่และคลังสื่อ</a></p>
 {% if notice %}<div class="{{ 'err' if 'ไม่ได้' in notice or 'ติ๊กยืนยัน' in notice else 'ok-banner' }}" id="notice" role="status">{{ notice }}</div>
@@ -91,8 +91,8 @@
     <label class="muted" style="display:flex;gap:6px;align-items:center;min-height:32px;margin:0"><input type="checkbox" name="force" value="1"> ยืนยันแม้ยังมีรายการที่ต้องแก้หรือดีลค้าง</label>
     <button class="btn sm" type="submit">บันทึกโหมด</button></form>{% endif %}
 
-  <div><h4 style="margin:0 0 6px">ความพร้อมของระบบ <span class="muted" style="font-weight:400">{% if ro.n_bad %}ต้องแก้ {{ ro.n_bad }} · {% endif %}{% if ro.n_warn %}ควรแก้ {{ ro.n_warn }} · {% endif %}พร้อม {{ ro.checks|length - ro.n_bad - ro.n_warn }}</span></h4>
-    {% for c in ro.checks if c.state == 'bad' %}{{ rcheck(c) }}{% endfor %}{% for c in ro.checks if c.state == 'warn' %}{{ rcheck(c) }}{% endfor %}{% for c in ro.checks if c.state == 'ok' %}{{ rcheck(c) }}{% endfor %}
+  <div><h4 style="margin:0 0 6px">ความพร้อมของระบบ <span class="muted" style="font-weight:400">{% if ro.n_bad %}ต้องแก้ {{ ro.n_bad }} · {% endif %}{% if ro.n_warn %}ควรแก้ {{ ro.n_warn }} · {% endif %}พร้อม {{ ro.n_ok }}</span></h4>
+    {% for c in ro.checks if c.state == 'bad' %}{{ rcheck(c, request) }}{% endfor %}{% for c in ro.checks if c.state == 'warn' %}{{ rcheck(c, request) }}{% endfor %}{% for c in ro.checks if c.state == 'ok' %}{{ rcheck(c, request) }}{% endfor %}{% for c in ro.checks if c.state == 'skip' %}{{ rcheck(c, request) }}{% endfor %}
     <form method="post" action="/admin/sales-agents/rollout-test" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">ทดสอบส่งตอนนี้</button>
       <span class="muted">ส่งการ์ดตัวอย่างเข้า LINE ของเจ้าของและทีมงานที่ผูก LINE ไว้ (เจ้าของไม่ได้ผูก = อีเมล) ไม่ถึงตัวแทนหรือลูกค้า</span></form></div>
 
