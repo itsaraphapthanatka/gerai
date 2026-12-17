@@ -6,10 +6,11 @@
 {% set base = "/agent/" ~ p.token %}
 {% block title %}แดชบอร์ดตัวแทน · {{ name }}{% endblock %}
 {% block meta %}<meta name="csrf-token" content="{{ csrf_token(request) }}">{% endblock %}
-{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
 {% block content %}
-<section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
-<div class="mk-wrap mk-stack" style="gap:22px">
+<section class="mk-dark jx-dash">
+<div class="mk-wrap mk-stack">
+  <div class="jx-head">
   <div class="mk-stack" style="gap:8px">
     <span class="ag-badge">ตัวแทนอิสระ{% if is_lead %} · หัวหน้าทีม{% endif %}{% if p.status != 'active' %} · {{ {'paused': 'พักไว้', 'applied': 'รออนุมัติ'}.get(p.status, p.status) }}{% endif %}</span>
     <h1 style="font-size:clamp(28px,4vw,44px);color:#fff">สวัสดี {{ name }}</h1>
@@ -20,6 +21,10 @@
     <a href="{{ base }}/tools" {% if tab == 'tools' %}aria-current="page"{% endif %}>เครื่องมือขาย</a>
     <form method="post" action="/agent/logout" style="margin-left:auto">{{ csrf_input(request) }}<button class="mk-btn mk-btn-text ghost" type="submit">ออกจากระบบ</button></form>
   </nav>
+  </div>
+  {% if tab == 'home' %}<ul class="jx-toc" aria-label="ส่วนในหน้านี้">
+    <li><a href="#link">ลิงก์</a></li><li><a href="#profile">หน้า sale page</a></li>{% if closing %}<li><a href="#calendar">ปฏิทินนัด</a></li>{% endif %}<li><a href="#leads">{{ "ดีล" if closing else "ลีด" }}</a></li><li><a href="#chats">แชต</a></li><li><a href="#notify">LINE</a></li><li><a href="#commission">ค่าคอม</a></li><li><a href="#payout">รับเงิน</a></li>{% if is_lead %}<li><a href="#team">ทีม</a></li>{% endif %}
+  </ul>{% endif %}
   {% if notice %}<div class="ag-note" role="status" id="notice">{{ notice }}</div>{% endif %}
   {% if not contract_ok %}<div class="ag-box" id="contract" style="border-color:rgba(255,138,108,.6)">
     <h2>สัญญาตัวแทนอิสระ ฉบับที่ {{ contract.version }}</h2>
@@ -320,7 +325,7 @@
     {% else %}<p class="mk-muted">ยังไม่มีแชต</p>{% endif %}
   </div>
 
-  <div class="ag-box">
+  <div class="ag-box" id="commission">
     <h2>ค่าคอมมิชชัน</h2>
     <p class="mk-small mk-muted">ชั้น 1 = ยอดขายของคุณ ({{ "%g"|format(s.agent_pct) }}% ก่อน VAT){% if is_lead %} · ชั้น 2 = ยอดขายของลูกทีม{% endif %} · ถึงกำหนดจ่ายหลังพ้นช่วงคืนเงิน · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}%ทุกครั้งที่จ่าย · ใบเสร็จถูกยกเลิก = ค่าคอมยกเลิก</p>
     {% if lines %}<table class="ag-tbl"><thead><tr><th>ใบเสร็จ</th><th>ชั้น</th><th>ยอดก่อน VAT</th><th>ค่าคอม</th><th>สถานะ</th></tr></thead><tbody>
@@ -344,7 +349,7 @@
   </div>
 
   {% if is_lead %}
-  <div class="ag-box">
+  <div class="ag-box" id="team">
     <h2>ทีมของคุณ</h2>
     <p class="mk-small mk-muted">เห็นเฉพาะตัวเลขสรุป (ไม่แสดงชื่อเว็บหรือช่องทางติดต่อลูกค้าของลูกทีม ตาม PDPA)</p>
     {% if team %}<div style="overflow-x:auto" tabindex="0" role="region" aria-label="ตัวเลขของลูกทีม"><table class="ag-tbl"><thead><tr><th>ลูกทีม</th><th>ลีด</th><th>ปิดได้</th><th>ยอดขาย (บาท)</th><th>แชต</th><th>ผ่านบทบังคับ</th>{% if closing %}<th>ได้คุยตามนัด</th><th>ส่งข้อเสนอใน 24 ชม.</th><th>ข้อเสนอปิดได้</th><th>วันเฉลี่ยถึงจ่าย</th><th>เหตุผลไม่ได้ดีล</th>{% endif %}</tr></thead><tbody>
