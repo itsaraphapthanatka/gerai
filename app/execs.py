@@ -432,4 +432,10 @@ def morning_digest(base_url: str) -> dict:
             sent.append("LINE")
     except Exception:
         pass
+    try:
+        n = line_oa.notify_staff(text[:4500] + f"\n\n{base_url}/admin/decisions", "/admin/decisions")
+        if n:
+            sent.append(f"LINE ทีมงาน {n} คน")
+    except Exception:
+        pass
     return {"text": text, "sent_to": sent, "pending": len(pending), "kpi": kpi}

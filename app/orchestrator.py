@@ -256,6 +256,7 @@ def dispatch(ids: list[int], notify: bool = True) -> None:
             try:
                 from . import line_oa
                 line_oa.notify_owner("CEO แจกงานวันนี้\n" + "\n".join(lines))
+                line_oa.notify_staff("CEO แจกงานวันนี้\n" + "\n".join(lines), "/admin/tasks")
             except Exception:
                 pass
     if RUN_INLINE:

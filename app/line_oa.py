@@ -111,12 +111,15 @@ def save_oa_id(v: str) -> bool:
     return True
 
 
+OWNER_CODE_KEY = "line_owner_link_secret"   # เดิม line_link_code: เปลี่ยนชื่อ = รหัสเก่าที่ทีมงานเคยเห็นใช้ไม่ได้ · มีคำว่า secret = ประวัติทีมงานไม่โชว์ค่า
+
+
 def link_code() -> str:
     """รหัสผูกเจ้าของ: พิมพ์รหัสนี้ใน OA ครั้งเดียว ระบบจำ userId ไว้ส่งแจ้งเตือน"""
-    code = db.get_setting("line_link_code")
+    code = db.get_setting(OWNER_CODE_KEY)
     if not code:
         code = f"{secrets.randbelow(900000) + 100000}"
-        db.set_setting("line_link_code", code)
+        db.set_setting(OWNER_CODE_KEY, code)
     return code
 
 
@@ -135,7 +138,136 @@ def set_owner_by_id(uid: str) -> bool:
 
 def set_owner(uid: str) -> None:
     db.set_setting("line_owner_user_id", uid)
-    db.set_setting("line_link_code", f"{secrets.randbelow(900000) + 100000}")   # ใช้แล้วเปลี่ยนรหัส กันคนอื่นผูกทับ
+    db.set_setting(OWNER_CODE_KEY, f"{secrets.randbelow(900000) + 100000}")   # ใช้แล้วเปลี่ยนรหัส กันคนอื่นผูกทับ
+
+
+# ---------- ทีมงานที่รับแจ้งเตือนเพิ่มจากเจ้าของ ----------
+# ผูกกับบัญชีทีมงาน: เห็นเฉพาะเรื่องที่สิทธิ์ของบัญชีเปิดดูได้ · รับอย่างเดียว สั่งงาน CEO ในแชตไม่ได้ (เจ้าของเท่านั้น)
+STAFF_KEY = "line_staff_uids"              # {tenant_id: userId}
+STAFF_CODE_KEY = "line_staff_link_secret"  # {รหัส: {tid, exp}} · ชื่อมีคำว่า secret = ประวัติทีมงานไม่โชว์ค่า
+STAFF_MAX = 10
+STAFF_CODE_HOURS = 24
+_UID = __import__("re").compile(r"U[0-9a-f]{32}")
+
+
+def _json_setting(key: str) -> dict:
+    import json
+    try:
+        v = json.loads(db.get_setting(key) or "{}")
+    except ValueError:
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def _save_json(key: str, v: dict) -> None:
+    import json
+    db.set_setting(key, json.dumps(v))
+
+
+def staff_links() -> dict:
+    """{tenant_id: userId} ของทีมงานที่ผูก LINE รับแจ้งเตือน"""
+    return {int(k): v for k, v in _json_setting(STAFF_KEY).items() if str(k).isdigit() and v}
+
+
+def _staff_codes() -> dict:
+    return {c: v for c, v in _json_setting(STAFF_CODE_KEY).items() if v.get("exp", "") > db.now()}
+
+
+def _full(links: dict, tid: int) -> bool:
+    return tid not in links and len(links) >= STAFF_MAX
+
+
+def link_staff(tid: int, uid: str) -> None:
+    links = {t: u for t, u in staff_links().items() if u != uid}      # LINE หนึ่งบัญชี = ทีมงานคนเดียว
+    links[int(tid)] = uid
+    _save_json(STAFF_KEY, links)
+    _save_json(STAFF_CODE_KEY, {c: v for c, v in _staff_codes().items() if v["tid"] != int(tid)})
+
+
+def unlink_staff(tid: int) -> None:
+    _save_json(STAFF_KEY, {t: u for t, u in staff_links().items() if t != int(tid)})
+    _save_json(STAFF_CODE_KEY, {c: v for c, v in _staff_codes().items() if v["tid"] != int(tid)})
+
+
+def invite_staff(tid: int, uid: str = "") -> str:
+    """เพิ่มผู้รับ · เว็บจริง = ออกรหัสให้คนนั้นพิมพ์ในแชต OA เอง · sandbox = ใส่ User ID ตรง (แชตเข้าเว็บจริง) · คืนข้อความผิดพลาด ("" = สำเร็จ)"""
+    import datetime as _dt
+    from . import staff
+    t = db.get_tenant(int(tid))
+    if not staff.is_staff(t):
+        return "เลือกบัญชีทีมงานที่เปิดใช้งานอยู่"
+    if _full(staff_links(), int(tid)):
+        return f"เพิ่มผู้รับได้ไม่เกิน {STAFF_MAX} คน เอาคนที่ไม่ใช้แล้วออกก่อน"
+    if send_only():
+        uid = (uid or "").strip()
+        if not _UID.fullmatch(uid):
+            return "User ID ต้องขึ้นต้นด้วย U ตามด้วยอักขระ 32 ตัว"
+        if uid == owner_id():
+            return "LINE นี้เป็นของเจ้าของอยู่แล้ว ได้รับแจ้งเตือนทุกเรื่อง"
+        link_staff(tid, uid)
+        return ""
+    codes = {c: v for c, v in _staff_codes().items() if v["tid"] != int(tid)}
+    exp = (_dt.datetime.now() + _dt.timedelta(hours=STAFF_CODE_HOURS)).isoformat(timespec="seconds")
+    codes[f"ST{secrets.randbelow(90000000) + 10000000}"] = {"tid": int(tid), "exp": exp}
+    _save_json(STAFF_CODE_KEY, codes)
+    return ""
+
+
+def link_staff_code(uid: str, text: str) -> str | None:
+    """พิมพ์รหัส STxxxxxxxx ในแชต OA = ผูก LINE ของทีมงานคนนั้น · คืนข้อความตอบ · None = ไม่ใช่รหัสที่ใช้ได้"""
+    from . import staff
+    v = _staff_codes().get((text or "").strip().upper())
+    if not uid or not v:
+        return None
+    if uid == owner_id():
+        return "LINE นี้ผูกเป็นเจ้าของอยู่แล้ว ได้รับแจ้งเตือนทุกเรื่อง ให้เจ้าของรหัสพิมพ์จาก LINE ของตัวเอง"
+    if not staff.is_staff(db.get_tenant(v["tid"])) or _full(staff_links(), v["tid"]):
+        return None
+    link_staff(v["tid"], uid)
+    return "ผูก LINE แล้ว ✓ แจ้งเตือนในส่วนที่คุณมีสิทธิ์ดูจะส่งมาที่นี่"
+
+
+def staff_view(me: int | None = None) -> dict:
+    """รายชื่อสำหรับหน้าตั้งค่า (เจ้าของเท่านั้น): rows = ผูกแล้ว/รอพิมพ์รหัส · choices = ทีมงานที่ยังเพิ่มได้ (ไม่รวม me = คนที่เปิดหน้านี้)"""
+    from . import staff
+    links, codes = staff_links(), {v["tid"]: (c, v["exp"]) for c, v in _staff_codes().items()}
+    rows, choices = [], []
+    for t in db.list_staff():
+        uid, code = links.get(t["id"]), codes.get(t["id"])
+        name = t["name"] or t["email"]
+        if uid or code:
+            rows.append({"id": t["id"], "name": name, "email": t["email"], "role": staff.role_label(t), "off": not staff.is_staff(t),
+                         "mask": (uid[:4] + "…" + uid[-3:]) if uid else "", "code": code[0] if code else "", "exp": f"{code[1][8:10]}/{code[1][5:7]} {code[1][11:16]}" if code else "",
+                         "digest": staff.receives(t, "/admin/decisions"), "is_owner": bool(uid) and uid == owner_id()})
+        elif staff.is_staff(t) and t["id"] != me:
+            choices.append({"id": t["id"], "name": name, "role": staff.role_label(t)})
+    return {"rows": rows, "choices": choices, "linked": len(links), "max": STAFF_MAX, "hours": STAFF_CODE_HOURS}
+
+
+def staff_targets(link: str | None = None) -> list[tuple[str, str]]:
+    """[(userId, ชื่อ)] ของทีมงานที่รับเรื่องนี้ได้ · บัญชีปิดหรือไม่มีสิทธิ์ = ไม่ส่ง · ไม่ซ้ำกับเจ้าของ"""
+    from . import staff
+    out = []
+    for tid, uid in staff_links().items():
+        t = db.get_tenant(tid)
+        if t and uid != owner_id() and staff.receives(t, link):
+            out.append((uid, t["name"] or t["email"]))
+    return out
+
+
+def push_many(targets: list[tuple[str, str]], messages: list[dict]) -> tuple[list[str], list[str]]:
+    """ส่งพร้อมกัน (LINE ช้าแล้วไม่ต้องรอทีละคน) · คืน (ชื่อที่ส่งได้, ชื่อที่ส่งไม่ได้)"""
+    if not targets:
+        return [], []
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=len(targets)) as ex:
+        res = list(ex.map(lambda x: push_messages(x[0], messages), targets))
+    return [n for (_, n), ok in zip(targets, res) if ok], [n for (_, n), ok in zip(targets, res) if not ok]
+
+
+def notify_staff(text: str, link: str | None) -> int:
+    """ข้อความเดียวกับที่ส่งเจ้าของ ถึงทีมงานที่เปิดลิงก์นั้นได้ · คืนจำนวนที่ส่งได้"""
+    return len(push_many(staff_targets(link), _messages([("[sandbox] " if send_only() else "") + text]))[0])
 
 
 def public_config() -> dict:

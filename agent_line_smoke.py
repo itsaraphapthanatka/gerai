@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 import app.db as db, app.flags as F, app.agents as A, app.partners as PT, app.pipeline as P, app.agent_deals as AD, app.agent_handoff as AH, app.agent_line as L, app.customer_line as C
 import app.line_oa as LO, app.mailer as M, app.appointments as AP, app.success as S
 from app.main import app
-db.init_db(); P.alert_admins = lambda *a, **k: None
+db.init_db(); ALERT = P.alert_admins; P.alert_admins = lambda *a, **k: None
 POSTS, MAILS, OK = [], [], [True]
 LO._post = lambda path, payload: POSTS.append((path, payload)) or OK[0]
 M.config = lambda: {"smtp_host": "x"}; M.send_plain = lambda to, subj, text, *a, **k: MAILS.append((to, subj, text)); M.send = lambda to, subj, html, text="", **k: MAILS.append((to, subj, text))
@@ -154,4 +154,50 @@ assert "2 ใบ" in test(own) and "ปุ่มในแชตไม่ทำ�
 POSTS.clear(); LO.notify_owner("hi"); assert POSTS[0][1]["messages"][0]["text"] == "[sandbox] hi"
 os.environ.pop("GEO_ENV")
 print("sandbox: send-only · no broadcast · owner linked by user ID, owner account only · production unchanged OK")
+
+# ---------- รหัสผูกเจ้าของ: เห็นและยกเลิกได้เฉพาะเจ้าของ ----------
+LO.set_owner("Uowner"); assert LO.link_code() in own.get("/admin/settings").text
+h = mgr.get("/admin/settings").text; assert LO.link_code() not in h and "เห็นได้เฉพาะบัญชีเจ้าของ" in h and "ยกเลิกการผูก" not in h
+k = staff("cfg@jor-agents.co.th", "manager"); r = next(t for t in db.list_staff() if t["email"].startswith("cfg@"))
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE tenants SET staff_role='custom', staff_perms=? WHERE id=?"), (json.dumps({"settings": "edit"}), r["id"]))
+assert "ได้เฉพาะเจ้าของ" in k.post("/admin/settings/line", data={"unlink": "1"}).text and LO.owner_id() == "Uowner"
+t = k.post("/admin/settings/line", data={"bot_name": "x"}).text; assert "บันทึกแล้ว" in t and LO.link_code() not in t; db.set_setting("line_bot_name", "")
+db.set_setting("line_link_code", "123456"); assert LO.link_code() != "123456"                              # รหัสเก่าที่เคยเห็นใช้ไม่ได้แล้ว
+print("owner link code: owner account only · old codes void OK")
+
+# ---------- ทีมงานรับแจ้งเตือนหลายคน ----------
+OK[0] = True; LO.set_owner("Uowner"); db.set_setting(LO.STAFF_KEY, ""); seller = staff("sell@jor-agents.co.th", "sales")
+tid = {t["email"].split("@")[0]: t["id"] for t in db.list_staff()}; EXP = lambda: [p[1]["to"] for p in POSTS]
+def ls(c, name, **d):
+    return c.post("/admin/settings/line-staff", data={"csrf_token": csrf(own.get("/admin/settings").text if c is own else c.get("/admin/sales-agents").text), "tid": tid[name], **d})
+assert "ทีมงานที่รับแจ้งเตือนด้วย" in own.get("/admin/settings").text and 'id="line-staff"' not in mgr.get("/admin/settings").text
+assert ls(mgr, "mgr").status_code == 403 and not LO._staff_codes()                                     # ผู้จัดการแก้ตั้งค่าไม่ได้
+assert ls(own, "sell", uid="U" + "b2" * 16).status_code == 200 and not LO.staff_links()                    # เว็บจริงต้องพิมพ์รหัสเอง ใส่ User ID แทนไม่ได้
+code = next(iter(LO._staff_codes())); assert code in own.get("/admin/settings").text
+assert code not in str([dict(r) for r in db.list_staff_log(20)])                                          # รหัสไม่หลุดในประวัติทีมงาน
+assert P.line_text("Uowner", code, "r") == "staff_linked" and not LO.staff_links()                       # เจ้าของพิมพ์รหัสของคนอื่น = ไม่ผูก
+assert P.line_text("Usell", code.lower(), "r") == "staff_linked" and LO.staff_links() == {tid["sell"]: "Usell"} and not LO._staff_codes()
+assert LO.link_staff_code("Uthief", code) is None and LO.owner_id() == "Uowner"                          # ใช้ครั้งเดียว
+ls(own, "mgr"); c2 = LO._staff_codes(); db.set_setting(LO.STAFF_CODE_KEY, json.dumps({k: {**v, "exp": "2020-01-01T00:00:00"} for k, v in c2.items()}))
+assert LO.link_staff_code("Umgr", next(iter(c2))) is None; LO.link_staff(tid["mgr"], "Umgr")            # หมดอายุ
+POSTS.clear(); assert LO.notify_staff("x", "/admin/leads/1") == 2 and sorted(EXP()) == ["Umgr", "Usell"]
+POSTS.clear(); assert LO.notify_staff("x", "/admin/decisions") == 1 and EXP() == ["Umgr"]                # สรุปเช้ามีตัวเลขเงิน: ฝ่ายขายไม่ได้
+POSTS.clear(); assert LO.notify_staff("x", "/admin/payments") == 1 and EXP() == ["Umgr"]
+POSTS.clear(); ALERT("ลีดใหม่", "/admin/leads/1"); assert sorted(EXP()) == ["Umgr", "Uowner", "Usell"]
+o = P.owner_command; P.owner_command = lambda *a: (_ for _ in ()).throw(AssertionError("ทีมงานสั่ง CEO ได้")); P.line_text("Usell", "อนุมัติ 1", "r"); P.owner_command = o
+assert "เจ้าของ, " in test(own) and sorted(p[1]["to"] for p in pushes()) == ["Umgr", "Uowner", "Usell"]
+LO._post = lambda path, payload: POSTS.append((path, payload)) or payload.get("to") != "Usell"
+r = test(own); assert "ส่งไม่ถึง: sell" in r; LO._post = lambda path, payload: POSTS.append((path, payload)) or OK[0]
+LO.link_staff(tid["mgr"], "Uowner"); POSTS.clear(); ALERT("x", "/admin/leads/1"); assert EXP().count("Uowner") == 1   # LINE เดียวกับเจ้าของ = ส่งครั้งเดียว
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE tenants SET disabled=1 WHERE id=?"), (tid["sell"],))
+POSTS.clear(); assert LO.notify_staff("x", "/admin/leads/1") == 0 and "บัญชีถูกปิด" in own.get("/admin/settings").text
+assert "เลือกบัญชีทีมงาน" in LO.invite_staff(tid["sell"]); ls(own, "sell", act="remove"); assert tid["sell"] not in LO.staff_links()
+db.set_setting(LO.STAFF_KEY, json.dumps({str(9000 + i): f"Ux{i}" for i in range(LO.STAFF_MAX)})); assert "ไม่เกิน 10 คน" in LO.invite_staff(tid["mgr"]); db.set_setting(LO.STAFF_KEY, "")
+os.environ["GEO_ENV"] = "sandbox"; LO.set_owner(UID)
+assert "32 ตัว" in ls(own, "mgr", uid="Uabc").text and "ของเจ้าของอยู่แล้ว" in ls(own, "mgr", uid=UID).text and not LO.staff_links()
+ls(own, "mgr", uid="U" + "c3" * 16); assert LO.staff_links() == {tid["mgr"]: "U" + "c3" * 16}; POSTS.clear(); LO.notify_staff("hi", "/admin/leads/1")
+assert POSTS[0][1]["messages"][0]["text"] == "[sandbox] hi"; os.environ.pop("GEO_ENV")
+print("staff recipients: one-use code in chat · only topics their role can open · receive-only · disabled account stops · sandbox by user ID OK")
 print("agent_line_smoke OK")

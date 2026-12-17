@@ -4178,6 +4178,7 @@ def admin_set_plan(request: Request, tid: int, plan: str = Form(...)):
 def _settings_ctx(request: Request, saved=False, error=None):
     ppid, ppname = _promptpay_config()
     from . import followup as _fu
+    own = staff.is_owner(_staff_row(request))
     return {
         "followup_on": _fu.enabled(),
         "sms": sms.public_config(), "sms_balance": sms.balance() if sms.config() else "",
@@ -4209,7 +4210,8 @@ def _settings_ctx(request: Request, saved=False, error=None):
         "llm_tasks": ai_client.TASKS, "llm_choices": ai_client.MODEL_CHOICES,
         "llm_status": {t: ai_client.task_status(t) for t in ai_client.TASKS},
         # เฟส 2: LINE OA + ข้อมูลบริษัทบนใบเสนอราคา/สัญญา
-        "line": line_oa.public_config(), "company": _company(), "public_base": _public_base(), "prospect": prospecting.public_config(),
+        "line": {**line_oa.public_config(), **({} if own else {"link_code": ""})},      # รหัสผูกเจ้าของ: ใครพิมพ์ในแชตก็สั่งงาน CEO ได้ → เห็นเฉพาะเจ้าของ
+        "line_staff": line_oa.staff_view(_staff_row(request)["id"]) if own else None, "company": _company(), "public_base": _public_base(), "prospect": prospecting.public_config(),
         "stripe": stripe_pay.public_config(),
         "saved": saved, "error": error,
     }
@@ -4481,6 +4483,8 @@ def admin_settings_line(request: Request, token: str = Form(""), secret: str = F
         return _redirect("/login")
     if owner_uid.strip() and (not staff.is_owner(_staff_row(request)) or not line_oa.set_owner_by_id(owner_uid)):
         return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="ผูกเจ้าของไม่สำเร็จ: ต้องเป็นบัญชีเจ้าของ และ User ID ต้องขึ้นต้นด้วย U ตามด้วยอักขระ 32 ตัว"))
+    if unlink and not staff.is_owner(_staff_row(request)):
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="ยกเลิกการผูกเจ้าของได้เฉพาะเจ้าของ"))
     if unlink:
         db.set_setting("line_owner_user_id", "")
     else:
@@ -4491,6 +4495,20 @@ def admin_settings_line(request: Request, token: str = Form(""), secret: str = F
         if not db.get_setting("line_oa_id") and line_oa.available() and not line_oa.send_only():
             line_oa.fetch_basic_id(force=True)            # ใช้ OA ที่เชื่อมอยู่: ถาม LINE ID จาก LINE ให้เลย (อ่านอย่างเดียว)
     return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
+
+
+@app.post("/admin/settings/line-staff", dependencies=[Depends(_csrf.require_csrf)])
+def admin_settings_line_staff(request: Request, tid: int = Form(...), act: str = Form("add"), uid: str = Form("")):
+    """ทีมงานที่รับแจ้งเตือนทาง LINE เพิ่มจากเจ้าของ — เพิ่ม/เอาออก (เจ้าของเท่านั้น)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    if not staff.is_owner(_staff_row(request)):
+        err = "เพิ่มหรือเอาผู้รับแจ้งเตือนออกได้เฉพาะเจ้าของ"
+    elif act == "remove":
+        line_oa.unlink_staff(tid); err = ""
+    else:
+        err = line_oa.invite_staff(tid, uid)
+    return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=not err, error=err or None))
 
 
 @app.post("/admin/settings/prospect")

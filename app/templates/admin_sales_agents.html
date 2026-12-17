@@ -94,7 +94,7 @@
   <div><h4 style="margin:0 0 6px">ความพร้อมของระบบ <span class="muted" style="font-weight:400">{% if ro.n_bad %}ต้องแก้ {{ ro.n_bad }} · {% endif %}{% if ro.n_warn %}ควรแก้ {{ ro.n_warn }} · {% endif %}พร้อม {{ ro.checks|length - ro.n_bad - ro.n_warn }}</span></h4>
     {% for c in ro.checks if c.state == 'bad' %}{{ rcheck(c) }}{% endfor %}{% for c in ro.checks if c.state == 'warn' %}{{ rcheck(c) }}{% endfor %}{% for c in ro.checks if c.state == 'ok' %}{{ rcheck(c) }}{% endfor %}
     <form method="post" action="/admin/sales-agents/rollout-test" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">ทดสอบส่งตอนนี้</button>
-      <span class="muted">ส่งการ์ดตัวอย่างเข้า LINE ของเจ้าของคนเดียว (ไม่ได้ผูก LINE = อีเมล) ไม่ถึงตัวแทนหรือลูกค้า</span></form></div>
+      <span class="muted">ส่งการ์ดตัวอย่างเข้า LINE ของเจ้าของและทีมงานที่ผูก LINE ไว้ (เจ้าของไม่ได้ผูก = อีเมล) ไม่ถึงตัวแทนหรือลูกค้า</span></form></div>
 
   <div><h4 style="margin:0 0 6px">กลุ่มนำร่อง</h4>
   {% if ro.rows %}<div style="overflow-x:auto" tabindex="0" role="region" aria-label="กลุ่มนำร่อง"><table class="tbl" style="width:100%;min-width:640px"><thead><tr><th>ตัวแทน</th><th>ความพร้อม</th><th>งานค้าง</th><th></th></tr></thead><tbody>

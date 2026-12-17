@@ -211,13 +211,30 @@
     2. อย่าเปลี่ยน Webhook URL ให้ชี้เว็บจริงไว้ตามเดิม<br>
     3. ใส่ User ID ของเจ้าของ และต้องเป็นเพื่อนกับ OA แล้ว<br>
     sandbox ประกาศถึงผู้ติดตามทุกคนไม่ได้ · ปุ่มในแชตไม่ทำงาน เพราะการกดไปถึงเว็บจริง · ข้อความที่ส่งนับโควตารวมกับเว็บจริง
-    {% if line.owner_set %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}</div>
+    {% if line.owner_set and line_staff %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}</div>
   {% else %}<div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.8">
     1. LINE Developers → สร้าง Messaging API channel (หรือใช้ OA เดิม) → เปิด <b>Use webhook</b> และตั้ง Webhook URL เป็น <code>{{ public_base }}{{ line.webhook_path }}</code> · ปิด Auto-reply ของ OA Manager<br>
     2. วาง token และ secret ด้านบน แล้วกด Verify ใน LINE Developers (ต้องตอบ 200)<br>
-    3. ผูกเจ้าของ: เพิ่ม OA เป็นเพื่อนแล้วพิมพ์รหัส <code style="font-size:13px">{{ line.link_code }}</code> ในแชต — {% if line.owner_set %}ผูกแล้ว (<code>{{ line.owner_mask }}</code>){% else %}ยังไม่ผูก{% endif %}
-    {% if line.owner_set %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}<br>
+    3. ผูกเจ้าของ: {% if line.link_code %}เพิ่ม OA เป็นเพื่อนแล้วพิมพ์รหัส <code style="font-size:13px">{{ line.link_code }}</code> ในแชต อย่าส่งรหัสนี้ให้คนอื่น{% else %}รหัสผูกเห็นได้เฉพาะบัญชีเจ้าของ{% endif %} — {% if line.owner_set %}ผูกแล้ว (<code>{{ line.owner_mask }}</code>){% else %}ยังไม่ผูก{% endif %}
+    {% if line.owner_set and line_staff %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}<br>
     แผนฟรีของ LINE ส่ง push ได้ 200 ข้อความ/เดือน (reply ไม่นับ) — ผลตรวจที่ตอบในแชตใช้ reply ส่วนผลที่ตรวจเสร็จทีหลังและแจ้งเตือนเจ้าของใช้ push
+  </div>{% endif %}
+  {% if line_staff %}<div id="line-staff" style="scroll-margin-top:80px;border-top:1px solid var(--border);margin-top:18px;padding-top:16px">
+    <h3 style="margin:0 0 4px;font-size:15px">ทีมงานที่รับแจ้งเตือนด้วย <span class="muted" style="font-weight:400;font-size:12.5px">{{ line_staff.linked }}/{{ line_staff.max }} คน</span></h3>
+    <p class="muted" style="margin:0 0 12px;font-size:12.5px;line-height:1.7">แต่ละคนได้รับเฉพาะเรื่องที่สิทธิ์ในหน้า <a class="link" href="/admin/staff">ทีมงาน</a> เปิดดูได้ · รับอย่างเดียว สั่งงาน CEO ในแชตได้เฉพาะเจ้าของ · แจ้งเตือน 1 เรื่องถึง 3 คน นับโควตา LINE 3 ข้อความ</p>
+    {% if request.url.path == "/admin/settings/line-staff" %}<div class="{{ 'err' if error else 'ok-banner' }}" role="status">{{ error or "บันทึกแล้ว ✓" }}</div>{% endif %}
+    {% for r in line_staff.rows %}<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px">
+      <div style="min-width:0;flex:1 1 240px"><b>{{ r.name }}</b> <span class="muted" style="font-size:12.5px">{{ r.role }}</span>
+        <div class="muted" style="font-size:12.5px;line-height:1.7;overflow-wrap:anywhere">{% if r.off %}บัญชีถูกปิด ไม่ส่งแจ้งเตือน{% elif r.is_owner %}LINE เดียวกับเจ้าของ ส่งครั้งเดียว{% elif r.mask %}ผูกแล้ว <code>{{ r.mask }}</code> · {{ 'ได้สรุปเช้าที่มีตัวเลขเงิน' if r.digest else 'ไม่ได้สรุปเช้า' }}{% endif %}
+        {% if r.code %}{% if r.mask %}<br>{% endif %}ให้คนนี้เพิ่ม OA เป็นเพื่อน แล้วพิมพ์ <code style="font-size:14px;color:var(--text)">{{ r.code }}</code> ในแชต · ใช้ได้ถึง {{ r.exp }}{% endif %}</div></div>
+      <form method="post" action="/admin/settings/line-staff#line-staff" style="margin:0">{{ csrf_input(request) }}<input type="hidden" name="act" value="remove"><input type="hidden" name="tid" value="{{ r.id }}"><button type="submit" class="btn ghost sm" aria-label="เอา {{ r.name }} ออก">{{ 'เอาออก' if r.mask else 'ยกเลิกรหัส' }}</button></form>
+    </div>{% endfor %}
+    {% if line_staff.choices and line_staff.linked < line_staff.max %}<form method="post" action="/admin/settings/line-staff#line-staff" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">{{ csrf_input(request) }}
+      <div style="flex:1 1 200px;min-width:0"><label for="ls-tid">เพิ่มทีมงาน</label><select id="ls-tid" name="tid" required><option value="">เลือกคน</option>{% for c in line_staff.choices %}<option value="{{ c.id }}">{{ c.name }} ({{ c.role }})</option>{% endfor %}</select></div>
+      {% if line.send_only %}<div style="flex:2 1 260px;min-width:0"><label for="ls-uid">User ID ของคนนี้</label><input id="ls-uid" type="text" name="uid" maxlength="40" autocomplete="off" required placeholder="ขึ้นต้นด้วย U"></div>{% endif %}
+      <button type="submit">{{ 'เพิ่ม' if line.send_only else 'ออกรหัสผูก LINE' }}</button></form>
+      {% if line.send_only %}<p class="muted" style="font-size:12.5px;margin:8px 0 0;line-height:1.7">ให้คนนั้นล็อกอิน LINE Developers ด้วย LINE ของตัวเอง แล้วคัดลอก Basic settings → Your user ID มาให้ และต้องเป็นเพื่อนกับ OA แล้ว</p>{% endif %}
+    {% elif not line_staff.choices and not line_staff.rows %}<p class="muted" style="font-size:12.5px;margin:0">ยังไม่มีบัญชีทีมงานคนอื่น เพิ่มที่หน้า <a class="link" href="/admin/staff">ทีมงาน</a> ก่อน</p>{% endif %}
   </div>{% endif %}
 </div>
 

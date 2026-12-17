@@ -82,6 +82,10 @@ def alert_admins(message: str, link: str, type_: str = "lead", subject: str | No
         line_oa.notify_owner(f"{message}\n{url}")
     except Exception:
         pass
+    try:
+        line_oa.notify_staff(f"{message}\n{url}", link)          # ทีมงานที่ผูก LINE และมีสิทธิ์เปิดลิงก์นี้
+    except Exception:
+        pass
     if subject and mailer.config():
         for t in db.list_all_tenants():
             if staff.receives(t, link) and mailer.is_deliverable(t["email"]):
@@ -742,6 +746,11 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
         line_oa.set_owner(user_id)
         line_oa.reply(reply_token, ["ผูกบัญชีเจ้าของแล้ว ✓ จากนี้สรุปเช้า lead ใหม่ และข้อเสนอที่รออนุมัติจะส่งมาที่นี่"])
         return "owner_linked"
+    if t[:2].upper() == "ST" and t[2:].isdigit():             # รหัสทีมงาน STxxxxxxxx = ผูก LINE รับแจ้งเตือน
+        msg = line_oa.link_staff_code(user_id, t)
+        if msg:
+            line_oa.reply(reply_token, [msg])
+            return "staff_linked"
     from . import flags
     if flags.enabled("sales_agents"):                          # ตัวแทนขายพิมพ์รหัส AGxxxxxx = ผูก LINE รับแจ้งเตือน
         from . import agents

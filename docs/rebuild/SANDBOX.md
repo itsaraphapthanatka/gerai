@@ -44,6 +44,7 @@ docker compose -p geo-sandbox -f docker-compose.yml -f /website/edge-configs/ger
 ## LINE OA ตัวเดียวกับเว็บจริง (ส่งออกอย่างเดียว)
 เปิดเองเมื่อ `GEO_ENV=sandbox` (`line_oa.send_only`)
 - ใส่ token/secret ชุดเดิมที่ `/admin/settings` (ห้ามออก token ใหม่) และ User ID ของเจ้าของ · Webhook URL ชี้เว็บจริงไว้ตามเดิม
+- ทีมงานคนอื่นที่จะรับแจ้งเตือน: เพิ่มในการ์ด LINE หัวข้อ "ทีมงานที่รับแจ้งเตือนด้วย" ด้วย User ID ของแต่ละคน
 - ระบบกัน broadcast ทั้งหมด · แจ้งเตือนเจ้าของขึ้นต้น `[sandbox]` · ปุ่ม "คุยต่อใน LINE" ปิดไว้จนกว่าจะใส่ LINE ID เอง
 - ปุ่มในการ์ดและการผูก LINE ของตัวแทนใช้ไม่ได้ เพราะต้องผ่าน webhook · โควตาข้อความใช้ร่วมกับเว็บจริง
 
