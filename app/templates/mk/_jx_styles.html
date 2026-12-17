@@ -206,4 +206,30 @@
   .jx-dash .ag-cert-card b,.jx-dash .ag-cert-card .mk-muted{color:#1a0600!important}
   .jx-dash .ag-q{background:transparent;border-top:1px solid rgba(244,241,236,.14);border-radius:0;padding:14px 0}
   .jx-dash .ag-bar{border-radius:0;height:6px}
+
+  /* หน้าย่อยของตัวแทน (.jx-sub): หัวเรื่องเล็กกว่าแดชบอร์ด · ลิงก์กลับ · แถวรายการเป็นเส้นบาง */
+  .jx-sub>.mk-wrap{gap:14px!important}
+  body.mk .jx-sub h1{font-size:clamp(32px,4.6vw,62px);max-width:none}
+  .jx-sub>.mk-wrap>a.link:first-child{color:#bdb8b1!important;text-decoration:none;font-size:14px;display:inline-flex;gap:8px;align-items:center;justify-self:start}
+  .jx-sub>.mk-wrap>a.link:first-child:hover{color:#fff!important}
+  .jx-sub>.mk-wrap>.ag-badge,.jx-sub .ag-chips{justify-self:start}
+  .jx-sub .ag-box+.ag-box,.jx-sub .ag-box+form.ag-box,.jx-sub form.ag-box+.ag-box{margin-top:0}
+  .jx-sub .ag-sumlist li,.jx-sub .ag-rub div,.jx-sub .pr-pick,.jx-sub .pr-ob{background:transparent;border-radius:0;border-top:1px solid rgba(244,241,236,.14);padding:12px 0}
+  .jx-sub .ag-sumlist li:last-child,.jx-sub .ag-rub div:last-child{border-bottom:1px solid rgba(244,241,236,.14)}
+  .jx-sub .ag-q{border:0;border-top:1px solid rgba(244,241,236,.14);border-radius:0;padding:16px 0}
+  .jx-sub .ag-q.bad{border-top:2px solid #ff7a6b}.jx-sub .ag-q.ok{border-top:2px solid #5fd08e}
+  .jx-sub .ag-q .why{background:transparent;border-left:2px solid #5fd08e;border-radius:0;padding:4px 0 4px 14px}
+  .jx-sub .ag-frame{border-radius:4px}
+  .jx-sub .ag-score{font-weight:300;font-size:clamp(64px,9vw,120px);letter-spacing:-.04em}
+  .jx-sub #result{border-top:2px solid var(--mk-coral)}
+  /* หน้าสมัคร/ล็อกอิน (.jx-gate): ไม่มีกล่องกระจก ช่องกรอกเส้นใต้ */
+  .jx-gate .mk-glass{background:transparent!important;border:0;border-top:1px solid rgba(244,241,236,.3);border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;padding-inline:0!important;max-width:none}
+  .jx-gate .mk-field input{background:transparent!important;border:0;border-bottom:1.5px solid rgba(244,241,236,.35);border-radius:0;padding:10px 2px 11px;font-size:17px}
+  .jx-gate .mk-field input:focus{border-color:var(--mk-coral);box-shadow:0 1px 0 var(--mk-coral);outline:0}
+  body.mk .jx-gate h1{font:300 clamp(36px,5.4vw,76px)/1.1 var(--mk-serif);letter-spacing:-.025em;color:#fff}
+  .jx-gate h1 em{font-style:normal;color:var(--mk-coral)}
+  .jx-gate .ag-badge{justify-self:start}
+  .jx-gate .mk-check .mk-btn{width:auto;border-radius:9999px;padding:14px 24px;font-size:15.5px}
+  .jx-gate .ag-note,.jx-gate .ag-warn,.jx-gate .ag-err{background:transparent;border:0;border-left:2px solid;border-radius:0;padding:4px 0 4px 16px}
+  .jx-gate .ag-note{border-color:#5fd08e}.jx-gate .ag-warn{border-color:#f2b562}.jx-gate .ag-err{border-color:#ff7a6b}
 </style>

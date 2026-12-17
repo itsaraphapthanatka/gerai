@@ -4,13 +4,13 @@
    state: form | sent | confirm (ต้องกดปุ่มเอง กันระบบสแกนอีเมลใช้ลิงก์แทน) | invalid #}
 {% set nav_dark = True %}
 {% block title %}เข้าสู่ระบบตัวแทน · เจอ.AI{% endblock %}
-{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
 {% block content %}
-<section class="mk-dark ag-hero">
+<section class="mk-dark ag-hero jx-gate">
   <div class="mk-wrap" style="max-width:560px">
     <div class="mk-glass mk-check mk-stack" style="padding:clamp(20px,3vw,32px);gap:16px">
       <span class="ag-badge">ตัวแทนอิสระของเจอ.AI</span>
-      <h1 style="font-size:clamp(26px,4vw,36px);color:#fff">เข้าสู่ระบบตัวแทน</h1>
+      <h1>เข้าสู่ระบบตัวแทน</h1>
       {% if state == 'form' %}
         <p class="mk-muted">กรอกอีเมลที่ใช้สมัคร เราจะส่งลิงก์เข้าสู่ระบบให้ (ไม่ต้องใช้รหัสผ่าน)</p>
         <form class="mk-stack" method="post" action="/agent/login" style="gap:14px">

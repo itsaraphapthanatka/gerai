@@ -3,9 +3,9 @@
 {# สมัครเป็นตัวแทนขายในทีมของหัวหน้าทีม (flag sales_agents) — ไม่มีค่าสมัคร · เจ้าของอนุมัติทุกคน #}
 {% set nav_dark = True %}
 {% block title %}สมัครเป็นตัวแทนเจอ.AI · ทีมของ {{ lead_name }}{% endblock %}
-{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
 {% block content %}
-<section class="mk-dark ag-hero">
+<section class="mk-dark ag-hero jx-gate">
   <div class="mk-wrap ag-hero-grid">
     <div class="mk-stack" style="gap:18px">
       <span class="ag-badge">ชวนโดย {{ lead_name }}</span>

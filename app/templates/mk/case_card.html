@@ -2,12 +2,12 @@
 {# การ์ดเคสลูกค้าจริงที่ตัวแทนแชร์ — ข้อมูลจากผลถาม AI ที่ระบบเก็บไว้ ไม่มีใครพิมพ์ตัวเลขเอง · เปิดได้เมื่อมีหนังสือยินยอมแล้ว #}
 {% set nav_dark = True %}
 {% block title %}ผลจริงของ {{ card.title }} · เจอ.AI{% endblock %}
-{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
 {% block content %}
-<section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
+<section class="mk-dark jx-dash jx-sub">
 <div class="mk-wrap mk-stack" style="gap:20px;max-width:900px">
   <span class="ag-badge">ตัวอย่างผลจากลูกค้าจริง</span>
-  <h1 style="font-size:clamp(26px,4vw,42px);color:#fff">AI แนะนำ {{ card.title }} ในคำถามไหนบ้าง</h1>
+  <h1>AI แนะนำ {{ card.title }} ในคำถามไหนบ้าง</h1>
   <div class="ag-kpis">
     <div class="ag-kpi"><b>{{ card.first_hit }}/{{ card.first_n }}</b><span>คำถามที่ AI แนะนำ · ตอนเริ่ม (ตรวจ {{ card.first_at }})</span></div>
     <div class="ag-kpi"><b>{{ card.last_hit }}/{{ card.last_n }}</b><span>คำถามที่ AI แนะนำ · ล่าสุด (ตรวจ {{ card.last_at }})</span></div>

@@ -4,13 +4,13 @@
 {% set base = "/agent/" ~ p.token %}
 {% set ro = v.step in ('received', 'done') %}
 {% block title %}ใบส่งต่อ · {{ lead.domain }}{% endblock %}
-{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
 {% block content %}
-<section class="mk-dark" style="padding-block:clamp(28px,4vw,52px) clamp(48px,6vw,80px)">
+<section class="mk-dark jx-dash jx-sub">
 <div class="mk-wrap mk-stack" style="gap:20px;max-width:860px">
   <a class="link" style="color:#ff8a6c" href="{{ base }}#lead{{ lead.id }}">← กลับไปดีลของคุณ</a>
   <span class="ag-badge" style="align-self:flex-start;justify-self:start">ขั้น ⑧ · ใบส่งต่อทีมส่งมอบ</span>
-  <h1 style="font-size:clamp(26px,4vw,40px);color:#fff">ส่งต่อ {{ lead.domain }}</h1>
+  <h1>ส่งต่อ {{ lead.domain }}</h1>
   {% if notice %}<div class="{{ 'ag-warn' if failed else 'ag-note' }}" role="{{ 'alert' if failed else 'status' }}">{{ notice }}{% if failed and not ro %} · ยังไม่ได้ส่ง สิ่งที่กรอกยังอยู่ครบ{% endif %}</div>{% endif %}
   <p style="margin:0;color:#e6e1da">ใบ {{ v.number }} จ่ายแล้ว · งานชิ้นแรกถึงลูกค้าภายใน <b style="color:#fff">{{ v.day7 }}</b> · {{ v.label }}</p>
   {% if v.flag and not failed %}<div class="ag-warn">ข้อความที่ตกลงกับลูกค้ามีคำที่อาจเป็นการสัญญาผลลัพธ์ ({{ v.flag }}) ทีมจะคุยกับลูกค้าให้ตรงกันก่อนเริ่มงาน</div>{% endif %}
