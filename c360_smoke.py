@@ -57,7 +57,8 @@ def plan(lid, ch="phone", val="0812345678", name="คุณเอ"):
     return PR.submit(db.get_lead(lid), v)[0]
 
 
-la = mk_lead("alpha.co.th")                  # มอบหมายให้ sales A
+LINE_UID = "U" + "c360" * 8                  # รูปแบบจริงของ LINE (U + 32 ตัว) ไม่ชนกับ csrf token สุ่มในหน้า
+la = mk_lead("alpha.co.th", line_user_id=LINE_UID)   # มอบหมายให้ sales A · ผูก LINE แล้ว
 lb = mk_lead("beta.co.th")                   # ยังไม่มอบหมาย
 lc = mk_lead("gamma.co.th")                  # ไม่มีผู้ติดต่อ ไม่มีคำขอ
 plan(la); plan(lb, "email", "b@beta.co.th")
@@ -112,7 +113,7 @@ html = sales_b.get("/admin/c360/alpha.co.th").text
 assert "0899999999" not in html and f"ลีด #{la}" not in html and "มอบหมายให้คนอื่น" in html
 html = sales_a.get("/admin/c360/alpha.co.th").text
 assert "0899999999" in html and "คุณซี" in html and "Sales Brief" in html                # ผู้ติดต่อหลายคน
-assert PW not in html and "password_hash" not in html and "Ua" not in html  # ไม่มีรหัสผ่าน (hash) หรือ LINE user id
+assert PW not in html and "password_hash" not in html and db.get_lead(la)["line_user_id"] == LINE_UID and LINE_UID not in html  # ไม่มีรหัสผ่าน (hash) หรือ LINE user id
 
 # ---------- มอบหมาย (CSRF + compare-and-set) ----------
 page = sales_b.get("/admin/c360/beta.co.th").text
