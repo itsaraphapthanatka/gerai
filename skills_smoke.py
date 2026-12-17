@@ -63,7 +63,7 @@ print("mandate: แก้จาก settings · CFO ใช้ทันที · �
 # ---- หน้าแอดมิน ----
 admin = "admin@test.local"; db.create_tenant(admin, bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode(), "Op", is_admin=True)
 a = TestClient(app); a.post("/login", data={"email": admin, "password": "pw123456"})
-r = a.get("/admin/skills"); assert r.status_code == 200 and "ทักษะเอเจนต์" in r.text and "CEO — ขายและคัดลูกค้า" in r.text and "กรอบอำนาจ" in r.text and "ค่าเริ่มต้น" in r.text
+r = a.get("/admin/skills"); assert r.status_code == 200 and "ทักษะเอเจนต์" in r.text and "<b>CEO</b><small>ขายและคัดลูกค้า" in r.text and "กรอบอำนาจ" in r.text and "ค่าเริ่มต้น" in r.text
 r = a.get("/admin/skills?edit=cmo"); assert "<textarea" in r.text and "ทักษะ CMO" in r.text
 r = a.post("/admin/skills/cmo", data={"text": SK.default("cmo") + "\n## เพิ่ม\nโพสต์ตอน 09:30"}); assert "บันทึกทักษะ" in r.text and SK.is_overridden("cmo") and "แก้ทับแล้ว" in r.text
 r = a.post("/admin/skills/cmo/reset"); assert "คืนค่าเริ่มต้น" in r.text and not SK.is_overridden("cmo")

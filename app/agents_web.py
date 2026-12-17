@@ -796,6 +796,12 @@ def admin_agents(request: Request, notice: str = ""):
     return _agents_page(request, notice)
 
 
+def _is_error(note: str) -> bool:
+    """ข้อความผลของหน้าตัวแทนขายเป็นข้อผิดพลาดไหม (แถบแดง) — ฟังก์ชันที่บันทึกคืนเป็นข้อความล้วน"""
+    return any(x in note for x in ("ไม่ได้", "ติ๊กยืนยัน", "ไม่ถูกต้อง", "สั้นเกินไป", "อยู่แล้ว —", "ต้องเล่าผล")) or note.startswith(
+        ("ไม่พบ", "ไม่ใช่", "ไม่รู้จัก", "ใส่", "กรอก", "เลือก", "ต้อง", "ตั้งชื่อ", "ส่วนลดต้อง", "วันหมดเขตต้อง", "วันเริ่มต้อง"))
+
+
 def _agents_page(request: Request, notice: str = "", login_link: dict | None = None):
     rows = []
     names = {}
@@ -806,8 +812,9 @@ def _agents_page(request: Request, notice: str = "", login_link: dict | None = N
         rows.append({"a": a, "name": A.name_of(a), "lead": names.get(A._get(a, "team_lead_id")), "gate": A.gate_passed(a["id"]),
                      "leads": len(A.own_leads(a)), "tot": A.totals(a["id"]), "chats": A.chat_count(a["id"]),
                      "contract": bool(A.contract_accepted(a["id"]))})
+    rows.sort(key=lambda r: r["a"]["status"] != "applied")          # รออนุมัติขึ้นก่อน
     leads_ = [] if _scoped(request) else [l for l in db.list_leads(None, 5000) if l["partner_id"] and l["partner_id"] in names]
-    return _render(request, "admin_sales_agents.html", {"rows": rows, "reviews": A.pending_reviews(), "s": A.settings(), "notice": notice,
+    return _render(request, "admin_sales_agents.html", {"rows": rows, "reviews": A.pending_reviews(), "s": A.settings(), "notice": notice, "notice_bad": _is_error(notice),
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
                                                         "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
                                                         "login_link": login_link, "contract": A.contract(), "contract_closing": A.contract(closing=True), "closing": A.closing_on(), "rollout": _rollout(request),
@@ -887,7 +894,7 @@ def admin_agents_pnd3(request: Request, month: str = ""):
         raise HTTPException(status_code=403)
     import re as _re
     if not _re.fullmatch(r"\d{4}-\d{2}", month or ""):
-        return _go("/admin/sales-agents", "เลือกเดือนก่อนส่งออก")
+        return _go("/admin/sales-agents#lines", "เลือกเดือนก่อนส่งออก")
     return Response(A.pnd3_csv(month), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="pnd3-agents-{month}.csv"', "Cache-Control": "no-store", **NOINDEX})
 
@@ -920,7 +927,7 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
     p = db.get_partner(pid) if pid else None
     if action == "add":
         err, did = A.apply(name, email, phone)
-        note = err or "เพิ่มแล้ว — กดอนุมัติในตารางด้านล่าง"
+        note = err or "เพิ่มแล้ว — กดอนุมัติตัวแทนในรายชื่อ"
     elif action == "activate" and A.is_agent(p):
         note = partners.activate(p, who)
         for d in db.list_decisions("proposed", 300):
@@ -957,7 +964,7 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         from . import catalog, staff
         from .main import _staff_row
         if not staff.is_owner(_staff_row(request)):
-            return _go("/admin/sales-agents", "เปิด/ปิดโปรได้เฉพาะเจ้าของ")
+            return _go("/admin/sales-agents#promos", "เปิด/ปิดโปรได้เฉพาะเจ้าของ")
         if action == "promo-add":
             _, err = catalog.add_promo(label, pct, ends_on, cycles, starts_on, who)
             note = err or "เปิดโปรแล้ว — ตัวแทนเลือกใช้ได้จนถึงวันหมดเขต"
@@ -995,7 +1002,9 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         return _go("/admin/sales-agents#cases", note)
     else:
         note = "ไม่รู้จักคำสั่ง"
-    return _go("/admin/sales-agents", note)
+    at = ("#promos" if action.startswith("promo-") else "#settings" if action == "settings" else           # กลับมาแท็บเดิม
+          "#contract-closing" if action == "contract" and edition == "closing" else "#contract-text" if action == "contract" else "")
+    return _go("/admin/sales-agents" + at, note)
 
 
 @router.get("/admin/academy")

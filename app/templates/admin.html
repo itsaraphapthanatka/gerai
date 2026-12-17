@@ -1,21 +1,10 @@
 {% extends "base.html" %}
 {% block title %}ผู้ดูแลระบบ — เจอ.AI{% endblock %}
 {% block content %}
+{% import "_ui_admin.html" as ui %}
 <h1>แผงผู้ดูแล</h1>
-{% if can(request, 'settings', 'edit') %}
-<form method="post" action="/admin/free-plan" style="display:flex;gap:8px;align-items:center;margin:-4px 0 12px;font-size:13px">
-  <span>แผน Free (ทดลองใช้ {{ trial_days }} วัน): <b>{{ 'เปิดเสนอ' if free_open else 'ปิดไว้' }}</b></span>
-  <input type="hidden" name="on" value="{{ '' if free_open else '1' }}"><button class="btn ghost sm" type="submit" style="padding:2px 10px">{{ 'ปิดแผน Free' if free_open else 'เปิดแผน Free' }}</button>
-  <span class="muted" style="font-size:12px">ปิด = ไม่โชว์ในหน้าแรก/หน้าอัปเกรด และตัวตอบแชตไม่เสนอ · บัญชีที่ทดลองอยู่ใช้ต่อได้จนหมดเวลา</span>
-</form>
-<form method="post" action="/admin/agency-mode" style="display:flex;gap:8px;align-items:center;margin:-4px 0 12px;font-size:13px">
-  <span>โหมดเอเจนซี (ทีมดูแลให้): <b>{{ 'เปิด' if agency_mode else 'ปิด' }}</b></span>
-  <input type="hidden" name="on" value="{{ '' if agency_mode else '1' }}"><button class="btn ghost sm" type="submit" style="padding:2px 10px">{{ 'ปิดโหมดเอเจนซี' if agency_mode else 'เปิดโหมดเอเจนซี' }}</button>
-  <span class="muted" style="font-size:12px">เปิด = ลูกค้าดูผลและรายงานได้อย่างเดียว ทีมงานตั้งค่า/สั่งรัน/เขียนคอนเทนต์ให้ (แอดมินทำได้ทุกอย่างในแบรนด์ลูกค้า) · ปิด = ลูกค้าใช้เครื่องมือเองแบบเดิม</span>
-</form>
-{% endif %}
-<p class="muted">มุมมองรวมทุกลูกค้าและแบรนด์ในระบบ</p>
-{% if error %}<div class="err">{{ error }}</div>{% endif %}
+<p class="ui-lead">บัญชีลูกค้าและแบรนด์ทั้งหมดในระบบ</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
 
 <!-- ภาพรวม -->
 <div class="astats">
@@ -27,7 +16,7 @@
 
 <!-- รอยืนยันชำระเงิน -->
 {% if pending_payments and can(request, 'finance') %}
-<h2>💳 รอยืนยันชำระเงิน ({{ pending_payments|length }})</h2>
+<h2>รอยืนยันชำระเงิน ({{ pending_payments|length }})</h2>
 <div class="card" style="padding:0;overflow:hidden;border-color:var(--green)">
   <div style="overflow-x:auto">
   <table>
@@ -53,31 +42,20 @@
 </div>
 {% endif %}
 
-{% if can(request, 'accounts', 'edit') %}
-<!-- สร้างบัญชีลูกค้า -->
-<div class="card" style="border-color:var(--purple)">
-  <h2 style="margin-top:0;border:none;padding:0 0 12px;font-size:15px">＋ สร้างบัญชีลูกค้าใหม่</h2>
-  <form method="post" action="/admin/tenants">
-    <div class="row">
-      <div><label>อีเมล</label><input type="email" name="email" required placeholder="customer@example.com"></div>
-      <div><label>ชื่อ / บริษัท</label><input name="name" placeholder="เช่น JKP Property"></div>
-      <div><label>รหัสผ่านเริ่มต้น</label><input name="password" required placeholder="ตั้งรหัสให้ลูกค้า"></div>
-    </div>
-    <div style="margin-top:14px"><button type="submit">สร้างบัญชี</button></div>
-  </form>
-</div>
+{% set customers = tenants|rejectattr("is_admin")|list %}
+{% set items = (([("cust", "ลูกค้า", customers|length, "ลูกค้า")] if can(request, "accounts") else []) + ([("brand", "แบรนด์", all_brands|length, "แบรนด์")] if can(request, "customers") else []) + ([("mode", "แผนและโหมด", 0, "")] if can(request, "settings", "edit") else [])) %}
+{% if items %}
+<div class="ui" id="ui">
+{{ ui.tabs("หมวดของแผงผู้ดูแล", items) }}
 
-{% endif %}
-
-{% if can(request, 'accounts') %}
-<!-- ลูกค้า (บัญชีทีมงานอยู่ที่ /admin/staff) -->
-{% set customers = tenants|rejectattr('is_admin')|list %}
-<h2>ลูกค้า ({{ customers|length }})</h2>
+{% if can(request, "accounts") %}
+<section class="ui-panel" id="tab-cust" role="tabpanel" aria-labelledby="tb-cust">
+<input type="search" class="ui-find" data-find="ad-cust" placeholder="ค้นหาอีเมลหรือชื่อบริษัท" aria-label="ค้นหาลูกค้า">
 <div class="card" style="padding:0;overflow:hidden">
   <div style="overflow-x:auto">
   <table>
     <thead><tr><th>อีเมล</th><th>ชื่อ / บริษัท</th><th>บทบาท</th><th>แบรนด์</th><th>แผน</th><th>บริการเสริม</th><th>สมัคร</th></tr></thead>
-    <tbody>
+    <tbody id="ad-cust" data-more="20">
     {% for t in customers %}
     <tr>
       <td>
@@ -115,7 +93,7 @@
       <td style="min-width:130px">
         {% set addons = addon_summary.get(t['id']) %}
         {% if addons %}
-          {% for a in addons %}<span class="pill ok" style="background:#e8f7ee;color:#1c7a44;margin:0 3px 3px 0;display:inline-block;font-weight:600">🎁 {{ a }}</span>{% endfor %}
+          {% for a in addons %}<span class="pill ok" style="background:#e8f7ee;color:#1c7a44;margin:0 3px 3px 0;display:inline-block;font-weight:600">{{ a }}</span>{% endfor %}
         {% else %}<span class="muted">—</span>{% endif %}
       </td>
       <td class="muted" style="white-space:nowrap">{{ t['created_at'][:10] }}</td>
@@ -125,18 +103,29 @@
   </table>
   </div>
 </div>
+{% if can(request, 'accounts', 'edit') %}{% call ui.fold("add-customer", "สร้างบัญชีลูกค้าใหม่", "อีเมล ชื่อ และรหัสผ่านเริ่มต้น", "", False, False) %}
+  <form method="post" action="/admin/tenants">
+    <div class="row">
+      <div><label>อีเมล</label><input type="email" name="email" required placeholder="customer@example.com"></div>
+      <div><label>ชื่อ / บริษัท</label><input name="name" placeholder="เช่น JKP Property"></div>
+      <div><label>รหัสผ่านเริ่มต้น</label><input name="password" required placeholder="ตั้งรหัสให้ลูกค้า"></div>
+    </div>
+    <div style="margin-top:14px"><button type="submit">สร้างบัญชี</button></div>
+  </form>
+{% endcall %}
+{% endif %}
+</section>
 
 {% endif %}
-
-{% if can(request, 'customers') %}
-<!-- แบรนด์ -->
-<h2>แบรนด์ทั้งหมด ({{ all_brands|length }})</h2>
+{% if can(request, "customers") %}
+<section class="ui-panel" id="tab-brand" role="tabpanel" aria-labelledby="tb-brand">
+{% if all_brands %}<input type="search" class="ui-find" data-find="ad-brand" placeholder="ค้นหาแบรนด์หรือโดเมน" aria-label="ค้นหาแบรนด์">{% endif %}
 <div class="card" style="padding:0;overflow:hidden">
   {% if all_brands %}
   <div style="overflow-x:auto">
   <table>
     <thead><tr><th>แบรนด์</th><th>เจ้าของ</th><th>SoV ล่าสุด</th><th>รันเมื่อ</th><th></th></tr></thead>
-    <tbody>
+    <tbody id="ad-brand" data-more="20">
     {% for b in all_brands %}
     <tr>
       <td><b>{{ b['name'] }}</b><br><span class="muted" style="font-size:12px">{{ b['domain'] }}</span></td>
@@ -157,9 +146,30 @@
   </div>
   {% else %}<p class="muted" style="padding:20px">ยังไม่มีแบรนด์ในระบบ</p>{% endif %}
 </div>
+</section>
+
+{% endif %}
+{% if can(request, "settings", "edit") %}
+<section class="ui-panel" id="tab-mode" role="tabpanel" aria-labelledby="tb-mode">
+<div class="card"><form method="post" action="/admin/free-plan" class="ad-sw">
+  <span>แผน Free (ทดลองใช้ {{ trial_days }} วัน): <b>{{ 'เปิดเสนอ' if free_open else 'ปิดไว้' }}</b></span>
+  <input type="hidden" name="on" value="{{ '' if free_open else '1' }}"><button class="btn ghost sm" type="submit">{{ 'ปิดแผน Free' if free_open else 'เปิดแผน Free' }}</button>
+  <span class="muted">ปิด = ไม่โชว์ในหน้าแรก/หน้าอัปเกรด และตัวตอบแชตไม่เสนอ · บัญชีที่ทดลองอยู่ใช้ต่อได้จนหมดเวลา</span>
+</form>
+<form method="post" action="/admin/agency-mode" class="ad-sw">
+  <span>โหมดเอเจนซี (ทีมดูแลให้): <b>{{ 'เปิด' if agency_mode else 'ปิด' }}</b></span>
+  <input type="hidden" name="on" value="{{ '' if agency_mode else '1' }}"><button class="btn ghost sm" type="submit">{{ 'ปิดโหมดเอเจนซี' if agency_mode else 'เปิดโหมดเอเจนซี' }}</button>
+  <span class="muted">เปิด = ลูกค้าดูผลและรายงานได้อย่างเดียว ทีมงานตั้งค่า/สั่งรัน/เขียนคอนเทนต์ให้ (แอดมินทำได้ทุกอย่างในแบรนด์ลูกค้า) · ปิด = ลูกค้าใช้เครื่องมือเองแบบเดิม</span>
+</form>
+</div>
+</section>
+
+{% endif %}
+</div>
 {% endif %}
 
 <style>
+.ad-sw { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 16px; align-items: center; margin: 0; padding: 14px 0; } .ad-sw + .ad-sw { border-top: 1px solid var(--border); } .ad-sw > .muted { grid-column: 1; line-height: 1.55; font-size: 13px; } .ad-sw > button { grid-column: 2; grid-row: 1 / span 2; }
 .astats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:16px 0; }
 .astat { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px 18px; }
 .astat .n { font-family:var(--font-display); font-size:30px; font-weight:700; letter-spacing:-1px; color:var(--purple); line-height:1; }

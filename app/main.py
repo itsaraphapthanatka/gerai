@@ -4703,10 +4703,13 @@ def admin_settings_company(request: Request, name: str = Form(""), address: str 
         return _redirect("/login")
     from . import accounting
     tax_digits = "".join(ch for ch in tax_id if ch.isdigit())
-    if tax_digits and not accounting.valid_tax_id(tax_digits):
-        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="เลขประจำตัวผู้เสียภาษีของบริษัทไม่ถูกต้อง (13 หลัก)"))
-    if vat and not tax_digits:
-        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="เปิด VAT ต้องใส่เลขประจำตัวผู้เสียภาษี 13 หลักก่อน"))
+    bad = ("เลขประจำตัวผู้เสียภาษีของบริษัทไม่ถูกต้อง (13 หลัก)" if tax_digits and not accounting.valid_tax_id(tax_digits)
+           else "เปิด VAT ต้องใส่เลขประจำตัวผู้เสียภาษี 13 หลักก่อน" if vat and not tax_digits else "")
+    if bad:                                                                          # ยังไม่บันทึก แต่คืนค่าที่พิมพ์ไว้ให้แก้ต่อ
+        ctx = _settings_ctx(request, error=f"ยังไม่ได้บันทึก · {bad}")
+        ctx["company"] = {**ctx["company"], "unsaved": True, "name": name, "address": address, "tax_id": tax_id, "branch": branch, "vat": bool(vat), "phone": phone,
+                          "email": email, "signer": signer, "contract_reviewed": bool(contract_reviewed)}
+        return templates.TemplateResponse(request, "admin_settings.html", ctx)
     tax_id = tax_digits
     db.set_setting("company_branch", branch.strip()[:60] or "สำนักงานใหญ่")
     db.set_setting("company_vat", "1" if vat else "0")

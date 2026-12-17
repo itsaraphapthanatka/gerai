@@ -141,6 +141,15 @@ import app.stripe_pay as SP, app.line_oa as LO, app.mailer as M
 SP_mode = SP.mode; SP.mode = lambda: "test"; assert st("บัตรเครดิตเป็นโหมดทดสอบ") == "bad"; SP.mode = SP_mode
 ck = {c["label"]: c["ok"] for c in RO.agent_checks(X)}; assert ck["สัญญา"] and ck["ตอนที่ 7"] and ck["ใบรับรอง (เกณฑ์เดิม)"] is False
 h = own.get("/admin/sales-agents").text; assert 'id="rollout"' in h and 'id="contract-closing"' in h and "อยู่ในกลุ่ม" in h
+# แท็บ: ทุกแท็บมีส่วนของตัวเอง · ลิงก์ # เดิมยังมีอยู่จริง · บันทึกแล้วกลับแท็บเดิม · ข้อผิดพลาดเป็นแถบแดง
+import re
+tabs = re.findall(r'id="tb-(\w+)"', h); assert tabs == ["agents", "help", "rollout", "sell", "contract", "pay"] == re.findall(r'id="tab-(\w+)"', h), tabs
+assert all(h.count(f'id="{x}"') == 1 for x in ("rollout", "help", "cases", "promos", "contract-text", "contract-closing", "settings", "lines"))
+assert 'id="tb-rollout"' not in mgr.get("/admin/sales-agents").text                        # แท็บปิดการขายเอง = เจ้าของเท่านั้น
+for action, d, at in (("settings", {}, "#settings"), ("promo-add", {"label": "x", "pct": "99", "ends_on": "2099-01-01"}, "#promos"), ("contract", {"required": "1"}, "#contract-text"),
+                      ("contract", {"required": "1", "edition": "closing"}, "#contract-closing"), ("pilot-on", {"pid": X["id"]}, "#rollout"), ("help-answer", {}, "#help")):
+    r = own.post(f"/admin/sales-agents/{action}", data={"csrf_token": csrf(h), **d}, follow_redirects=False); assert r.headers["location"].endswith(at), (action, r.headers["location"])
+assert 'class="err" id="notice"' in act("promo-add", label="โปร", pct="99", ends_on="2099-01-01")
 # บังคับยอมรับ: ปุ่มเดียว ไม่แตะข้อความ · ร่างบังคับได้เฉพาะ sandbox · บันทึกร่างเดิมไม่นับว่าตรวจแล้ว
 v = A.contract(closing=True)["version"]; keep = db.get_setting("agent_contract_closing_text"); db.set_setting("agent_contract_required", "0"); assert st("ยังไม่บังคับ") == "warn"
 act("contract-require"); assert A.contract(closing=True)["required"] and A.contract(closing=True)["version"] == v and st("บังคับยอมรับสัญญา") == "ok"

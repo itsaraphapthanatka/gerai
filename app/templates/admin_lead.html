@@ -2,9 +2,13 @@
 {% from "_crm.html" import styles as crm_styles, next_form %}
 {% block title %}{{ lead['domain'] }} — ลูกค้าเป้าหมาย{% endblock %}
 {% block content %}
+{% import "_ui_admin.html" as ui %}
 {{ crm_styles() }}
 <style>
-  .ld-deal{display:grid;gap:14px}
+  .ld-deal{display:grid;gap:14px;margin:14px 0 18px}
+  .ld-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
+  .ld-two > .card{margin:0}
+  .qform{max-width:720px}
   .ld-steps{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
   .ld-steps form{margin:0}
   .ld-steps button{background:#fff;color:var(--cool);border:1px solid var(--border);border-radius:9999px;padding:5px 12px;font-size:12.5px;font-weight:600}
@@ -71,76 +75,10 @@
 </div>
 {% if lead['notes'] %}<p class="muted" style="font-size:12.5px">{{ lead['notes'] }}</p>{% endif %}
 <p class="muted">สร้างเมื่อ {{ (lead['created_at'] or '')[:16].replace('T',' ') }}{% if lead['last_contacted_at'] %} · ทักล่าสุด {{ lead['last_contacted_at'][:16].replace('T',' ') }}{% endif %}{% if lead['package'] %} · แพ็กเกจ {{ lead['package'] }} {{ "{:,}".format(lead['monthly_thb'] or 0) }} บาท/เดือน{% endif %}</p>
-{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
 {% if wants_call %}<div class="err-banner" style="background:#fff4e5;color:#9a5b00">🔥 ลูกค้าขอนัดคุยเมื่อ {{ (wants_call['created_at'] or '')[:16].replace('T',' ') }} — {{ wants_call['note'] or '' }} · โทรนัดภายในวันนี้ <a class="link" href="/admin/calls/{{ lead['id'] }}">เปิดบทโทร 📞</a> · คุยเสร็จตั้งราคาและส่งใบเสนอราคาด้านล่าง (ระบบไม่ส่งเอง)</div>{% endif %}
-{% if brief %}
-<div class="card" id="brief">
-  <h2 style="margin-top:0;font-size:15px">📋 Sales Brief · ขอแผนเมื่อ {{ (brief.request['created_at'] or '')[:16].replace('T',' ') }}</h2>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;font-size:13.5px;line-height:1.7">
-    <div><b>ลูกค้ายืนยันเอง</b>{% for k, v in brief.confirmed %}<div><span class="muted">{{ k }}</span> {{ v }}</div>{% endfor %}
-      <div class="muted" style="font-size:12px">ยินยอมให้ติดต่อเรื่องคำขอนี้ ✓ · รับข่าวสาร {{ '✓' if brief.marketing else '✗ (ห้ามส่งข่าวสาร)' }} · ข้อความยินยอม {{ brief.notice_version }}</div></div>
-    <div><b>ระบบเดาจากเว็บ (ยืนยันกับลูกค้าก่อนใช้)</b>{% for k, v in brief.inferred %}<div><span class="muted">{{ k }}</span> {{ v }}</div>{% else %}<div class="muted">ยังไม่มี (รายงานเต็มยังไม่เสร็จ)</div>{% endfor %}
-      {% for x in brief.lanes %}<div><span class="muted">{{ x.title }}</span> {{ x.value or '' }} {{ x.detail }}</div>{% endfor %}</div>
-    <div><b>สิ่งที่พบพร้อมหลักฐาน</b>{% for a in brief.findings %}<div>{{ loop.index }}. {{ a.title }}{% if a.evidence %} <span class="muted">({{ a.evidence }})</span>{% endif %}</div>{% else %}<div class="muted">ไม่มีข้อที่ต้องแก้ด่วน</div>{% endfor %}
-      <div style="margin-top:6px"><b>ยังไม่ทราบ</b> {{ brief.unknown|join(', ') or '—' }}</div>
-      <div style="margin-top:6px"><b>ถัดไป</b> {{ brief.next }}</div>
-      {% if line_bot and line_bot.linked %}<form method="post" action="/admin/leads/{{ lead['id'] }}/line-bot" style="margin-top:8px">{{ csrf_input(request) }}
-        {% if line_bot.paused_until %}<span class="pill">บอท LINE พักถึง {{ line_bot.paused_until[:16].replace('T',' ') }}</span>
-          <button type="submit" name="action" value="resume" class="btn ghost sm">เปิดบอทกลับ</button>
-        {% else %}<span class="muted" style="font-size:12px">บอท LINE ตอบอยู่ — พักก่อนตอบลูกค้าเองใน LINE OA Manager</span>
-          <button type="submit" name="action" value="pause" class="btn ghost sm">พักบอท {{ line_bot.hours }} ชม.</button>{% endif %}
-      </form>{% endif %}</div>
-  </div>
-</div>
-{% endif %}
-{% if sales_v2 %}{% set o = sales_v2.opp %}{% set qv = sales_v2.qual %}
-<div class="card" id="opportunity">
-  <h2 style="margin-top:0;font-size:15px">🎯 โอกาสขาย: {{ o.label }} <span class="muted" style="font-size:12px">({{ o.why }})</span>
-    {% if o.permission == "blocked" %}<span class="pill" style="background:#fde8e8">ห้ามติดต่อ</span>{% endif %}</h2>
-  {% if o.lost_reason_label %}<div class="muted">เหตุผล: {{ o.lost_reason_label }}</div>{% endif %}
-  <div style="font-size:13.5px;line-height:1.7;margin-top:6px"><b>คะแนนคัดกรอง {{ qv.version }}:</b> {{ qv.score if qv.score is not none else "ยังไม่พอคำนวณ" }}{% if qv.score is not none %}/100{% endif %}
-    <span class="muted">(รู้ {{ qv.known }}/{{ qv.total }} ปัจจัย · {{ qv.note }})</span>
-    {% for f in qv.factors %}<div>{{ "✓" if f.points == 1 else ("✗" if f.points == -1 else ("•" if f.points == 0 else "?")) }} {{ f.label }} <span class="muted">— {{ f.reason }} (น้ำหนัก {{ f.weight }})</span></div>{% endfor %}</div>
-  <div style="font-size:13px;margin-top:6px"><b>ช่องทางที่ส่งได้:</b> {% for ch, why in sales_v2.basis.items() %}{{ sales_v2.S.CH_LABEL[ch] }} <span class="muted">({{ why }})</span>{% if not loop.last %} · {% endif %}{% else %}<span style="color:#b42318">ไม่มีช่องทางที่ได้รับอนุญาต — ระบบจะไม่ส่งเอง</span>{% endfor %}
-    {% if sales_v2.pick %} · ระบบใช้: <b>{{ sales_v2.S.CH_LABEL[sales_v2.pick] }}</b> อย่างเดียว{% endif %}</div>
-  <form method="post" action="/admin/leads/{{ lead['id'] }}/opportunity" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">{{ csrf_input(request) }}
-    <input type="hidden" name="expected_status" value="{{ lead['status'] }}">
-    <select name="reason" aria-label="เหตุผล"><option value="">เหตุผล…</option>{% for k, lb in sales_v2.S.LOST_REASONS.items() %}<option value="{{ k }}">{{ lb }}</option>{% endfor %}</select>
-    <button type="submit" name="action" value="nurture" class="btn ghost sm">ตั้งเป็นรอจังหวะ</button>
-    <button type="submit" name="action" value="lost" class="btn ghost sm">ปิดเป็นไม่ได้ดีล</button>
-    {% if lead['opp_override'] %}<button type="submit" name="action" value="clear" class="btn ghost sm">ล้างขั้นที่ตั้งเอง</button>{% endif %}
-  </form>
-</div>
-{% endif %}
-{% if appt %}
-<div class="card" id="appointment">
-  <h2 style="margin-top:0;font-size:15px">📅 นัดคุย</h2>
-  {% with a=appt %}{% include "_appt_card.html" %}{% endwith %}
-  <a class="muted" style="font-size:12px" href="/admin/appointments">นัดทั้งหมดและช่องเวลา →</a>
-</div>
-{% endif %}
 {% if lead['status'] == 'unsubscribed' %}<div class="err-banner">ลูกค้าขอไม่รับการติดต่อเมื่อ {{ (lead['unsub_at'] or '')[:16].replace('T',' ') }} — ระบบไม่ส่งข้อความใด ๆ ถึงรายนี้อีก</div>{% endif %}
 
-{% if handoff %}
-<div class="card" id="handoff" style="display:grid;gap:10px;font-size:13px">
-  <h2 style="margin:0;font-size:15px">📦 ใบส่งต่อจากตัวแทน · {{ handoff.number }}</h2>
-  <div><b>{{ handoff.label if handoff.step != 'todo' else 'ตัวแทนยังไม่กรอกใบส่งต่อ' }}</b> · งานชิ้นแรกภายใน <b>{{ handoff.day7 }}</b> (วันที่ 7 นับจากวันยืนยันยอด)</div>
-  {% if handoff.flag %}<div class="err-banner">ตัวแทนเขียนคำที่อาจเป็นการสัญญาผลลัพธ์ ("{{ handoff.flag }}") — คุยกับลูกค้าให้ตรงกันก่อนเริ่มงาน</div>{% endif %}
-  {% if handoff.step != 'todo' %}
-  <div><span class="muted">สิ่งที่ตกลงกับลูกค้าในการคุย</span><div style="white-space:pre-line">{{ handoff.promises }}</div></div>
-  <div><span class="muted">ผู้ติดต่อ</span> {{ handoff.contact_name }} · {{ handoff.channel_label }} {{ handoff.contact_value }}{% if handoff.best_time %} · สะดวก {{ handoff.best_time }}{% endif %}</div>
-  {% if handoff.web_owner %}<div><span class="muted">คนดูแลเว็บ</span> {{ handoff.web_owner }}</div>{% endif %}
-  {% if handoff.notes %}<div><span class="muted">เรื่องอื่นที่ทีมควรรู้</span><div style="white-space:pre-line">{{ handoff.notes }}</div></div>{% endif %}
-  <div>{{ 'ลูกค้าอยากให้ตัวแทนเข้าคอลเริ่มงานด้วย' if handoff.kickoff else 'ตัวแทนไม่ต้องเข้าคอลเริ่มงาน' }} <span class="muted">· ส่งโดย {{ handoff.by }} {{ handoff.at[:16].replace('T', ' ') }}</span></div>
-  {% endif %}
-  {% if handoff.call and handoff.call.summary %}<details><summary>สรุปการคุย และใบเสนอราคา</summary><div style="white-space:pre-line;margin-top:6px">{{ handoff.call.summary }}</div>
-    <a class="link" href="/q/{{ handoff.token }}" target="_blank" rel="noopener">เปิดใบเสนอราคาและแผน 12 เดือน</a></details>{% endif %}
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
-  {% if handoff.step == 'sent' %}<form method="post" action="/admin/leads/{{ lead['id'] }}/handoff">{{ csrf_input(request) }}<input type="hidden" name="action" value="receive"><button class="btn sm" type="submit">รับงาน</button></form>{% endif %}
-  {% if handoff.step in ('sent', 'received') %}<form method="post" action="/admin/leads/{{ lead['id'] }}/handoff">{{ csrf_input(request) }}<input type="hidden" name="action" value="first-work"><button class="btn {{ 'ghost ' if handoff.step == 'sent' }}sm" type="submit">ส่งงานชิ้นแรกให้ลูกค้าแล้ว</button></form>{% endif %}
-  </div>
-</div>
-{% endif %}
 <div class="card ld-deal" id="deal-{{ lead['id'] }}">
   <div class="ld-steps" aria-label="ขั้นดีล">
     {% set _ci = (crm.stages|map('first')|list).index(crm.column) if crm.column in (crm.stages|map('first')|list) else -1 %}
@@ -170,9 +108,129 @@
   </div>
 </div>
 
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
-  <div class="card">
-    <h2 style="margin-top:0;font-size:15px">ติดต่อ</h2>
+<div class="ui" id="ui">
+{{ ui.tabs("หมวดของหน้าลูกค้าเป้าหมาย", [("talk", "การคุย", 0, ""), ("who", "ข้อมูลลูกค้า", 0, ""), ("site", "ผลตรวจเว็บ", 0, ""), ("quote", "ใบเสนอราคา", quotes|length, "ใบเสนอราคา")]) }}
+
+<section class="ui-panel" id="tab-talk" role="tabpanel" aria-labelledby="tb-talk">
+{% if brief %}
+<div class="card" id="brief">
+  <h2>📋 Sales Brief · ขอแผนเมื่อ {{ (brief.request['created_at'] or '')[:16].replace('T',' ') }}</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;font-size:13.5px;line-height:1.7">
+    <div><b>ลูกค้ายืนยันเอง</b>{% for k, v in brief.confirmed %}<div><span class="muted">{{ k }}</span> {{ v }}</div>{% endfor %}
+      <div class="muted" style="font-size:12px">ยินยอมให้ติดต่อเรื่องคำขอนี้ ✓ · รับข่าวสาร {{ '✓' if brief.marketing else '✗ (ห้ามส่งข่าวสาร)' }} · ข้อความยินยอม {{ brief.notice_version }}</div></div>
+    <div><b>ระบบเดาจากเว็บ (ยืนยันกับลูกค้าก่อนใช้)</b>{% for k, v in brief.inferred %}<div><span class="muted">{{ k }}</span> {{ v }}</div>{% else %}<div class="muted">ยังไม่มี (รายงานเต็มยังไม่เสร็จ)</div>{% endfor %}
+      {% for x in brief.lanes %}<div><span class="muted">{{ x.title }}</span> {{ x.value or '' }} {{ x.detail }}</div>{% endfor %}</div>
+    <div><b>สิ่งที่พบพร้อมหลักฐาน</b>{% for a in brief.findings %}<div>{{ loop.index }}. {{ a.title }}{% if a.evidence %} <span class="muted">({{ a.evidence }})</span>{% endif %}</div>{% else %}<div class="muted">ไม่มีข้อที่ต้องแก้ด่วน</div>{% endfor %}
+      <div style="margin-top:6px"><b>ยังไม่ทราบ</b> {{ brief.unknown|join(', ') or '—' }}</div>
+      <div style="margin-top:6px"><b>ถัดไป</b> {{ brief.next }}</div>
+      {% if line_bot and line_bot.linked %}<form method="post" action="/admin/leads/{{ lead['id'] }}/line-bot" style="margin-top:8px">{{ csrf_input(request) }}
+        {% if line_bot.paused_until %}<span class="pill">บอท LINE พักถึง {{ line_bot.paused_until[:16].replace('T',' ') }}</span>
+          <button type="submit" name="action" value="resume" class="btn ghost sm">เปิดบอทกลับ</button>
+        {% else %}<span class="muted" style="font-size:12px">บอท LINE ตอบอยู่ — พักก่อนตอบลูกค้าเองใน LINE OA Manager</span>
+          <button type="submit" name="action" value="pause" class="btn ghost sm">พักบอท {{ line_bot.hours }} ชม.</button>{% endif %}
+      </form>{% endif %}</div>
+  </div>
+</div>
+{% endif %}
+{% if handoff %}
+<div class="card" id="handoff" style="display:grid;gap:10px;font-size:13px">
+  <h2 style="margin:0;font-size:15px">📦 ใบส่งต่อจากตัวแทน · {{ handoff.number }}</h2>
+  <div><b>{{ handoff.label if handoff.step != 'todo' else 'ตัวแทนยังไม่กรอกใบส่งต่อ' }}</b> · งานชิ้นแรกภายใน <b>{{ handoff.day7 }}</b> (วันที่ 7 นับจากวันยืนยันยอด)</div>
+  {% if handoff.flag %}<div class="err-banner">ตัวแทนเขียนคำที่อาจเป็นการสัญญาผลลัพธ์ ("{{ handoff.flag }}") — คุยกับลูกค้าให้ตรงกันก่อนเริ่มงาน</div>{% endif %}
+  {% if handoff.step != 'todo' %}
+  <div><span class="muted">สิ่งที่ตกลงกับลูกค้าในการคุย</span><div style="white-space:pre-line">{{ handoff.promises }}</div></div>
+  <div><span class="muted">ผู้ติดต่อ</span> {{ handoff.contact_name }} · {{ handoff.channel_label }} {{ handoff.contact_value }}{% if handoff.best_time %} · สะดวก {{ handoff.best_time }}{% endif %}</div>
+  {% if handoff.web_owner %}<div><span class="muted">คนดูแลเว็บ</span> {{ handoff.web_owner }}</div>{% endif %}
+  {% if handoff.notes %}<div><span class="muted">เรื่องอื่นที่ทีมควรรู้</span><div style="white-space:pre-line">{{ handoff.notes }}</div></div>{% endif %}
+  <div>{{ 'ลูกค้าอยากให้ตัวแทนเข้าคอลเริ่มงานด้วย' if handoff.kickoff else 'ตัวแทนไม่ต้องเข้าคอลเริ่มงาน' }} <span class="muted">· ส่งโดย {{ handoff.by }} {{ handoff.at[:16].replace('T', ' ') }}</span></div>
+  {% endif %}
+  {% if handoff.call and handoff.call.summary %}<details><summary>สรุปการคุย และใบเสนอราคา</summary><div style="white-space:pre-line;margin-top:6px">{{ handoff.call.summary }}</div>
+    <a class="link" href="/q/{{ handoff.token }}" target="_blank" rel="noopener">เปิดใบเสนอราคาและแผน 12 เดือน</a></details>{% endif %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+  {% if handoff.step == 'sent' %}<form method="post" action="/admin/leads/{{ lead['id'] }}/handoff">{{ csrf_input(request) }}<input type="hidden" name="action" value="receive"><button class="btn sm" type="submit">รับงาน</button></form>{% endif %}
+  {% if handoff.step in ('sent', 'received') %}<form method="post" action="/admin/leads/{{ lead['id'] }}/handoff">{{ csrf_input(request) }}<input type="hidden" name="action" value="first-work"><button class="btn {{ 'ghost ' if handoff.step == 'sent' }}sm" type="submit">ส่งงานชิ้นแรกให้ลูกค้าแล้ว</button></form>{% endif %}
+  </div>
+</div>
+{% endif %}
+{% if appt %}
+<div class="card" id="appointment">
+  <h2>📅 นัดคุย</h2>
+  {% with a=appt %}{% include "_appt_card.html" %}{% endwith %}
+  <a class="muted" style="font-size:12px" href="/admin/appointments">นัดทั้งหมดและช่องเวลา →</a>
+</div>
+{% endif %}
+{% if last_draft and not channel and lead['status'] in ('new', 'lost') %}
+<div class="card">
+  <h2>ข้อความที่ CEO ร่างไว้ รอคุณส่งเอง</h2>
+  <p class="muted" style="margin-bottom:8px">ระบบส่งเองไม่ได้ (ไม่มีอีเมล{% if lead['contact'] %} มีแต่ {{ lead['contact'] }}{% endif %})</p>
+  <p class="muted" style="font-size:12.5px">LINE ไม่ให้บอทส่งหา OA หรือผู้ใช้ที่ยังไม่ได้เพิ่มเราเป็นเพื่อน ถ้าจะทักรายนี้ให้คัดลอกข้อความไปวางในแชตของเขาเอง แล้วกด "บันทึกว่าส่งแล้ว"{% if lead['contact'] and lead['contact'].startswith('http') %} · <a class="link" href="{{ lead['contact'] }}" target="_blank">เปิดแชต LINE ของเขา ↗</a>{% endif %}</p>
+  <textarea id="draftbox" readonly rows="8" style="width:100%;font-family:inherit;font-size:13px;padding:10px;border-radius:8px;border:1px solid var(--border)">{{ last_draft.subject }}
+
+{{ last_draft.body }}</textarea>
+  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
+    <button class="btn ghost sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('draftbox').value).then(()=>{this.textContent='คัดลอกแล้ว ✓'})">คัดลอกข้อความ</button>
+    <form method="post" action="/admin/leads/{{ lead['id'] }}/mark-contacted" style="display:flex;gap:6px;align-items:center">
+      <input type="text" name="via" value="LINE" maxlength="40" style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:12.5px">
+      <button class="btn sm" type="submit">บันทึกว่าส่งแล้ว</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% if pending or lead['status'] not in ('unsubscribed', 'won') %}<div class="card">
+    <h2>ให้ผู้บริหารเอเจนต์ทำ</h2>
+    {% if pending %}
+      <div class="muted" style="font-size:13px">ข้อเสนอรออนุมัติ {{ pending|length }} เรื่อง — <a class="link" href="/admin/decisions">ไปหน้าการตัดสินใจ</a></div>
+      {% for d in pending %}<div style="font-size:13px;margin-top:4px"><span class="pill">{{ kinds.get(d['kind'], d['kind']) }}</span> {{ d['title'] }}</div>{% endfor %}
+    {% else %}
+      <a class="btn ghost sm" href="/admin/calls/{{ lead['id'] }}">📞 บทโทร</a>
+      <form method="post" action="/admin/leads/{{ lead['id'] }}/propose" style="display:inline"><button class="btn sm" type="submit" {% if not lead['audit_json'] %}disabled title="ต้องตรวจเว็บก่อน"{% endif %}>CEO คัด + ร่างข้อความทัก</button></form>
+      <div class="muted" style="font-size:12px;margin-top:6px">ใบเสนอราคาไม่เกิดเอง — คุยกับลูกค้าแล้วสร้างเองในแท็บ "ใบเสนอราคา" (ถือเป็นการตัดสินใจของคุณ)</div>
+    {% endif %}
+  </div>{% endif %}
+<div class="card" id="activity">
+  <h2>บันทึกการคุย</h2>
+  <form class="crm-act" method="post" action="/admin/deals/{{ lead['id'] }}/activity">
+    <div class="crm-presets" role="radiogroup" aria-label="ชนิดกิจกรรม">
+      {% for k, lb in crm.act_kinds.items() %}<label class="crm-chip"><input type="radio" name="kind" value="{{ k }}" {% if loop.first %}checked{% endif %}><span>{{ icons.get(k, '') }} {{ lb }}</span></label>{% endfor %}
+    </div>
+    <textarea name="outcome" rows="2" maxlength="500" placeholder="ผลการคุย เช่น สนใจรายปี ขอใบเสนอราคาพร้อมขอบเขตงานภายในพฤหัส" aria-label="ผลการคุย"></textarea>
+    <div class="opt">
+      <label class="only-call"><input type="checkbox" name="reached" value="0"> ติดต่อไม่ได้ (ไม่รับสาย/เบอร์ผิด) — ไม่ย้ายขั้น</label>
+      {% if crm.next_action %}<label><input type="checkbox" name="done_next" value="1" checked> งานถัดไปเดิม "{{ crm.next_action|truncate(40) }}" เสร็จแล้ว</label>{% endif %}
+    </div>
+    <details><summary>＋ ตั้งงานถัดไปพร้อมกัน</summary>
+      <div class="grid">
+        <input type="text" name="next_action" placeholder="งานถัดไป เช่น ส่งใบเสนอราคา" maxlength="200" aria-label="งานถัดไป">
+        <div class="crm-presets" role="radiogroup" aria-label="เวลา (เวลาไทย)">
+          {% for k, lb in crm.presets %}<label class="crm-chip"><input type="radio" name="preset" value="{{ k }}" {% if k == 'tomorrow10' %}checked{% endif %}><span>{{ lb }}</span></label>{% endfor %}
+        </div>
+        <input class="crm-at" type="datetime-local" name="at" aria-label="วันเวลา (เวลาไทย)">
+        <div class="crm-row"><select name="next_kind" aria-label="ชนิดงาน">{% for k, lb in crm.next_kinds.items() %}<option value="{{ k }}">{{ lb }}</option>{% endfor %}</select></div>
+      </div>
+    </details>
+    <div><button class="btn sm" type="submit">บันทึกกิจกรรม</button> <span class="muted" style="font-size:12px">โทรติด/ประชุม = ย้ายไปขั้น "คุยแล้ว" · LINE/อีเมลถึงลีดใหม่ = "ทักแล้ว"</span></div>
+  </form>
+  {% if events %}
+  <h3 style="margin:0 0 6px">ไทม์ไลน์</h3>
+  <div class="ld-tl">
+  {% for e in events %}
+    <div class="ld-tl-row {{ 'act' if e['kind'] in crm.act_kinds and e['kind'] != 'line' or (e['kind'] == 'line' and e['actor'] != 'customer') }}">
+      <span class="ic" aria-hidden="true">{{ icons.get(e['kind'], '·') }}</span>
+      <span class="tm" title="เวลาไทย">{{ bkk(e['created_at']) }}</span>
+      <b class="lb">{{ labels.get(e['kind'], e['kind']) }}</b>
+      <span class="nt">{{ e['note'] or '' }}</span>
+      <span class="by">{{ e['actor'] }}</span>
+    </div>
+  {% endfor %}
+  </div>
+  {% else %}<div class="muted" style="font-size:13px">ยังไม่มีเหตุการณ์</div>{% endif %}
+</div>
+</section>
+
+<section class="ui-panel" id="tab-who" role="tabpanel" aria-labelledby="tb-who">
+<div class="ld-two">
+<div class="card">
+    <h2>ติดต่อ</h2>
     <div style="font-size:13.5px;line-height:1.8">
       <div><span class="muted">ชื่อ</span> {{ lead['name'] or '—' }}</div>
       <div><span class="muted">อีเมล</span> {{ lead['email'] or '—' }}{% if lead['email'] and lead['email_src'] == 'search' %} <span class="pill" style="background:#fff4e5;color:#9a5b00" title="ไม่ได้อยู่บนเว็บของเขา ระบบไม่ส่งเอง">เดาจากผลค้นหา · เสี่ยงเด้ง</span>{% endif %}</div>
@@ -198,9 +256,8 @@
       {% if fu.replied %} · หยุดแล้ว (ลูกค้าตอบ/ขอไม่รับ){% elif fu.why %} · ไม่ติดตาม: {{ fu.why }}{% elif fu.next %} · ครั้งที่ {{ fu.next.step }} ถึงกำหนด {{ fu.next.due_at[:16].replace('T',' ') }}{% elif fu.n >= fu.steps %} · ครบแล้ว{% endif %}</div>
     {% endif %}
   </div>
-
-  <div class="card">
-    <h2 style="margin-top:0;font-size:15px">ผู้ติดต่อ ({{ crm.contacts|length }})</h2>
+<div class="card">
+    <h2>ผู้ติดต่อ ({{ crm.contacts|length }})</h2>
     <div class="ld-ct">
     {% for c in crm.contacts %}
       <div class="ld-ct-row">
@@ -235,10 +292,29 @@
       </form>
     </details>
   </div>
-
-  {% if cs %}
+</div>
+{% if sales_v2 %}{% set o = sales_v2.opp %}{% set qv = sales_v2.qual %}
+<div class="card" id="opportunity">
+  <h2>🎯 โอกาสขาย: {{ o.label }} <span class="muted" style="font-size:12px">({{ o.why }})</span>
+    {% if o.permission == "blocked" %}<span class="pill" style="background:#fde8e8">ห้ามติดต่อ</span>{% endif %}</h2>
+  {% if o.lost_reason_label %}<div class="muted">เหตุผล: {{ o.lost_reason_label }}</div>{% endif %}
+  <div style="font-size:13.5px;line-height:1.7;margin-top:6px"><b>คะแนนคัดกรอง {{ qv.version }}:</b> {{ qv.score if qv.score is not none else "ยังไม่พอคำนวณ" }}{% if qv.score is not none %}/100{% endif %}
+    <span class="muted">(รู้ {{ qv.known }}/{{ qv.total }} ปัจจัย · {{ qv.note }})</span>
+    {% for f in qv.factors %}<div>{{ "✓" if f.points == 1 else ("✗" if f.points == -1 else ("•" if f.points == 0 else "?")) }} {{ f.label }} <span class="muted">— {{ f.reason }} (น้ำหนัก {{ f.weight }})</span></div>{% endfor %}</div>
+  <div style="font-size:13px;margin-top:6px"><b>ช่องทางที่ส่งได้:</b> {% for ch, why in sales_v2.basis.items() %}{{ sales_v2.S.CH_LABEL[ch] }} <span class="muted">({{ why }})</span>{% if not loop.last %} · {% endif %}{% else %}<span style="color:#b42318">ไม่มีช่องทางที่ได้รับอนุญาต — ระบบจะไม่ส่งเอง</span>{% endfor %}
+    {% if sales_v2.pick %} · ระบบใช้: <b>{{ sales_v2.S.CH_LABEL[sales_v2.pick] }}</b> อย่างเดียว{% endif %}</div>
+  <form method="post" action="/admin/leads/{{ lead['id'] }}/opportunity" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">{{ csrf_input(request) }}
+    <input type="hidden" name="expected_status" value="{{ lead['status'] }}">
+    <select name="reason" aria-label="เหตุผล"><option value="">เหตุผล…</option>{% for k, lb in sales_v2.S.LOST_REASONS.items() %}<option value="{{ k }}">{{ lb }}</option>{% endfor %}</select>
+    <button type="submit" name="action" value="nurture" class="btn ghost sm">ตั้งเป็นรอจังหวะ</button>
+    <button type="submit" name="action" value="lost" class="btn ghost sm">ปิดเป็นไม่ได้ดีล</button>
+    {% if lead['opp_override'] %}<button type="submit" name="action" value="clear" class="btn ghost sm">ล้างขั้นที่ตั้งเอง</button>{% endif %}
+  </form>
+</div>
+{% endif %}
+{% if cs %}
   <div class="card">
-    <h2 style="margin-top:0;font-size:15px">ดูแลหลังการขาย · วันที่ {{ cs.days }} <a class="link" href="/brands/{{ cs.brand['id'] }}" style="font-size:12px;font-weight:400">เปิดแบรนด์ ↗</a></h2>
+    <h2>ดูแลหลังการขาย · วันที่ {{ cs.days }} <a class="link" href="/brands/{{ cs.brand['id'] }}" style="font-size:12px;font-weight:400">เปิดแบรนด์ ↗</a></h2>
     <div style="font-size:13px;line-height:1.8">
       ติดตั้งตัวเชื่อม: {{ '✓ ' ~ cs.install_detail if cs.installed else '✗ ' ~ cs.install_detail }}<br>
       คอนเทนต์: เผยแพร่ {{ cs.content.published }} · ร่าง {{ cs.content.draft }}<br>
@@ -248,9 +324,18 @@
     </div>
   </div>
   {% endif %}
+{% if staff_edits %}
+<div class="card" style="padding:14px 16px;overflow-x:auto">
+  <h2>ประวัติการแก้ไขโดยทีมงาน
+    {% if can(request, 'staff') %}<a class="link" href="/admin/staff/history?target=leads:{{ lead['id'] }}" style="font-size:13px;font-weight:500;margin-left:8px">ทั้งหมด →</a>{% endif %}</h2>
+  {% with rows=staff_edits, show_target=False, who_link=can(request, 'staff') %}{% include "_staff_history.html" %}{% endwith %}
+</div>
+{% endif %}
+</section>
 
-  <div class="card">
-    <h2 style="margin-top:0;font-size:15px">ผลตรวจเว็บ {% if lead['token'] and lead['audit_json'] %}<a class="link" href="/audit/{{ lead['token'] }}" target="_blank" style="font-size:12px;font-weight:400">เปิดหน้าผล ↗</a>{% endif %}</h2>
+<section class="ui-panel" id="tab-site" role="tabpanel" aria-labelledby="tb-site">
+<div class="card">
+    <h2>ผลตรวจเว็บ {% if lead['token'] and lead['audit_json'] %}<a class="link" href="/audit/{{ lead['token'] }}" target="_blank" style="font-size:12px;font-weight:400">เปิดหน้าผล ↗</a>{% endif %}</h2>
     {% if sc %}
     <div class="muted" style="font-size:12.5px">ตรวจเมื่อ {{ (lead['audit_at'] or '')[:16].replace('T',' ') }} · ผ่าน {{ sc.n_ok }} ตก {{ sc.n_fail }}</div>
     {% for s in summary %}<div style="font-size:13.5px;margin-top:6px"><b>{{ s.label }}</b><div class="muted" style="font-size:12.5px">{{ s.why }}</div></div>{% endfor %}
@@ -273,21 +358,39 @@
       <div class="muted" style="font-size:11.5px;margin-top:4px">วัด AI อัตโนมัติวันนี้ {{ ai_today }}/{{ ai_daily }} ราย (เมื่อลูกค้าทิ้งช่องทางติดต่อหรือขอนัดคุย) · ปุ่มนี้ไม่นับเพดาน</div>
     </div>
   </div>
+</section>
 
-  <div class="card">
-    <h2 style="margin-top:0;font-size:15px">ให้ผู้บริหารเอเจนต์ทำ</h2>
-    {% if pending %}
-      <div class="muted" style="font-size:13px">ข้อเสนอรออนุมัติ {{ pending|length }} เรื่อง — <a class="link" href="/admin/decisions">ไปหน้าการตัดสินใจ</a></div>
-      {% for d in pending %}<div style="font-size:13px;margin-top:4px"><span class="pill">{{ kinds.get(d['kind'], d['kind']) }}</span> {{ d['title'] }}</div>{% endfor %}
-    {% elif lead['status'] in ('unsubscribed', 'won') %}
-      <div class="muted" style="font-size:13px">ไม่มีงานให้เสนอสำหรับสถานะนี้</div>
-    {% else %}
-      <a class="btn ghost sm" href="/admin/calls/{{ lead['id'] }}">📞 บทโทร</a>
-      <form method="post" action="/admin/leads/{{ lead['id'] }}/propose" style="display:inline"><button class="btn sm" type="submit" {% if not lead['audit_json'] %}disabled title="ต้องตรวจเว็บก่อน"{% endif %}>CEO คัด + ร่างข้อความทัก</button></form>
-      <div class="muted" style="font-size:12px;margin-top:6px">ใบเสนอราคาไม่เกิดเอง — คุยกับลูกค้าแล้วตั้งราคาเองด้านล่าง (ถือเป็นการตัดสินใจของคุณ)</div>
-    {% endif %}
-    <h3 style="font-size:13.5px;margin:14px 0 6px">ใบเสนอราคาใหม่</h3>
-    <form method="post" action="/admin/leads/{{ lead['id'] }}/quote" style="display:grid;gap:8px;font-size:13px" class="qform">
+<section class="ui-panel" id="tab-quote" role="tabpanel" aria-labelledby="tb-quote">
+<div class="card" id="quotes">
+  <h2>ใบเสนอราคา</h2>
+  <div class="ui-scroll">
+  {% if quotes %}
+  <table>
+    <thead><tr><th>เลขที่</th><th>แพ็กเกจ</th><th>สุทธิ/เดือน</th><th>งวดแรก</th><th>สถานะ</th><th>ใช้ได้ถึง</th><th></th></tr></thead>
+    <tbody>
+    {% for q in quotes %}
+    <tr>
+      <td><b>{{ q['number'] }}</b><div class="muted" style="font-size:11.5px">{{ (q['created_at'] or '')[:10] }} · โดย {{ q['created_by'] }}</div></td>
+      <td>{{ label_of(q) if is_custom(q) else q['package'] }}{% if is_custom(q) %} <span class="pill">ราคาตั้งเอง</span>{% endif %}{% if q['cycle'] == 'year' %} <span class="pill ok">รายปี</span>{% endif %}{% if q['setup'] %} + Setup{% endif %}{% if q['discount_pct'] %}<div class="muted" style="font-size:11.5px">ลด {{ "%g"|format(q['discount_pct']) }}%</div>{% endif %}{% if is_custom(q) and scope_of(q) %}<div class="muted" style="font-size:11.5px">ขอบเขต: {{ scope_of(q)|join(' · ')|truncate(120) }}</div>{% endif %}</td>
+      <td>{{ "{:,}".format(q['net']) }}</td>
+      <td>{{ q_payable(q) }}{% if q['vat_pct'] %}<div class="muted" style="font-size:11px">รวม VAT</div>{% endif %}</td>
+      <td><span class="pill {{ 'ok' if q['status'] in ('paid','accepted','claimed') else ('no' if q['status'] in ('expired','cancelled') else '') }}">{{ qstatus.get(q['status'], q['status']) }}</span>{% if q['accepted_name'] %}<div class="muted" style="font-size:11.5px">ยืนยันโดย {{ q['accepted_name'] }}</div>{% endif %}</td>
+      <td class="muted" style="font-size:12px">{{ q['valid_until'] }}</td>
+      <td style="white-space:nowrap;font-size:12.5px">
+        <a class="link" href="/q/{{ q['token'] }}" target="_blank">เปิด ↗</a>
+        {% if q['status'] in ('draft','sent','viewed') and lead['status'] != 'unsubscribed' %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/send" style="display:inline"><button class="btn ghost sm" type="submit">{{ 'ส่งซ้ำ' if q['status'] != 'draft' else 'ส่ง' }}</button></form>{% endif %}
+        {% if q['slip_path'] %} · <a class="link" href="/admin/quotes/{{ q['id'] }}/slip" target="_blank">สลิป</a>{% endif %}
+        {% if q['status'] in ('accepted','claimed') %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/confirm" style="display:inline" onsubmit="return confirm('ยืนยันว่ายอด {{ q_payable(q) }} บาทเข้าบัญชีแล้ว? ระบบจะเปิดบัญชี+แบรนด์และส่งอีเมลต้อนรับ')"><button class="btn sm" type="submit">ยืนยันยอดเข้า</button></form>{% endif %}
+        {% if q['status'] in ('draft','sent','viewed','accepted') %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/cancel" style="display:inline"><button class="btn ghost sm" type="submit">ยกเลิก</button></form>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="muted">ยังไม่มีใบเสนอราคา — ระบบไม่สร้างเอง เมื่อลูกค้ากด "นัดคุย 30 นาที" ระบบแจ้งคุณให้โทร คุยเสร็จแล้วตั้งราคาและสร้างด้านบน</div>{% endif %}
+</div></div>
+{% call ui.fold("new-quote", "สร้างใบเสนอราคาใหม่", "ตั้งราคาเองหรือใช้แพ็กเกจมาตรฐาน", "", False, not quotes) %}
+<form method="post" action="/admin/leads/{{ lead['id'] }}/quote" style="display:grid;gap:8px;font-size:13px" class="qform">
       <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px">
         <label><input type="radio" name="pricing" value="custom" checked onchange="this.form.dataset.p=this.value"> ตั้งราคาเอง (บริการแบบเอเจนซี ทีมเราดูแล)</label>
         <label><input type="radio" name="pricing" value="package" onchange="this.form.dataset.p=this.value"> แพ็กเกจมาตรฐาน (ราคาตาราง — เช่นเอเจนซี/พันธมิตรซื้อ Agency ไปใช้เอง)</label>
@@ -314,60 +417,13 @@
           <label style="font-size:12.5px"><input type="checkbox" name="setup" value="1" {% if needs_setup %}checked{% endif %}> รวม GEO Setup {{ "{:,}".format(setup_price) }} บาท (รายปีฟรี){% if needs_setup %} (แนะนำ: เว็บตกข้อโครงสร้าง){% endif %}</label>
         </div>
       </div>
-      <label style="font-size:12.5px"><input type="checkbox" name="send" value="1"> ส่งให้ลูกค้าทันที (อีเมล/LINE ที่มี) — ไม่ติ๊ก = สร้างเป็นร่าง เปิดดูแล้วกด "ส่ง" ในตารางด้านล่าง</label>
+      <label style="font-size:12.5px"><input type="checkbox" name="send" value="1"> ส่งให้ลูกค้าทันที (อีเมล/LINE ที่มี) — ไม่ติ๊ก = สร้างเป็นร่าง เปิดดูแล้วกด "ส่ง" ในตารางด้านบน</label>
       <div><button class="btn ghost sm" type="submit" {% if lead['status'] == 'unsubscribed' %}disabled{% endif %}>สร้างใบเสนอราคา</button></div>
     </form>
-  </div>
-</div>
-
-{% if last_draft and not channel and lead['status'] in ('new', 'lost') %}
-<h2>ข้อความทักที่ CEO ร่างไว้ — ระบบส่งเองไม่ได้ (ไม่มีอีเมล{% if lead['contact'] %} มีแต่ {{ lead['contact'] }}{% endif %})</h2>
-<div class="card">
-  <p class="muted" style="font-size:12.5px">LINE ไม่ให้บอทส่งหา OA หรือผู้ใช้ที่ยังไม่ได้เพิ่มเราเป็นเพื่อน ถ้าจะทักรายนี้ให้คัดลอกข้อความไปวางในแชตของเขาเอง แล้วกด "บันทึกว่าส่งแล้ว"{% if lead['contact'] and lead['contact'].startswith('http') %} · <a class="link" href="{{ lead['contact'] }}" target="_blank">เปิดแชต LINE ของเขา ↗</a>{% endif %}</p>
-  <textarea id="draftbox" readonly rows="8" style="width:100%;font-family:inherit;font-size:13px;padding:10px;border-radius:8px;border:1px solid var(--border)">{{ last_draft.subject }}
-
-{{ last_draft.body }}</textarea>
-  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
-    <button class="btn ghost sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('draftbox').value).then(()=>{this.textContent='คัดลอกแล้ว ✓'})">คัดลอกข้อความ</button>
-    <form method="post" action="/admin/leads/{{ lead['id'] }}/mark-contacted" style="display:flex;gap:6px;align-items:center">
-      <input type="text" name="via" value="LINE" maxlength="40" style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:12.5px">
-      <button class="btn sm" type="submit">บันทึกว่าส่งแล้ว</button>
-    </form>
-  </div>
-</div>
-{% endif %}
-
-<h2>ใบเสนอราคา</h2>
-<div class="card" style="padding:0;overflow:hidden">
-  {% if quotes %}
-  <table>
-    <thead><tr><th>เลขที่</th><th>แพ็กเกจ</th><th>สุทธิ/เดือน</th><th>งวดแรก</th><th>สถานะ</th><th>ใช้ได้ถึง</th><th></th></tr></thead>
-    <tbody>
-    {% for q in quotes %}
-    <tr>
-      <td><b>{{ q['number'] }}</b><div class="muted" style="font-size:11.5px">{{ (q['created_at'] or '')[:10] }} · โดย {{ q['created_by'] }}</div></td>
-      <td>{{ label_of(q) if is_custom(q) else q['package'] }}{% if is_custom(q) %} <span class="pill">ราคาตั้งเอง</span>{% endif %}{% if q['cycle'] == 'year' %} <span class="pill ok">รายปี</span>{% endif %}{% if q['setup'] %} + Setup{% endif %}{% if q['discount_pct'] %}<div class="muted" style="font-size:11.5px">ลด {{ "%g"|format(q['discount_pct']) }}%</div>{% endif %}{% if is_custom(q) and scope_of(q) %}<div class="muted" style="font-size:11.5px">ขอบเขต: {{ scope_of(q)|join(' · ')|truncate(120) }}</div>{% endif %}</td>
-      <td>{{ "{:,}".format(q['net']) }}</td>
-      <td>{{ q_payable(q) }}{% if q['vat_pct'] %}<div class="muted" style="font-size:11px">รวม VAT</div>{% endif %}</td>
-      <td><span class="pill {{ 'ok' if q['status'] in ('paid','accepted','claimed') else ('no' if q['status'] in ('expired','cancelled') else '') }}">{{ qstatus.get(q['status'], q['status']) }}</span>{% if q['accepted_name'] %}<div class="muted" style="font-size:11.5px">ยืนยันโดย {{ q['accepted_name'] }}</div>{% endif %}</td>
-      <td class="muted" style="font-size:12px">{{ q['valid_until'] }}</td>
-      <td style="white-space:nowrap;font-size:12.5px">
-        <a class="link" href="/q/{{ q['token'] }}" target="_blank">เปิด ↗</a>
-        {% if q['status'] in ('draft','sent','viewed') and lead['status'] != 'unsubscribed' %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/send" style="display:inline"><button class="btn ghost sm" type="submit">{{ 'ส่งซ้ำ' if q['status'] != 'draft' else 'ส่ง' }}</button></form>{% endif %}
-        {% if q['slip_path'] %} · <a class="link" href="/admin/quotes/{{ q['id'] }}/slip" target="_blank">สลิป</a>{% endif %}
-        {% if q['status'] in ('accepted','claimed') %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/confirm" style="display:inline" onsubmit="return confirm('ยืนยันว่ายอด {{ q_payable(q) }} บาทเข้าบัญชีแล้ว? ระบบจะเปิดบัญชี+แบรนด์และส่งอีเมลต้อนรับ')"><button class="btn sm" type="submit">ยืนยันยอดเข้า</button></form>{% endif %}
-        {% if q['status'] in ('draft','sent','viewed','accepted') %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/cancel" style="display:inline"><button class="btn ghost sm" type="submit">ยกเลิก</button></form>{% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% else %}<div style="padding:18px" class="muted">ยังไม่มีใบเสนอราคา — ระบบไม่สร้างเอง เมื่อลูกค้ากด "นัดคุย 30 นาที" ระบบแจ้งคุณให้โทร คุยเสร็จแล้วตั้งราคาและสร้างด้านบน</div>{% endif %}
-</div>
-
+{% endcall %}
 {% if buyer_quote or acct_docs %}
-<h2>บัญชี — ข้อมูลออกเอกสารและใบเสร็จ</h2>
-<div class="card">
+<div class="card" id="acct">
+  <h2>บัญชี — ข้อมูลออกเอกสารและใบเสร็จ</h2>
   {% if buyer_quote %}
   <form method="post" action="/admin/leads/{{ lead['id'] }}/buyer" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;font-size:13px">
     <input type="hidden" name="quote_id" value="{{ buyer_quote['id'] }}">
@@ -388,49 +444,7 @@
   {% endif %}
 </div>
 {% endif %}
+</section>
 
-<h2>กิจกรรมและไทม์ไลน์</h2>
-<div class="card">
-  <form class="crm-act" method="post" action="/admin/deals/{{ lead['id'] }}/activity">
-    <div class="crm-presets" role="radiogroup" aria-label="ชนิดกิจกรรม">
-      {% for k, lb in crm.act_kinds.items() %}<label class="crm-chip"><input type="radio" name="kind" value="{{ k }}" {% if loop.first %}checked{% endif %}><span>{{ icons.get(k, '') }} {{ lb }}</span></label>{% endfor %}
-    </div>
-    <textarea name="outcome" rows="2" maxlength="500" placeholder="ผลการคุย เช่น สนใจรายปี ขอใบเสนอราคาพร้อมขอบเขตงานภายในพฤหัส" aria-label="ผลการคุย"></textarea>
-    <div class="opt">
-      <label class="only-call"><input type="checkbox" name="reached" value="0"> ติดต่อไม่ได้ (ไม่รับสาย/เบอร์ผิด) — ไม่ย้ายขั้น</label>
-      {% if crm.next_action %}<label><input type="checkbox" name="done_next" value="1" checked> งานถัดไปเดิม "{{ crm.next_action|truncate(40) }}" เสร็จแล้ว</label>{% endif %}
-    </div>
-    <details><summary>＋ ตั้งงานถัดไปพร้อมกัน</summary>
-      <div class="grid">
-        <input type="text" name="next_action" placeholder="งานถัดไป เช่น ส่งใบเสนอราคา" maxlength="200" aria-label="งานถัดไป">
-        <div class="crm-presets" role="radiogroup" aria-label="เวลา (เวลาไทย)">
-          {% for k, lb in crm.presets %}<label class="crm-chip"><input type="radio" name="preset" value="{{ k }}" {% if k == 'tomorrow10' %}checked{% endif %}><span>{{ lb }}</span></label>{% endfor %}
-        </div>
-        <input class="crm-at" type="datetime-local" name="at" aria-label="วันเวลา (เวลาไทย)">
-        <div class="crm-row"><select name="next_kind" aria-label="ชนิดงาน">{% for k, lb in crm.next_kinds.items() %}<option value="{{ k }}">{{ lb }}</option>{% endfor %}</select></div>
-      </div>
-    </details>
-    <div><button class="btn sm" type="submit">บันทึกกิจกรรม</button> <span class="muted" style="font-size:12px">โทรติด/ประชุม = ย้ายไปขั้น "คุยแล้ว" · LINE/อีเมลถึงลีดใหม่ = "ทักแล้ว"</span></div>
-  </form>
-  {% if events %}
-  <div class="ld-tl">
-  {% for e in events %}
-    <div class="ld-tl-row {{ 'act' if e['kind'] in crm.act_kinds and e['kind'] != 'line' or (e['kind'] == 'line' and e['actor'] != 'customer') }}">
-      <span class="ic" aria-hidden="true">{{ icons.get(e['kind'], '·') }}</span>
-      <span class="tm" title="เวลาไทย">{{ bkk(e['created_at']) }}</span>
-      <b class="lb">{{ labels.get(e['kind'], e['kind']) }}</b>
-      <span class="nt">{{ e['note'] or '' }}</span>
-      <span class="by">{{ e['actor'] }}</span>
-    </div>
-  {% endfor %}
-  </div>
-  {% else %}<div class="muted" style="font-size:13px">ยังไม่มีเหตุการณ์</div>{% endif %}
 </div>
-{% if staff_edits %}
-<div class="card" style="padding:14px 16px;overflow-x:auto">
-  <h2 style="margin:0 0 6px;border:none;padding:0;font-size:15px">ประวัติการแก้ไขโดยทีมงาน
-    {% if can(request, 'staff') %}<a class="link" href="/admin/staff/history?target=leads:{{ lead['id'] }}" style="font-size:13px;font-weight:500;margin-left:8px">ทั้งหมด →</a>{% endif %}</h2>
-  {% with rows=staff_edits, show_target=False, who_link=can(request, 'staff') %}{% include "_staff_history.html" %}{% endwith %}
-</div>
-{% endif %}
 {% endblock %}

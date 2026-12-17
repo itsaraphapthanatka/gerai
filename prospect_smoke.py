@@ -84,7 +84,7 @@ r = a.get("/admin/leads"); assert "หาเอง" in r.text and "third.co.th" 
 r = a.get(f"/admin/leads/{l2['id']}"); assert "พบช่องทางติดต่อบนเว็บ" in r.text and "แก้ช่องทางติดต่อ" in r.text and "หาอีเมลอีกครั้ง" in r.text
 # ให้ CEO เสนอทั้งที่ไม่มีอีเมล → หน้าลูกค้าโชว์ร่างให้คัดลอก + ปุ่มบันทึกว่าส่งเอง · หาอีเมลซ้ำแล้วเจอ → CEO ดำเนินการต่อ
 a.post(f"/admin/leads/{l2['id']}/propose")
-r = a.get(f"/admin/leads/{l2['id']}"); assert "ข้อความทักที่ CEO ร่างไว้" in r.text and "คัดลอกข้อความ" in r.text and "https://lin.ee/zzz" in r.text
+r = a.get(f"/admin/leads/{l2['id']}"); assert "ข้อความที่ CEO ร่างไว้ รอคุณส่งเอง" in r.text and "คัดลอกข้อความ" in r.text and "https://lin.ee/zzz" in r.text
 PR.find_contact = lambda site, fetch=None, search=None: {"email": "", "line": "https://lin.ee/zzz", "n": 0, "source": ""}
 r = a.post(f"/admin/leads/{l2['id']}/find-email"); assert "ยังไม่พบอีเมลธุรกิจ" in r.text
 r = a.post(f"/admin/leads/{l2['id']}/mark-contacted", data={"via": "LINE"}); assert "บันทึกว่าทักแล้วทาง LINE" in r.text and db.get_lead(l2["id"])["status"] == "contacted"
