@@ -1,7 +1,7 @@
 {% extends "mk/base.html" %}
 {% import "mk/_ui.html" as ui with context %}
-{# หน้าแรกชุดใหม่ (marketing_v2) — ภาษาภาพแบบ Tripocket ในสีเจอ.AI
-   ลำดับ: hero (หัวข้อ + ฟอร์มตรวจ + ภาพคน) → แถบข้อเท็จจริง → ทำไม AI ไม่แนะนำ → 3 ขั้นตรวจฟรี → ตัวอย่างรายงาน (ติดป้าย)
+{# หน้าแรกชุดใหม่ (marketing_v2) — ภาษาภาพ "จุดที่ถูกเจอ" (docs/rebuild/CREATIVE_DIRECTION.md)
+   ลำดับ: เวทีจุด (หัวข้อ + ช่องตรวจ + เรื่อง 3 ฉาก) → 3 ขั้นตรวจฟรี + ข้อเท็จจริง → ตัวอย่างรายงาน (ติดป้าย)
           → ตรวจอะไร/ไม่ตรวจอะไร → ทำต่อ 3 ทาง → ถ้าทำงานกับเรา → FAQ → ชวนตรวจอีกครั้ง
    ไม่มีเคส/โลโก้/ตัวเลขลูกค้า (ยังไม่มีสิทธิ์เผยแพร่) · ตัวเลขในแถบข้อเท็จจริงเป็นข้อเท็จจริงของบริการ ไม่ใช่ผลลัพธ์
    ฟอร์มส่งเข้า /audit เดิม (honeypot website, src, ref) · ทำงานได้โดยไม่ต้องมี JavaScript #}
@@ -27,33 +27,43 @@
 </form>
 {%- endmacro %}
 
+{% block head %}{% include "mk/_jx_styles.html" %}{% endblock %}
+
 {% block content %}
-{# 1 · Hero: หัวข้อ + ฟอร์มตรวจในการ์ดกระจก + ภาพคน #}
-<section class="mk-dark mk-hero" aria-labelledby="h-hero">
-  <div class="mk-wrap mk-hero-grid">
-    <div class="mk-stack" style="gap:22px">
-      <span class="mk-eyebrow-pill">{{ _("ตรวจฟรี · ไม่ต้องสมัคร") }}</span>
-      <h1 id="h-hero">{{ _("ให้ AI เข้าใจธุรกิจของคุณ") }}<br><em>{{ _("ก่อนลูกค้าจะถาม") }}</em></h1>
-      <p class="mk-lead mk-muted">{{ _("ลูกค้าหลายคนถาม AI ก่อนเลือกผู้ให้บริการ AI จะแนะนำได้ก็ต่อเมื่อเว็บไซต์ของคุณบอกชัดว่าทำอะไร ที่ไหน และเหมาะกับใคร ใส่ที่อยู่เว็บด้านล่าง แล้วดูว่าตรงไหนชัดแล้ว ตรงไหนควรแก้") }}</p>
-      <div class="mk-glass mk-check">{{ audit_form("home-url", anchor=True) }}</div>
-      <ul class="mk-trust">
+{# 1 · เวทีจุด: ฉากเปิด (คำว่า "เจอ" + หัวเรื่อง + ช่องตรวจ) แล้วต่อด้วยเรื่อง 3 ฉาก #}
+<div class="jx-stage mk-dark">
+  {% include "mk/_jx_stage.html" %}
+  <section class="jx-hero" aria-labelledby="h-hero">
+    <div class="mk-wrap"><div class="jx-word" data-jx-home="word" aria-hidden="true"><span>เจอ<span class="ai" hidden>.AI</span></span></div></div>
+    <div class="jx-ground"><div class="mk-wrap">
+      <div class="jx-poster">
+        <h1 id="h-hero">{{ _("ให้ AI เข้าใจธุรกิจของคุณ") }}<br><em>{{ _("ก่อนลูกค้าจะถาม") }}</em></h1>
+        <div class="jx-side">
+          <p class="mk-lead mk-muted">{{ _("ลูกค้าหลายคนถาม AI ก่อนเลือกผู้ให้บริการ AI จะแนะนำได้ก็ต่อเมื่อเว็บไซต์ของคุณบอกชัดว่าทำอะไร ที่ไหน และเหมาะกับใคร ใส่ที่อยู่เว็บด้านล่าง แล้วดูว่าตรงไหนชัดแล้ว ตรงไหนควรแก้") }}</p>
+          <div class="jx-ask">{{ audit_form("home-url", anchor=True) }}</div>
+        </div>
+      </div>
+      <div class="jx-foot">
+        <ul class="mk-trust">
         <li>{{ _("อ่านเฉพาะหน้าเว็บที่เปิดสาธารณะ") }}</li>
         <li>{{ _("ทุกข้อมีหลักฐานจากหน้าเว็บจริง") }}</li>
         <li>{{ _("ไม่การันตีอันดับ บอกตามที่ตรวจเจอ") }}</li>
       </ul>
-    </div>
-    {% include "mk/_hero_art.html" %}
-  </div>
-</section>
+        <button class="jx-pause outline" type="button" aria-pressed="false" data-stop="{{ _("หยุดภาพเคลื่อนไหว") }}" data-play="{{ _("เล่นภาพเคลื่อนไหวต่อ") }}"><i aria-hidden="true"></i><span>{{ _("หยุดภาพเคลื่อนไหว") }}</span></button>
+      </div>
+    </div></div>
+  </section>
+  {% include "mk/_jx_story.html" %}
+</div>
 
 {% include "mk/_home_value.html" %}
 
 {# 5 · ตัวอย่างรายงาน — "กระดาษ" สีอ่อนลอยบนพื้นเข้ม เหมือนเปิดรายงานจริง (ติดป้ายตัวอย่างชัด) #}
-<section class="mk-section mk-glow-r" aria-labelledby="h-sample">
+<section class="mk-section jx-sheet" aria-labelledby="h-sample" style="padding-top:0">
   <div class="mk-wrap mk-stack" style="gap:clamp(24px,3vw,36px)">
-    <div class="mk-head mk-center" data-reveal>
+    <div class="mk-head" data-reveal>
       <span class="mk-eyebrow">{{ _("ตัวอย่างสาธิต ไม่ใช่ผลตรวจเว็บไซต์ของคุณ") }}</span>
-      <h2 id="h-sample">{{ _("รายงานหน้าตาแบบนี้") }}</h2>
+      <h2 class="jx-h" id="h-sample">{{ _("รายงานหน้าตาแบบนี้") }}</h2>
       <p class="mk-muted">{{ _("แยกให้เห็นชัดว่าส่วนไหนตรวจแล้ว ส่วนไหนยังไม่ได้ตรวจ และทุกข้อสรุปมีหลักฐานกำกับ ข้อมูลด้านล่างเป็นของบริษัทสมมติ") }}</p>
     </div>
     <div class="mk-paper" data-reveal>
@@ -77,23 +87,23 @@
   </div>
 </section>
 
-{# 6 · ตรวจอะไร ไม่ตรวจอะไร — การ์ดกระจกคู่: ซ้ายขอบส้ม (ตรวจ) · ขวาเส้นประ (ไม่รวม) #}
-<section class="mk-section mk-band" aria-labelledby="h-scope">
+{# 6 · ตรวจอะไร ไม่ตรวจอะไร — บัญชีสองคอลัมน์: เส้นส้ม (ตรวจ) · เส้นประ (ไม่รวม) #}
+<section class="mk-section" aria-labelledby="h-scope">
   <div class="mk-wrap mk-stack" style="gap:28px">
-    <div class="mk-head mk-center" data-reveal><h2 id="h-scope">{{ _("การตรวจฟรีครอบคลุมอะไร") }}</h2></div>
-    <div class="mk-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px">
-      <div class="mk-card mk-gcard mk-scope-in" data-reveal>
+    <div class="mk-head" data-reveal><h2 id="h-scope">{{ _("การตรวจฟรีครอบคลุมอะไร") }}</h2></div>
+    <div class="jx-ledger">
+      <div data-reveal>
         <h3>{{ _("ตรวจทันที") }}</h3>
-        <ul class="mk-stack mk-list">
+        <ul>
           <li>{{ ui.status("found", _("เว็บเปิดได้ และไม่ได้สั่งห้ามระบบค้นหาเก็บหน้า")) }}</li>
           <li>{{ ui.status("found", _("บอทของ AI เข้าอ่านได้ และเนื้อหาไม่ต้องรอ JavaScript")) }}</li>
           <li>{{ ui.status("found", _("ข้อมูลโครงสร้าง (Schema), sitemap และหน้าซ้ำ")) }}</li>
           <li>{{ ui.status("partial", _("อันดับในการค้นของคำหลัก: ถ้าระบบค้นไม่พร้อม รายงานจะบอกว่ายังไม่ได้ทดสอบ")) }}</li>
         </ul>
       </div>
-      <div class="mk-card mk-gcard mk-scope-out" data-reveal style="--d:90ms">
+      <div data-reveal>
         <h3>{{ _("ไม่รวมในการตรวจฟรีครั้งแรก") }}</h3>
-        <ul class="mk-stack mk-list">
+        <ul>
           <li>{{ ui.status("not_tested", _("คำตอบจาก AI จริง: ทำเมื่อคุณขอรายงานเต็ม และจำกัดจำนวนต่อวัน")) }}</li>
           <li>{{ ui.status("not_tested", _("ข้อมูลใน Google Search Console: ต้องได้สิทธิ์จากคุณก่อน")) }}</li>
           <li>{{ ui.status("not_tested", _("ยอดขายหรือจำนวนลูกค้า: เราไม่วัดและไม่คาดเดา")) }}</li>
@@ -103,27 +113,26 @@
   </div>
 </section>
 
-{# 7 · ทำต่อ 3 ทาง — การ์ดที่สามเด่น (ขอบไล่สีส้ม + แสงเรือง) #}
-<section class="mk-section mk-glow-l" aria-labelledby="h-paths">
+{# 7 · ทำต่อ 3 ทาง — แถวดัชนีตัวอักษรใหญ่ #}
+<section class="mk-section" aria-labelledby="h-paths">
   <div class="mk-wrap mk-stack" style="gap:28px">
     <div class="mk-head" data-reveal>
-      <span class="mk-eyebrow">{{ _("หลังได้รายงาน") }}</span>
-      <h2 id="h-paths">{{ _("เลือกทำต่อแบบที่สะดวก") }}</h2>
+      <h2 class="jx-h" id="h-paths">{{ _("เลือกทำต่อแบบที่สะดวก") }}</h2>
     </div>
-    <div class="mk-grid mk-paths" style="gap:18px">
-      <div class="mk-card mk-gcard" data-reveal><span class="mk-path-n">01</span><h3>{{ _("ทำเอง") }}</h3><p class="mk-muted">{{ _("ใช้รายการสิ่งที่ควรทำและตัวอย่างข้อความในรายงานได้เลย ไม่มีค่าใช้จ่าย") }}</p></div>
-      <div class="mk-card mk-gcard" data-reveal style="--d:90ms"><span class="mk-path-n">02</span><h3>{{ _("ส่งให้ทีมเว็บของคุณ") }}</h3><p class="mk-muted">{{ _("ทุกข้อมีหน้าที่ต้องแก้ หลักฐาน และเกณฑ์ว่าแก้แล้วเป็นอย่างไร ส่งต่อให้ทีมเดิมหรือเอเจนซีที่ดูแลเว็บได้ทันที") }}</p></div>
-      <div class="mk-card mk-gcard mk-feature" data-reveal style="--d:180ms"><span class="mk-path-n">03</span><h3>{{ _("ให้เราช่วยตามขอบเขต") }}</h3><p class="mk-muted">{{ _("คุยกันก่อนว่าจะวัดอะไร แก้อะไร ใครทำส่วนไหน แล้วเราส่งข้อเสนอที่ระบุงานและราคา") }}{% if price_from %} {{ _("(เริ่มต้น ฿{price}/เดือน ยังไม่รวม VAT ราคาจริงตามขอบเขต)", price="{:,}".format(price_from)) }}{% endif %}</p>
-        {% if (lang or 'th') == 'th' %}<div style="margin-top:6px">{{ ui.button(_("นัดคุย 30 นาที"), href="/callback", kind="secondary") }}</div>{% endif %}</div>
-    </div>
+    <ul class="jx-index">
+      <li data-reveal><h3>{{ _("ทำเอง") }}</h3><div><p class="mk-muted">{{ _("ใช้รายการสิ่งที่ควรทำและตัวอย่างข้อความในรายงานได้เลย ไม่มีค่าใช้จ่าย") }}</p></div></li>
+      <li data-reveal><h3>{{ _("ส่งให้ทีมเว็บของคุณ") }}</h3><div><p class="mk-muted">{{ _("ทุกข้อมีหน้าที่ต้องแก้ หลักฐาน และเกณฑ์ว่าแก้แล้วเป็นอย่างไร ส่งต่อให้ทีมเดิมหรือเอเจนซีที่ดูแลเว็บได้ทันที") }}</p></div></li>
+      <li data-reveal><h3>{{ _("ให้เราช่วยตามขอบเขต") }}</h3><div><p class="mk-muted">{{ _("คุยกันก่อนว่าจะวัดอะไร แก้อะไร ใครทำส่วนไหน แล้วเราส่งข้อเสนอที่ระบุงานและราคา") }}{% if price_from %} {{ _("(เริ่มต้น ฿{price}/เดือน ยังไม่รวม VAT ราคาจริงตามขอบเขต)", price="{:,}".format(price_from)) }}{% endif %}</p>
+        {% if (lang or 'th') == 'th' %}<div style="margin-top:6px">{{ ui.button(_("นัดคุย 30 นาที"), href="/callback", kind="secondary") }}</div>{% endif %}</div></li>
+    </ul>
   </div>
 </section>
 
 {# 8 · ถ้าทำงานกับเรา — เส้นเวลา 5 ขั้น (แนวนอนบนจอกว้าง · แนวตั้งบนมือถือ) #}
-<section class="mk-section mk-band" id="how" aria-labelledby="h-how">
+<section class="mk-section" id="how" aria-labelledby="h-how">
   <div class="mk-wrap mk-stack" style="gap:clamp(28px,4vw,44px)">
-    <div class="mk-head mk-center" data-reveal>
-      <h2 id="h-how">{{ _("ถ้าทำงานกับเรา ขั้นตอนเป็นแบบนี้") }}</h2>
+    <div class="mk-head" data-reveal>
+      <h2 class="jx-h" id="h-how">{{ _("ถ้าทำงานกับเรา ขั้นตอนเป็นแบบนี้") }}</h2>
       <p class="mk-muted">{{ _("ไม่มีงานไหนเริ่มโดยที่คุณไม่รู้ และไม่มีการแตะเว็บของคุณจนกว่าคุณอนุมัติแผน") }}</p>
     </div>
     <ol class="mk-timeline">
@@ -149,11 +158,10 @@
 {% endif %}
 
 {# 9 · FAQ — หัวข้อซ้าย คำถามขวา #}
-<section class="mk-section mk-glow-r" aria-labelledby="h-faq">
+<section class="mk-section" aria-labelledby="h-faq">
   <div class="mk-wrap mk-split">
     <div class="mk-head mk-sticky" data-reveal>
-      <span class="mk-eyebrow">FAQ</span>
-      <h2 id="h-faq">{{ _("คำถามที่พบบ่อย") }}</h2>
+      <h2 class="jx-h" id="h-faq">{{ _("คำถามที่พบบ่อย") }}</h2>
     </div>
     {% set faqs = [
       (_("รับประกันไหมว่า AI จะแนะนำธุรกิจเรา"), _("ไม่มีใครรับประกันได้ เพราะ AI และระบบค้นหาตัดสินเอง สิ่งที่เราทำได้คือหาสิ่งที่ทำให้ข้อมูลของคุณถูกเข้าใจยาก แก้ตามขอบเขตที่ตกลง แล้ววัดผลด้วยวิธีเดิมและรายงานตามจริง")),
@@ -162,22 +170,20 @@
       (_("ต่างจากการทำ SEO อย่างไร"), _("SEO ดูอันดับในการค้นเว็บ เราดูทั้งการค้นเว็บและคำตอบของ AI แยกกันคนละช่อง งานหลายอย่างช่วยทั้งสองทาง เช่น ข้อมูลโครงสร้างและหน้าที่ตอบคำถามลูกค้าตรง ๆ")),
       (_("ราคาเท่าไร"), _("เริ่มต้น ฿{price}/เดือน ยังไม่รวม VAT 7% ราคาจริงขึ้นกับขอบเขตงาน เราส่งข้อเสนอหลังคุยกัน", price="{:,}".format(price_from)) if price_from else _("ราคาตามขอบเขตงาน เราส่งข้อเสนอหลังคุยกัน"))
     ] %}
-    <div class="mk-card mk-gcard mk-faq-card" data-reveal>{{ ui.faq(faqs) }}</div>
+    <div class="mk-faq-card" data-reveal>{{ ui.faq(faqs) }}</div>
     {% if canonical and not preview %}{{ ui.faq_ld(faqs) }}{% endif %}
   </div>
 </section>
 
-{# 10 · ชวนตรวจอีกครั้ง — แถบใหญ่ แสงส้ม + ลายเส้นตาราง #}
-<section class="mk-wrap" aria-labelledby="h-cta" style="padding-bottom:clamp(56px,8vw,104px)">
-  <div class="mk-dark mk-cta-band" data-reveal>
-    <div class="mk-stack" style="gap:16px">
-      <span class="mk-eyebrow-pill">{{ _("ตรวจฟรี · ไม่ต้องสมัคร") }}</span>
-      <h2 id="h-cta" style="color:#fff">{{ _("อยากรู้ไหมว่า AI เห็นธุรกิจของคุณแบบไหน") }}</h2>
-      <p class="mk-muted">{{ _("ใช้เวลาไม่กี่นาที ไม่มีค่าใช้จ่าย และไม่ต้องให้ข้อมูลติดต่อก่อน") }}</p>
-      <p class="mk-small mk-muted">{{ _("เป็นเว็บสตูดิโอหรือเอเจนซี?") }} <a href="/partners" style="color:#fff">{{ _("ดูการทำงานร่วมกับพาร์ตเนอร์") }}</a></p>
-    </div>
-    <div class="mk-glass mk-check">{{ audit_form("home-url-2", label=_("ที่อยู่เว็บไซต์ที่อยากตรวจ")) }}</div>
+{# 10 · ปิดท้าย: จุดส้มขยายเต็มจอ + ภาพคน (Duy's House of Photo · Pexels License) #}
+<section class="jx-found" aria-labelledby="h-cta">
+  <div class="mk-wrap">
+    <h2 id="h-cta">{{ _("อยากรู้ไหมว่า AI เห็นธุรกิจของคุณแบบไหน") }}</h2>
+    <p class="mk-muted">{{ _("ใช้เวลาไม่กี่นาที ไม่มีค่าใช้จ่าย และไม่ต้องให้ข้อมูลติดต่อก่อน") }}</p>
+    <div class="jx-ask">{{ audit_form("home-url-2", label=_("ที่อยู่เว็บไซต์ที่อยากตรวจ")) }}</div>
+    <p class="mk-small mk-muted">{{ _("เป็นเว็บสตูดิโอหรือเอเจนซี?") }} <a href="/partners">{{ _("ดูการทำงานร่วมกับพาร์ตเนอร์") }}</a></p>
   </div>
+  <img src="/static/landing/hero-person.webp?v=2" width="720" height="1374" alt="" loading="lazy" decoding="async">
 </section>
 {% endblock %}
 {% block actbar %}<div class="mk-actbar">{{ ui.button(_("ตรวจเว็บไซต์ของฉันฟรี"), href="#home-url") }}</div>
