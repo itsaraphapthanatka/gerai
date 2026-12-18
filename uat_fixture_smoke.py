@@ -41,6 +41,7 @@ assert not any(s in x for s in ("/admin/delivery/items/", "ร่างแผน
 x = login("sales").get("/admin/today").text                                                        # เมนูขายเรียงตามงาน: วันนี้ → ลูกค้าเข้ามา → ปิดการขาย
 assert 'href="/admin/today"' in x and 'href="/upgrade"' not in x                                   # ทีมงานไม่เห็นเมนูอัปเกรดของลูกค้า
 assert x.index("ลูกค้าเข้ามา") < x.index("ปิดการขาย") < x.index("ลูกค้าปัจจุบัน")
+assert x.index("nav-pins") < x.index('href="/admin/leads"') < x.index("ลูกค้าเข้ามา")                      # ลูกค้าเป้าหมายอยู่เมนูหลักด้านบน (ไม่ซ่อนในหมวด)
 assert "ทีมและระบบ" not in x                                                                       # ไม่มีสิทธิ์หมวดทีม/ระบบ = ไม่เห็นหัวข้อ
 from app import db as _db
 _db.set_setting("agency_mode", "1")                                                                 # ลูกค้าที่ทีมดูแลให้: หน้าแบรนด์เหลือ 3 อย่าง

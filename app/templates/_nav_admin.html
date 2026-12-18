@@ -8,7 +8,6 @@
 {% set _groups = [
   ('inbound', _("ลูกค้าเข้ามา"), 'M4 13l2.5-7h11L20 13v5H4zM4 13h5l1 2h4l1-2h5', [
     ('/admin/contacts', _("ผู้ติดต่อ"), _inb, ['/admin/contacts'], 0),
-    ('/admin/leads', _("ลูกค้าเป้าหมาย"), _inb, ['/admin/leads'], 0),
     ('/admin/salesbot', _("ตอบแชตขาย"), _inb, ['/admin/salesbot'], 0),
     ('/admin/inbox', _("อีเมลตอบกลับ"), _inb, ['/admin/inbox'], 0)]),
   ('close', _("ปิดการขาย"), 'M5 4h4l1.5 5L8 10.5a12 12 0 0 0 5.5 5.5L15 13.500l5 1.500v4c0 .6-.4 1-1 1A15 15 0 0 1 4 5c0-.6.4-1 1-1z', [
@@ -45,6 +44,7 @@
 <div class="nav-pins">
   {% if c360_on() %}<a href="/admin/today"{% if on(['/admin/today', '/admin/c360']) %} class="active" aria-current="page"{% endif %}>{{ ico('M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400') }}{{ _("วันนี้") }}</a>{% endif %}
   <a href="/admin"{% if on(['/admin'], True) %} class="active" aria-current="page"{% endif %}>{{ ico('M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z') }}{{ _("ผู้ดูแลระบบ") }}</a>
+  {% if _inb %}<a href="/admin/leads"{% if on(['/admin/leads']) %} class="active" aria-current="page"{% endif %}>{{ ico('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01') }}{{ _("ลูกค้าเป้าหมาย") }}</a>{% endif %}{# เจ้าของสั่ง 18 ธ.ค.: ใช้ทุกวัน ให้อยู่บนสุด ไม่ซ่อนในหมวด #}
   <a href="/app"{% if on(['/app'], True) %} class="active" aria-current="page"{% endif %}>{{ ico('M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z') }}{{ _("หน้าหลัก") }}</a>
 </div>
 {% for key, name, d, items in _groups %}{% set ns = namespace(show=[], here=False, n=0) %}
