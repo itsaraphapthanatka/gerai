@@ -63,6 +63,15 @@ with db.get_conn() as c:
     c.execute(db.q("UPDATE academy_lessons SET video_url='file:ep10b.mp4', summary='สรุปใหม่' WHERE id=?"), (l10["id"],))
 assert A.quiz_of(by()[7])[2]["q"] == "คำถามของผู้ดูแล" and by()[10]["clips"] == [] and by()[10]["summary"] == "สรุปใหม่"
 set_quiz(7, good[7])
+# ไฟล์ฉบับใหม่ชื่อ epNN-closing.mp4 ในโฟลเดอร์สื่อ = บทนั้นใช้เองและไม่ต้องบอกช่วงที่เปลี่ยน (ไม่ต้องแก้ในหลังบ้าน)
+cv = A.MEDIA_DIRS[0] / "ep03-closing.mp4"; cv.parent.mkdir(parents=True, exist_ok=True); had = cv.exists()
+try:
+    cv.write_bytes(b"\0" * 16)
+    assert by()[3]["video_url"] == "file:ep03-closing.mp4" and by()[3]["clips"] == [] and by(True)[3]["video_url"] == "file:ep03.mp4"
+    assert A.video_file(by()[3]) == cv and 3 not in [l["module"] for l in A.lessons(p=None, closing=True) if "clips" in l.keys() and l["clips"]]
+finally:
+    if not had: cv.unlink()
+assert by()[3]["clips"] and by()[3]["video_url"] == "file:ep03.mp4"
 print("closing edition: 14 lessons consistent · same answers count · flag off = original · admin edits and new videos win OK")
 
 # ---------- หน้าบทเรียน ----------

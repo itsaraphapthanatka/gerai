@@ -1442,7 +1442,20 @@ def closing_view(l, p=None, closing: bool | None = None):
     if qz:
         d["quiz_json"] = json.dumps(qz, ensure_ascii=False)
     d["clips"] = e.get("clips") or [] if d["video_url"] == base["video"] else []        # อัปวิดีโอใหม่แล้ว = ไม่ต้องบอกช่วงที่เปลี่ยน
+    if d["clips"]:
+        alt = closing_video(base["video"])                                              # มีไฟล์ epNN-closing.mp4 ในโฟลเดอร์สื่อ = ใช้ฉบับใหม่เอง
+        if alt:
+            d["video_url"], d["clips"] = alt, []
     return d
+
+
+def closing_video(video: str) -> str | None:
+    """file:epNN.mp4 → file:epNN-closing.mp4 ถ้ามีไฟล์นั้นใน uploads/academy หรือ app/academy_media (ไม่ต้องแก้ในหลังบ้าน)"""
+    m = re.fullmatch(r"file:([A-Za-z0-9_-]{1,56})\.mp4", (video or "").strip())
+    if not m:
+        return None
+    name = f"file:{m.group(1)}-closing.mp4"
+    return name if video_file({"video_url": name}) else None
 
 
 def lessons(published_only: bool = True, p=None, closing: bool | None = None) -> list:
