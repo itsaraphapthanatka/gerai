@@ -5179,7 +5179,8 @@ def admin_partners(request: Request, notice: str = ""):
     from . import partners
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
-    ps = [dict(p) for p in db.list_partners()]
+    from . import agents as _ag
+    ps = [dict(p) for p in db.list_partners() if not (_ag.on(request) and _ag.is_agent(p))]   # ตัวแทนขายอยู่หน้า /admin/sales-agents
     for p in ps:
         st = partners.stats(p)
         p.update(n_leads=st["leads"], n_won=st["won"], due=st["approved"], pending=st["pending"], paid=st["paid"])

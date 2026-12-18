@@ -300,7 +300,7 @@ def apply(name: str, email: str, phone: str, line_id: str = "", industries: list
     lead = by_invite(team_code) if team_code else None
     if team_code and not lead:
         return "ลิงก์ชวนนี้ใช้ไม่ได้แล้ว — ขอลิงก์ใหม่จากหัวหน้าทีม", None
-    err, did = partners.apply(name, "", email, phone, "", "", src=("ชวนโดยหัวหน้าทีม " + name_of(lead)) if lead else "สมัครตัวแทนขาย")
+    err, did = partners.apply(name, "", email, phone, "", "", src=("ชวนโดยหัวหน้าทีม " + name_of(lead)) if lead else "สมัครตัวแทนขาย", alert=False)
     if err:
         return err, None
     p = db.find_partner(email=(email or "").strip().lower())
@@ -314,8 +314,38 @@ def apply(name: str, email: str, phone: str, line_id: str = "", industries: list
         if d is not None:
             with db.get_conn() as c:
                 c.execute(db.q("UPDATE decisions SET title=?, proposal=? WHERE id=?"),
-                          (f"รับตัวแทนขาย {name.strip()[:60]}", (d["proposal"] or "") + extra, did))
+                          (f"รับตัวแทนขาย {name.strip()[:60]}", (d["proposal"] or "").split("\nอนุมัติ = ")[0] + extra
+                           + "\nอนุมัติ = เปิดบัญชีตัวแทน ส่งลิงก์แดชบอร์ดตัวแทน · หน้า sale page เปิดเมื่อผ่านบทบังคับในอคาเดมี", did))
+        from . import pipeline
+        pipeline.alert_admins(f"🧑‍💼 {name.strip()[:60]} สมัครเป็นตัวแทนขาย" + (f" (ทีมของ {name_of(lead)})" if lead else "") + " — อนุมัติที่หน้าตัวแทนขาย",
+                              "/admin/sales-agents", "lead", subject=f"🧑‍💼 ผู้สมัครตัวแทนขายใหม่: {name.strip()[:60]}")
     return "", did
+
+
+def activate(p, who: str = "admin") -> str:
+    """อนุมัติตัวแทนขาย (เรียกผ่าน partners.activate) — รหัสแนะนำแบบเดียวกับพันธมิตร แต่ข้อความ/อีเมล/ลิงก์เป็นของตัวแทน"""
+    import html
+    from . import mailer, partners
+    if p["status"] == "active":
+        return "เป็นตัวแทนขายอยู่แล้ว"
+    code = p["code"] or partners._new_code(_get(p, "display_name") or p["name"] or "")
+    db.update_partner(p["id"], status="active", code=code, activated_at=db.now())
+    p = db.get_partner(p["id"])
+    partners._record(p["id"], f"อนุมัติเป็นตัวแทนขาย ({who}) รหัส {code}")
+    note = ""
+    if p["email"] and mailer.is_deliverable(p["email"]) and mailer.config():
+        text = (f"สวัสดีครับ คุณ{name_of(p)}\n\nยินดีต้อนรับสู่ทีมตัวแทนขายเจอ.AI ครับ\n\n"
+                f"• แดชบอร์ดตัวแทนของคุณ: {dash_url(p)}\n"
+                "• เริ่มจากเรียนอคาเดมีในแดชบอร์ด บทบังคับ (กติกา PDPA ค่าคอมมิชชันและภาษี) ต้องผ่านก่อน หน้า sale page ของคุณจึงจะเปิด\n"
+                "• ลิงก์นี้เป็นของคุณคนเดียว อย่าส่งต่อให้คนอื่น\n\n"
+                "กติกาสั้น ๆ: ไม่การันตีอันดับหรือผลลัพธ์กับลูกค้า · ใช้ข้อมูลลูกค้าเฉพาะเพื่อการขายนี้ตามที่ลูกค้ายินยอม\n\nทีมเจอ.AI")
+        try:
+            title = "ยินดีต้อนรับสู่ทีมตัวแทนขายเจอ.AI"
+            mailer.send(p["email"], title, mailer.wrap_html(title, "<p>" + html.escape(text).replace("\n", "<br>") + "</p>"), text=text)
+            note = f" · ส่งอีเมลต้อนรับถึง {p['email']}"
+        except Exception as e:
+            note = f" · ส่งอีเมลต้อนรับไม่สำเร็จ ({type(e).__name__})"
+    return f"รับ {name_of(p)} เป็นตัวแทนขายแล้ว รหัส {code}{note}"
 
 
 def set_team_lead(pid: int, on_: bool, who: str) -> str:

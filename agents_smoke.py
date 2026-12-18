@@ -94,7 +94,14 @@ assert "ได้รับใบสมัครแล้ว" in r.text
 A1 = db.find_partner(email="a@agents.test")
 assert A1["kind"] == "agent" and A1["team_lead_id"] == L["id"] and A1["status"] == "applied" and A1["industries"] == "hotel,food"
 assert any(d["kind"] == "partner_apply" and "ตัวแทนขาย" in d["title"] for d in db.list_decisions("proposed", 50))
-PT.activate(A1, "owner")
+assert any("สมัครเป็นตัวแทนขาย" in a for a in ALERTS) and not any("Agent Anan สมัครเป็นพันธมิตร" in a for a in ALERTS)   # แจ้งเตือนเป็นตัวแทน
+# อนุมัติผ่านหน้าการตัดสินใจ (ทางที่เจ้าของกดจากแจ้งเตือน) → ยังเป็นตัวแทน ข้อความเป็นของตัวแทน ไม่ใช่พันธมิตร
+dd = next(d for d in db.list_decisions("proposed", 50) if d["kind"] == "partner_apply" and json.loads(d["payload_json"])["partner_id"] == A1["id"])
+assert "แดชบอร์ดตัวแทน" in dd["proposal"] and "ออกรหัสแนะนำ ส่งอีเมลต้อนรับ" not in dd["proposal"]
+msg = P.execute_decision(dd, "owner")                                     # ทางเดียวกับปุ่มอนุมัติในหน้าการตัดสินใจ
+A1 = db.get_partner(A1["id"])
+assert A1["kind"] == "agent" and A1["status"] == "active" and "เป็นตัวแทนขายแล้ว" in msg and "พันธมิตร" not in msg, msg
+assert "Agent Anan" in owner.get("/admin/sales-agents").text and "Agent Anan" not in owner.get("/admin/partners").text
 err, _ = AG.apply("Agent Bee", "b@agents.test", "0833333333")
 B = db.find_partner(email="b@agents.test"); PT.activate(B, "owner")
 A1, B, L = db.get_partner(A1["id"]), db.get_partner(B["id"]), db.get_partner(L["id"])

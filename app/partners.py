@@ -213,7 +213,7 @@ def send_invite(d, who: str) -> str:
 
 # ---------- สมัคร / อนุมัติ ----------
 def apply(name: str, company: str, email: str, phone: str, website: str, clients: str, payout: str = "", src: str = "",
-          lang: str | None = None) -> tuple[str, int | None]:
+          lang: str | None = None, alert: bool = True) -> tuple[str, int | None]:
     """lang = ภาษาของหน้าที่สมัคร (อีเมลต้อนรับ/แจ้งพันธมิตรใช้ภาษานี้) · None = ไม่เปลี่ยน (ผู้ดูแลเพิ่มเอง)"""
     from . import leads
     email = (email or "").strip().lower()
@@ -243,13 +243,17 @@ def apply(name: str, company: str, email: str, phone: str, website: str, clients
                           f"{p['name']} · {p['company'] or '-'} · {p['email']} · {p['phone'] or '-'}\nเว็บ: {p['website'] or '-'}\nลูกค้าที่ดูแล: {p['clients'] or '-'}\n"
                           f"อนุมัติ = ออกรหัสแนะนำ ส่งอีเมลต้อนรับพร้อมลิงก์และแดชบอร์ด · ค่าแนะนำ {pct():g}% {months()} เดือนแรก",
                           {"partner_id": pid})
-    pipeline.alert_admins(f"🤝 {p['company'] or p['name']} สมัครเป็นพันธมิตร — อนุมัติที่หน้าการตัดสินใจ", "/admin/partners", "lead",
-                          subject=f"🤝 ผู้สมัครพันธมิตรใหม่: {p['company'] or p['name']}")
+    if alert:                                          # ตัวแทนขาย (agents.apply) แจ้งเองด้วยข้อความของตัวแทน
+        pipeline.alert_admins(f"🤝 {p['company'] or p['name']} สมัครเป็นพันธมิตร — อนุมัติที่หน้าการตัดสินใจ", "/admin/partners", "lead",
+                              subject=f"🤝 ผู้สมัครพันธมิตรใหม่: {p['company'] or p['name']}")
     return "", did
 
 
 def activate(p, who: str = "admin") -> str:
     from . import mailer
+    if (p["kind"] if "kind" in p.keys() else "") == "agent":          # ตัวแทนขาย: ข้อความ อีเมล และลิงก์ของตัวแทน ไม่ใช่ของพันธมิตร
+        from . import agents
+        return agents.activate(p, who)
     if p["status"] == "active":
         return "เป็นพันธมิตรอยู่แล้ว"
     code = p["code"] or _new_code(p["company"] or p["domain"] or p["name"] or "")
