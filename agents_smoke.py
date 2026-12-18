@@ -220,6 +220,8 @@ assert r.status_code == 303 and "84" in __import__("urllib.parse").parse.unquote
 best = AG.exam_best(L["id"])
 assert best["passed"] and best["score"] == 84 and AG.course_view(L["id"])["certified"]
 cert = U.get(f"/agent/{L['token']}/certificate")
+assert "/static/agent-certificate.jpg" in cert.text and 'class="f sc sc-th">84<' in cert.text and AG.name_of(db.get_partner(L["id"])) in cert.text   # เทมเพลตจริง + คะแนนในช่อง
+assert U.get("/static/agent-certificate.jpg").status_code == 200
 assert cert.status_code == 200 and "ใบรับรองตัวแทนที่ผ่านการฝึก" in cert.text and f"JAI-" in cert.text and "84/100" in cert.text and "ไม่ใช่การรับรองผลการขาย" in cert.text
 # คะแนนสูงแต่พลาดข้อห้ามร้ายแรง = ตก (ตรวจตายตัว ไม่พึ่ง AI) · สอบซ้ำได้ · ใบรับรองยังอยู่จากครั้งที่ผ่าน
 AG.exam_start(db.get_partner(L["id"]))
