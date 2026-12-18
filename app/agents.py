@@ -400,20 +400,35 @@ def save_photo(p, data: bytes) -> str:
     url = f"/static/gen/agents/{name}"
     db.update_partner(p["id"], photo_pending=url, photo_orig=url, photo_ai=None,
                       photo_ai_status="queued" if photo_ai_on() else None)
-    return "อัปโหลดแล้ว · รูปรอผู้ดูแลอนุมัติก่อนขึ้นหน้า" + (" · AI กำลังแต่งรูปใส่สูทให้ (หน้าเดิม) รอสักครู่แล้วรีเฟรช" if photo_ai_on() else "")
+    return "อัปโหลดแล้ว · รูปรอผู้ดูแลอนุมัติก่อนขึ้นหน้า" + (" · AI กำลังแต่งชุดยูนิฟอร์ม เจอ.AI ให้ (หน้าเดิม) รอสักครู่แล้วรีเฟรช" if photo_ai_on() else "")
 
 
 # ---------- AI แต่งรูปตัวแทนใส่สูท (Gemini · หน้าเดิม) ----------
 # เจ้าของตัดสิน (9 ธ.ค. 2026): ใช้ Gemini แต่งรูป · หน้าตาคงเดิม แต่งแค่ชุด ทรงผมให้เรียบร้อย แสง พื้นหลัง
 # ตัวแทนเลือกเองว่าจะใช้รูป AI หรือรูปเดิม → แล้วรอผู้ดูแลอนุมัติเหมือนเดิม · ไม่มีคีย์ Gemini = ไม่มีปุ่มนี้
+# ยูนิฟอร์ม เจอ.AI (เจ้าของกำหนด 18 ธ.ค. 2026): สูทสีครีม เสื้อเชิ้ตดำ พื้นหลังส้มแบรนด์ · ส่งรูปอ้างอิงชุด (static/agent-uniform.jpg) ไปด้วย
 PHOTO_PROMPT = (
-    "Edit this photo of a real person into a professional business portrait. "
+    "The FIRST image is a photo of a real person. Edit it into a professional brand portrait wearing the company uniform. "
     "Keep the person's identity exactly the same: do not change the face, facial features, face shape, eyes, nose, mouth, "
     "skin tone, age, ethnicity, body shape, glasses or facial hair. Do not beautify, slim or retouch the face. "
-    "Change only: clothing to a well-fitted dark navy or charcoal business suit with a plain white shirt; tidy the existing hairstyle; "
-    "soft flattering studio lighting; a plain dark charcoal studio background with a subtle warm glow. "
-    "Framing: head and upper body, centered, facing the camera, portrait orientation 4:5. Photorealistic. No text, no logos, no watermark."
+    "Change only: clothing to the uniform — a well-fitted light cream / off-white single-breasted blazer worn open over a plain black "
+    "button-up shirt (top button closed, no tie), dark trousers; hands loosely clasped in front at waist level; tidy the existing hairstyle; "
+    "soft even studio lighting; a completely plain, flat, bright orange-red studio background (#FF4A1C) with no gradient, props or shadows on it. "
+    "Framing: head to just below the waist, centered, facing the camera, portrait orientation 4:5, with some empty background above the head. "
+    "Photorealistic, natural skin texture. No text, no logos, no watermark. "
+    "If a SECOND image is given, it is ONLY a reference for the uniform, pose and background colour: copy the clothing and background from it, "
+    "but never copy or blend that person's face or body into the result."
 )
+
+
+def uniform_ref() -> bytes | None:
+    """รูปอ้างอิงยูนิฟอร์มที่ส่งให้ Gemini ดูพร้อมรูปตัวแทน (ไม่มีไฟล์ = ส่งแค่คำบรรยาย)"""
+    from pathlib import Path
+    f = Path(__file__).resolve().parent / "static" / "agent-uniform.jpg"
+    try:
+        return f.read_bytes() or None
+    except OSError:
+        return None
 def photo_model() -> str:
     import os
     return os.getenv("GEO_AGENT_PHOTO_MODEL", "gemini-2.5-flash-image")
@@ -443,9 +458,13 @@ def _gemini_photo(data: bytes, mime: str) -> bytes:
     key, base = av._key("gemini"), av.BASES["gemini"]
     if not key:
         raise RuntimeError("ยังไม่ได้ใส่คีย์ Gemini")
-    body = {"contents": [{"role": "user", "parts": [{"text": PHOTO_PROMPT},
-                                                     {"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}}]}],
-            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}}
+    parts = [{"text": PHOTO_PROMPT},
+             {"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}}]
+    ref = uniform_ref()
+    if ref:
+        parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(ref).decode()}})
+    body = {"contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": {"aspectRatio": "4:5"}}}
     req = urllib.request.Request(f"{base}/v1beta/models/{photo_model()}:generateContent",
                                  data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": key})
     try:
@@ -496,7 +515,7 @@ def run_photo_ai(pid: int) -> str:
     name = f"{secrets.token_hex(10)}.{oext}"
     (src.parent / name).write_bytes(out)
     db.update_partner(pid, photo_ai=f"/static/gen/agents/{name}", photo_ai_status="ready")
-    return "AI แต่งรูปเสร็จแล้ว · เลือกได้ว่าจะใช้รูปไหน"
+    return "AI แต่งชุดยูนิฟอร์มเสร็จแล้ว · เลือกได้ว่าจะใช้รูปไหนขึ้นหน้า sale page"
 
 
 def choose_photo(p, which: str) -> str:

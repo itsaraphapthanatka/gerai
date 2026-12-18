@@ -65,13 +65,17 @@ assert A.quiz_of(by()[7])[2]["q"] == "คำถามของผู้ดูแ
 set_quiz(7, good[7])
 # ไฟล์ฉบับใหม่ชื่อ epNN-closing.mp4 ในโฟลเดอร์สื่อ = บทนั้นใช้เองและไม่ต้องบอกช่วงที่เปลี่ยน (ไม่ต้องแก้ในหลังบ้าน)
 cv = A.MEDIA_DIRS[0] / "ep03-closing.mp4"; cv.parent.mkdir(parents=True, exist_ok=True); had = cv.exists()
+before = by()[3]["video_url"]                      # ใน repo อาจมี app/academy_media/ep03-closing.mp4 จริงอยู่แล้ว
 try:
-    cv.write_bytes(b"\0" * 16)
+    if not had: cv.write_bytes(b"\0" * 16)
     assert by()[3]["video_url"] == "file:ep03-closing.mp4" and by()[3]["clips"] == [] and by(True)[3]["video_url"] == "file:ep03.mp4"
     assert A.video_file(by()[3]) == cv and 3 not in [l["module"] for l in A.lessons(p=None, closing=True) if "clips" in l.keys() and l["clips"]]
 finally:
     if not had: cv.unlink()
-assert by()[3]["clips"] and by()[3]["video_url"] == "file:ep03.mp4"
+assert by()[3]["video_url"] == before and (bool(by()[3]["clips"]) == (before == "file:ep03.mp4"))
+# ครบ 8 ตอนใน repo แล้ว → ไม่มีบทไหนต้องบอกช่วงที่เปลี่ยน (เคสในรายการความพร้อมหาย)
+if all((A.MEDIA_DIRS[1] / f"ep{n:02d}-closing.mp4").exists() for n in (3, 6, 7, 10, 11, 12, 13, 14)):
+    assert not [l for l in A.lessons(p=None, closing=True) if "clips" in l.keys() and l["clips"]]
 print("closing edition: 14 lessons consistent · same answers count · flag off = original · admin edits and new videos win OK")
 
 # ---------- หน้าบทเรียน ----------
@@ -84,10 +88,14 @@ U.post(f"/agent/login/{t}", data={"csrf_token": csrf(U.get(f"/agent/login/{t}").
 B = f"/agent/{p['token']}"
 url = f"{B}/lesson/{on[7]['id']}"
 h = U.get(url).text
-assert 'id="changed"' in h and 'data-at="0:50"' in h and "ตั้งราคา ลดราคา หรือแก้สัญญาเองไม่ได้" in h
+if (A.MEDIA_DIRS[1] / "ep07-closing.mp4").exists():      # มีวิดีโอฉบับใหม่ใน repo → เล่นไฟล์ใหม่ ไม่มีกล่องช่วงที่เปลี่ยน
+    assert 'id="changed"' not in h and f"/video/{on[7]['id']}" in h and 'data-at="0:50"' not in h
+    assert A.video_file(A.lesson(on[7]["id"])) == A.MEDIA_DIRS[1] / "ep07-closing.mp4"
+else:
+    assert 'id="changed"' in h and 'data-at="0:50"' in h and "ตั้งราคา ลดราคา หรือแก้สัญญาเองไม่ได้" in h
 d = {"csrf_token": csrf(h), **{f"q{i}": q["answer"] for i, q in enumerate(A.quiz_of(on[7]))}}
 assert "ผ่านแล้ว ถูก 4/4" in U.post(url, data=d).text and A.gate_passed(p["id"])
-assert "ผลผ่านเดิมของคุณยังใช้ได้" in U.get(url).text and 'id="changed"' not in U.get(f"{B}/lesson/{on[1]['id']}").text
+assert ("ผลผ่านเดิมของคุณยังใช้ได้" in U.get(url).text) == (not (A.MEDIA_DIRS[1] / "ep07-closing.mp4").exists()) and 'id="changed"' not in U.get(f"{B}/lesson/{on[1]['id']}").text
 assert "ขอนัด ส่งข้อเสนอ" in U.get(B + "/academy").text
 a = own.get(f"/admin/academy?edit={on[13]['id']}").text
 assert "3, 6, 7, 10, 11, 12, 13, 14" in a and "ขอนัด ส่งต่อทีม" in a and "ขอนัด ส่งข้อเสนอ" not in a                         # ฟอร์มแก้ = ข้อมูลดิบ ไม่บันทึกฉบับแปลงทับ

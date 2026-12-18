@@ -421,6 +421,8 @@ assert "ให้ AI แต่ง" not in ac.get(f"/agent/{A1['token']}").text
 seen = []
 AG.HOOKS["photo"] = lambda data, mime: (seen.append((len(data), mime)), b"\x89PNG\r\n\x1a\n" + b"AI" * 50)[1]
 assert "do not change the face" in AG.PHOTO_PROMPT and "Do not beautify" in AG.PHOTO_PROMPT
+assert "cream" in AG.PHOTO_PROMPT and "black" in AG.PHOTO_PROMPT and "orange" in AG.PHOTO_PROMPT      # ยูนิฟอร์ม เจอ.AI
+assert (AG.uniform_ref() or b"").startswith(b"\xff\xd8\xff") and len(AG.uniform_ref()) < 200_000         # รูปอ้างอิงชุดมีจริง ไฟล์เล็ก
 dh = ac.get(f"/agent/{A1['token']}").text
 r = ac.post(f"/agent/{A1['token']}/profile", data={"csrf_token": csrf_of(dh)},
             files={"photo": ("me.jpg", b"\xff\xd8\xff" + b"1" * 200, "image/jpeg")}, follow_redirects=False)
@@ -428,7 +430,7 @@ a1 = db.get_partner(A1["id"])
 assert r.status_code == 303 and seen and seen[-1][1] == "image/jpeg"                          # แต่งหลังอัปโหลดอัตโนมัติ
 assert a1["photo_ai_status"] == "ready" and a1["photo_ai"] and a1["photo_pending"] == a1["photo_orig"] != a1["photo_ai"]
 dh = ac.get(f"/agent/{A1['token']}").text
-assert a1["photo_ai"] in dh and "AI แต่งชุดให้" in dh and "ให้ AI แต่งใหม่" in dh
+assert a1["photo_ai"] in dh and "ยูนิฟอร์ม เจอ.AI (หน้าเดิม)" in dh and "ให้ AI แต่งใหม่" in dh and "ใช้รูปนี้ขึ้นหน้า" in dh
 ac.post(f"/agent/{A1['token']}/photo-choose", data={"which": "ai", "csrf_token": csrf_of(dh)})
 assert db.get_partner(A1["id"])["photo_pending"] == a1["photo_ai"]
 assert "เทียบหน้ากับต้นฉบับ" in owner.get("/admin/sales-agents").text
