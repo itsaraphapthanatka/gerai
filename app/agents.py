@@ -421,23 +421,39 @@ PHOTO_PROMPT = (
     "If a SECOND image is given, it is ONLY a reference for the uniform and the pose: copy the clothing and hand position from it, "
     "ignore its background colour, and never copy or blend that person's face or body into the result."
 )
-CHROMA_LO, CHROMA_HI = 40, 110      # ความเขียว (G − max(R,B)) ต่ำกว่า = ทึบ · สูงกว่า = โปร่ง · ระหว่าง = ขอบนุ่ม
+CHROMA_MIN_GREEN = 15     # ขอบภาพต้องเขียวกว่าแดง/น้ำเงิน (G − max(R,B)) อย่างน้อยเท่านี้ ไม่งั้นไม่ตัด (Gemini มักให้เขียวหม่น ไม่ใช่ #00FF00)
+CHROMA_CAND = 4           # พิกเซลที่ "อาจเป็นพื้น" = เขียวกว่าแดง/น้ำเงินตั้งแต่เท่านี้ · ผิวคน สูทครีม เชิ้ตดำ ผมดำ ไม่ผ่านเกณฑ์นี้
+CHROMA_MASK_W = 640       # หาพื้นหลังที่ความกว้างนี้แล้วขยายกลับ (เร็วและขอบนุ่ม)
 
 
 def cutout(data: bytes) -> bytes | None:
-    """ตัดพื้นหลังเขียวโครมาออก → PNG โปร่งแสง (RGBA) · คืน None ถ้ามุมภาพไม่ใช่สีเขียว (โมเดลไม่ทำตาม) ให้ใช้รูปเดิม"""
+    """ตัดพื้นหลังเขียวออก → PNG โปร่งแสง (RGBA): พื้นหลัง = พิกเซลเขียวที่ต่อเนื่องกันจากขอบภาพเข้ามา
+    (ไล่เฉด/ขอบมืดได้ แต่ต้องยังเขียวกว่าแดงและน้ำเงิน) · คืน None ถ้าขอบไม่เขียวหรือพื้นที่ที่ตัดผิดปกติ ให้ใช้รูปตามที่ได้"""
     import io
-    from PIL import Image, ImageChops, ImageFilter
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
     im = Image.open(io.BytesIO(data)).convert("RGB")
-    r, g, b = im.split()
-    green = ImageChops.subtract(g, ImageChops.lighter(r, b))          # 0..255 ยิ่งมากยิ่งเขียวล้วน
-    w, h = im.size
-    corners = [green.getpixel((x, y)) for x in (3, w - 4) for y in (3, h // 2)]
-    if min(corners) < CHROMA_HI:
+    W, H = im.size
+    s = min(1.0, CHROMA_MASK_W / W)
+    small = im.resize((max(1, round(W * s)), max(1, round(H * s))), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.6))
+    w, h = small.size
+    r, g, b = small.split()
+    green = ImageChops.subtract(g, ImageChops.lighter(r, b))           # 0..255 = เขียวกว่าช่องอื่นเท่าไร (ติดลบ = 0)
+    seeds = [(x, 2) for x in range(2, w - 2, max(1, w // 10))] \
+          + [(x, y) for y in range(2, h - 2, max(1, h // 10)) for x in (2, w - 3)] + [(2, h - 3), (w - 3, h - 3)]
+    greens = sorted(green.getpixel(p) for p in seeds)
+    if greens[len(greens) // 2] < CHROMA_MIN_GREEN:
         return None
-    lo, hi = CHROMA_LO, CHROMA_HI
-    alpha = green.point(lambda v: 255 if v <= lo else 0 if v >= hi else int(255 * (hi - v) / (hi - lo)))
-    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))   # กินขอบเขียวบาง ๆ แล้วทำขอบนุ่ม
+    cand = green.point(lambda v: 255 if v >= CHROMA_CAND else 0)      # 255 = อาจเป็นพื้น
+    for p in seeds:
+        if cand.getpixel(p) == 255:                                    # เทเฉพาะจุดที่เป็นพื้น และยังไม่ถูกเท (128)
+            ImageDraw.floodfill(cand, p, 128)
+    mask = cand.point(lambda v: 255 if v == 128 else 0)                # 255 = พื้นหลังที่ต่อถึงขอบ
+    share = sum(mask.histogram()[255:]) / (w * h)
+    if not 0.15 <= share <= 0.9:
+        return None
+    alpha = ImageChops.invert(mask).filter(ImageFilter.MinFilter(3))   # กินขอบเขียวบาง ๆ
+    alpha = alpha.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.8))
+    r, g, b = im.split()
     g2 = ImageChops.darker(g, ImageChops.lighter(r, b))                # ล้างสีเขียวที่สะท้อนตามขอบ (despill)
     out = Image.merge("RGBA", (r, g2, b, alpha))
     buf = io.BytesIO()
