@@ -3,6 +3,7 @@
 {# บทเรียนอคาเดมี่ (flag sales_agents) — วิดีโอจากไฟล์ของเรา (/agent/<token>/video/<id>) หรือ YouTube(nocookie)/Vimeo
    แบบทดสอบ ก–ง ต้องถูกทุกข้อ · ตอบผิด = บอกข้อที่ผิด (ไม่เฉลย) · ผ่านแล้ว = ดูเฉลยและคำอธิบายทุกข้อ #}
 {% set nav_dark = True %}
+{% set nav_app = True %}{# หน้าหลังล็อกอินตัวแทน: ไม่มีเมนูการตลาด เหลือโลโก้ + ภาษา #}
 {% set base = "/agent/" ~ p.token %}
 {% set letters = ["ก", "ข", "ค", "ง", "จ", "ฉ"] %}
 {% block title %}ตอนที่ {{ l.module }} · {{ l.title }} · อคาเดมี่เจอ.AI{% endblock %}

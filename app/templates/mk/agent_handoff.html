@@ -1,6 +1,7 @@
 {% extends "mk/base.html" %}
 {# ขั้น ⑧ — ใบส่งต่อทีมส่งมอบ: กรอกหลังยืนยันยอด · ทีมรับงานแล้ว = อ่านอย่างเดียว #}
 {% set nav_dark = True %}
+{% set nav_app = True %}{# หน้าหลังล็อกอินตัวแทน: ไม่มีเมนูการตลาด เหลือโลโก้ + ภาษา #}
 {% set base = "/agent/" ~ p.token %}
 {% set ro = v.step in ('received', 'done') %}
 {% block title %}ใบส่งต่อ · {{ lead.domain }}{% endblock %}

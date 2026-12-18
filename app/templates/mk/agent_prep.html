@@ -1,6 +1,7 @@
 {% extends "mk/base.html" %}
 {# ขั้น ② — ใบเตรียมคุย: อ่าน 10 นาทีก่อนนัด · ข้อมูลจากผลตรวจและผลถาม AI ที่มีอยู่ ไม่เรียก AI ใหม่ #}
 {% set nav_dark = True %}
+{% set nav_app = True %}{# หน้าหลังล็อกอินตัวแทน: ไม่มีเมนูการตลาด เหลือโลโก้ + ภาษา #}
 {% set base = "/agent/" ~ p.token %}
 {% block title %}ใบเตรียมคุย · {{ lead.domain }}{% endblock %}
 {% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}<style>

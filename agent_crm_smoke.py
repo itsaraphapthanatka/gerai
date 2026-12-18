@@ -180,3 +180,16 @@ assert r.status_code == 303 and r.headers["location"] == bb
 assert f'href="{bb}/meet"' not in UB.get(bb).text                                                             # เมนูไม่มีนัดคุย
 F.set_enabled("agent_closing", True)
 print("meet page: referral-mode agents go back to today OK")
+
+# ---------- หน้าหลังล็อกอินตัวแทน: ไม่มีเมนูการตลาดทั้งด้านบนและท้ายหน้า (เหลือโลโก้ + ภาษา + ข้อความไม่การันตี) ----------
+def chrome(html):
+    return re.search(r'<nav class="mk-nav.*?</nav>', html, re.S).group(0) + re.search(r'<footer class="mk-foot.*?</footer>', html, re.S).group(0)
+for path in ("", "/deals", f"/lesson/{req['id']}"):
+    r = U.get(base + path); assert r.status_code == 200, path
+    ch = chrome(r.text)
+    for href in ('href="/partners"', 'href="/login"', 'href="/audit"', 'href="/how-it-works"'):
+        assert href not in ch, (path, href)
+    assert "เปลี่ยนภาษา" in ch and "ไม่การันตีอันดับ" in ch
+pub = chrome(TestClient(app).get("/agent/login").text)
+assert pub.count('href="/partners"') == 2 and pub.count('href="/login"') == 2                                 # หน้าสาธารณะ (หน้าเข้าสู่ระบบตัวแทน) ยังครบทั้งบนและล่าง
+print("agent pages: no marketing links in top bar or footer · public pages unchanged OK")
