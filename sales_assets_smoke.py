@@ -22,6 +22,7 @@ import app.pipeline as P
 import app.sales_assets as SA
 import app.execs as X
 from app.main import app
+from agent_dash_pages import dash_all
 
 db.init_db()
 P.alert_admins = lambda *a, **kw: None
@@ -83,7 +84,7 @@ assert U.get(f"/agent/{A1['token']}/quote/{q['id']}/plan").status_code == 404
 F.set_enabled("agent_closing", True)
 
 # ---------- แผน 12 เดือน ----------
-dash = U.get(f"/agent/{A1['token']}").text
+dash = dash_all(U, A1['token'])
 assert "สร้างแผน 12 เดือน" in dash and f"/quote/{q['id']}/plan" in dash
 pg = U.get(f"/agent/{A1['token']}/quote/{q['id']}/plan").text
 assert "ยังไม่มีแผน" in pg and "สร้างร่างแผน 12 เดือน" in pg
@@ -122,7 +123,7 @@ assert "ยืนยันแผนแล้ว" in r.text
 plan = SA.get_plan(db.get_quote(q["id"]))
 assert plan["status"] == "confirmed" and plan["questions"][-1] == "คอนโดเลี้ยงสัตว์ได้ อ่อนนุช"
 assert plan["months"][3]["do"] == "ทำบทความเปรียบเทียบโครงการใกล้ BTS อ่อนนุช" and plan["months"][3]["title"] == "ขยายคำถามที่ยังไม่ถูกแนะนำ"
-assert "แผน 12 เดือน ✓" in U.get(f"/agent/{A1['token']}").text
+assert "แผน 12 เดือน ✓" in dash_all(U, A1['token'])
 qp = cust.get(f"/q/{q['token']}").text
 assert "แผนงาน 12 เดือน" in qp and "คอนโดเลี้ยงสัตว์ได้ อ่อนนุช" in qp and "ทำบทความเปรียบเทียบโครงการใกล้ BTS อ่อนนุช" in qp
 assert "ไม่ใช่การรับประกันอันดับ การถูกแนะนำ หรือจำนวนลูกค้า" in qp
@@ -187,7 +188,7 @@ pub = TestClient(app).get(f"/case/{c['id']}").text
 assert "AI แนะนำ JKP Property ในคำถามไหนบ้าง" in pub and Q3 in pub and "ยังไม่แนะนำ" in pub and "2026-12-10" in pub
 assert CLAIM not in pub                                                                            # ยังไม่ยืนยันหลักฐาน
 assert "ไม่ใช่การรับประกันผลสำหรับธุรกิจอื่น" in pub
-dash = U.get(f"/agent/{A1['token']}").text
+dash = dash_all(U, A1['token'])
 assert "หลักฐานจากลูกค้าจริง" in dash and f"/case/{c['id']}" in dash and "ตอนเริ่ม 0/3 → ล่าสุด 2/3" in dash
 owner.post("/admin/sales-agents/case-save", data={"csrf_token": tok, "case_id": c["id"], "consent": "1", "consent_note": c["consent_note"],
                                                   "claim": CLAIM, "claim_ok": "1", "on_quote": "1"})
@@ -199,7 +200,7 @@ assert "JKP Property" not in TestClient(app).get(f"/q/{q['token']}?lang=en").tex
 # ถอนความยินยอม = หายจากทุกที่ทันที
 owner.post("/admin/sales-agents/case-save", data={"csrf_token": tok, "case_id": c["id"], "consent_note": "", "claim": CLAIM, "on_quote": "1"})
 assert TestClient(app).get(f"/case/{c['id']}").status_code == 404 and "JKP Property" not in cust.get(f"/q/{q['token']}").text
-assert "หลักฐานจากลูกค้าจริง" not in U.get(f"/agent/{A1['token']}").text
+assert "หลักฐานจากลูกค้าจริง" not in dash_all(U, A1['token'])
 owner.post("/admin/sales-agents/case-del", data={"csrf_token": tok, "case_id": c["id"]})
 assert not SA.list_cases()
 # flag ปิด = ไม่มีหน้าการ์ด

@@ -5,7 +5,9 @@
 ทุกหน้า noindex (หน้าซ้ำกันหลายหน้า ไม่แย่งอันดับเว็บหลัก · หน้าของตัวแทนเป็นลิงก์ลับ)"""
 from __future__ import annotations
 
+import datetime as dt
 import json
+import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
@@ -37,6 +39,8 @@ def _render(request: Request, name: str, ctx: dict, status: int = 200):
 
 def _go(url: str, notice: str = "") -> RedirectResponse:
     path, _, frag = url.partition("#")                  # ข้อความต้องอยู่ก่อน #ส่วนของหน้า ไม่งั้นเซิร์ฟเวอร์ไม่เห็น
+    if frag and re.fullmatch(r"/agent/[^/?#]+", path):
+        path += A.dash_sub(frag)                        # ส่วนในหน้าเดียวเดิม → หน้าใหม่ของเมนู CRM
     if notice:
         path += ("&" if "?" in path else "?") + "notice=" + quote(notice)
     return RedirectResponse(path + ("#" + frag if frag else ""), status_code=303)
@@ -267,11 +271,159 @@ def agent_pool_claim(request: Request, token: str, lead_id: int):
     return _go(f"/agent/{token}#lead{lead_id}" if msg.startswith("รับ ") else f"/agent/{token}#pool", msg)
 
 
-@router.get("/agent/{token}")
-def agent_home(request: Request, token: str, notice: str = ""):
+# ---------- เมนู CRM: วันนี้ · หาลูกค้า · ดีลของฉัน · นัดคุย · รายได้ · หน้าขายของฉัน · อคาเดมี่ · ตั้งค่า ----------
+BOARD = [("new", "ใหม่", "ทักครั้งแรก · AI ช่วยร่างข้อความ"), ("contacted", "ติดต่อแล้ว", "จดโน้ต · ชวนนัดคุย"),
+         ("meeting", "นัดคุย", "เปิดใบเตรียมคุยก่อนถึงเวลา"), ("met", "คุยแล้ว", "บันทึกหลังคุย แล้วส่งข้อเสนอภายใน 24 ชม."),
+         ("quote", "เสนอราคา", "ใบเสนอราคา + แผน 12 เดือน · ระบบเลื่อนให้เอง"),
+         ("waiting", "รอลูกค้าตอบ", "ติดตามวันที่ 1-3-7-14 · ระบบเลื่อนให้เอง"), ("won", "ปิดได้ ✓", "ส่งต่องานให้ทีม · ค่าคอม")]
+SIDE = [("nurture", "รอจังหวะ"), ("lost", "ไม่ได้ดีล")]
+COL_OF = {"draft": "quote", "pending": "quote", "sent": "waiting", "viewed": "waiting", "accepted": "waiting", "claimed": "waiting", "paid": "won"}
+
+
+def _hint(l) -> tuple[str, bool]:
+    """บรรทัดเล็กบนการ์ดดีล + ร้อน (ต้องทำวันนี้) ไหม"""
+    m, today = l.get("meet"), dt.date.today().isoformat()
+    if l.get("follow"):
+        return ("ถึงรอบตัดสินใจ" if l["follow"]["step"] == "decide" else f"ถึงรอบติดตามวันที่ {l['follow']['step']}"), True
+    if m and m["status"] == "confirmed":
+        return f"นัด {m['when']}", (m.get("start") or "")[:10] == today
+    if m and m["status"] == "offered":
+        return "รอลูกค้าเลือกเวลานัด", False
+    if l["stage"] == "nurture" and l.get("follow_at"):
+        return f"กลับมาคุย {l['follow_at'][:10]}", l["follow_at"][:10] <= today
+    if l.get("quote") and l["stage"] in COL_OF:
+        return f"{l['stage_label']} · {l['quote']['first']:,.0f} บาท" if l["quote"].get("first") else l["stage_label"], False
+    return "", l["stage"] == "new"
+
+
+def _board(rows) -> dict:
+    cols = {k: [] for k, _, _ in BOARD} | {k: [] for k, _ in SIDE}
+    for l in rows:
+        col = COL_OF.get(l["stage"], l["stage"])
+        if col not in cols:
+            col = "contacted" if col in ("quote_req", "quote") else "new"
+        hint, hot = _hint(l)
+        cols[col].append({"id": l["id"], "domain": l["domain"] or f"ลีด #{l['id']}", "hint": hint, "hot": hot})
+    return {"cols": [{"key": k, "label": lb, "help": h, "cards": cols[k], "auto": k in ("quote", "waiting", "won")} for k, lb, h in BOARD],
+            "side": [{"key": k, "label": lb, "cards": cols[k]} for k, lb in SIDE],
+            "open": sum(len(cols[k]) for k, _, _ in BOARD if k != "won")}
+
+
+def _today(p, ctx) -> dict:
+    """หน้าแรกของตัวแทน: ขั้นต่อไปสำหรับมือใหม่ + งานที่ต้องทำวันนี้ (เรียงเรื่องด่วนก่อน)"""
+    base, rows, today = f"/agent/{p['token']}", ctx["leads"], dt.date.today().isoformat()
+    steps = [("ยอมรับสัญญาตัวแทน", ctx["contract_ok"], f"{base}#contract")] if ctx["contract"]["required"] else []
+    steps += [("ผ่านบทบังคับในอคาเดมี่", ctx["gate"] or bool(A._get(p, "gate_waived")), f"{base}/academy"),
+             ("ตั้งหน้าขายของคุณ (รูป ข้อความแนะนำตัว กลุ่มธุรกิจ)", bool(p["slug"]) and bool(A._get(p, "bio") or A._get(p, "bio_pending")), f"{base}/page"),
+             ("กรอกข้อมูลรับเงิน", ctx["payout"]["set"], f"{base}/money#payout")]
+    if ctx["line"]["on"]:
+        steps.append(("ผูก LINE รับแจ้งเตือน", ctx["line"]["linked"], f"{base}/settings#notify"))
+    steps.append(("รับลีดแรกจากกอง หรือเพิ่มลีดที่หาเอง", bool(rows), f"{base}/find"))
+    nxt = next((s for s in steps if not s[1]), None)
+    tasks, mine = [], {m["id"] for m in ctx["pool"]["mine"]}
+    for m in ctx["pool"]["mine"]:
+        tasks.append((0 if m["days_left"] <= 2 else 2, f"บันทึกว่าติดต่อ {m['domain']} แล้ว ภายใน {max(m['days_left'], 0)} วัน ไม่งั้นลีดคืนกอง", f"{base}/lead/{m['id']}", "เปิดดีล"))
+    for l in rows:
+        dom, mt = l["domain"] or f"ลีด #{l['id']}", l.get("meet")
+        if l.get("follow"):
+            tasks.append((0, f"ถึงรอบติดตาม {dom} (ข้อเสนอส่งไป {l['follow']['days']} วัน) ข้อความร่างไว้ให้แล้ว", f"{base}/lead/{l['id']}", "เปิดดีล"))
+        if mt and mt["status"] == "confirmed":
+            tasks.append((0 if (mt.get("start") or "")[:10] == today else 1, f"นัดคุย {dom} {mt['when']}", f"{base}/lead/{l['id']}/prep", "ใบเตรียมคุย"))
+        if l["stage"] == "met":
+            tasks.append((1, f"คุยกับ {dom} แล้ว ส่งข้อเสนอภายใน 24 ชม.", f"{base}/lead/{l['id']}", "ออกใบเสนอราคา"))
+        if l["stage"] == "nurture" and (l.get("follow_at") or "9")[:10] <= today:
+            tasks.append((1, f"ถึงวันกลับมาคุยกับ {dom}", f"{base}/lead/{l['id']}", "เปิดดีล"))
+        if l["stage"] == "new" and l["id"] not in mine:
+            tasks.append((2, f"ทัก {dom} ครั้งแรก", f"{base}/lead/{l['id']}" if ctx["closing"] else f"{base}/deals", "เปิดดีล"))
+    waiting = sum(1 for t in ctx["threads"] if t.get("waiting"))
+    if waiting:
+        tasks.append((0, f"มีแชตจากหน้าขายรอคุณตอบ {waiting} ราย", f"{base}/find#chats", "ตอบแชต"))
+    if ctx["approvals"]:
+        tasks.append((0, f"ใบเสนอราคาของลูกทีมรอคุณอนุมัติ {len(ctx['approvals'])} ใบ", "#approvals", "ตรวจ"))
+    tasks.sort(key=lambda t: t[0])
+    meets = sum(1 for l in rows if l.get("meet") and l["meet"]["status"] == "confirmed")
+    return {"steps": [{"label": a, "done": b, "href": c} for a, b, c in steps], "next": {"label": nxt[0], "href": nxt[2]} if nxt else None,
+            "n_done": sum(1 for s in steps if s[1]), "tasks": [{"urgent": u == 0, "text": t, "href": h, "btn": b} for u, t, h, b in tasks],
+            "open": sum(1 for l in rows if l["stage"] not in ("lost", "paid", "not_interested", "won")), "meets": meets,
+            "pool_left": max(ctx["pool"]["cap"] - ctx["pool"]["used"], 0) if ctx["pool"]["on"] else None}
+
+
+def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int | None = None):
     _need(request)
     p = _agent(request, token)
-    return _render(request, "mk/agent_dash.html", {**_dash_ctx(p), "tab": "home", "notice": notice})
+    ctx = {**_dash_ctx(p), "tab": tab, "notice": notice}
+    if tab == "today":
+        ctx["today"] = _today(p, ctx)
+    elif tab == "deals" and ctx["closing"]:
+        ctx["board"] = _board(ctx["leads"])
+    elif tab == "page":
+        ctx.update(qr=A.qr_data_uri(ctx["page_url"]) if ctx["page_url"] else "", assets=[A.asset_for(a, p) for a in A.assets()])
+    elif tab == "find":
+        ctx["channels"] = A.CHANNELS
+    elif tab == "meet":
+        ctx["meetings"] = sorted((l for l in ctx["leads"] if l.get("meet") and l["meet"]["status"] in ("offered", "confirmed") and not l["meet"]["past"]),
+                                 key=lambda l: l["meet"].get("start") or "9")
+    elif tab == "lead":
+        one = [l for l in ctx["leads"] if l["id"] == lead_id]
+        if not one:
+            _404()
+        ctx.update(leads=one, lead=one[0])
+    return _render(request, "mk/agent_dash.html", ctx)
+
+
+@router.get("/agent/{token}")
+def agent_home(request: Request, token: str, notice: str = ""):
+    return _show(request, token, "today", notice)
+
+
+@router.get("/agent/{token}/find")
+def agent_find(request: Request, token: str, notice: str = ""):
+    return _show(request, token, "find", notice)
+
+
+@router.get("/agent/{token}/deals")
+def agent_deals(request: Request, token: str, notice: str = ""):
+    return _show(request, token, "deals", notice)
+
+
+@router.get("/agent/{token}/meet")
+def agent_meetings(request: Request, token: str, notice: str = ""):
+    return _show(request, token, "meet", notice)
+
+
+@router.get("/agent/{token}/money")
+def agent_money(request: Request, token: str, notice: str = ""):
+    return _show(request, token, "money", notice)
+
+
+@router.get("/agent/{token}/page")
+def agent_salepage(request: Request, token: str, notice: str = ""):
+    return _show(request, token, "page", notice)
+
+
+@router.get("/agent/{token}/settings")
+def agent_settings(request: Request, token: str, notice: str = ""):
+    return _show(request, token, "settings", notice)
+
+
+@router.get("/agent/{token}/lead/{lead_id}")
+def agent_lead_page(request: Request, token: str, lead_id: int, notice: str = ""):
+    """หน้าดีลเดียวที่มีทุกอย่างครบ (สถานะ โน้ต นัด ใบเตรียมคุย ใบเสนอราคา ติดตาม ส่งต่องาน) — เปิดจากการ์ดบนกระดาน"""
+    _need(request)
+    p = _agent(request, token)
+    lead = db.get_lead(lead_id)
+    if not A.closing_for(p) or not lead or lead["partner_id"] != p["id"]:
+        return _go(f"/agent/{token}/deals", notice)        # ดีลของคนอื่น/ถูกโอนไปแล้ว → กลับกระดาน พร้อมข้อความแจ้งผล
+    return _show(request, token, "lead", notice, lead_id)
+
+
+@router.post("/agent/{token}/leads/new", dependencies=CSRF)
+def agent_add_lead(request: Request, token: str, site: str = Form(""), name: str = Form(""), contact: str = Form(""),
+                   note: str = Form(""), consent: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    lid, msg = A.add_own_lead(p, site, name, contact, note, bool(consent))
+    return _go(f"/agent/{token}#lead{lid}" if lid else f"/agent/{token}#addlead", msg)
 
 
 @router.post("/agent/{token}/profile", dependencies=CSRF)
@@ -658,7 +810,7 @@ def agent_slug(request: Request, token: str, slug: str = Form("")):
 def agent_academy(request: Request, token: str, notice: str = ""):
     _need(request)
     p = _agent(request, token)
-    return _render(request, "mk/agent_dash.html", {**_dash_ctx(p), "tab": "academy", "notice": notice})
+    return _show(request, token, "academy", notice)
 
 
 @router.get("/agent/{token}/lesson/{lid}")
@@ -766,13 +918,9 @@ def agent_certificate(request: Request, token: str):
 
 
 @router.get("/agent/{token}/tools")
-def agent_tools(request: Request, token: str, notice: str = ""):
-    _need(request)
-    p = _agent(request, token)
-    ctx = _dash_ctx(p)
-    url = ctx["page_url"] or ""
-    return _render(request, "mk/agent_dash.html", {**ctx, "tab": "tools", "notice": notice, "qr": A.qr_data_uri(url) if url else "",
-                                                   "assets": [A.asset_for(a, p) for a in A.assets()], "channels": A.CHANNELS})
+def agent_tools(request: Request, token: str):
+    """เมนูเดิม "เครื่องมือขาย" แยกไปอยู่ หาลูกค้า (AI ร่างข้อความ) · หน้าขายของฉัน (QR คลังสื่อ) · อคาเดมี่ (ฝึกขายกับ AI)"""
+    return RedirectResponse(f"/agent/{token}/find#draft", status_code=303)
 
 
 @router.post("/agent/{token}/draft", dependencies=CSRF)

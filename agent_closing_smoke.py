@@ -24,6 +24,7 @@ import app.catalog as C
 import app.quotes as Q
 import app.execs as X
 from app.main import app
+from agent_dash_pages import dash_all
 
 db.init_db()
 ALERTS, SENT = [], []
@@ -114,7 +115,7 @@ lt = db.add_lead("https://lek-c.co.th", "lek-c.co.th", source="audit"); PT.attri
 assert not AG.closing_on() and "quote" in AG.lead_statuses() and AG.contract()["version"] == 1
 assert AG.make_quote(A1, la, "year", ["th"])[0] is None
 U = login_as(A1)
-assert "ขอใบเสนอราคาจากทีม" in U.get(f"/agent/{A1['token']}").text
+assert "ขอใบเสนอราคาจากทีม" in dash_all(U, A1['token'])
 F.set_enabled("agent_closing", True)
 assert AG.closing_on() and "quote" not in AG.lead_statuses()
 ct = AG.contract()
@@ -123,8 +124,8 @@ assert ct["version"] == 2 and "ส่งใบเสนอราคาที่�
 print("flag off = legacy · on = new statuses + agent contract v2 OK")
 
 # ---------- ยังไม่ได้ใบรับรอง → หัวหน้าทีมอนุมัติ ----------
-dash = U.get(f"/agent/{A1['token']}").text
-assert "ดีลของคุณ" in dash and "ยังไม่ได้ใบรับรอง" in dash and "สร้างแล้วส่งขออนุมัติ" in dash and "ออกใบเสนอราคา" in dash and 'name="price"' not in dash
+dash = dash_all(U, A1['token'])
+assert 'id="board"' in dash and "ยังไม่ได้ใบรับรอง" in dash and "สร้างแล้วส่งขออนุมัติ" in dash and "ออกใบเสนอราคา" in dash and 'name="price"' not in dash
 tok = csrf_of(dash)
 assert AG.make_quote(A1, ls, "year", ["th"])[1] == "ไม่พบลีดนี้"                    # ลีดของคนอื่น
 assert "โปรนี้" in AG.make_quote(A1, la, "half", ["th"], promo["id"])[1]
@@ -139,7 +140,7 @@ assert AG.deal_stage(db.get_lead(la))[0] == "pending"
 assert TestClient(app).get(f"/q/{q1['token']}", follow_redirects=False).status_code == 303   # ร่างรออนุมัติ ลูกค้ายังเปิดไม่ได้
 # หัวหน้าทีมเห็นยอด/แพ็กเกจ แต่ไม่เห็นชื่อเว็บลูกค้า
 T = login_as(TL)
-th = T.get(f"/agent/{TL['token']}").text
+th = dash_all(T, TL['token'])
 assert "รออนุมัติใบเสนอราคาของลูกทีม" in th and q1["number"] in th and "condo-a.co.th" not in th and "อังกฤษ" in th
 assert AG.approve_quote(S1, q1["id"], True) == "ไม่พบใบที่รออนุมัติ"                # ไม่ใช่หัวหน้าทีมของคนนี้
 r = T.post(f"/agent/{TL['token']}/quote/{q1['id']}/approve", data={"csrf_token": csrf_of(th), "ok": "1"}, follow_redirects=False)
@@ -259,5 +260,5 @@ print("corporate PDF quote: signature block waits for company details OK")
 # ---------- flag ปิดอีกครั้ง = กลับแบบเดิม ----------
 F.set_enabled("agent_closing", False)
 assert AG.make_quote(S1, ls, "year", ["th"])[0] is None and AG.contract()["version"] == 1
-assert "ขอใบเสนอราคาจากทีม" in login_as(S1).get(f"/agent/{S1['token']}").text
+assert "ขอใบเสนอราคาจากทีม" in dash_all(login_as(S1), S1['token'])
 print("agent_closing_smoke OK")

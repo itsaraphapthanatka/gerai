@@ -42,6 +42,49 @@
   .ag-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
   .ag-tabs a{padding:8px 16px;border-radius:9999px;border:1px solid rgba(244,241,236,.2);color:#e6e1da;text-decoration:none;font-size:14.5px}
   .ag-tabs a[aria-current]{background:#fff;color:#0a0a0a;border-color:#fff}
+  /* เมนู CRM ตัวแทน (รอบ 2): แถบบนจอใหญ่ · แถบล่าง 5 ปุ่มบนมือถือ */
+  .ag-bottom{display:none}
+  .ag-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media (max-width:760px){
+    .ag-menu{display:none}
+    .jx-dash{padding-bottom:88px}
+    .ag-bottom{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:#141210;border-top:1px solid rgba(244,241,236,.14);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+    .ag-bottom>a,.ag-more>summary{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;color:#cfc9c1;text-decoration:none;font-size:11.5px;border-radius:10px;list-style:none;cursor:pointer;min-height:44px;justify-content:center}
+    .ag-more{flex:1;display:flex}
+    .ag-more>summary::-webkit-details-marker{display:none}
+    .ag-bottom>a span,.ag-more>summary span{font-size:19px;line-height:1}
+    .ag-bottom>a[aria-current],.ag-more>summary[aria-current]{color:#fff;background:rgba(255,138,108,.16)}
+    .ag-more-menu{position:absolute;right:8px;bottom:calc(100% + 6px);min-width:220px;background:#1d1a17;border:1px solid rgba(244,241,236,.18);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:2px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+    .ag-more-menu a{padding:12px;border-radius:10px;color:#e6e1da;text-decoration:none;font-size:15px}
+    .ag-more-menu a[aria-current]{background:rgba(255,255,255,.1);color:#fff}
+  }
+  .ag-next{border-color:rgba(255,138,108,.6)}
+  .ag-next-step{margin:0 0 12px;color:#fff;font-size:18px;font-weight:600}
+  .ag-checklist{margin:14px 0 0;padding-left:20px;color:#bdb6ad;font-size:14px;line-height:1.9}
+  .ag-checklist li.done{color:#8fd19e}
+  .ag-checklist li.now a{color:#ff8a6c;font-weight:600}
+  .ag-checklist a{color:#e6e1da}
+  .ag-tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .ag-tasks li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);color:#e6e1da}
+  .ag-tasks li.urgent{background:rgba(255,138,108,.12);border-left:3px solid #ff8a6c}
+  .ag-tasks li>span:first-child{flex:1 1 240px}
+  .ag-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(146px,1fr);gap:10px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x mandatory}
+  .ag-col{background:rgba(255,255,255,.04);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;scroll-snap-align:start;min-height:160px}
+  .ag-col.auto{background:rgba(120,160,255,.06)}
+  .ag-col header{display:flex;justify-content:space-between;align-items:center;color:#fff}
+  .ag-count{font-size:12px;padding:2px 8px;border-radius:9999px;background:rgba(255,255,255,.1);color:#e6e1da}
+  .ag-col-help{margin:0;font-size:11.5px;color:#a9a199;line-height:1.5}
+  .ag-col-empty{margin:0;font-size:12px;color:#7d766e}
+  .ag-card{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:10px;background:#1d1a17;border:1px solid rgba(244,241,236,.12);color:#fff;text-decoration:none;font-size:14px;word-break:break-word}
+  .ag-card:hover,.ag-card:focus-visible{border-color:#ff8a6c}
+  .ag-card span{font-size:12px;color:#bdb6ad}
+  .ag-card.hot{border-color:rgba(255,138,108,.7)}
+  .ag-card.hot span{color:#ffb37a}
+  .ag-side{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+  .ag-side details{flex:1 1 220px;background:rgba(255,255,255,.03);border-radius:12px;padding:8px 12px}
+  .ag-side summary{cursor:pointer;color:#e6e1da;font-size:14px}
+  .ag-side-cards{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  @media (max-width:760px){.ag-board{grid-auto-columns:78%}}
   .ag-kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
   .ag-kpi{padding:16px 18px;border-radius:18px;background:rgba(244,241,236,.06);border:1px solid rgba(244,241,236,.12)}
   .ag-kpi b{display:block;font-family:var(--mk-serif);font-size:28px;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums}

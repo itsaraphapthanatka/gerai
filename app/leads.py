@@ -14,7 +14,7 @@ STATUS_LABEL = dict(STATUSES)
 # ลำดับขั้นดีล (lost / unsubscribed อยู่นอกสาย) · call = ลีดขอนัดคุย รอเจ้าของโทร · met = เจ้าของคุย/ประชุมแล้ว รอตั้งราคาส่งใบเสนอ
 PIPELINE = ["new", "contacted", "replied", "call", "met", "quoted", "won"]
 NO_CONTACT = {"unsubscribed", "won", "lost"}                      # สถานะที่ห้ามส่งข้อความทักซ้ำ (ไม่ส่งซ้ำถ้าไม่ตอบ · เลิกติดต่อเมื่อขอ)
-SOURCES = {"audit": "ตรวจเว็บฟรี", "import": "นำเข้า", "manual": "เพิ่มเอง", "line": "LINE OA", "prospect": "หาเอง", "email": "อีเมลเข้ามาเอง"}
+SOURCES = {"audit": "ตรวจเว็บฟรี", "import": "นำเข้า", "manual": "เพิ่มเอง", "line": "LINE OA", "prospect": "หาเอง", "email": "อีเมลเข้ามาเอง", "agent": "ตัวแทนเพิ่มเอง"}
 EVENT_LABEL = {"agent_note": "โน้ตจากตัวแทน", "agent_meet": "📅 นัดคุยของตัวแทน", "agent_call": "ตัวแทนบันทึกหลังคุย", "agent_follow": "ตัวแทนติดตาม",
                "agent_help": "ตัวแทนขอความช่วยเหลือ", "agent_handoff": "📦 ใบส่งต่อจากตัวแทน", "agent_status": "ตัวแทนอัปเดตสถานะ", "agent_quote": "🧾 ตัวแทนขอใบเสนอราคา", "audit": "ตรวจเว็บ", "score": "คะแนนโอกาส", "contacted": "ส่งข้อความทัก", "opened": "เปิดอ่านผลตรวจจากอีเมล",
                "replied": "ตอบกลับ", "wants_call": "🔥 อยากนัดคุย", "quote_sent": "ส่งใบเสนอราคา", "quote_viewed": "ลูกค้าเปิดดูใบเสนอราคา",

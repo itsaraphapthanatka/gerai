@@ -22,6 +22,7 @@ import app.accounting as ACC
 import app.execs as X
 import app.main as M
 from app.main import app
+from agent_dash_pages import dash_all
 
 db.init_db()
 P.alert_admins = lambda *a, **kw: None
@@ -122,7 +123,7 @@ assert owner.get(f"/s/{A1['slug']}").status_code == 200                       # 
 assert anon.get("/s/no-such-agent").status_code == 404
 # ตั้งชื่อลิงก์เอง · ชื่อเก่าพาไปใหม่ · ชื่อซ้ำ/สงวน/ผิดรูปแบบไม่ได้
 old_slug = A1["slug"]
-dh = ac.get(f"/agent/{A1['token']}").text
+dh = dash_all(ac, A1['token'])
 assert f"/s/{old_slug}" in dh and 'name="slug"' in dh
 for bad, why in (("ab", "3–30"), ("Admin", "สงวน"), ("-abc", "3–30"), ("ab--cd", "3–30"), (B["slug"], "มีคนใช้แล้ว")):
     assert why in AG.set_slug(db.get_partner(A1["id"]), bad), bad
@@ -276,9 +277,9 @@ print("sale page · disclosure · noindex · 90-day cookie · first link wins ·
 
 # ---------- ใครเห็นอะไร ----------
 cA, cB, cL = ac, login_as(B), login_as(L)
-da = cA.get(f"/agent/{A1['token']}").text
-db_ = cB.get(f"/agent/{B['token']}").text
-dl = cL.get(f"/agent/{L['token']}").text
+da = dash_all(cA, A1['token'])
+db_ = dash_all(cB, B['token'])
+dl = dash_all(cL, L['token'])
 assert cB.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 303          # session ของ B เปิดแดชบอร์ด A ไม่ได้
 assert "hotel-anan.co.th" in da and "bee-shop.co.th" not in da
 assert "bee-shop.co.th" in db_ and "hotel-anan.co.th" not in db_
@@ -368,14 +369,14 @@ assert vc.post(f"/s/{B['slug']}/contact", json={"id": r["id"], "contact": "08999
 assert vc.post(f"/s/{A1['slug']}/contact", json={"id": r["id"], "contact": "0899999999", "consent": True},
                headers={"X-CSRF-Token": tok}).json()["ok"] is True
 assert [c["partner_id"] for c in AG.chats_of(A1["id"])] and not AG.chats_of(B["id"])
-assert "ขอคุยกับคนหน่อย" in cA.get(f"/agent/{A1['token']}").text
-assert "ขอคุยกับคนหน่อย" not in cB.get(f"/agent/{B['token']}").text
-assert "ขอคุยกับคนหน่อย" not in cL.get(f"/agent/{L['token']}").text   # หัวหน้าทีมไม่เห็นข้อความแชตลูกทีม
+assert "ขอคุยกับคนหน่อย" in dash_all(cA, A1['token'])
+assert "ขอคุยกับคนหน่อย" not in dash_all(cB, B['token'])
+assert "ขอคุยกับคนหน่อย" not in dash_all(cL, L['token'])   # หัวหน้าทีมไม่เห็นข้อความแชตลูกทีม
 # ตัวแทนตอบแชตจากแดชบอร์ด → ลูกค้าคนนั้นเห็นในหน้าต่างแชต (คนอื่น/หน้าอื่นไม่เห็น)
 cid = AG.chats_of(A1["id"])[0]["id"]
-dh = cA.get(f"/agent/{A1['token']}").text
+dh = dash_all(cA, A1['token'])
 assert 'action="/agent/' in dh and "/reply" in dh and "รอคุณตอบ" in dh
-assert cB.post(f"/agent/{B['token']}/reply", data={"chat_id": cid, "body": "แอบตอบ", "csrf_token": csrf_of(cB.get(f"/agent/{B['token']}").text)},
+assert cB.post(f"/agent/{B['token']}/reply", data={"chat_id": cid, "body": "แอบตอบ", "csrf_token": csrf_of(dash_all(cB, B['token']))},
                follow_redirects=False).status_code == 303 and "แอบตอบ" not in str(AG.replies_for([cid]))   # ตอบแชตของคนอื่นไม่ได้
 assert "คำที่ห้ามใช้" in AG.reply(db.get_partner(A1["id"]), cid, "การันตีอันดับ 1")
 r = cA.post(f"/agent/{A1['token']}/reply", data={"chat_id": cid, "body": "สวัสดีครับ ผมอนันต์ เดี๋ยวโทรหานะครับ", "csrf_token": csrf_of(dh)}, follow_redirects=False)
@@ -387,7 +388,7 @@ assert vc.get(f"/s/{B['slug']}/thread").json()["items"] == []                   
 other = TestClient(app); otok = meta_csrf(other.get(f"/s/{A1['slug']}").text)
 assert other.post(f"/s/{A1['slug']}/contact", json={"id": cid, "contact": "0811112222", "consent": True},
                   headers={"X-CSRF-Token": otok}).json()["ok"] is False                      # แก้ช่องทางติดต่อในแชตของคนอื่นไม่ได้
-dh = cA.get(f"/agent/{A1['token']}").text
+dh = dash_all(cA, A1['token'])
 assert "สวัสดีครับ ผมอนันต์" in dh and 'href="tel:0899999999"' in dh
 assert AG.contact_link("081-234-5678") == "tel:0812345678" and AG.contact_link("LINE: somchai.s") == "https://line.me/ti/p/~somchai.s"
 assert AG.contact_link("a@b.co") == "mailto:a@b.co" and AG.contact_link("โทรหาหน่อย") == ""
@@ -425,7 +426,7 @@ assert "hero-person" not in pg and "ag-art-mono" in pg                          
 assert "อัปโหลดแล้ว" in AG.save_photo(A1, b"\x89PNG\r\n\x1a\n" + b"0" * 100)
 assert db.get_partner(A1["id"])["photo_pending"] and not db.get_partner(A1["id"])["photo"]
 assert not AG.photo_ai_on() and db.get_partner(A1["id"])["photo_ai_status"] is None        # ไม่มีคีย์ Gemini = ไม่แต่ง ไม่มีปุ่ม
-assert "ให้ AI แต่ง" not in ac.get(f"/agent/{A1['token']}").text
+assert "ให้ AI แต่ง" not in dash_all(ac, A1['token'])
 # AI แต่งรูป: อัปโหลด → แต่งเบื้องหลัง → ตัวแทนเลือก → ผู้ดูแลอนุมัติ (เทียบต้นฉบับ) · คำสั่งห้ามแก้หน้า · โควตาต่อวัน
 seen = []
 AG.HOOKS["photo"] = lambda data, mime: (seen.append((len(data), mime)), b"\x89PNG\r\n\x1a\n" + b"AI" * 50)[1]
@@ -447,18 +448,18 @@ assert _cut3.getpixel((2, 2))[3] == 0 and _cut3.getpixel((199, 2))[3] == 0 and _
 _im2 = Image.new("RGB", (200, 250), (255, 74, 28)); _buf2 = _io.BytesIO(); _im2.save(_buf2, "JPEG")
 assert AG.cutout(_buf2.getvalue()) is None
 assert (AG.uniform_ref() or b"").startswith(b"\xff\xd8\xff") and len(AG.uniform_ref()) < 200_000         # รูปอ้างอิงชุดมีจริง ไฟล์เล็ก
-dh = ac.get(f"/agent/{A1['token']}").text
+dh = dash_all(ac, A1['token'])
 r = ac.post(f"/agent/{A1['token']}/profile", data={"csrf_token": csrf_of(dh)},
             files={"photo": ("me.jpg", b"\xff\xd8\xff" + b"1" * 200, "image/jpeg")}, follow_redirects=False)
 a1 = db.get_partner(A1["id"])
 assert r.status_code == 303 and seen and seen[-1][1] == "image/jpeg"                          # แต่งหลังอัปโหลดอัตโนมัติ
 assert a1["photo_ai_status"] == "ready" and a1["photo_ai"] and a1["photo_pending"] == a1["photo_orig"] != a1["photo_ai"]
-dh = ac.get(f"/agent/{A1['token']}").text
+dh = dash_all(ac, A1['token'])
 assert a1["photo_ai"] in dh and "ยูนิฟอร์ม เจอ.AI (หน้าเดิม)" in dh and "ให้ AI แต่งใหม่" in dh and "ใช้รูปนี้ขึ้นหน้า" in dh
 ac.post(f"/agent/{A1['token']}/photo-choose", data={"which": "ai", "csrf_token": csrf_of(dh)})
 a1x = db.get_partner(A1["id"])
 assert a1x["photo"] == a1["photo_ai"] and a1x["photo_pending"] is None                         # รูป AI ขึ้นหน้าทันที ไม่รออนุมัติ
-assert a1["photo_ai"] in ac.get(f"/s/{A1['slug']}").text and "ใช้อยู่" in ac.get(f"/agent/{A1['token']}").text
+assert a1["photo_ai"] in ac.get(f"/s/{A1['slug']}").text and "ใช้อยู่" in dash_all(ac, A1['token'])
 assert "เทียบหน้ากับต้นฉบับ" not in owner.get("/admin/sales-agents").text
 assert cB.post(f"/agent/{B['token']}/photo-choose", data={"which": "ai"}).status_code == 403    # ไม่มี CSRF
 for _ in range(AG.photo_daily()):
@@ -492,10 +493,10 @@ assert AG.roleplay(A1, "hotel", [{"role": "agent", "text": "ขอคะแน�
 db.set_setting("agent_ai_daily", "0")
 assert "โควตา" in AG.draft(A1, "hotel", "line")["source"]
 db.set_setting("agent_ai_daily", "20")
-tl = cA.get(f"/agent/{A1['token']}/tools").text
+tl = dash_all(cA, A1['token'])
 assert "data:image/png;base64," in tl and "คลังสื่อ" in tl
 AG.save_asset(None, "ข้อความทักทาย", "text", "ตรวจเว็บฟรีกับ {name}: {link}", "", True)
-assert AG.page_url(A1) in cA.get(f"/agent/{A1['token']}/tools").text
+assert AG.page_url(A1) in dash_all(cA, A1['token'])
 assert AG.embed_url("https://youtu.be/abcDEF12345") == "https://www.youtube-nocookie.com/embed/abcDEF12345" and AG.embed_url("https://evil.test/v.mp4") is None
 html = owner.get("/admin/academy").text
 assert "กติกา" in html
@@ -538,7 +539,7 @@ for u in ("/admin/sales-agents", "/admin/academy"):                             
     r = TestClient(app).get(u, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login", (u, r.status_code)
 assert TestClient(app).post("/admin/sales-agents/login-link", data={"pid": B["id"]}, follow_redirects=False).status_code in (403, 404)
-mc.post("/agent/logout", data={"csrf_token": csrf_of(mc.get(f"/agent/{A1['token']}").text)})
+mc.post("/agent/logout", data={"csrf_token": csrf_of(dash_all(mc, A1['token']))})
 assert mc.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 303
 assert cA.post(f"/agent/{B['token']}/draft", json={}, headers={"X-CSRF-Token": "x"}).status_code in (401, 403)
 print("magic link: same message for unknown email · hash only · GET confirm then POST · one-time · rate limit · expiry · admin-issued link · logout OK")
@@ -560,7 +561,7 @@ assert "ใบเสนอราคา" in AG.update_lead(A1, la, "quote", "ล�
 assert ALERTS and "ขอใบเสนอราคา" in ALERTS[-1]                                            # แจ้งทีมเจอ.AI
 row = [r for r in AG.lead_rows(db.get_partner(A1["id"])) if r["id"] == la][0]
 assert row["status"] == "quote" and any("โทรแล้ว" in n["text"] for n in row["notes"])
-dh = cA.get(f"/agent/{A1['token']}").text
+dh = dash_all(cA, A1['token'])
 assert "lead-upd.co.th" in dh and f"/lead/{la}" in dh and "lead-other.co.th" not in dh
 r = cA.post(f"/agent/{A1['token']}/lead/{la}", data={"status": "meeting", "note": "", "csrf_token": csrf_of(dh)}, follow_redirects=False)
 assert r.status_code == 303 and "#leads" in r.headers["location"] and db.get_lead(la)["agent_status"] == "meeting"
@@ -594,7 +595,7 @@ a1 = db.get_partner(A1["id"])
 assert "1101700230708" not in (a1["payout_enc"] or "") and "1234567890" not in a1["payout_enc"]   # เก็บเข้ารหัส
 v = AG.payout_view(a1)
 assert v["set"] and v["account"].endswith("7890") and "1101700230708" not in json.dumps(v, ensure_ascii=False)
-dh = cA.get(f"/agent/{A1['token']}").text
+dh = dash_all(cA, A1['token'])
 assert "1101700230708" not in dh and "1234567890" not in dh and "ข้อมูลรับเงิน" in dh
 with db.get_conn() as c:
     c.execute(db.q("UPDATE commission_lines SET status='paid', paid_at=?, wht=amount*0.03 WHERE partner_id=? AND status!='void'"),
@@ -623,12 +624,12 @@ assert _r.status_code == 303
 assert AG.contract()["version"] == 2 and AG.contract()["required"] and not AG.contract_accepted(A1["id"])
 assert not AG.live(db.get_partner(A1["id"]))                                             # บังคับ + ยังไม่ยอมรับฉบับใหม่ = หน้าปิด
 assert AG.contract_accepted(A1["id"], 1)                                                  # หลักฐานฉบับเดิมยังอยู่
-dh = cA.get(f"/agent/{A1['token']}").text
+dh = dash_all(cA, A1['token'])
 assert "สัญญาตัวแทนอิสระ ฉบับที่ 2" in dh
 cA.post(f"/agent/{A1['token']}/contract", data={"agree": "1", "csrf_token": csrf_of(dh)})
 acc = AG.contract_accepted(A1["id"])
 assert acc and acc["version"] == 2 and acc["text_sha"] == AG.contract()["sha"] and AG.live(db.get_partner(A1["id"])) == was_live
-assert "สัญญาตัวแทนอิสระ ฉบับที่" not in cA.get(f"/agent/{A1['token']}").text
+assert "สัญญาตัวแทนอิสระ ฉบับที่" not in dash_all(cA, A1['token'])
 assert sales.post("/admin/sales-agents/contract", data={"text": "x", "required": "0"}, follow_redirects=False).status_code == 403
 oh = owner.get("/admin/sales-agents").text
 owner.post("/admin/sales-agents/contract", data={"text": "", "required": "0", "csrf_token": csrf_of(oh)})
@@ -664,7 +665,7 @@ for ch in AG.CHANNELS:
             t = AG.draft(a1, ind, ch, variant=v)["text"]
             assert not PT.FORBIDDEN.search(t), (ind, ch, v)
 AG.HOOKS["llm"] = None
-dh = cA.get(f"/agent/{A1['token']}/tools").text
+dh = dash_all(cA, A1['token'])
 assert "ลองแบบอื่น" in dh and "ติดตามหลังส่งลิงก์" in dh
 print("drafts: industry example question · 4 channels · variants · usable without AI · no forbidden claims OK")
 

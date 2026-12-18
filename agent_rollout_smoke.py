@@ -12,6 +12,7 @@ import bcrypt
 from fastapi.testclient import TestClient
 import app.db as db, app.flags as F, app.agents as A, app.partners as PT, app.pipeline as P, app.agent_rollout as RO, app.agent_meet as AM, app.agent_deals as AD, app.agent_handoff as AH
 from app.main import app
+from agent_dash_pages import dash_all
 db.init_db()
 ALERTS, NOTES = [], []
 P.alert_admins = lambda *a, **k: ALERTS.append(a[0] if a else "")
@@ -60,9 +61,9 @@ assert "ยังไม่มีใครในกลุ่ม" in note(act("rol
 assert "เพิ่ม นำร่อง เข้ากลุ่มแล้ว" in note(act("pilot-on", pid=X["id"])) and any(i == X["id"] and "สิทธิ์ปิดการขายเอง" in t for i, t in NOTES)
 X = R(X); assert A.closing_for(X) and A.closing_for(X["id"]) and not A.closing_for(Y)
 bx, by = f"/agent/{X['token']}", f"/agent/{Y['token']}"
-hx, hy = cx.get(bx).text, cy.get(by).text
-assert "ดีลของคุณ" in hx and "สัญญาตัวแทนอิสระ ฉบับที่ 2" in hx and 'id="help"' in hx
-assert "ดีลของคุณ" not in hy and "ฉบับที่ 1" in hy and 'id="help"' not in hy and "ขอใบเสนอราคาจากทีม" in hy
+hx, hy = dash_all(cx, bx), dash_all(cy, by)
+assert 'id="board"' in hx and "สัญญาตัวแทนอิสระ ฉบับที่ 2" in hx and 'id="help"' in hx
+assert 'id="board"' not in hy and "ฉบับที่ 1" in hy and 'id="help"' not in hy and "ขอใบเสนอราคาจากทีม" in hy
 for path in (f"/lead/{ly}/call", f"/lead/{ly}/prep"):
     assert cy.get(by + path).status_code == 404 and cx.get(bx + path.replace(str(ly), str(lx))).status_code == 200
 assert A.make_quote(Y, ly, "year", ["th"])[0] is None
@@ -92,7 +93,7 @@ q, _ = A.make_quote(X, lx, "year", ["th"]); assert q["status"] == "sent"
 assert "มีใบเสนอราคาที่เปิดอยู่ 1" in note(act("pilot-off", pid=X["id"])) and A.closing_for(R(X))
 assert "ตัวแทนออกเองค้างอยู่" in A.transfer_lead(lx, Y["id"], "ลองโอนให้คนนอกกลุ่ม", "o") and db.get_lead(lx)["partner_id"] == X["id"]
 AD.close_deal(X, lx, q["id"], "lost", reason="price"); assert A.deal_stage(db.get_lead(lx))[0] == "lost" and RO.in_flight(X) == []
-tk = {"csrf_token": csrf(cx.get(bx).text)}
+tk = {"csrf_token": csrf(dash_all(cx, bx))}
 cx.post(f"{bx}/calendar", data={**tk, "days": [str(i) for i in range(7)], "times": "10:00, 14:00", "duration_min": "30", "lead_hours": "4", "horizon_days": "14", "format": "phone", "url": ""}); X = R(X)
 db.update_lead(lx, agent_status="contacted"); cx.post(f"{bx}/lead/{lx}/meet", data={**tk, "action": "offer", "slot": AM.suggest(X)})
 mt = AM.active(lx); cu = TestClient(app); MU = f"/meet/{mt['token']}"; assert RO.in_flight(X) == []
@@ -105,7 +106,7 @@ AH._put(db.get_quote(q["id"]), {**AH.data(db.get_quote(q["id"])), "at": db.now()
 lx = lead(X, "x2.example")
 db.update_lead(lx, agent_status="met")
 assert "ถอด นำร่อง" in note(act("pilot-off", pid=X["id"])); X = R(X)
-assert A.deal_stage(db.get_lead(lx)) == ("meeting", "นัดคุยแล้ว") and "ดีลของคุณ" not in cx.get(bx).text                       # สถานะใหม่แปลกลับเป็นแบบเดิม
+assert A.deal_stage(db.get_lead(lx)) == ("meeting", "นัดคุยแล้ว") and 'id="board"' not in dash_all(cx, bx)                       # สถานะใหม่แปลกลับเป็นแบบเดิม
 act("pilot-on", pid=X["id"]); X = R(X); assert A.deal_stage(db.get_lead(lx))[0] == "met"
 print("in-flight: cannot drop an agent or move an open quote outside the group · statuses map back OK")
 

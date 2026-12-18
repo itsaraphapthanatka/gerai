@@ -547,7 +547,7 @@ def card(p, lead) -> dict | None:
     s = AP.parse(m["slot_start"] or "")
     d = {"id": m["id"], "status": m["status"], "label": STATUS[m["status"]], "when": AP.label(m["slot_start"]) if s else "", "url": url_of(m),
          "format": FORMATS.get(m["format"], ""), "video": m["format"] == "video", "meet_url": meet_url(m, p), "own_url": m["url"] or "",
-         "name": m["contact_name"] or "", "past": bool(s and s <= AP.now()), "reason": m["reason"] or "", "by": m["cancelled_by"] or ""}
+         "name": m["contact_name"] or "", "start": m["slot_start"] or "", "past": bool(s and s <= AP.now()), "reason": m["reason"] or "", "by": m["cancelled_by"] or ""}
     if m["status"] == "offered":
         d["offered"] = [AP.label(x) for x in offered(m)]
         d["stale"] = not any((AP.parse(x) or AP.now()) > AP.now() for x in offered(m))

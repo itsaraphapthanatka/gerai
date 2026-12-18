@@ -26,6 +26,7 @@ import app.agent_prep as PR
 import app.agent_handoff as AH
 import app.execs as X
 from app.main import app
+from agent_dash_pages import dash_all
 from app.sales_assets import bad_words
 
 db.init_db()
@@ -85,11 +86,11 @@ def lead(dom, email="", p=A1):
 la, lb, lc = lead("clinic-a.co.th", "k@clinic-a.co.th"), lead("hotel-b.co.th"), lead("cafe-c.co.th", "k@cafe-c.co.th")
 U, UB = login_as(A1), login_as(B1)
 BASE = f"/agent/{A1['token']}"
-tok = csrf_of(U.get(BASE).text)
+tok = csrf_of(dash_all(U, BASE))
 post = lambda path, **d: U.post(BASE + path, data={"csrf_token": tok, **d})
 
 # ---------- ปฏิทิน ----------
-dash = U.get(BASE).text
+dash = dash_all(U, BASE)
 assert 'id="calendar"' in dash and "ตั้งปฏิทินก่อน" in dash and 'id="metrics"' in dash and "ยังไม่มีนัดที่บันทึกผล" in dash
 assert "ตั้งปฏิทินนัดคุยก่อน" in AM.offer(A1, la, [])
 assert U.post(BASE + "/calendar", data={"days": ["0"], "times": "10:00"}).status_code == 403
@@ -112,7 +113,7 @@ m = AM.active(la)
 assert m["status"] == "offered" and AM.offered(m) == sorted(sug) and AG.deal_stage(db.get_lead(la))[0] == "new"          # ส่งลิงก์ ≠ นัดแล้ว
 assert f"/meet/{m['token']}" in r.text and "คัดลอกข้อความ" in r.text and AM.AP.label(sug[0]) in r.text
 assert not bad_words(AM.invite_text(A1, m))
-assert "ไม่พบดีลนี้" in AM.offer(B1, la, []) and UB.post(f"/agent/{B1['token']}/lead/{la}/meet", data={"csrf_token": csrf_of(UB.get(f"/agent/{B1['token']}").text), "action": "offer"}).status_code == 404
+assert "ไม่พบดีลนี้" in AM.offer(B1, la, []) and UB.post(f"/agent/{B1['token']}/lead/{la}/meet", data={"csrf_token": csrf_of(dash_all(UB, B1['token'])), "action": "offer"}).status_code == 404
 cust = TestClient(app)
 MU = f"/meet/{m['token']}"
 pg = cust.get(MU)
@@ -142,7 +143,7 @@ assert "นัดไว้แล้ว" in AM.offer(A1, la, [])
 # ลิงก์ประชุมเฉพาะนัด
 assert "https://" in AM.set_url(A1, la, "http://x.co/a") and not AM.active(la)["url"]
 post(f"/lead/{la}/meet", action="url", url="https://meet.google.com/abc-defg-hij")
-assert "https://meet.google.com/abc-defg-hij" in cust.get(MU).text and "เปิดห้องประชุม" in U.get(BASE).text
+assert "https://meet.google.com/abc-defg-hij" in cust.get(MU).text and "เปิดห้องประชุม" in dash_all(U, BASE)
 ics = cust.get(MU + "/invite.ics")
 assert ics.status_code == 200 and "BEGIN:VEVENT" in ics.text and t0.astimezone(dt.timezone.utc).strftime("DTSTART:%Y%m%dT%H%M%SZ") in ics.text
 assert all(len(x.encode()) <= 75 for x in ics.text.split("\r\n"))
@@ -250,7 +251,7 @@ AD_FORM = {"goal": "อยากให้คนไข้หาเจอ", "langs
 AD.save_call(A1, la, AD_FORM, "agent:t")
 assert AM.active(la)["status"] == "confirmed"                                                          # ยังไม่ถึงเวลา = ไม่นับว่าคุย
 AM._upd(m["id"], slot_start=past)
-assert "ถึงเวลานัดแล้ว" in U.get(BASE).text and AH.metrics(A1)["waiting"] == 1 and "ยังไม่บันทึกผล" in U.get(BASE).text
+assert "ถึงเวลานัดแล้ว" in dash_all(U, BASE) and AH.metrics(A1)["waiting"] == 1 and "ยังไม่บันทึกผล" in dash_all(U, BASE)
 AD.save_call(A1, la, AD_FORM, "agent:t")
 assert AM.latest(la)["status"] == "held" and AG.deal_stage(db.get_lead(la))[0] == "met"
 assert "ยังไม่ถึงเวลานัด" in (AM.book_by_agent(A1, lb, (w + dt.timedelta(days=4)).strftime("%Y-%m-%dT%H:%M")), AM.result(A1, lb, True))[1]
@@ -269,7 +270,7 @@ q = db.get_quote(q["id"])
 assert q["status"] == "paid" and AH.data(q).get("asked_at") and any("กรอกใบส่งต่อ" in t for _, t, _a in NOTES)
 n = len(NOTES); AH.on_paid(q["id"]); assert len(NOTES) == n
 assert AH.day7(q) == (dt.date.fromisoformat(q["paid_at"][:10]) + dt.timedelta(days=7)).isoformat()
-dash = U.get(BASE).text
+dash = dash_all(U, BASE)
 assert f"/lead/{la}/handoff" in dash and "กรอกใบส่งต่อ" in dash
 ADM = f"/admin/leads/{la}"
 assert "ตัวแทนยังไม่กรอกใบส่งต่อ" in owner.get(ADM).text
@@ -296,7 +297,7 @@ assert "disabled" in U.get(BASE + hu).text
 owner.post(ADM + "/handoff", data={"csrf_token": at, "action": "first-work"})
 k = len(NOTES)
 assert "ส่งงานชิ้นแรก" in NOTES[-1][1] and AH.first_work(la, "x") == "บันทึกไปแล้ว" and len(NOTES) == k
-assert "ส่งงานชิ้นแรกให้ลูกค้าแล้ว" in U.get(BASE).text
+assert "ส่งงานชิ้นแรกให้ลูกค้าแล้ว" in dash_all(U, BASE)
 print("handoff: opens on payment · 24h reminder · promises flagged to the team, not hidden · received/first work notify agent once OK")
 
 # ---------- ตัวชี้วัด ----------
@@ -307,9 +308,9 @@ assert AH.metrics(B1)["meet"]["pct"] is None
 # คุยแล้วยังไม่ส่งข้อเสนอ: ยังไม่ครบ 24 ชม. = ยังไม่นับ · ครบแล้ว = นับว่าไม่ทัน
 AD.save_call(A1, lb, AD_FORM, "agent:t")
 assert AH.metrics(A1)["quote24"]["of"] == 1 and AH.metrics(A1, dt.datetime.now() + dt.timedelta(hours=25))["quote24"] == {"n": 1, "of": 2, "pct": 50}
-dash = U.get(BASE).text
+dash = dash_all(U, BASE)
 assert "50%" in dash and "1 จาก 2" in dash and "แพง (1)" in dash
-t = login_as(L1).get(f"/agent/{L1['token']}").text
+t = dash_all(login_as(L1), L1['token'])
 assert "ได้คุยตามนัด" in t and "50%" in t and "clinic-a" not in t and not re.search("คุณเอ(?!ง)", t)                                          # หัวหน้าทีมเห็นตัวเลข ไม่เห็นลูกค้า
 print("metrics: rates with counts · undecided calls not counted · team lead sees numbers only OK")
 print("agent_meet_smoke OK")

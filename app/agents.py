@@ -969,6 +969,47 @@ def follow_due(today: str | None = None) -> list:
         return c.execute(db.q("SELECT * FROM leads WHERE agent_status='nurture' AND agent_follow_at IS NOT NULL AND agent_follow_at<=?"), (today,)).fetchall()
 
 
+# ---------- เมนู CRM ตัวแทน (รอบ 2 · 18 ธ.ค. 2026) ----------
+# ลิงก์เก่าที่ชี้ส่วนในหน้าเดียว (/agent/<token>#ส่วน) → หน้าใหม่ที่ส่วนนั้นย้ายไปอยู่ · ใช้ทั้งปุ่มในระบบ อีเมล และ LINE
+DASH_PAGES = {"link": "/page", "profile": "/page", "photo": "/page", "cases": "/page", "qr": "/page", "assets": "/page",
+              "calendar": "/meet", "meetings": "/meet", "leads": "/deals", "board": "/deals", "help": "/deals",
+              "pool": "/find", "chats": "/find", "draft": "/find", "addlead": "/find",
+              "commission": "/money", "payout": "/money", "metrics": "/money", "notify": "/settings", "account": "/settings"}
+
+
+def dash_sub(frag: str) -> str:
+    """'lead12' → '/lead/12' · 'payout' → '/money' · ส่วนที่อยู่หน้า "วันนี้" (สัญญา งาน อนุมัติ ทีม) → ''"""
+    import re
+    m = re.fullmatch(r"(?:lead|close)(\d+)", frag or "")
+    return f"/lead/{m.group(1)}" if m else DASH_PAGES.get(frag or "", "")
+
+
+def add_own_lead(p, site: str, name: str = "", contact: str = "", note: str = "", consent: bool = False) -> tuple[int | None, str]:
+    """ตัวแทนเพิ่มลีดที่หาเอง → เป็นดีลของตัวแทนทันที · ระบบไม่ทักเอง (source=agent ไม่อยู่ในรายการที่ SDR ติดตาม)
+    กันซ้ำ: ธุรกิจที่มีในระบบแล้ว (ลูกค้า/ลีดของคนอื่น) เพิ่มไม่ได้ ต้องขอทีมโอนให้"""
+    import re
+    from . import leads as L, agent_pool
+    if not is_agent(p) or p["status"] != "active":
+        return None, "บัญชีตัวแทนยังไม่เปิดใช้งาน"
+    if not consent:
+        return None, "ติ๊กยืนยันที่มาของข้อมูลติดต่อก่อน"
+    url = L.normalize_url(site)
+    if not url:
+        return None, "ใส่เว็บไซต์หรือโดเมนของธุรกิจให้ถูก เช่น example.co.th"
+    dom = L.domain_of(url)
+    old = db.find_lead_by_domain(dom)
+    if old is not None and old["partner_id"] == p["id"]:
+        return old["id"], f"{dom} อยู่ในดีลของคุณแล้ว"
+    if old is not None or L.customer_brand(dom):
+        return None, f"{dom} มีในระบบแล้ว เพิ่มซ้ำไม่ได้ ถ้าคิดว่าควรเป็นดีลของคุณ ขอความช่วยเหลือจากทีมให้โอนให้"
+    contact, name, note = (contact or "").strip()[:200], (name or "").strip()[:120], (note or "").strip()[:500]
+    email = contact.lower() if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", contact) else ""
+    lid = db.add_lead(url, dom, source="agent", name=name, email=email, contact="" if email else contact)
+    db.update_lead(lid, partner_id=p["id"], agent_status="new", industry=agent_pool.industry_of(name, note, dom), notes=note or None)
+    db.add_lead_event(lid, "agent_note", f"{name_of(p)} เพิ่มลีดเอง" + (f": {note}" if note else ""), f"agent:{p['id']}")
+    return lid, f"เพิ่ม {dom} ในดีลของคุณแล้ว"
+
+
 def lead_is_agents(lead) -> bool:
     """ลีดนี้เป็นของตัวแทนขาย (ฝ่ายขายภายในไม่เห็น เว้นแต่ได้รับมอบหมาย)"""
     pid = _get(lead, "partner_id")

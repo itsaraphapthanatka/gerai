@@ -23,6 +23,7 @@ import app.pipeline as P
 import app.agent_deals as AD
 import app.execs as X
 from app.main import app
+from agent_dash_pages import dash_all
 
 db.init_db()
 ALERTS, NOTES = [], []
@@ -74,7 +75,7 @@ lb = db.add_lead("https://hotel-b.co.th", "hotel-b.co.th", source="audit"); PT.a
 U = login_as(A1)
 
 # ---------- แบบฟอร์มหลังคุย ----------
-dash = U.get(f"/agent/{A1['token']}").text
+dash = dash_all(U, A1['token'])
 assert f"/lead/{la}/call" in dash and "บันทึกหลังคุย" in dash and 'id="help"' in dash
 assert login_as(B1).get(f"/agent/{B1['token']}/lead/{la}/call").status_code == 404
 pg = U.get(f"/agent/{A1['token']}/lead/{la}/call").text
@@ -104,7 +105,7 @@ rec = AD.recommend(call)
 assert rec["cycle"] == "half" and rec["net"] == 13900 * 3 and "ตามที่ลูกค้าบอก" in rec["why"]
 assert AD.recommend({**call, "budget": "unsure"})["cycle"] == "year"
 assert "ที่ระบบแนะนำ" in r.text and "ไทย, อังกฤษ, จีน" in r.text and 'name="summary"' in r.text
-dash = U.get(f"/agent/{A1['token']}").text
+dash = dash_all(U, A1['token'])
 blk = dash[dash.index(f'id="lead{la}"'):dash.index(f'id="lead{lb}"')] if dash.index(f'id="lead{la}"') < dash.index(f'id="lead{lb}"') else dash[dash.index(f'id="lead{la}"'):]
 assert "บันทึกหลังคุย ✓" in blk and "เลือกตามที่ระบบแนะนำไว้ให้แล้ว" in blk
 assert re.search(r'name="cycle" value="half"\s+checked', blk) and re.search(r'name="langs" value="zh"\s+checked', blk)
@@ -156,14 +157,14 @@ assert AD.run_reminders(sent + dt.timedelta(days=4))["follow"] == 0
 assert NOTES and NOTES[-1][2] == "follow" and "วันที่ 3" in NOTES[-1][1]
 # แดชบอร์ดวันนี้ (ส่งเมื่อ 3 วันก่อน)
 db.update_quote(q["id"], sent_at=(dt.datetime.now() - dt.timedelta(days=3)).isoformat(timespec="seconds"))
-dash = U.get(f"/agent/{A1['token']}").text
+dash = dash_all(U, A1['token'])
 assert "ถึงรอบติดตามวันที่ 3" in dash and "ลูกค้าเปิดดูข้อเสนอแล้ว" in dash and "คัดลอกข้อความ" in dash
 r = U.post(f"/agent/{A1['token']}/lead/{la}/followed", data={"csrf_token": csrf_of(dash), "qid": q["id"], "step": 3, "note": "ลูกค้าขอคุยกับหุ้นส่วนก่อน"})
 assert 'id="notice"' in r.text and "getElementById('notice')" in r.text                                 # ข้อความแจ้งผลย้ายมาตรงดีล (หน้าแรก)
 assert "ลูกค้าขอคุยกับหุ้นส่วนก่อน" in r.text                                                          # โน้ตติดตามขึ้นในดีล
 assert "ติดตามวันที่ 3 แล้ว" in r.text and "ถึงรอบติดตามวันที่ 3" not in r.text
 UB = login_as(B1)
-assert "ไม่พบดีลนี้" in UB.post(f"/agent/{B1['token']}/lead/{la}/followed", data={"csrf_token": csrf_of(UB.get(f"/agent/{B1['token']}").text), "qid": q["id"], "step": 7}).text
+assert "ไม่พบดีลนี้" in UB.post(f"/agent/{B1['token']}/lead/{la}/followed", data={"csrf_token": csrf_of(dash_all(UB, B1['token'])), "qid": q["id"], "step": 7}).text
 assert "7" not in (AD._log(db.get_lead(la)).get(str(q["id"]), {}).get("done") or {})                 # ตัวแทนคนอื่นทำแทนไม่ได้
 q = db.get_quote(q["id"])
 lead = db.get_lead(la)
@@ -174,14 +175,14 @@ assert AD.follow_state(A1, db.get_lead(la), q, dt.date.today() + dt.timedelta(da
 # ขอไม่รับ / ยืนยันแล้ว = หยุด
 db.update_lead(la, unsub_at=db.now())
 assert AD.follow_state(A1, db.get_lead(la), q, dt.date.today() + dt.timedelta(days=4)) is None
-assert "ลูกค้าขอไม่รับการติดต่อ" in U.get(f"/agent/{A1['token']}").text
+assert "ลูกค้าขอไม่รับการติดต่อ" in dash_all(U, A1['token'])
 db.update_lead(la, unsub_at=None)
 db.update_quote(q["id"], status="accepted")
 assert AD.follow_state(A1, db.get_lead(la), db.get_quote(q["id"]), dt.date.today() + dt.timedelta(days=4)) is None
 # ยังไม่พร้อม/ไม่เอา ทั้งที่มีใบเปิดอยู่: ยกเลิกใบ + ตั้งสถานะในครั้งเดียว · ข้อมูลไม่ครบ = ใบไม่ถูกยกเลิก
 assert "ยืนยันหรือปิดไปแล้ว" in AD.close_deal(A1, la, q["id"], "lost", reason="price") and db.get_quote(q["id"])["status"] == "accepted"
 db.update_quote(q["id"], status="viewed", sent_at=(dt.datetime.now() - dt.timedelta(days=15)).isoformat(timespec="seconds"))
-dash = U.get(f"/agent/{A1['token']}").text
+dash = dash_all(U, A1['token'])
 assert re.search(rf'id="close{la}" open', dash) and f"/lead/{la}/close" in dash
 curl = f"/agent/{A1['token']}/lead/{la}/close"
 assert U.post(curl, data={"qid": q["id"], "status": "lost", "reason": "price"}).status_code == 403
@@ -212,7 +213,7 @@ mon = dt.datetime(2026, 12, 14, 16, 0)            # จันทร์ 16:00 →
 assert AD.sla_due(mon) == dt.datetime(2026, 12, 15, 11, 0)
 assert AD.sla_due(dt.datetime(2026, 12, 18, 17, 0)) == dt.datetime(2026, 12, 21, 12, 0)                # ศุกร์ 17:00 → จันทร์ 12:00
 assert AD.sla_due(dt.datetime(2026, 12, 19, 10, 0)) == dt.datetime(2026, 12, 21, 13, 0)                # เสาร์ → จันทร์ 13:00
-dash = U.get(f"/agent/{A1['token']}").text
+dash = dash_all(U, A1['token'])
 tok = csrf_of(dash)
 r = U.post(f"/agent/{A1['token']}/help", data={"csrf_token": tok, "kind": "", "body": "ลูกค้ามี 3 สาขา อยากได้ราคารวม"})
 assert "เลือกหมวด" in r.text
@@ -230,7 +231,7 @@ r = owner.post("/admin/sales-agents/help-answer", data={"csrf_token": csrf_of(ht
 assert "ตอบแล้ว" in r.text and NOTES and NOTES[-1][2] == "help"
 h = AD.my_help(A1["id"])[0]
 assert h["status"] == "answered" and h["answer"].startswith("ทีมตั้งราคา")
-assert "ทีมตั้งราคา 3 สาขาให้แล้ว" in U.get(f"/agent/{A1['token']}").text
+assert "ทีมตั้งราคา 3 สาขาให้แล้ว" in dash_all(U, A1['token'])
 # เกินเวลา
 with db.get_conn() as c:
     c.execute(db.q("INSERT INTO agent_help(created_at, partner_id, kind, body, status) VALUES(?,?,?,?,?)"),

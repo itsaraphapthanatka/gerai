@@ -105,6 +105,7 @@ def page(p, path: str = "") -> str:
     """ลิงก์แดชบอร์ดที่เปิดนอก LINE (ตัวแทนล็อกอินไว้ในเบราว์เซอร์ของตัวเอง) · path = "#leads" หรือ "/lead/5/prep" """
     from . import agents as A
     path, _, frag = path.partition("#")
+    path = path or A.dash_sub(frag)                       # ส่วนในแดชบอร์ดย้ายไปอยู่หน้าของมันเอง (เมนู CRM ใหม่)
     return f"{A.dash_url(p)}{path}?openExternalBrowser=1" + (f"#{frag}" if frag else "")
 
 

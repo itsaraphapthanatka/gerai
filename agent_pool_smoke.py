@@ -19,6 +19,7 @@ import app.partners as PT
 import app.pipeline as P
 import app.followup as FU
 from app.main import app
+from agent_dash_pages import dash_all
 
 db.init_db()
 P.alert_admins = lambda *a, **kw: None
@@ -102,13 +103,13 @@ print("view: own industries + unclassified · sorted by score · no contact deta
 
 # ยังไม่ผ่านบทบังคับ = รับไม่ได้ (หน้าแสดงเหตุผล ไม่มีปุ่ม)
 ca = login_as(A1)
-page = ca.get(f"/agent/{A1['token']}").text
+page = dash_all(ca, A1['token'])
 assert "กองลีดจากระบบ" in page and "ผ่านบทบังคับ" in page and "smile-dental" in page and "hi@smile-dental.test" not in page, ("กองลีดจากระบบ" in page, "ผ่านบทบังคับ" in page, "smile-dental" in page, "hi@smile-dental.test" in page, page[:400])
 assert f"/pool/{c1}/claim" not in page
 r = ca.post(f"/agent/{A1['token']}/pool/{c1}/claim", data={"csrf_token": csrf_of(page)}, follow_redirects=False)
 assert db.get_lead(c1)["partner_id"] is None
 AG.gate_passed = lambda pid: True
-page = ca.get(f"/agent/{A1['token']}").text
+page = dash_all(ca, A1['token'])
 assert f"/pool/{c1}/claim" in page and "รับลีดนี้" in page
 print("gate: must pass mandatory lessons before claiming OK")
 
@@ -118,7 +119,7 @@ r = ca.post(f"/agent/{A1['token']}/pool/{c1}/claim", data={"csrf_token": csrf_of
 x = db.get_lead(c1)
 assert r.status_code == 303 and x["partner_id"] == A1["id"] and x["pool_claimed_at"] and x["agent_status"] == "new"
 assert c1 not in {r["id"] for r in POOL.view(N1)["rows"]}
-page = ca.get(f"/agent/{A1['token']}").text
+page = dash_all(ca, A1['token'])
 assert "smile-dental.test" in page and "ไม่งั้นลีดคืนกอง" in page
 assert POOL.claim(N1, c1) == "ลีดนี้ไม่อยู่ในกองแล้ว" or "รับลีดนี้ไปแล้ว" in POOL.claim(N1, c1)
 assert POOL.claim(B1, c2) == "ลีดนี้อยู่นอกกลุ่มธุรกิจที่คุณเลือก"
@@ -142,5 +143,5 @@ print("release: 7 days without contact returns to pool · contacted kept OK")
 # ปิดกอง = ลีดที่ยังไม่มีใครรับกลับไปให้ระบบทักได้ · ลีดที่ตัวแทนรับแล้วยังเป็นของตัวแทน (ระบบไม่ทัก)
 POOL.save_config(False, "2")
 assert not POOL.held(db.get_lead(f1)) and POOL.held(db.get_lead(c2))
-assert "กองลีดจากระบบ" not in ca.get(f"/agent/{A1['token']}").text
+assert "กองลีดจากระบบ" not in dash_all(ca, A1['token'])
 print("agent_pool_smoke OK")

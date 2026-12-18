@@ -1,0 +1,143 @@
+"""เมนู CRM ตัวแทน (รอบ 2): 8 หน้า + แถบล่างมือถือ · หน้า "วันนี้" (ขั้นต่อไป + งานวันนี้) · กระดานดีล 7 ขั้น + รอจังหวะ/ไม่ได้ดีล
+· หน้าดีลเดียว · เพิ่มลีดที่หาเอง (กันซ้ำ · ต้องยืนยันที่มา PDPA) · ลิงก์เก่า (#ส่วน, /tools, LINE) พาไปหน้าใหม่"""
+import os, re, tempfile, datetime as dt
+os.environ.pop("DATABASE_URL", None)
+os.environ["GEO_DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="geo-smoke-crm-"), "smoke.db")
+os.environ["LITELLM_BASE_URL"] = ""
+os.environ["AI_BASE_URL"] = "http://127.0.0.1:9"
+os.environ["GEO_DEEP_AUDIT"] = "0"
+for k in list(os.environ):
+    if k.startswith("GEO_FLAG_"):
+        os.environ.pop(k)
+from fastapi.testclient import TestClient
+import app.db as db
+import app.flags as F
+import app.agents as AG
+import app.agent_line as AL
+import app.agent_pool as POOL
+import app.partners as PT
+import app.pipeline as P
+from app.main import app
+
+db.init_db()
+P.alert_admins = lambda *a, **kw: None
+P._send_text = lambda *a, **k: "อีเมล"
+F.set_enabled("sales_agents", True)
+F.set_enabled("agent_closing", True)
+AG.seed_academy()
+req = next(l for l in AG.lessons() if l["required"])
+
+
+def csrf_of(html):
+    return re.search(r'name="csrf_token" value="([^"]+)"', html).group(1)
+
+
+def login_as(p):
+    cl = TestClient(app)
+    tok = AG.issue_login(p["id"], "test").rsplit("/", 1)[1]
+    page = cl.get(f"/agent/login/{tok}")
+    cl.post(f"/agent/login/{tok}", data={"csrf_token": csrf_of(page.text)}, follow_redirects=False)
+    return cl
+
+
+def agent(nm, em, passed=True):
+    AG.apply(nm, em, "0812345678", industries=["clinic"])
+    p = db.find_partner(email=em); PT.activate(p, "owner")
+    if passed:
+        AG.submit_lesson(p["id"], req["id"], [q["answer"] for q in AG.quiz_of(req)])
+    return db.get_partner(p["id"])
+
+
+A1, B1, N1 = agent("Agent Ann", "ann@crm.test"), agent("Agent Bee", "bee@crm.test"), agent("New Nok", "nok@crm.test", passed=False)
+U, UB, UN = login_as(A1), login_as(B1), login_as(N1)
+base, bb = f"/agent/{A1['token']}", f"/agent/{B1['token']}"
+
+# ---------- เมนู 8 หน้า + แถบล่างมือถือ ----------
+h = U.get(base).text
+for label, path in (("วันนี้", ""), ("หาลูกค้า", "/find"), ("ดีลของฉัน", "/deals"), ("นัดคุย", "/meet"), ("รายได้", "/money"),
+                    ("หน้าขายของฉัน", "/page"), ("อคาเดมี่", "/academy"), ("ตั้งค่า", "/settings")):
+    assert f'href="{base}{path}"' in h and label in h, label
+    assert U.get(base + path).status_code == 200, path
+assert 'class="ag-bottom"' in h and "เพิ่มเติม" in h and 'aria-current="page">วันนี้' in h
+assert 'aria-current="page">ดีลของฉัน' in U.get(base + "/deals").text
+print("menu: 8 pages + mobile bottom bar OK")
+
+# ---------- ส่วนเดิมย้ายไปหน้าที่ถูก ----------
+where = {"/page": ['id="link"', 'id="profile"', 'id="qr"', 'id="assets"'], "/find": ['id="addlead"', 'id="chats"', 'id="draft"'],
+         "/money": ['id="commission"', 'id="payout"', 'id="metrics"'], "/meet": ['id="meetings"', 'id="calendar"'],
+         "/deals": ['id="board"', 'id="help"'], "/settings": ['id="notify"', 'id="account"'], "/academy": ['id="roleplay"'], "": ['id="tasks"']}
+pages = {k: U.get(base + k).text for k in where}
+for k, ids in where.items():
+    for i in ids:
+        assert i in pages[k], (k, i)
+        assert all(i not in pages[o] for o in where if o != k), (k, i)
+assert "start();\n})();" not in pages["/academy"]                       # ฝึกขายกับ AI ไม่เรียก AI เองทุกครั้งที่เปิดอคาเดมี่
+print("sections moved to their pages · roleplay waits for the agent OK")
+
+# ---------- ลิงก์เก่าพาไปหน้าใหม่ ----------
+r = U.get(base + "/tools", follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == f"{base}/find#draft"
+tok = csrf_of(h)
+r = U.post(base + "/payout", data={"csrf_token": tok}, follow_redirects=False)
+assert r.headers["location"].startswith(f"{base}/money?notice=") and r.headers["location"].endswith("#payout")
+assert AG.dash_sub("lead12") == "/lead/12" and AG.dash_sub("calendar") == "/meet" and AG.dash_sub("approvals") == ""
+assert AL.page(A1, "#lead7").startswith(AG.dash_url(A1) + "/lead/7?") and AL.page(A1, "#chats").startswith(AG.dash_url(A1) + "/find?")
+print("old links: #anchors, /tools and LINE buttons go to the new pages OK")
+
+# ---------- มือใหม่: ขั้นต่อไป ----------
+hn = UN.get(f"/agent/{N1['token']}").text
+assert "ขั้นต่อไปของคุณ" in hn and "ผ่านบทบังคับในอคาเดมี่" in hn
+assert re.search(r'<li class="[^"]*now[^"]*"><a href="/agent/[^"]+/academy">ผ่านบทบังคับ', hn)
+print("new agent: highlighted next step OK")
+
+# ---------- เพิ่มลีดที่หาเอง ----------
+post = lambda cl, b, **d: cl.post(b + "/leads/new", data={"csrf_token": csrf_of(cl.get(b).text), **d}, follow_redirects=False)
+r = post(U, base, site="smile-dental.co.th", name="คลินิกทันตกรรมยิ้ม", contact="hi@smile-dental.co.th")
+assert db.find_lead_by_domain("smile-dental.co.th") is None and "addlead" in r.headers["location"]          # ไม่ติ๊กยืนยันที่มา
+assert U.post(base + "/leads/new", data={"site": "x.co.th", "consent": "1"}, follow_redirects=False).status_code == 403   # ไม่มี CSRF
+r = post(U, base, site="not a site", consent="1")
+assert "addlead" in r.headers["location"]
+r = post(U, base, site="https://www.smile-dental.co.th/contact", name="คลินิกทันตกรรมยิ้ม", contact="Hi@Smile-Dental.co.th", note="รู้จักเจ้าของ", consent="1")
+lid = db.find_lead_by_domain("smile-dental.co.th")["id"]
+x = db.get_lead(lid)
+assert r.headers["location"].startswith(f"{base}/lead/{lid}?notice=") and x["partner_id"] == A1["id"] and x["source"] == "agent"
+assert x["email"] == "hi@smile-dental.co.th" and x["industry"] == "clinic" and x["agent_status"] == "new" and not x["pool_at"]
+r = post(UB, bb, site="smile-dental.co.th", consent="1")
+assert "addlead" in r.headers["location"] and db.get_lead(lid)["partner_id"] == A1["id"]                   # ของคนอื่น เพิ่มซ้ำไม่ได้
+assert "อยู่ในดีลของคุณแล้ว" in AG.add_own_lead(A1, "smile-dental.co.th", consent=True)[1]
+assert P.ceo_propose(db.get_lead(lid)) is None
+print("add own lead: consent · CSRF · valid site · no duplicates · becomes own deal · system never contacts OK")
+
+# ---------- กระดานดีล + หน้าดีล ----------
+lm = db.add_lead("https://met-hotel.co.th", "met-hotel.co.th", source="audit"); PT.attribute(lm, A1["code"]); db.update_lead(lm, agent_status="met")
+ln_ = db.add_lead("https://wait-cafe.co.th", "wait-cafe.co.th", source="audit"); PT.attribute(ln_, A1["code"])
+db.update_lead(ln_, agent_status="nurture", agent_follow_at=(dt.date.today() - dt.timedelta(days=1)).isoformat())
+ll = db.add_lead("https://lost-shop.co.th", "lost-shop.co.th", source="audit"); PT.attribute(ll, A1["code"]); db.update_lead(ll, agent_status="lost")
+d = U.get(base + "/deals").text
+cols = re.findall(r'<section class="ag-col[^"]*" aria-label="([^"]+)"', d)
+assert [c.rsplit(" ", 2)[0] for c in cols] == ["ใหม่", "ติดต่อแล้ว", "นัดคุย", "คุยแล้ว", "เสนอราคา", "รอลูกค้าตอบ", "ปิดได้ ✓"]
+col_of = lambda dom: re.search(r'<section class="ag-col[^"]*" aria-label="([^"]+)">(?:(?!</section>).)*' + re.escape(dom), d, re.S).group(1).rsplit(" ", 2)[0]
+assert col_of("smile-dental.co.th") == "ใหม่" and col_of("met-hotel.co.th") == "คุยแล้ว"
+side = d[d.index('class="ag-side"'):]
+assert "wait-cafe.co.th" in side and "lost-shop.co.th" in side and "รอจังหวะ (1)" in side and "ไม่ได้ดีล (1)" in side
+assert "ระบบเลื่อนให้เอง" in d and f'href="{base}/lead/{lm}"' in d
+lp = U.get(f"{base}/lead/{lm}").text
+assert "รายละเอียดดีล" in lp and f'id="lead{lm}"' in lp and "smile-dental" not in lp and "← กลับไปกระดานดีล" in lp
+r = UB.get(f"{bb}/lead/{lm}", follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == f"{bb}/deals"                                      # ดีลของคนอื่น → กลับกระดานตัวเอง
+print("deal board: 7 stages + side lanes · card opens one-deal page · others' deals blocked OK")
+
+# ---------- งานวันนี้ ----------
+t = U.get(base).text
+tasks = t[t.index('id="tasks"'):]
+assert "ทัก smile-dental.co.th ครั้งแรก" in tasks and "คุยกับ met-hotel.co.th แล้ว ส่งข้อเสนอภายใน 24 ชม." in tasks
+assert "ถึงวันกลับมาคุยกับ wait-cafe.co.th" in tasks and "lost-shop" not in tasks
+assert tasks.index("met-hotel") < tasks.index("smile-dental")                                              # เรื่องด่วนกว่าขึ้นก่อน
+POOL.save_config(True, "3")
+pl = db.add_lead("https://pool-clinic.co.th", "pool-clinic.co.th", source="prospect"); db.update_lead(pl, status="new"); POOL.mark(pl, "คลินิก ความงาม")
+assert POOL.claim(A1, pl).startswith("รับ ")
+t = U.get(base).text
+assert "บันทึกว่าติดต่อ pool-clinic.co.th แล้ว ภายใน 7 วัน" in t and "ทัก pool-clinic.co.th ครั้งแรก" not in t
+assert "ลีดที่รับจากกองได้อีกวันนี้" in t and "กองลีดจากระบบ" in U.get(base + "/find").text and "กองลีดจากระบบ" not in t
+print("today: tasks sorted by urgency · pool deadline · no duplicates OK")
+print("agent_crm_smoke OK")
