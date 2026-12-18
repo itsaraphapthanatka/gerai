@@ -287,21 +287,30 @@ def ensure_webhook(base: str) -> str:
     if not available():
         raise RuntimeError("ยังไม่ได้ใส่ secret key")
     url = f"{base}/stripe/webhook"
-    mine = [e for e in (_get_json("/webhook_endpoints?limit=100").get("data") or []) if e.get("url") == url]
+    allh = _get_json("/webhook_endpoints?limit=100").get("data") or []
+    mine = [e for e in allh if e.get("url") == url]
+    # ย้ายโดเมน: endpoint ของเราบนโดเมนเดิม (site_url.old_hosts) ลบหลังมีอันใหม่แล้ว · ไม่แตะโดเมนอื่น (เช่นเว็บจริง)
+    from . import site_url
+    old = [e for e in allh if e.get("url") in {f"https://{h}/stripe/webhook" for h in site_url.old_hosts()}]
+
+    def _drop_old(note: str) -> str:
+        for e in old:
+            _delete(f"/webhook_endpoints/{e['id']}")
+        return note + (f" · ลบ webhook โดเมนเดิม {len(old)} รายการ" if old else "")
     if mine and webhook_secret():
         e = mine[0]
         if set(e.get("enabled_events") or []) != set(EVENTS):
             _post(f"/webhook_endpoints/{e['id']}", {"enabled_events[]": list(EVENTS)})
-            return "มี webhook อยู่แล้ว — อัปเดตรายการ event ให้ครบ"
-        return "มี webhook อยู่แล้วและพร้อมใช้"
+            return _drop_old("มี webhook อยู่แล้ว — อัปเดตรายการ event ให้ครบ")
+        return _drop_old("มี webhook อยู่แล้วและพร้อมใช้")
     for e in mine:                                    # มีแต่เราไม่มี secret (สร้างจากที่อื่น) → แทนที่
         _delete(f"/webhook_endpoints/{e['id']}")
-    created = _post("/webhook_endpoints", {"url": url, "description": "geo.appreview.cloud (เจอ.AI) — quotes, subscriptions, invoices",
+    created = _post("/webhook_endpoints", {"url": url, "description": f"{site_url.host_of(base)} (เจอ.AI) — quotes, subscriptions, invoices",
                                            "enabled_events[]": list(EVENTS)})
     if not created.get("secret"):
         raise RuntimeError("Stripe ไม่คืน signing secret")
     db.set_setting("stripe_webhook_secret", wp_client.encrypt(created["secret"]))
-    return "สร้าง webhook และเก็บ signing secret แล้ว" + (" (แทนอันเก่าที่ไม่มี secret)" if mine else "")
+    return _drop_old("สร้าง webhook และเก็บ signing secret แล้ว" + (" (แทนอันเก่าที่ไม่มี secret)" if mine else ""))
 
 
 def portal_url(customer_id: str, return_url: str) -> str:
