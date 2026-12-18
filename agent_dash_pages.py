@@ -1,7 +1,7 @@
 """ตัวช่วยเทสต์: แดชบอร์ดตัวแทนแยกเป็นหลายหน้าแล้ว (เมนู CRM รอบ 2) — รวมข้อความทุกหน้า + หน้าดีลทุกใบ ไว้เช็กว่ามี/ไม่มีอะไรในแดชบอร์ด"""
 import re
 
-TABS = ("", "/find", "/deals", "/meet", "/money", "/page", "/settings", "/academy")
+TABS = ("", "/find", "/deals", "/meet", "/money", "/page", "/settings", "/academy", "/team")
 
 
 def dash_all(client, token: str) -> str:

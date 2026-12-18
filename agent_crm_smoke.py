@@ -80,7 +80,7 @@ assert r.status_code == 303 and r.headers["location"] == f"{base}/find#draft"
 tok = csrf_of(h)
 r = U.post(base + "/payout", data={"csrf_token": tok}, follow_redirects=False)
 assert r.headers["location"].startswith(f"{base}/money?notice=") and r.headers["location"].endswith("#payout")
-assert AG.dash_sub("lead12") == "/lead/12" and AG.dash_sub("calendar") == "/meet" and AG.dash_sub("approvals") == ""
+assert AG.dash_sub("lead12") == "/lead/12" and AG.dash_sub("calendar") == "/meet" and AG.dash_sub("contract") == ""
 assert AL.page(A1, "#lead7").startswith(AG.dash_url(A1) + "/lead/7?") and AL.page(A1, "#chats").startswith(AG.dash_url(A1) + "/find?")
 print("old links: #anchors, /tools and LINE buttons go to the new pages OK")
 
@@ -141,3 +141,32 @@ assert "บันทึกว่าติดต่อ pool-clinic.co.th แล�
 assert "ลีดที่รับจากกองได้อีกวันนี้" in t and "กองลีดจากระบบ" in U.get(base + "/find").text and "กองลีดจากระบบ" not in t
 print("today: tasks sorted by urgency · pool deadline · no duplicates OK")
 print("agent_crm_smoke OK")
+
+# ---------- รอบ 3: ★ ทีมของฉัน (หัวหน้าทีมเท่านั้น) ----------
+assert "ทีมของฉัน" not in U.get(base).text
+r = U.get(base + "/team", follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == base                                              # ไม่ใช่หัวหน้า → กลับหน้าวันนี้
+AG.set_team_lead(A1["id"], True, "owner")
+for m in (B1, N1):
+    db.update_partner(m["id"], team_lead_id=A1["id"])
+old = (dt.datetime.now() - dt.timedelta(days=10)).isoformat(timespec="seconds")
+with db.get_conn() as c:                                                                                   # มือใหม่สมัครมา 10 วัน ไม่เคยทำอะไร
+    c.execute(db.q("UPDATE partners SET created_at=? WHERE id=?"), (old, N1["id"]))
+    c.execute(db.q("DELETE FROM academy_progress WHERE partner_id=?"), (N1["id"],))
+lb_ = db.add_lead("https://bee-secret-client.co.th", "bee-secret-client.co.th", source="audit"); PT.attribute(lb_, B1["code"])
+db.update_lead(lb_, email="owner@bee-secret-client.co.th", agent_status="met")
+db.add_lead_event(lb_, "agent_note", "โทรแล้ว", f"agent:{B1['id']}")
+t = U.get(base).text
+assert f'href="{base}/team"' in t and "★ ทีมของฉัน" in t
+tm = U.get(base + "/team").text
+assert 'aria-current="page">★ ทีมของฉัน' in tm and 'id="team"' in tm and 'id="invite"' in tm and "data:image/png;base64" in tm
+assert "Agent Bee" in tm and "New Nok" in tm and "ยังไม่เคยเข้ามาทำอะไร" in tm and "ยังไม่ผ่านบทบังคับ" in tm
+assert "bee-secret-client" not in tm and "owner@bee-secret-client" not in tm                               # PDPA: ไม่มีชื่อเว็บ/ติดต่อลูกค้าของลูกทีม
+tv = AG.team_view(db.get_partner(A1["id"]))
+bee, nok = (next(r for r in tv["rows"] if r["name"] == n) for n in ("Agent Bee", "New Nok"))
+assert bee["open"] == 1 and bee["backlog"] == 1 and bee["idle"] == 0 and not bee["why"] and bee["gate"]
+assert nok["why"] and tv["totals"]["help"] == 1 and tv["totals"]["members"] == 2
+assert 'id="invite"' not in U.get(base + "/page").text and 'id="team"' not in t                             # ลิงก์ชวน + ตารางทีมย้ายมาหน้าทีม
+assert AG.dash_sub("approvals") == "/team"
+print("team page: leads only · help flags · totals · invite + QR · no customer details OK")
+print("agent_crm_smoke round 3 OK")

@@ -974,7 +974,8 @@ def follow_due(today: str | None = None) -> list:
 DASH_PAGES = {"link": "/page", "profile": "/page", "photo": "/page", "cases": "/page", "qr": "/page", "assets": "/page",
               "calendar": "/meet", "meetings": "/meet", "leads": "/deals", "board": "/deals", "help": "/deals",
               "pool": "/find", "chats": "/find", "draft": "/find", "addlead": "/find",
-              "commission": "/money", "payout": "/money", "metrics": "/money", "notify": "/settings", "account": "/settings"}
+              "commission": "/money", "payout": "/money", "metrics": "/money", "notify": "/settings", "account": "/settings",
+              "approvals": "/team", "team": "/team", "invite": "/team"}
 
 
 def dash_sub(frag: str) -> str:
@@ -1057,6 +1058,57 @@ def team_summary(p) -> list[dict]:
                     "sales": _receipts([l["id"] for l in ls]), "commission": round(sum(x["amount"] for x in ln if x["status"] != "void"), 2),
                     "gate": gate_passed(m["id"]), "chats": chat_count(m["id"]), "kpi": AH.metrics(m) if closing_for(m) else None})
     return out
+
+
+TEAM_IDLE_DAYS, TEAM_BACKLOG = 7, 3
+
+
+def last_active(pid: int) -> str | None:
+    """เคลื่อนไหวล่าสุดของตัวแทน: บันทึกในดีล · เรียนอคาเดมี่ · ตอบแชต · ใช้ AI ช่วยร่าง/ฝึกขาย"""
+    qs = (("SELECT MAX(created_at) AS t FROM lead_events WHERE actor=?", f"agent:{pid}"), ("SELECT MAX(at) AS t FROM academy_progress WHERE partner_id=?", pid),
+          ("SELECT MAX(created_at) AS t FROM agent_replies WHERE partner_id=?", pid), ("SELECT MAX(created_at) AS t FROM agent_ai_log WHERE partner_id=?", pid))
+    with db.get_conn() as c:
+        ts = [c.execute(db.q(sql), (arg,)).fetchone()["t"] for sql, arg in qs]
+    ts = [str(t) for t in ts if t]
+    return max(ts) if ts else None
+
+
+def backlog_of(rows) -> int:
+    """งานค้างของตัวแทน (จากแถวดีล): ถึงรอบติดตาม · คุยแล้วยังไม่ส่งข้อเสนอ · เลยวันกลับมาคุย · ลีดใหม่ค้างเกิน 2 วัน"""
+    today = dt.date.today().isoformat()
+    old = (dt.date.today() - dt.timedelta(days=2)).isoformat()
+    return sum(1 for l in rows if l.get("follow") or l["stage"] == "met"
+               or (l["stage"] == "nurture" and (l.get("follow_at") or "9")[:10] <= today)
+               or (l["stage"] == "new" and (l.get("at") or "9") <= old))
+
+
+def team_view(p) -> dict:
+    """หน้า "ทีมของฉัน" ของหัวหน้าทีม: ตัวเลขสรุปต่อคน + ธง "ต้องช่วย" · ไม่มีชื่อเว็บ เบอร์ อีเมลลูกค้าของลูกทีม (PDPA)"""
+    from . import agent_handoff as AH
+    today, rows = dt.date.today(), []
+    for m in members(p):
+        ls, lr = own_leads(m), lead_rows(m)
+        cv, last = course_view(m["id"]), last_active(m["id"])
+        joined = (m["created_at"] or "")[:10]
+        idle = (today - dt.date.fromisoformat(last[:10])).days if last else None
+        since = (today - dt.date.fromisoformat(joined)).days if joined else 0
+        r = {"name": name_of(m), "status": m["status"], "done": cv["done"], "total": cv["total"], "gate": gate_passed(m["id"]) or bool(_get(m, "gate_waived")),
+             "certified": certified(m["id"]), "live": live(m), "pool": sum(1 for l in ls if _get(l, "pool_claimed_at")),
+             "open": sum(1 for l in lr if l["stage"] not in ("lost", "paid", "not_interested", "won")), "won": sum(1 for l in ls if l["status"] == "won"),
+             "sales": _receipts([l["id"] for l in ls]), "backlog": backlog_of(lr), "last": last[:10] if last else None, "idle": idle,
+             "kpi": AH.metrics(m) if closing_for(m) else None, "why": []}
+        if m["status"] == "active":
+            if (idle if idle is not None else since) > TEAM_IDLE_DAYS:
+                r["why"].append(f"ไม่เคลื่อนไหว {idle} วัน" if idle is not None else "ยังไม่เคยเข้ามาทำอะไร")
+            if r["backlog"] >= TEAM_BACKLOG:
+                r["why"].append(f"งานค้าง {r['backlog']} เรื่อง")
+            if not r["gate"] and since > TEAM_IDLE_DAYS:
+                r["why"].append("ยังไม่ผ่านบทบังคับ")
+        rows.append(r)
+    help_ = [r for r in rows if r["why"]]
+    return {"rows": rows, "help": help_, "idle_days": TEAM_IDLE_DAYS, "backlog_max": TEAM_BACKLOG,
+            "totals": {"members": len(rows), "active": sum(1 for r in rows if r["status"] == "active"), "gate": sum(1 for r in rows if r["gate"]),
+                       "open": sum(r["open"] for r in rows), "won": sum(r["won"] for r in rows), "sales": sum(r["sales"] for r in rows), "help": len(help_)}}
 
 
 # ---------- ค่าคอม 2 ชั้น ----------

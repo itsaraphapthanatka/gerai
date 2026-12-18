@@ -18,7 +18,8 @@
   {% set menu = [("today", "", "วันนี้", "☀️"), ("find", "/find", "หาลูกค้า", "🔎"), ("deals", "/deals", "ดีลของฉัน", "🗂️")]
        + ([("meet", "/meet", "นัดคุย", "📅")] if closing else [])
        + [("money", "/money", "รายได้", "💰"), ("page", "/page", "หน้าขายของฉัน", "🪪"),
-          ("academy", "/academy", "อคาเดมี่ (" ~ course.done ~ "/" ~ course.total ~ ")", "🎓"), ("settings", "/settings", "ตั้งค่า", "⚙️")] %}
+          ("academy", "/academy", "อคาเดมี่ (" ~ course.done ~ "/" ~ course.total ~ ")", "🎓")]
+       + ([("team", "/team", "★ ทีมของฉัน", "👥")] if is_lead else []) + [("settings", "/settings", "ตั้งค่า", "⚙️")] %}
   {% set main_keys = ["today", "find", "deals", "meet" if closing else "money"] %}
   {% set cur = "deals" if tab == "lead" else tab %}
   <nav class="ag-tabs ag-menu" aria-label="เมนูตัวแทน">
@@ -107,11 +108,6 @@
       </form>
       {% endif %}
       {% if audit_url %}<p class="mk-small">ตรวจเว็บให้ลูกค้าด้วยลิงก์ของคุณ: <a class="link" style="color:#ff8a6c" href="{{ audit_url }}" target="_blank" rel="noopener">เปิดหน้าตรวจเว็บ</a></p>{% endif %}
-      {% if is_lead and join_url %}
-      <h3 style="font-size:17px">ลิงก์ชวนเข้าทีม</h3>
-      <div class="ag-copy"><input class="ag-in" id="ju" readonly value="{{ join_url }}" onclick="this.select()"><button class="mk-btn mk-btn-secondary outline" type="button" onclick="navigator.clipboard.writeText(document.getElementById('ju').value);this.textContent='คัดลอกแล้ว ✓'">คัดลอก</button></div>
-      <p class="mk-small mk-muted">ผู้สมัครทุกคนรอทีมเจอ.AI อนุมัติ · คุณได้ค่าคอมชั้น 2 ({{ "%g"|format(s.override_pct) }}%) จากยอดขายจริงของลูกทีมเท่านั้น</p>
-      {% endif %}
     </div>
 
     <div class="ag-box" id="profile">
@@ -205,7 +201,7 @@
     </details>{% endfor %}</div>
   </div>
   {% endif %}
-{% if tab == 'today' %}
+{% if tab == 'team' %}
   {% if approvals %}
   <div class="ag-box" id="approvals">
     <h2>รออนุมัติใบเสนอราคาของลูกทีม ({{ approvals|length }})</h2>
@@ -472,16 +468,42 @@
   </div>
 {% endif %}
 
-{% if tab == 'today' %}
-  {% if is_lead %}
-  <div class="ag-box" id="team">
-    <h2>ทีมของคุณ</h2>
-    <p class="mk-small mk-muted">เห็นเฉพาะตัวเลขสรุป (ไม่แสดงชื่อเว็บหรือช่องทางติดต่อลูกค้าของลูกทีม ตาม PDPA)</p>
-    {% if team %}<div style="overflow-x:auto" tabindex="0" role="region" aria-label="ตัวเลขของลูกทีม"><table class="ag-tbl"><thead><tr><th>ลูกทีม</th><th>ลีด</th><th>ปิดได้</th><th>ยอดขาย (บาท)</th><th>แชต</th><th>ผ่านบทบังคับ</th>{% if closing %}<th>ได้คุยตามนัด</th><th>ส่งข้อเสนอใน 24 ชม.</th><th>ข้อเสนอปิดได้</th><th>วันเฉลี่ยถึงจ่าย</th><th>เหตุผลไม่ได้ดีล</th>{% endif %}</tr></thead><tbody>
-      {% for m in team %}<tr><td>{{ m.name }}</td><td class="n">{{ m.leads }}</td><td class="n">{{ m.won }}</td><td class="n">{{ "{:,.0f}".format(m.sales) }}</td><td class="n">{{ m.chats }}</td><td>{{ "ผ่าน" if m.gate else "ยัง" }}</td>{% if closing and m.kpi %}{% for x in (m.kpi.meet, m.kpi.quote24, m.kpi.won) %}<td class="n">{% if x.of %}{{ x.pct }}% <span class="mk-muted">({{ x.n }}/{{ x.of }})</span>{% else %}—{% endif %}</td>{% endfor %}<td class="n">{{ m.kpi.days if m.kpi.days is not none else "—" }}</td><td>{% for x in m.kpi.lost %}{{ x.label }} ({{ x.n }}){% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>{% elif closing %}<td colspan="5" class="mk-muted">ยังไม่ได้ปิดการขายเอง</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
-    {% else %}<p class="mk-muted">ยังไม่มีลูกทีม — ส่งลิงก์ชวนเข้าทีมด้านบน</p>{% endif %}
+{% if tab == 'team' %}
+  {% set tv = team_view %}
+  <div class="ag-kpis">
+    <div class="ag-kpi"><b>{{ tv.totals.members }}</b><span>ลูกทีม (ใช้งานอยู่ {{ tv.totals.active }})</span></div>
+    <div class="ag-kpi"><b>{{ tv.totals.gate }}</b><span>ผ่านบทบังคับแล้ว</span></div>
+    <div class="ag-kpi"><b>{{ tv.totals.open }}</b><span>ดีลที่เปิดอยู่ทั้งทีม</span></div>
+    <div class="ag-kpi"><b>{{ tv.totals.won }}</b><span>ปิดได้ · ยอดขาย {{ "{:,.0f}".format(tv.totals.sales) }} บาท</span></div>
+    <div class="ag-kpi"><b>{{ tv.totals.help }}</b><span>คนที่ควรช่วย</span></div>
   </div>
-  {% endif %}
+  {% if tv.help %}<div class="ag-box ag-next" id="needhelp">
+    <h2>ควรช่วยก่อน ({{ tv.help|length }})</h2>
+    <ul class="ag-tasks">{% for m in tv.help %}<li class="urgent"><span><b style="color:#fff">{{ m.name }}</b> · {{ m.why|join(' · ') }}</span></li>{% endfor %}</ul>
+    <p class="mk-small mk-muted" style="margin:8px 0 0">ทักไปถามว่าติดตรงไหน หรือนัดฝึกขายด้วยกันสัก 15 นาที</p>
+  </div>{% endif %}
+  <div class="ag-box" id="team">
+    <h2>ลูกทีมของคุณ</h2>
+    <p class="mk-small mk-muted">เห็นเฉพาะตัวเลขสรุป ไม่แสดงชื่อเว็บหรือช่องทางติดต่อลูกค้าของลูกทีม (PDPA)</p>
+    {% if tv.rows %}<div style="overflow-x:auto" tabindex="0" role="region" aria-label="ตัวเลขของลูกทีม"><table class="ag-tbl"><thead><tr>
+      <th>ลูกทีม</th><th>อคาเดมี่</th><th>หน้าขาย</th><th>รับจากกอง</th><th>ดีลเปิด</th><th>งานค้าง</th><th>ปิดได้</th><th>ยอดขาย (บาท)</th><th>เคลื่อนไหวล่าสุด</th>
+      {% if closing %}<th>ได้คุยตามนัด</th><th>ส่งข้อเสนอใน 24 ชม.</th><th>ข้อเสนอปิดได้</th>{% endif %}</tr></thead><tbody>
+      {% for m in tv.rows %}<tr{% if m.why %} class="ag-help-row"{% endif %}><td>{{ m.name }}{% if m.status != 'active' %} <span class="mk-muted">({{ {'paused': 'พักไว้', 'applied': 'รออนุมัติ'}.get(m.status, m.status) }})</span>{% endif %}{% if m.why %}<div class="mk-small" style="color:#ffb37a">ต้องช่วย</div>{% endif %}</td>
+        <td>{{ m.done }}/{{ m.total }}{% if m.certified %} · ใบรับรอง ✓{% elif m.gate %} · ผ่านบทบังคับ{% else %} · <span style="color:#ffb37a">ยังไม่ผ่านบทบังคับ</span>{% endif %}</td>
+        <td>{{ "เปิดแล้ว" if m.live else "ยังไม่เปิด" }}</td><td class="n">{{ m.pool }}</td><td class="n">{{ m.open }}</td>
+        <td class="n">{% if m.backlog %}<b style="color:#ffb37a">{{ m.backlog }}</b>{% else %}0{% endif %}</td><td class="n">{{ m.won }}</td><td class="n">{{ "{:,.0f}".format(m.sales) }}</td>
+        <td>{% if m.last %}{{ m.last }}{% if m.idle is not none %} <span class="mk-muted">({{ "วันนี้" if m.idle == 0 else m.idle ~ " วันก่อน" }})</span>{% endif %}{% else %}<span class="mk-muted">ยังไม่เคย</span>{% endif %}</td>
+        {% if closing and m.kpi %}{% for x in (m.kpi.meet, m.kpi.quote24, m.kpi.won) %}<td class="n">{% if x.of %}{{ x.pct }}% <span class="mk-muted">({{ x.n }}/{{ x.of }})</span>{% else %}—{% endif %}</td>{% endfor %}{% elif closing %}<td colspan="3" class="mk-muted">ยังไม่ได้ปิดการขายเอง</td>{% endif %}</tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<p class="mk-muted" style="margin:0">ยังไม่มีลูกทีม ส่งลิงก์ชวนเข้าทีมด้านล่างได้เลย</p>{% endif %}
+    <p class="mk-small mk-muted" style="margin:8px 0 0">"ต้องช่วย" = ไม่เคลื่อนไหวเกิน {{ tv.idle_days }} วัน · งานค้างตั้งแต่ {{ tv.backlog_max }} เรื่อง · หรือสมัครเกิน {{ tv.idle_days }} วันแล้วยังไม่ผ่านบทบังคับ</p>
+  </div>
+  {% if join_url %}<div class="ag-box" id="invite">
+    <h2>ชวนคนเข้าทีม</h2>
+    <div class="ag-copy"><input class="ag-in" id="ju" readonly value="{{ join_url }}" onclick="this.select()"><button class="mk-btn mk-btn-secondary outline" type="button" onclick="navigator.clipboard.writeText(document.getElementById('ju').value);this.textContent='คัดลอกแล้ว ✓'">คัดลอกลิงก์</button></div>
+    {% if join_qr %}<img src="{{ join_qr }}" alt="QR ลิงก์ชวนเข้าทีม" width="180" height="180" style="background:#fff;border-radius:12px;padding:8px">{% endif %}
+    <p class="mk-small mk-muted" style="margin:0">ผู้สมัครทุกคนรอทีมเจอ.AI อนุมัติ · คุณได้ค่าคอมชั้น 2 ({{ "%g"|format(s.override_pct) }}%) จากยอดขายจริงของลูกทีม ไม่มีค่าสมัคร</p>
+  </div>{% endif %}
 {% endif %}
 
 {% if tab == 'academy' %}

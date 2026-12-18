@@ -339,7 +339,7 @@ def _today(p, ctx) -> dict:
     if waiting:
         tasks.append((0, f"มีแชตจากหน้าขายรอคุณตอบ {waiting} ราย", f"{base}/find#chats", "ตอบแชต"))
     if ctx["approvals"]:
-        tasks.append((0, f"ใบเสนอราคาของลูกทีมรอคุณอนุมัติ {len(ctx['approvals'])} ใบ", "#approvals", "ตรวจ"))
+        tasks.append((0, f"ใบเสนอราคาของลูกทีมรอคุณอนุมัติ {len(ctx['approvals'])} ใบ", f"{base}/team#approvals", "ตรวจ"))
     tasks.sort(key=lambda t: t[0])
     meets = sum(1 for l in rows if l.get("meet") and l["meet"]["status"] == "confirmed")
     return {"steps": [{"label": a, "done": b, "href": c} for a, b, c in steps], "next": {"label": nxt[0], "href": nxt[2]} if nxt else None,
@@ -360,6 +360,10 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
         ctx.update(qr=A.qr_data_uri(ctx["page_url"]) if ctx["page_url"] else "", assets=[A.asset_for(a, p) for a in A.assets()])
     elif tab == "find":
         ctx["channels"] = A.CHANNELS
+    elif tab == "team":
+        if not ctx["is_lead"]:
+            return _go(f"/agent/{token}", notice)
+        ctx.update(team_view=A.team_view(p), join_qr=A.qr_data_uri(ctx["join_url"]) if ctx["join_url"] else "")
     elif tab == "meet":
         ctx["meetings"] = sorted((l for l in ctx["leads"] if l.get("meet") and l["meet"]["status"] in ("offered", "confirmed") and not l["meet"]["past"]),
                                  key=lambda l: l["meet"].get("start") or "9")
@@ -399,6 +403,12 @@ def agent_money(request: Request, token: str, notice: str = ""):
 @router.get("/agent/{token}/page")
 def agent_salepage(request: Request, token: str, notice: str = ""):
     return _show(request, token, "page", notice)
+
+
+@router.get("/agent/{token}/team")
+def agent_team(request: Request, token: str, notice: str = ""):
+    """★ ทีมของฉัน (หัวหน้าทีมเท่านั้น): ตัวเลขลูกทีม · ธงต้องช่วย · อนุมัติใบเสนอราคา · ลิงก์ชวน/QR"""
+    return _show(request, token, "team", notice)
 
 
 @router.get("/agent/{token}/settings")
