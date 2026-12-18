@@ -171,6 +171,7 @@
       {% if a.status in ('active', 'paused') %}{{ post('login-link', a.id, 'ออกลิงก์เข้าสู่ระบบ', 'ghost', request) }}{{ post('pause', a.id, 'พักตัวแทน' if a.status == 'active' else 'เปิดใช้งานอีกครั้ง', 'ghost', request) }}{% endif %}
       {% if not a.team_lead_id %}{{ post('lead-off' if a.is_team_lead else 'lead-on', a.id, 'เลิกเป็นหัวหน้าทีม' if a.is_team_lead else 'ตั้งเป็นหัวหน้าทีม', 'ghost', request) }}{% endif %}
       {% if a.gate_waived %}{{ post('gate-require', a.id, 'ยกเลิกการยกเว้นบทบังคับ', 'ghost', request) }}{% endif %}
+      {% if a.photo_orig %}{{ post('photo-reset', a.id, 'ล้างโควตาแต่งรูปวันนี้', 'ghost', request) }}{% endif %}
       {% if not a.is_team_lead and heads %}<form method="post" action="/admin/sales-agents/move">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}">
         <select name="to" aria-label="ย้ายไปทีม"><option value="">ไม่มีทีม</option>{% for h in heads %}<option value="{{ h.id }}" {% if a.team_lead_id == h.id %}selected{% endif %}>ทีม {{ h.display_name or h.name }}</option>{% endfor %}</select><button class="btn ghost sm" type="submit">ย้ายทีม</button></form>{% endif %}
       {% if not a.gate_waived and not r.gate %}<form method="post" action="/admin/sales-agents/gate-waive">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}">

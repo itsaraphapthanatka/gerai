@@ -450,6 +450,12 @@ assert cB.post(f"/agent/{B['token']}/photo-choose", data={"which": "ai"}).status
 for _ in range(AG.photo_daily()):
     AG.run_photo_ai(A1["id"])
 assert "ครบ" in AG.run_photo_ai(A1["id"]) and db.get_partner(A1["id"])["photo_ai_status"] == "limit"
+# ผู้ดูแลล้างโควตาวันนี้ให้ได้ (ปุ่มในหลังบ้าน) → แต่งต่อได้ทันที
+ah = owner.get("/admin/sales-agents").text
+assert "ล้างโควตาแต่งรูปวันนี้" in ah
+r = owner.post("/admin/sales-agents/photo-reset", data={"pid": A1["id"], "csrf_token": csrf_of(ah)}, follow_redirects=False)
+assert r.status_code == 303 and db.get_partner(A1["id"])["photo_ai_status"] == "ready" and AG._photo_used_today(A1["id"]) == 0
+assert "เสร็จแล้ว" in AG.run_photo_ai(A1["id"])
 AG.HOOKS["photo"] = lambda data, mime: (_ for _ in ()).throw(RuntimeError("blocked"))
 with db.get_conn() as c:
     c.execute(db.q("DELETE FROM agent_ai_log WHERE partner_id=? AND kind='photo'"), (A1["id"],))

@@ -939,6 +939,8 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
     elif action in ("bio-ok", "bio-no", "photo-ok", "photo-no") and p:
         what, ok = action.split("-")
         note = A.review(p["id"], what, ok == "ok", who)
+    elif action == "photo-reset" and p:
+        note = A.reset_photo_quota(p["id"], who)
     elif action in ("lead-on", "lead-off") and p:
         note = A.set_team_lead(p["id"], action == "lead-on", who)
     elif action == "move" and p:

@@ -562,6 +562,18 @@ def run_photo_ai(pid: int) -> str:
     return "AI แต่งชุดยูนิฟอร์มเสร็จแล้ว · เลือกได้ว่าจะใช้รูปไหนขึ้นหน้า sale page"
 
 
+def reset_photo_quota(pid: int, who: str) -> str:
+    """ผู้ดูแลล้างโควตาแต่งรูปของวันนี้ให้ตัวแทนคนนี้ (ใช้ตอนทดสอบหรือรูปไม่ผ่านหลายรอบ)"""
+    p = db.get_partner(pid)
+    if not is_agent(p):
+        return "ไม่พบตัวแทน"
+    with db.get_conn() as c:
+        n = c.execute(db.q("DELETE FROM agent_ai_log WHERE partner_id=? AND kind='photo' AND created_at>=?"), (pid, _today())).rowcount
+    if _get(p, "photo_ai_status") == "limit":
+        db.update_partner(pid, photo_ai_status="ready" if _get(p, "photo_ai") else None)
+    return f"ล้างโควตาแต่งรูปวันนี้ของ {name_of(p)} แล้ว ({n} ครั้ง) · ให้ AI แต่งได้อีก {photo_daily()} ครั้ง"
+
+
 def choose_photo(p, which: str) -> str:
     """ตัวแทนเลือกรูปที่จะส่งให้ผู้ดูแลอนุมัติ: ai = รูปที่ AI แต่ง · orig = รูปที่อัปโหลดเอง"""
     url = _get(p, "photo_ai") if which == "ai" else _get(p, "photo_orig")
