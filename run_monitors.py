@@ -305,7 +305,7 @@ def main():
         return
     if args.digest:
         from app import execs
-        res = execs.morning_digest(os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud"))
+        res = execs.morning_digest(__import__("app.site_url", fromlist=["base"]).base())
         print(res["text"])
         print(f"digest · ข้อเสนอรอ {res['pending']} · ส่งอีเมล {len(res['sent_to'])} ฉบับ" + (" (" + ", ".join(res["sent_to"]) + ")" if res["sent_to"] else " — ไม่มีแอดมินที่อีเมลใช้ได้จริง"))
         return
@@ -315,7 +315,7 @@ def main():
         if not mailer.config():
             print("email · ยังไม่ได้ตั้งค่า SMTP (admin → อีเมล) — ข้าม")
             return
-        res = campaigns.send_due(os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud"))
+        res = campaigns.send_due(__import__("app.site_url", fromlist=["base"]).base())
         print(f"email · แคมเปญถึงกำหนด {len(res)} รายการ")
         for r in res:
             print(f"  {r['campaign']}: ส่ง {r['sent']}/{r['recipients']}" + (f" · ล้ม {r['failed']} ({'; '.join(r['errors'])})" if r["failed"] else "")

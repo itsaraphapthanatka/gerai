@@ -204,7 +204,7 @@ li:before{{content:"";position:absolute;left:0;top:18px;width:22px;height:22px;b
 </style></head><body>
 <div class="tag">{e(KINDS.get(f['kind'], 'เจอ.AI'))}</div>
 <h1>{e(title or '')}</h1>{big_html}<ul>{bullets}</ul>
-<div class="foot"><b>เจอ.AI</b><span>ตรวจเว็บฟรี · geo.appreview.cloud/audit</span></div>
+<div class="foot"><b>เจอ.AI</b><span>ตรวจเว็บฟรี · {e(_site_host())}/audit</span></div>
 </body></html>"""
 
 
@@ -270,3 +270,8 @@ def make(kind: str, channel: str, cta_link: str, base_url: str, idx: int = 0, ll
     except Exception:
         image = None                                      # รูปล้ม → โพสต์ข้อความ+ลิงก์ตามเดิม
     return {"title": copy["hook"][:120], "text": text, "link": cta_link, "image": image, "content_id": f.get("content_id"), "source": copy["source"]}
+
+
+def _site_host() -> str:
+    from . import site_url
+    return site_url.base().split("://", 1)[-1]

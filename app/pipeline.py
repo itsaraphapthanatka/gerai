@@ -21,7 +21,8 @@ RUN_INLINE = False          # True = งานเบื้องหลัง (�
 
 
 def public_base() -> str:
-    return os.getenv("PUBLIC_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 def record(lead_id: int, kind: str, note: str = "", actor: str = "system") -> None:

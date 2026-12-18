@@ -24,7 +24,8 @@ SRC = {"line": "line", "facebook": "fb"}
 
 
 def _base() -> str:
-    return os.getenv("PUBLIC_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 # ---------- ตั้งค่า ----------

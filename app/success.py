@@ -25,8 +25,8 @@ RUN_INLINE = False
 
 
 def _base() -> str:
-    import os
-    return os.getenv("PUBLIC_BASE_URL", BASE_URL).rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 def enabled() -> bool:

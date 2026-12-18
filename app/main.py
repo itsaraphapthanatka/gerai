@@ -153,10 +153,23 @@ def _origin_ok(request: Request) -> bool:
     from urllib.parse import urlparse as _up
     o = _up(origin)
     allowed = {request.headers.get("host", "").lower()}
-    for extra in (os.getenv("PUBLIC_BASE_URL", ""), *[x.strip() for x in (os.getenv("GEO_ALLOWED_ORIGINS", "")).split(",")]):
+    from . import site_url as _su
+    for extra in (os.getenv("PUBLIC_BASE_URL", ""), _su.saved(), *[x.strip() for x in (os.getenv("GEO_ALLOWED_ORIGINS", "")).split(",")]):
         if extra:
             allowed.add((_up(extra).netloc or extra).lower())
     return bool(o.netloc) and o.netloc.lower() in allowed
+
+
+@app.middleware("http")
+async def _canonical_host(request: Request, call_next):
+    """เจ้าของตั้งโดเมนหลักใหม่ในหลังบ้าน → คนที่เปิดหน้าเว็บผ่านโดเมนเดิม (ตาม env) ถูกพาไปโดเมนใหม่ด้วย 301
+    เฉพาะ GET/HEAD · ไม่แตะ webhook ตัวเชื่อมเว็บลูกค้า ปลั๊กอิน และ /healthz (ดู site_url.NO_REDIRECT)"""
+    from . import site_url
+    to = site_url.redirect_for(request.method, request.headers.get("x-forwarded-host") or request.headers.get("host", ""),
+                               request.url.path, request.url.query)
+    if to:
+        return RedirectResponse(to, status_code=301)
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -570,7 +583,8 @@ def _redirect(url: str):
 
 
 def _public_base() -> str:
-    return os.getenv("PUBLIC_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 def _attach_image(brand, content_id: int, topic: str) -> str:
@@ -3208,7 +3222,7 @@ def _autopilot_report(brand, log) -> str:
         return f"ไม่ได้ส่งอีเมล — อีเมลเจ้าของแบรนด์ ({tenant['email'] if tenant else '-'}) ยังเป็นที่อยู่สมมติ แก้ที่แผงผู้ดูแล → ลูกค้า"
     lang = db.row_lang(tenant)                            # ภาษาของลูกค้า (อีเมล + PDF)
     t = lambda x, **kw: _i18n.tr(x, lang, **kw)
-    vals = campaigns.values_for(rep, tenant["name"] or "", BASE_URL, lang)
+    vals = campaigns.values_for(rep, tenant["name"] or "", _public_base(), lang)
     subject = campaigns.render_body(t("Autopilot รายสัปดาห์ — {brand}"), vals)
     body_md = campaigns.render_body(t(campaigns.DEFAULT_BODY), vals)
     done = [s for s in log["steps"] if s["status"] == "ok" and s["step"] not in ("report", "notify")]
@@ -3219,7 +3233,7 @@ def _autopilot_report(brand, log) -> str:
                             report.to_pdf(report.render_html(rep, pdf=True, lang=lang)), "application/pdf"))
     except Exception:
         pass
-    mailer.send(tenant["email"], subject, mailer.wrap_html(subject, wp_client.md_to_html(body_md), t("Autopilot ของ เจอ.AI · {url}", url=f"{BASE_URL}/brands/{brand['id']}/autopilot"), lang=lang),
+    mailer.send(tenant["email"], subject, mailer.wrap_html(subject, wp_client.md_to_html(body_md), t("Autopilot ของ เจอ.AI · {url}", url=f"{_public_base()}/brands/{brand['id']}/autopilot"), lang=lang),
                 body_md, attachments)
     db.add_email_log(None, tenant["id"], tenant["email"], brand["id"], True, "")
     return f"ส่งอีเมลรายงานถึง {tenant['email']}" + (" พร้อม PDF" if attachments else "")
@@ -4213,6 +4227,8 @@ def _settings_ctx(request: Request, saved=False, error=None):
         "line": {**line_oa.public_config(), **({} if own else {"link_code": ""})},      # รหัสผูกเจ้าของ: ใครพิมพ์ในแชตก็สั่งงาน CEO ได้ → เห็นเฉพาะเจ้าของ
         "line_staff": line_oa.staff_view(_staff_row(request)["id"]) if own else None, "company": _company(), "public_base": _public_base(), "prospect": prospecting.public_config(),
         "stripe": stripe_pay.public_config(),
+        "domain": {"saved": __import__("app.site_url", fromlist=["saved"]).saved(), "active": __import__("app.site_url", fromlist=["canonical"]).canonical(), "own": own,
+                   "env_host": __import__("app.site_url", fromlist=["host_of"]).host_of(__import__("app.site_url", fromlist=["env_base"]).env_base())},
         "saved": saved, "error": error,
     }
 
@@ -4695,6 +4711,20 @@ def admin_settings_stripe_webhook(request: Request):
         return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error=f"ตั้ง webhook ไม่สำเร็จ: {redact(e)[:160]}"))
 
 
+@app.post("/admin/settings/domain", dependencies=[Depends(_csrf.require_csrf)])
+def admin_settings_domain(request: Request, domain: str = Form("")):
+    """โดเมนหลักของระบบ — เจ้าของเท่านั้น (เปลี่ยนแล้วลิงก์ทุกจุดและการพาจากโดเมนเดิมเปลี่ยนตาม)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import site_url
+    if not staff.is_owner(_staff_row(request)):
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="เปลี่ยนโดเมนได้เฉพาะเจ้าของ"))
+    note = site_url.save(domain)
+    if note.startswith("ใส่แค่"):
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error=f"ยังไม่ได้บันทึก · {note}"))
+    return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
+
+
 @app.post("/admin/settings/company")
 def admin_settings_company(request: Request, name: str = Form(""), address: str = Form(""), tax_id: str = Form(""),
                            signer: str = Form(""), contract_reviewed: str = Form(""), phone: str = Form(""), email: str = Form(""),
@@ -4789,7 +4819,7 @@ def admin_email_test(request: Request, host: str = Form(""), port: str = Form(""
     try:
         mailer.send(to, "ทดสอบ SMTP จาก เจอ.AI",
                     mailer.wrap_html("SMTP ใช้งานได้", "<p>ถ้าคุณได้รับอีเมลนี้ แปลว่าการตั้งค่า SMTP ถูกต้อง แคมเปญและ Autopilot จะส่งรายงานผ่านช่องทางนี้</p>",
-                                     f"ส่งจาก {BASE_URL}/admin/email"))
+                                     f"ส่งจาก {_public_base()}/admin/email"))
         notice = {"ok": True, "msg": f"ส่งอีเมลทดสอบถึง {to} แล้ว — เช็คกล่องจดหมาย (และ Spam)"}
         db.add_email_log(None, me["id"], to, None, True, "")
     except Exception as e:
@@ -4820,7 +4850,7 @@ def admin_email_send_now(request: Request, cid: int):
     camp = db.get_campaign(cid)
     if not camp:
         return _redirect("/admin/email")
-    res = campaigns.send_campaign(dict(camp), BASE_URL)
+    res = campaigns.send_campaign(dict(camp), _public_base())
     msg = f"ส่ง \"{res['campaign']}\" แล้ว {res['sent']}/{res['recipients']} ฉบับ" + (f" · ล้ม {res['failed']}: {'; '.join(res['errors'])}" if res["failed"] else "") \
           + (f" · รอบถัดไป {res['next_at'].replace('T', ' ')}" if res.get("next_at") else " · แคมเปญครั้งเดียว — จบแล้ว")
     return templates.TemplateResponse(request, "admin_email.html", _email_ctx(request, {"ok": res["failed"] == 0, "msg": msg}))
