@@ -365,6 +365,8 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
             return _go(f"/agent/{token}", notice)
         ctx.update(team_view=A.team_view(p), join_qr=A.qr_data_uri(ctx["join_url"]) if ctx["join_url"] else "")
     elif tab == "meet":
+        if not ctx["closing"]:                          # โหมดแนะนำลูกค้าไม่มีนัดของตัวเอง → ไม่โชว์หน้าว่าง
+            return _go(f"/agent/{token}", notice)
         ctx["meetings"] = sorted((l for l in ctx["leads"] if l.get("meet") and l["meet"]["status"] in ("offered", "confirmed") and not l["meet"]["past"]),
                                  key=lambda l: l["meet"].get("start") or "9")
     elif tab == "lead":

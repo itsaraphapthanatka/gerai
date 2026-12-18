@@ -170,3 +170,13 @@ assert 'id="invite"' not in U.get(base + "/page").text and 'id="team"' not in t 
 assert AG.dash_sub("approvals") == "/team"
 print("team page: leads only · help flags · totals · invite + QR · no customer details OK")
 print("agent_crm_smoke round 3 OK")
+
+# ---------- /meet ในโหมดแนะนำลูกค้า: ไม่มีนัดของตัวเอง → กลับหน้าวันนี้ ไม่ใช่หน้าว่าง ----------
+assert U.get(base + "/meet", follow_redirects=False).status_code == 200                                      # โหมดปิดการขาย → เปิดได้
+F.set_enabled("agent_closing", False)
+assert not AG.closing_for(db.get_partner(B1["id"]))
+r = UB.get(bb + "/meet", follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == bb
+assert f'href="{bb}/meet"' not in UB.get(bb).text                                                             # เมนูไม่มีนัดคุย
+F.set_enabled("agent_closing", True)
+print("meet page: referral-mode agents go back to today OK")
