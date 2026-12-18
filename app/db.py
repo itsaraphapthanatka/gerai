@@ -940,7 +940,9 @@ def init_db() -> None:
         c.execute(f"""CREATE TABLE IF NOT EXISTS promos (
             id {_PK}, created_at TEXT NOT NULL, label TEXT NOT NULL, pct REAL NOT NULL, cycles TEXT, starts_on TEXT, ends_on TEXT NOT NULL,
             active INTEGER NOT NULL DEFAULT 1, created_by TEXT)""")    # โปรที่เจ้าของเปิด (มีวันหมดเขตเสมอ) — ตัวแทนเลือกได้ ตั้งเองไม่ได้
-        _ensure_column(c, "leads", "agent_status", "TEXT")                # สถานะที่ตัวแทนอัปเดตเอง (แยกจากสถานะดีลของทีม)        # แชตจากหน้า sale page ของตัวแทนคนไหน (แยกของใครของมัน)
+        _ensure_column(c, "leads", "agent_status", "TEXT")
+        for col in ("industry", "pool_at", "pool_claimed_at"):          # กองลีดให้ตัวแทน (agent_pool): กลุ่มธุรกิจ · เข้ากองเมื่อ · รับเมื่อ
+            _ensure_column(c, "leads", col, "TEXT")                # สถานะที่ตัวแทนอัปเดตเอง (แยกจากสถานะดีลของทีม)        # แชตจากหน้า sale page ของตัวแทนคนไหน (แยกของใครของมัน)
         c.execute(f"""CREATE TABLE IF NOT EXISTS commission_lines (
             id {_PK}, created_at TEXT NOT NULL, receipt_id INTEGER NOT NULL, lead_id INTEGER, partner_id INTEGER NOT NULL,
             level INTEGER NOT NULL, base REAL NOT NULL DEFAULT 0, pct REAL NOT NULL DEFAULT 0, amount REAL NOT NULL DEFAULT 0,
@@ -1876,7 +1878,8 @@ def get_content_gaps(brand_id: int):
 LEAD_FIELDS = {"name", "email", "contact", "consent", "status", "score", "audit_json", "audit_at", "token", "notes", "ip", "site_url", "domain",
                "line_user_id", "package", "monthly_thb", "last_contacted_at", "unsub_at", "src", "deep_json", "deep_ai_json", "call_json", "exp_arm", "partner_id", "email_src", "lang", "snapshot_json",
                "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by", "agent_status",
-               "agent_follow_at", "agent_lost_reason", "agent_call_json", "agent_follow_json", "agent_prep_json"}
+               "agent_follow_at", "agent_lost_reason", "agent_call_json", "agent_follow_json", "agent_prep_json",
+               "industry", "pool_at", "pool_claimed_at"}
 
 
 def add_lead(site_url: str, domain: str, source: str = "audit", name: str = "", email: str = "", contact: str = "",

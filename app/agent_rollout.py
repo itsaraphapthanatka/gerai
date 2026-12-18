@@ -153,6 +153,8 @@ def run_jobs(now: dt.datetime | None = None) -> dict:
     jobs = [("meet", agent_meet.run_reminders)]
     day = now.date().isoformat()
     if now.hour in DAILY_HOURS and _claim_day(day):
+        from . import agent_pool
+        jobs.append(("pool_release", lambda: agent_pool.release_due(now)))     # รับลีดจากกองไปเกิน 7 วันยังไม่ติดต่อ → คืนกอง
         jobs.append(("daily", lambda: agent_line.daily(now)))
     for k, fn in jobs:                                               # ตัวหนึ่งล้มไม่ทำให้อีกตัวหยุด
         try:

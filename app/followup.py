@@ -48,6 +48,9 @@ def eligible(lead) -> str:
         return f"สถานะ {L.STATUS_LABEL.get(lead['status'], lead['status'])}"
     if (lead["source"] or "") not in SOURCES:
         return "ลีดกรอกหน้าตรวจฟรีเอง — สัญญาไว้ว่าไม่ส่งซ้ำถ้าไม่ตอบ"
+    from . import agent_pool
+    if agent_pool.held(lead):
+        return "ลีดในกองตัวแทน — ตัวแทนติดตามเอง"
     if lead["unsub_at"]:
         return "ขอไม่รับการติดต่อ"
     if L.customer_brand(lead["domain"]):

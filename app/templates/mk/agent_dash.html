@@ -121,6 +121,24 @@
     </div>
   </div>
 
+  {% if pool.on %}
+  <div class="ag-box" id="pool">
+    <h2>กองลีดจากระบบ</h2>
+    <p class="mk-small mk-muted">ธุรกิจที่ระบบหาและตรวจเว็บให้แล้ว{% if pool.my_inds %} ในกลุ่ม {{ pool.my_inds|join(', ') }}{% endif %} · ใครกดรับก่อนได้ไป
+      · รับได้วันละ {{ pool.cap }} ราย (วันนี้รับแล้ว {{ pool.used }}) · รับแล้วต้องบันทึกว่าติดต่อภายใน {{ pool.days }} วัน ไม่งั้นลีดคืนกอง
+      · ระบบไม่ทักลีดเหล่านี้เอง คุณทักเองได้เลย (AI ช่วยร่างข้อความในการ์ดดีล)</p>
+    {% for m in pool.mine %}<p class="ag-warn" style="margin:6px 0">{{ m.domain }}: บันทึกว่าติดต่อภายใน {{ m.days_left if m.days_left > 0 else 0 }} วัน (ถึง {{ m.due }}) ไม่งั้นลีดคืนกอง · <a class="link" style="color:#ff8a6c" href="#lead{{ m.id }}">ไปที่ดีล</a></p>{% endfor %}
+    {% if pool.why %}<p class="ag-warn" style="margin:8px 0">{{ pool.why }}</p>{% endif %}
+    {% if pool.rows %}<div class="mk-stack" style="gap:8px">
+      {% for r in pool.rows %}<div class="ag-row" style="flex-wrap:wrap;gap:8px;align-items:center">
+        <b style="color:#fff">{{ r.name }}</b><span class="mk-small mk-muted">{{ r.domain }}{% if r.area %} · {{ r.area }}{% endif %} · {{ r.industry }}</span>
+        {% if r.score is not none %}<span class="ag-pill">โอกาสขาย {{ r.score }}/100</span>{% endif %}
+        <span class="mk-small mk-muted">มี{{ ' อีเมล' if r.email }}{{ ' เบอร์' if r.phone }}{{ ' LINE' if r.line }}{% if not (r.email or r.phone or r.line) %}แค่เว็บ{% endif %}</span>
+        {% if not pool.why %}<form method="post" action="{{ base }}/pool/{{ r.id }}/claim" style="margin-left:auto">{{ csrf_input(request) }}<button class="mk-btn mk-btn-primary" type="submit">รับลีดนี้</button></form>{% endif %}
+      </div>{% endfor %}
+    </div>{% else %}<p class="mk-small mk-muted">ยังไม่มีลีดในกองสำหรับกลุ่มธุรกิจของคุณ ระบบหาเพิ่มทุกเช้า</p>{% endif %}
+  </div>
+  {% endif %}
 {% if closing %}
   {% if approvals %}
   <div class="ag-box" id="approvals">

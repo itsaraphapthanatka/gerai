@@ -111,7 +111,15 @@ def status_text() -> str:
         return f"หาลูกค้าเอง: {r['skipped']}"
     return (f"หาลูกค้าเอง: รอบ {r['at'][:16].replace('T', ' ')} พบ {r['found']} เว็บ" + (f" (Google Maps {r['maps']})" if r.get("maps") else "")
             + f" เพิ่ม {r['added']} ตรวจ {r['audited']} มีอีเมล {r['with_email']}" + (f" มีเบอร์ {r['with_phone']}" if r.get("with_phone") else "")
-            + f" เสนอทัก {r['proposed']}" + (f" ล้ม {r['errors']}" if r.get("errors") else ""))
+            + f" เสนอทัก {r['proposed']}" + (f" เข้ากองตัวแทน {r['pooled']}" if r.get("pooled") else "") + (f" ล้ม {r['errors']}" if r.get("errors") else ""))
+
+
+def _pooled(lid: int) -> bool:
+    try:
+        from . import agent_pool
+        return agent_pool.held(db.get_lead(lid))
+    except Exception:
+        return False
 
 
 def public_config() -> dict:
@@ -318,6 +326,11 @@ def run(limit: int | None = None, search=None, contact=None, queries: list[str] 
         else:
             db.update_lead(lid, notes=f"พบจากคำค้น: {q}" + (f" · {title}" if title else ""), src="prospect")
             pipeline.record(lid, "prospect", f"คำค้น: {q}" + (f" · {title}" if title else ""), "prospecting")
+        try:                                             # กลุ่มธุรกิจ + เข้ากองลีดให้ตัวแทน (ถ้าเปิด) — ระบบจะไม่ทักลีดในกองเอง
+            from . import agent_pool
+            agent_pool.mark(lid, q, (place or {}).get("category") or title)
+        except Exception:
+            pass
         out["added"] += 1
         out["leads"].append(dom)
         try:
@@ -359,6 +372,11 @@ def run(limit: int | None = None, search=None, contact=None, queries: list[str] 
                     out["with_phone"] += 1
         except Exception:
             pass
+        if _pooled(lid):                                 # อยู่ในกองให้ตัวแทน → ตัวแทนทักเอง ระบบไม่เสนอทัก
+            out["pooled"] = out.get("pooled", 0) + 1
+            if c.get("email"):
+                out["with_email"] += 1
+            continue
         if not c.get("email") and mob:
             try:
                 from . import sms

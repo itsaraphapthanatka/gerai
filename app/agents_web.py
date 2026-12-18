@@ -250,7 +250,21 @@ def _dash_ctx(p) -> dict:
             "team": A.team_summary(p) if is_lead else None, "is_lead": is_lead,
             "join_url": (f"{partners._base()}/join/{p['invite_code']}" if is_lead and A._get(p, "invite_code") else ""),
             "course": A.course_view(p["id"]), "templates": A.TEMPLATES, "industries": A.INDUSTRIES, "photo_ai_on": A.photo_ai_on(), "line": A.line_info(p), "contract": A.contract(p), "contract_ok": bool(A.contract_accepted(p["id"])), "payout": A.payout_view(p), "banks": A.BANKS, "photo_daily": A.photo_daily(),
-            "my_inds": (A._get(p, "industries") or "").split(","), "s": A.settings(), "audit_url": f"/audit?src=agent&ref={p['code']}" if p["code"] else ""}
+            "my_inds": (A._get(p, "industries") or "").split(","), "s": A.settings(), "pool": _pool().view(p), "audit_url": f"/audit?src=agent&ref={p['code']}" if p["code"] else ""}
+
+
+def _pool():
+    from . import agent_pool
+    return agent_pool
+
+
+@router.post("/agent/{token}/pool/{lead_id}/claim", dependencies=CSRF)
+def agent_pool_claim(request: Request, token: str, lead_id: int):
+    """รับลีดจากกองกลาง (ใครกดก่อนได้ไป · เพดานต่อวัน · ต้องผ่านบทบังคับ)"""
+    _need(request)
+    p = _agent(request, token)
+    msg = _pool().claim(p, lead_id)
+    return _go(f"/agent/{token}#lead{lead_id}" if msg.startswith("รับ ") else f"/agent/{token}#pool", msg)
 
 
 @router.get("/agent/{token}")

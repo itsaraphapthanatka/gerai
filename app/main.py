@@ -4226,6 +4226,7 @@ def _settings_ctx(request: Request, saved=False, error=None):
         # เฟส 2: LINE OA + ข้อมูลบริษัทบนใบเสนอราคา/สัญญา
         "line": {**line_oa.public_config(), **({} if own else {"link_code": ""})},      # รหัสผูกเจ้าของ: ใครพิมพ์ในแชตก็สั่งงาน CEO ได้ → เห็นเฉพาะเจ้าของ
         "line_staff": line_oa.staff_view(_staff_row(request)["id"]) if own else None, "company": _company(), "public_base": _public_base(), "prospect": prospecting.public_config(),
+        "pool": __import__("app.agent_pool", fromlist=["public_config"]).public_config(),
         "stripe": stripe_pay.public_config(),
         "domain": {"saved": __import__("app.site_url", fromlist=["saved"]).saved(), "active": __import__("app.site_url", fromlist=["canonical"]).canonical(), "own": own,
                    "env_host": __import__("app.site_url", fromlist=["host_of"]).host_of(__import__("app.site_url", fromlist=["env_base"]).env_base())},
@@ -4529,10 +4530,12 @@ def admin_settings_line_staff(request: Request, tid: int = Form(...), act: str =
 
 @app.post("/admin/settings/prospect")
 def admin_settings_prospect(request: Request, segments: str = Form(""), daily: str = Form("10"), enabled: str = Form(""), followup_on: str = Form(""), cs_on: str = Form(""),
-                            maps: str = Form("")):
+                            maps: str = Form(""), pool_on: str = Form(""), pool_daily: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
     prospecting.save_config(segments, daily, bool(enabled), maps=bool(maps) if prospecting.maps_available() else None)
+    from . import agent_pool as _pool
+    _pool.save_config(bool(pool_on), pool_daily)
     from . import followup as _fu
     _fu.set_enabled(bool(followup_on))
     from . import success as _cs

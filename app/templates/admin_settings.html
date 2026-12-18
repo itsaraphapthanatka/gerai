@@ -197,6 +197,12 @@
     <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:6px"><input type="checkbox" name="maps" value="1" {% if prospect.maps %}checked{% endif %} {% if not prospect.maps_available %}disabled{% endif %}> หาจาก Google Maps ก่อน (ผ่าน Serper · 1 เครดิตต่อคำค้น) <span class="muted" style="font-size:12px">— ได้เบอร์โทร คะแนน และจำนวนรีวิวติดมาด้วย เรียงธุรกิจรีวิวเยอะก่อน ข้ามรายที่รีวิวน้อยกว่า {{ prospect.maps_min_reviews }} · รายที่ไม่มีอีเมลแต่มีเบอร์จะขึ้นรายการโทร{% if not prospect.maps_available %} · ต้องใส่คีย์ Serper ก่อน{% endif %}</span></label>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px"><input type="checkbox" name="followup_on" value="1" {% if followup_on %}checked{% endif %}> SDR ติดตามผลลีดที่ทักแล้วเงียบ (วันที่ 3 · 7 · 14 · 10:00 ทุกวัน · หยุดเมื่อตอบ/ขอไม่รับ)</label>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px"><input type="checkbox" name="cs_on" value="1" {% if cs_on %}checked{% endif %}> ดูแลลูกค้าหลังการขาย (แผน 30 วัน · เช็กติดตั้งวันที่ 3 · งานชิ้นแรกวันที่ 7 · รายงานวันที่ 25 · 10:30 ทุกวัน)</label>
+    <div style="margin-top:14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px">
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" name="pool_on" value="1" {% if pool.saved_on %}checked{% endif %} {% if not pool.agents_on %}disabled{% endif %}> ส่งลีดเข้ากองให้ตัวแทนขายกดรับ</label>
+      <div class="muted" style="font-size:12px;line-height:1.7;margin:4px 0 0 24px">ลีดที่หาได้จะเข้ากองตามกลุ่มธุรกิจที่ตัวแทนถนัด · <b>ระบบจะไม่ส่งอีเมล/SMS ทักลีดเหล่านี้เอง</b> ตัวแทนทักเอง (AI ช่วยร่าง)
+        · รับแล้วต้องบันทึกว่าติดต่อภายใน {{ pool.days }} วัน ไม่งั้นคืนกอง{% if pool.on %} · ตอนนี้มีลีดรอในกอง {{ pool.waiting }} ราย{% endif %}{% if not pool.agents_on %} · ต้องเปิดระบบตัวแทนขายก่อน{% endif %}</div>
+      <label style="margin:10px 0 0 24px;display:flex;gap:8px;align-items:center;font-weight:400">ตัวแทนรับได้วันละ <input type="number" name="pool_daily" min="1" max="30" value="{{ pool.daily }}" style="max-width:80px"> ราย/คน</label>
+    </div>
     <label style="margin-top:12px">จำนวนเว็บใหม่ต่อวัน (1–30)</label>
     <input type="number" name="daily" min="1" max="30" value="{{ prospect.daily }}" style="max-width:120px">
     <label style="margin-top:12px">กลุ่มเป้าหมาย (บรรทัดละกลุ่ม — ระบบเติมชื่อจังหวัดให้เอง)</label>
