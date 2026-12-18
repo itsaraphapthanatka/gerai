@@ -448,6 +448,11 @@ def cutout(data: bytes) -> bytes | None:
         if cand.getpixel(p) == 255:                                    # เทเฉพาะจุดที่เป็นพื้น และยังไม่ถูกเท (128)
             ImageDraw.floodfill(cand, p, 128)
     mask = cand.point(lambda v: 255 if v == 128 else 0)                # 255 = พื้นหลังที่ต่อถึงขอบ
+    fg = ImageChops.invert(mask)                                       # เก็บเฉพาะก้อนทึบที่ต่อกับตัวคน · เศษมุมภาพ (เงา/ขอบมืด) ทิ้ง
+    seed = next((p for p in ((w // 2, h // 2), (w // 2, h - 3), (w // 2, h // 3), (w // 2, 2 * h // 3)) if fg.getpixel(p) == 255), None)
+    if seed:
+        ImageDraw.floodfill(fg, seed, 128)
+        mask = fg.point(lambda v: 0 if v == 128 else 255)
     share = sum(mask.histogram()[255:]) / (w * h)
     if not 0.15 <= share <= 0.9:
         return None

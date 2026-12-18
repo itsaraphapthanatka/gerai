@@ -430,6 +430,11 @@ _dr.ellipse((60, 30, 140, 120), fill=(214, 170, 140)); _dr.rectangle((40, 120, 1
 _buf = _io.BytesIO(); _im.save(_buf, "PNG")
 _cut = Image.open(_io.BytesIO(AG.cutout(_buf.getvalue())))
 assert _cut.mode == "RGBA" and _cut.getpixel((3, 3))[3] == 0 and _cut.getpixel((100, 80))[3] == 255 and _cut.getpixel((100, 200))[3] == 255
+_im3 = Image.new("RGB", (200, 250), (142, 179, 117)); _d3 = ImageDraw.Draw(_im3)           # เขียวหม่นแบบที่ Gemini ให้จริง + มุมเทา
+_d3.rectangle((0, 0, 8, 8), fill=(155, 156, 138)); _d3.ellipse((60, 30, 140, 120), fill=(214, 170, 140)); _d3.rectangle((40, 120, 160, 250), fill=(236, 230, 220))
+_buf3 = _io.BytesIO(); _im3.save(_buf3, "PNG")
+_cut3 = Image.open(_io.BytesIO(AG.cutout(_buf3.getvalue())))
+assert _cut3.getpixel((2, 2))[3] == 0 and _cut3.getpixel((199, 2))[3] == 0 and _cut3.getpixel((100, 80))[3] == 255 and _cut3.getpixel((100, 200))[3] == 255
 _im2 = Image.new("RGB", (200, 250), (255, 74, 28)); _buf2 = _io.BytesIO(); _im2.save(_buf2, "JPEG")
 assert AG.cutout(_buf2.getvalue()) is None
 assert (AG.uniform_ref() or b"").startswith(b"\xff\xd8\xff") and len(AG.uniform_ref()) < 200_000         # รูปอ้างอิงชุดมีจริง ไฟล์เล็ก
