@@ -101,7 +101,7 @@
       {% if p.photo_orig %}
       <div class="mk-stack" style="gap:10px" id="photo">
         <h3 style="font-size:17px">รูปบนหน้า sale page</h3>
-        <p class="mk-small mk-muted" style="margin:0">รูปที่เลือกจะขึ้นส่วนแรก (Hero) ของหน้า sale page ของคุณ{% if photo_ai_on %} · ยูนิฟอร์ม เจอ.AI คือสูทสีครีม เสื้อเชิ้ตดำ พื้นหลังส้ม{% endif %}</p>
+        <p class="mk-small mk-muted" style="margin:0">รูปที่เลือกจะขึ้นส่วนแรก (Hero) ของหน้า sale page ของคุณ{% if photo_ai_on %} · ยูนิฟอร์ม เจอ.AI คือสูทสีครีม เสื้อเชิ้ตดำ ตัดพื้นหลังออกให้ลอยบนหน้าเว็บ{% endif %}</p>
         <div class="ag-photos">
           <figure><img src="{{ p.photo_orig }}" alt="รูปที่คุณอัปโหลด"><figcaption>รูปที่อัปโหลด{% if p.photo == p.photo_orig %} · <b>ใช้อยู่</b>{% elif p.photo_pending == p.photo_orig %} · <b>รออนุมัติ</b>{% endif %}</figcaption>
             {% if p.photo_pending != p.photo_orig and p.photo != p.photo_orig %}<form method="post" action="{{ base }}/photo-choose">{{ csrf_input(request) }}<input type="hidden" name="which" value="orig"><button class="mk-btn mk-btn-secondary outline" type="submit">ใช้รูปนี้</button></form>{% endif %}</figure>

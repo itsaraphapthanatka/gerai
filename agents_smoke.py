@@ -421,7 +421,17 @@ assert "ให้ AI แต่ง" not in ac.get(f"/agent/{A1['token']}").text
 seen = []
 AG.HOOKS["photo"] = lambda data, mime: (seen.append((len(data), mime)), b"\x89PNG\r\n\x1a\n" + b"AI" * 50)[1]
 assert "do not change the face" in AG.PHOTO_PROMPT and "Do not beautify" in AG.PHOTO_PROMPT
-assert "cream" in AG.PHOTO_PROMPT and "black" in AG.PHOTO_PROMPT and "orange" in AG.PHOTO_PROMPT      # ยูนิฟอร์ม เจอ.AI
+assert "cream" in AG.PHOTO_PROMPT and "black" in AG.PHOTO_PROMPT and "chroma-key green" in AG.PHOTO_PROMPT      # ยูนิฟอร์ม เจอ.AI บนพื้นเขียว
+# ตัดพื้นเขียวเป็น PNG โปร่งแสง · พื้นไม่เขียว = คืน None (ใช้รูปตามที่ได้)
+from PIL import Image, ImageDraw
+import io as _io
+_im = Image.new("RGB", (200, 250), (0, 255, 0)); _dr = ImageDraw.Draw(_im)
+_dr.ellipse((60, 30, 140, 120), fill=(214, 170, 140)); _dr.rectangle((40, 120, 160, 250), fill=(236, 230, 220))
+_buf = _io.BytesIO(); _im.save(_buf, "PNG")
+_cut = Image.open(_io.BytesIO(AG.cutout(_buf.getvalue())))
+assert _cut.mode == "RGBA" and _cut.getpixel((3, 3))[3] == 0 and _cut.getpixel((100, 80))[3] == 255 and _cut.getpixel((100, 200))[3] == 255
+_im2 = Image.new("RGB", (200, 250), (255, 74, 28)); _buf2 = _io.BytesIO(); _im2.save(_buf2, "JPEG")
+assert AG.cutout(_buf2.getvalue()) is None
 assert (AG.uniform_ref() or b"").startswith(b"\xff\xd8\xff") and len(AG.uniform_ref()) < 200_000         # รูปอ้างอิงชุดมีจริง ไฟล์เล็ก
 dh = ac.get(f"/agent/{A1['token']}").text
 r = ac.post(f"/agent/{A1['token']}/profile", data={"csrf_token": csrf_of(dh)},

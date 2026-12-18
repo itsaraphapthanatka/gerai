@@ -413,12 +413,36 @@ PHOTO_PROMPT = (
     "skin tone, age, ethnicity, body shape, glasses or facial hair. Do not beautify, slim or retouch the face. "
     "Change only: clothing to the uniform — a well-fitted light cream / off-white single-breasted blazer worn open over a plain black "
     "button-up shirt (top button closed, no tie), dark trousers; hands loosely clasped in front at waist level; tidy the existing hairstyle; "
-    "soft even studio lighting; a completely plain, flat, bright orange-red studio background (#FF4A1C) with no gradient, props or shadows on it. "
-    "Framing: head to just below the waist, centered, facing the camera, portrait orientation 4:5, with some empty background above the head. "
-    "Photorealistic, natural skin texture. No text, no logos, no watermark. "
-    "If a SECOND image is given, it is ONLY a reference for the uniform, pose and background colour: copy the clothing and background from it, "
-    "but never copy or blend that person's face or body into the result."
+    "soft even studio lighting. "
+    "Background: a completely flat, solid, pure chroma-key green (#00FF00) filling the whole frame, with no gradient, texture, props, "
+    "floor line or shadows; no green light spill or reflection on the skin, hair or clothing. "
+    "Framing: head to just below the waist, centered, facing the camera, portrait orientation 4:5, with empty background above the head "
+    "and on both sides; only the body may touch the bottom edge. Photorealistic, natural skin texture. No text, no logos, no watermark. "
+    "If a SECOND image is given, it is ONLY a reference for the uniform and the pose: copy the clothing and hand position from it, "
+    "ignore its background colour, and never copy or blend that person's face or body into the result."
 )
+CHROMA_LO, CHROMA_HI = 40, 110      # ความเขียว (G − max(R,B)) ต่ำกว่า = ทึบ · สูงกว่า = โปร่ง · ระหว่าง = ขอบนุ่ม
+
+
+def cutout(data: bytes) -> bytes | None:
+    """ตัดพื้นหลังเขียวโครมาออก → PNG โปร่งแสง (RGBA) · คืน None ถ้ามุมภาพไม่ใช่สีเขียว (โมเดลไม่ทำตาม) ให้ใช้รูปเดิม"""
+    import io
+    from PIL import Image, ImageChops, ImageFilter
+    im = Image.open(io.BytesIO(data)).convert("RGB")
+    r, g, b = im.split()
+    green = ImageChops.subtract(g, ImageChops.lighter(r, b))          # 0..255 ยิ่งมากยิ่งเขียวล้วน
+    w, h = im.size
+    corners = [green.getpixel((x, y)) for x in (3, w - 4) for y in (3, h // 2)]
+    if min(corners) < CHROMA_HI:
+        return None
+    lo, hi = CHROMA_LO, CHROMA_HI
+    alpha = green.point(lambda v: 255 if v <= lo else 0 if v >= hi else int(255 * (hi - v) / (hi - lo)))
+    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))   # กินขอบเขียวบาง ๆ แล้วทำขอบนุ่ม
+    g2 = ImageChops.darker(g, ImageChops.lighter(r, b))                # ล้างสีเขียวที่สะท้อนตามขอบ (despill)
+    out = Image.merge("RGBA", (r, g2, b, alpha))
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
 
 
 def uniform_ref() -> bytes | None:
@@ -508,6 +532,10 @@ def run_photo_ai(pid: int) -> str:
     except Exception as e:
         db.update_partner(pid, photo_ai_status="failed")
         return f"AI แต่งรูปไม่สำเร็จ ({str(e)[:80]}) · ใช้รูปเดิมไปก่อนได้"
+    try:
+        out = cutout(out) or out                                        # พื้นเขียว → โปร่งแสง · ไม่เขียว = ใช้ตามที่ได้
+    except Exception:
+        pass
     oext = next((e for sig, e in PHOTO_TYPES.items() if out.startswith(sig)), None)
     if not oext or len(out) > 8 * PHOTO_MAX:
         db.update_partner(pid, photo_ai_status="failed")
