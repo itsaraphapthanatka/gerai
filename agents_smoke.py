@@ -432,8 +432,10 @@ assert a1["photo_ai_status"] == "ready" and a1["photo_ai"] and a1["photo_pending
 dh = ac.get(f"/agent/{A1['token']}").text
 assert a1["photo_ai"] in dh and "ยูนิฟอร์ม เจอ.AI (หน้าเดิม)" in dh and "ให้ AI แต่งใหม่" in dh and "ใช้รูปนี้ขึ้นหน้า" in dh
 ac.post(f"/agent/{A1['token']}/photo-choose", data={"which": "ai", "csrf_token": csrf_of(dh)})
-assert db.get_partner(A1["id"])["photo_pending"] == a1["photo_ai"]
-assert "เทียบหน้ากับต้นฉบับ" in owner.get("/admin/sales-agents").text
+a1x = db.get_partner(A1["id"])
+assert a1x["photo"] == a1["photo_ai"] and a1x["photo_pending"] is None                         # รูป AI ขึ้นหน้าทันที ไม่รออนุมัติ
+assert a1["photo_ai"] in ac.get(f"/s/{A1['slug']}").text and "ใช้อยู่" in ac.get(f"/agent/{A1['token']}").text
+assert "เทียบหน้ากับต้นฉบับ" not in owner.get("/admin/sales-agents").text
 assert cB.post(f"/agent/{B['token']}/photo-choose", data={"which": "ai"}).status_code == 403    # ไม่มี CSRF
 for _ in range(AG.photo_daily()):
     AG.run_photo_ai(A1["id"])
@@ -441,7 +443,7 @@ assert "ครบ" in AG.run_photo_ai(A1["id"]) and db.get_partner(A1["id"])["ph
 AG.HOOKS["photo"] = lambda data, mime: (_ for _ in ()).throw(RuntimeError("blocked"))
 with db.get_conn() as c:
     c.execute(db.q("DELETE FROM agent_ai_log WHERE partner_id=? AND kind='photo'"), (A1["id"],))
-assert "ไม่สำเร็จ" in AG.run_photo_ai(A1["id"]) and db.get_partner(A1["id"])["photo_pending"] == a1["photo_ai"]   # พังแล้วรูปเดิมยังอยู่
+assert "ไม่สำเร็จ" in AG.run_photo_ai(A1["id"]) and db.get_partner(A1["id"])["photo"] == a1["photo_ai"]   # พังแล้วรูปเดิมยังอยู่
 AG.HOOKS["photo"] = None
 ac.post(f"/agent/{A1['token']}/photo-choose", data={"which": "orig", "csrf_token": csrf_of(dh)})
 assert db.get_partner(A1["id"])["photo_pending"] == a1["photo_orig"]

@@ -525,8 +525,11 @@ def choose_photo(p, which: str) -> str:
         return "ไม่มีรูปนี้"
     if url == _get(p, "photo"):
         return "ใช้รูปนี้อยู่แล้ว"
+    if which == "ai":        # เจ้าของตัดสิน (18 ธ.ค. 2026): รูปยูนิฟอร์มที่ AI แต่งจากหน้าเดิม ขึ้นหน้าได้เลย ไม่ต้องรออนุมัติ
+        db.update_partner(p["id"], photo=url, photo_pending=None)
+        return "ใช้รูปยูนิฟอร์ม เจอ.AI แล้ว · ขึ้นหน้า sale page ทันที"
     db.update_partner(p["id"], photo_pending=url)
-    return ("เลือกรูปที่ AI แต่งแล้ว" if which == "ai" else "เลือกรูปเดิมแล้ว") + " · รอผู้ดูแลอนุมัติก่อนขึ้นหน้า"
+    return "เลือกรูปเดิมแล้ว · รอผู้ดูแลอนุมัติก่อนขึ้นหน้า"
 
 
 def review(pid: int, what: str, ok: bool, who: str) -> str:
