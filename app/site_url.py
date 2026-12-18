@@ -83,6 +83,8 @@ def old_hosts() -> set[str]:
     if not new:
         return set()
     hosts = {host_of(env_base())}
+    nh = host_of(new)                                 # www.<โดเมนใหม่> ↔ <โดเมนใหม่> ให้เหลือชื่อเดียว
+    hosts.add(nh[4:] if nh.startswith("www.") else f"www.{nh}")
     for extra in (os.getenv("GEO_OLD_HOSTS") or "").split(","):
         if extra.strip():
             hosts.add(host_of(extra.strip()))

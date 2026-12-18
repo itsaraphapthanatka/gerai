@@ -92,7 +92,9 @@ assert SU.saved() == "" and SU.base() == "https://old.example.cloud" and anon.ge
 
 # แซนด์บ็อกซ์: env ยังเป็น sandbox-geo.appreview.cloud → ย้ายไป jerai.net เองโดยไม่ต้องตั้ง · เว็บจริงไม่ถูกแตะ
 os.environ["PUBLIC_BASE_URL"] = "https://sandbox-geo.appreview.cloud"
-assert SU.base() == P.public_base() == "https://jerai.net" and SU.old_hosts() == {"sandbox-geo.appreview.cloud"}
+assert SU.base() == P.public_base() == "https://jerai.net" and SU.old_hosts() == {"sandbox-geo.appreview.cloud", "www.jerai.net"}
+r = TestClient(app, base_url="https://www.jerai.net").get("/s/x?a=1", follow_redirects=False)
+assert r.status_code == 301 and r.headers["location"] == "https://jerai.net/s/x?a=1"           # www → โดเมนหลัก
 sb = TestClient(app, base_url="https://sandbox-geo.appreview.cloud")
 r = sb.get("/agent/login/abc", follow_redirects=False)
 assert r.status_code == 301 and r.headers["location"] == "https://jerai.net/agent/login/abc"
