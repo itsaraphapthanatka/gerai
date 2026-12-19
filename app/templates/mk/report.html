@@ -121,13 +121,13 @@
 </section>
 {% endif %}
 
-{# โอกาส: ทำไมเรื่องนี้สำคัญ + GEO คืออะไร (ภาษาง่าย ไม่มีตัวเลขสมมติ) #}
+{# โอกาส: ทำไมเรื่องนี้สำคัญ + AI SEO คืออะไร (ภาษาง่าย ไม่มีตัวเลขสมมติ) #}
 <section class="mk-section jr-paper" id="opportunity" aria-labelledby="h-opp">
   <div class="mk-wrap mk-split">
     <div class="mk-head mk-sticky mk-stack" style="gap:16px" data-reveal>
       <span class="mk-eyebrow">โอกาสของ {{ st.brand }}</span>
       <h2 class="rp-h2" id="h-opp">ลูกค้าเริ่มถาม AI ก่อนตัดสินใจซื้อ</h2>
-      <p class="rp-geo">เวลาลูกค้าถาม ChatGPT, Gemini หรือ Perplexity ว่า{% if st.topic %} “{{ st.topic }} ที่ไหนดี”{% else %}ควรซื้อจากที่ไหน{% endif %} AI จะไปอ่านเว็บต่าง ๆ แล้ว<b>แนะนำธุรกิจที่ข้อมูลชัดและน่าเชื่อถือที่สุด</b> การปรับเว็บให้ AI เข้าใจและหยิบไปแนะนำเรียกว่า <b>GEO (Generative Engine Optimization)</b> ซึ่งเป็นสิ่งที่เจอ.AI ทำให้</p>
+      <p class="rp-geo">เวลาลูกค้าถาม ChatGPT, Gemini หรือ Perplexity ว่า{% if st.topic %} “{{ st.topic }} ที่ไหนดี”{% else %}ควรซื้อจากที่ไหน{% endif %} AI จะไปอ่านเว็บต่าง ๆ แล้ว<b>แนะนำธุรกิจที่ข้อมูลชัดและน่าเชื่อถือที่สุด</b> การปรับเว็บให้ทั้ง Google และ AI เข้าใจและหยิบไปแนะนำเรียกว่า <b>AI SEO</b> ซึ่งเป็นสิ่งที่เจอ.AI ทำให้ <span class="rp-fine">(ในวงการเรียกส่วนที่ทำให้ AI หยิบชื่อไปแนะนำว่า GEO และส่วนที่ทำให้เว็บเป็นคำตอบตรงคำถามว่า AEO)</span></p>
     </div>
     <ol class="rp-opp" style="margin:0;padding:0">
       {% for t in st.opp %}<li data-reveal style="--d:{{ loop.index0 * 90 }}ms">{{ t }}</li>{% endfor %}

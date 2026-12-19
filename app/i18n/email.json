@@ -293,17 +293,17 @@
   "ja": "（{pct}% 割引で月額 {net} バーツ）",
   "ko": ", {pct}% 할인되어 월 {net} 바트"
  },
- "• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท": {
-  "en": "• GEO Setup (fixing your site's structure so bots can read it), one-time {price} THB",
-  "zh": "• GEO Setup（调整网站结构，让爬虫能读取），一次性 {price} 泰铢",
-  "ja": "• GEO Setup（ボットが読めるようにサイト構造を修正）、初回のみ {price} バーツ",
-  "ko": "• GEO Setup(봇이 읽을 수 있도록 사이트 구조 수정), 1회 {price} 바트"
+ "• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท": {
+  "en": "• AI SEO Setup (fixing your site's structure so bots can read it), one-time {price} THB",
+  "zh": "• AI SEO Setup（调整网站结构，让爬虫能读取），一次性 {price} 泰铢",
+  "ja": "• AI SEO Setup（ボットが読めるようにサイト構造を修正）、初回のみ {price} バーツ",
+  "ko": "• AI SEO Setup(봇이 읽을 수 있도록 사이트 구조 수정), 1회 {price} 바트"
  },
- "• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ฟรีเมื่อจ่ายรายปี (ปกติ {price} บาท)": {
-  "en": "• GEO Setup (fixing your site's structure so bots can read it): free with yearly billing (normally {price} THB)",
-  "zh": "• GEO Setup（调整网站结构，让爬虫能读取）：年付免费（原价 {price} 泰铢）",
-  "ja": "• GEO Setup（ボットが読めるようにサイト構造を修正）：年払いなら無料（通常 {price} バーツ）",
-  "ko": "• GEO Setup(봇이 읽을 수 있도록 사이트 구조 수정): 연간 결제 시 무료(정상가 {price} 바트)"
+ "• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ฟรีเมื่อจ่ายรายปี (ปกติ {price} บาท)": {
+  "en": "• AI SEO Setup (fixing your site's structure so bots can read it): free with yearly billing (normally {price} THB)",
+  "zh": "• AI SEO Setup（调整网站结构，让爬虫能读取）：年付免费（原价 {price} 泰铢）",
+  "ja": "• AI SEO Setup（ボットが読めるようにサイト構造を修正）：年払いなら無料（通常 {price} バーツ）",
+  "ko": "• AI SEO Setup(봇이 읽을 수 있도록 사이트 구조 수정): 연간 결제 시 무료(정상가 {price} 바트)"
  },
  " · ใบเสนอราคาใช้ได้ถึง {date}": {
   "en": " · quote valid until {date}",
@@ -353,11 +353,11 @@
   "ja": " + VAT {vat}% = {payable} バーツ",
   "ko": " + VAT {vat}% = {payable} 바트"
  },
- " · GEO Setup ฟรี": {
-  "en": " · GEO Setup free",
-  "zh": " · GEO Setup 免费",
-  "ja": " · GEO Setup 無料",
-  "ko": " · GEO Setup 무료"
+ " · AI SEO Setup ฟรี": {
+  "en": " · AI SEO Setup free",
+  "zh": " · AI SEO Setup 免费",
+  "ja": " · AI SEO Setup 無料",
+  "ko": " · AI SEO Setup 무료"
  },
  "• แพ็กเกจ {label} รายปี {total} บาท/ปี (เทียบ {net} บาท/เดือน จากปกติ {price}": {
   "en": "• {label} plan, yearly: {total} THB/year (works out to {net} THB/month, normally {price}",
@@ -377,11 +377,11 @@
   "ja": "、さらに特別割引 {pct}%",
   "ko": ", 추가 특별 할인 {pct}%"
  },
- " + GEO Setup {price} บาท": {
-  "en": " + GEO Setup {price} THB",
-  "zh": " + GEO Setup {price} 泰铢",
-  "ja": " + GEO Setup {price} バーツ",
-  "ko": " + GEO Setup {price} 바트"
+ " + AI SEO Setup {price} บาท": {
+  "en": " + AI SEO Setup {price} THB",
+  "zh": " + AI SEO Setup {price} 泰铢",
+  "ja": " + AI SEO Setup {price} バーツ",
+  "ko": " + AI SEO Setup {price} 바트"
  },
  "ทีมดูแลลูกค้า เจอ.AI": {
   "en": "The เจอ.AI customer success team",
@@ -665,17 +665,17 @@
   "ja": "年間のまとめ：",
   "ko": "연간 성과 요약:"
  },
- "รายงาน GEO ประจำเดือน — {brand}": {
-  "en": "Monthly GEO report — {brand}",
-  "zh": "GEO 月度报告 — {brand}",
-  "ja": "GEO 月次レポート — {brand}",
-  "ko": "월간 GEO 보고서 — {brand}"
+ "รายงาน AI SEO ประจำเดือน — {brand}": {
+  "en": "Monthly AI SEO report — {brand}",
+  "zh": "AI SEO 月度报告 — {brand}",
+  "ja": "AI SEO 月次レポート — {brand}",
+  "ko": "월간 AI SEO 보고서 — {brand}"
  },
- "สวัสดีคุณ{name}\n\nสรุปผล GEO ของ **{brand}** ({domain}) ช่วง {period}\n\n- Share of Voice: **{sov}%** ({sov_delta} จุดจากรอบก่อน)\n- ติดอันดับ Google: {rank}\n- ถูกพูดถึงบนผู้ช่วย AI: {ai_rate}%\n- คลิกจาก Google 28 วัน: {clicks} (impressions {impressions})\n- หน้าคอนเทนต์อยู่ใน index: {indexed}\n- คอนเทนต์เผยแพร่ใหม่: {published} ชิ้น\n\n**สิ่งที่ควรทำต่อ**\n{next_steps}\n\nรายละเอียดทั้งหมด: {report_url}\n": {
-  "en": "Hi {name},\n\nHere's the GEO summary for **{brand}** ({domain}) for {period}\n\n- Share of Voice: **{sov}%** ({sov_delta} pts vs. last period)\n- Google rankings: {rank}\n- Mentioned by AI assistants: {ai_rate}%\n- Clicks from Google (28 days): {clicks} (impressions {impressions})\n- Content pages in the index: {indexed}\n- New content published: {published}\n\n**What to do next**\n{next_steps}\n\nFull details: {report_url}\n",
-  "zh": "{name}，您好：\n\n以下是 **{brand}**（{domain}）在 {period} 期间的 GEO 成果总结\n\n- Share of Voice：**{sov}%**（较上期 {sov_delta} 个百分点）\n- Google 排名：{rank}\n- 在 AI 助手中被提及：{ai_rate}%\n- 28 天内来自 Google 的点击：{clicks}（展示次数 {impressions}）\n- 已被收录的内容页面：{indexed}\n- 新发布内容：{published} 篇\n\n**下一步建议**\n{next_steps}\n\n完整详情：{report_url}\n",
-  "ja": "{name} 様\n\n**{brand}**（{domain}）の {period} の GEO 成果をまとめました。\n\n- Share of Voice：**{sov}%**（前回比 {sov_delta} ポイント）\n- Google 掲載順位：{rank}\n- AI アシスタントでの言及率：{ai_rate}%\n- Google からのクリック（28日間）：{clicks}（表示回数 {impressions}）\n- インデックス済みのコンテンツページ：{indexed}\n- 新規公開コンテンツ：{published} 件\n\n**次に取り組むこと**\n{next_steps}\n\n詳細はこちら：{report_url}\n",
-  "ko": "{name}님, 안녕하십니까.\n\n**{brand}**({domain})의 {period} GEO 성과 요약입니다.\n\n- Share of Voice: **{sov}%** (지난 기간 대비 {sov_delta}포인트)\n- Google 순위: {rank}\n- AI 어시스턴트 언급률: {ai_rate}%\n- Google 클릭(28일): {clicks} (노출 {impressions})\n- 색인된 콘텐츠 페이지: {indexed}\n- 새로 게시한 콘텐츠: {published}건\n\n**다음에 할 일**\n{next_steps}\n\n전체 내용: {report_url}\n"
+ "สวัสดีคุณ{name}\n\nสรุปผล AI SEO ของ **{brand}** ({domain}) ช่วง {period}\n\n- Share of Voice: **{sov}%** ({sov_delta} จุดจากรอบก่อน)\n- ติดอันดับ Google: {rank}\n- ถูกพูดถึงบนผู้ช่วย AI: {ai_rate}%\n- คลิกจาก Google 28 วัน: {clicks} (impressions {impressions})\n- หน้าคอนเทนต์อยู่ใน index: {indexed}\n- คอนเทนต์เผยแพร่ใหม่: {published} ชิ้น\n\n**สิ่งที่ควรทำต่อ**\n{next_steps}\n\nรายละเอียดทั้งหมด: {report_url}\n": {
+  "en": "Hi {name},\n\nHere's the AI SEO summary for **{brand}** ({domain}) for {period}\n\n- Share of Voice: **{sov}%** ({sov_delta} pts vs. last period)\n- Google rankings: {rank}\n- Mentioned by AI assistants: {ai_rate}%\n- Clicks from Google (28 days): {clicks} (impressions {impressions})\n- Content pages in the index: {indexed}\n- New content published: {published}\n\n**What to do next**\n{next_steps}\n\nFull details: {report_url}\n",
+  "zh": "{name}，您好：\n\n以下是 **{brand}**（{domain}）在 {period} 期间的 AI SEO 成果总结\n\n- Share of Voice：**{sov}%**（较上期 {sov_delta} 个百分点）\n- Google 排名：{rank}\n- 在 AI 助手中被提及：{ai_rate}%\n- 28 天内来自 Google 的点击：{clicks}（展示次数 {impressions}）\n- 已被收录的内容页面：{indexed}\n- 新发布内容：{published} 篇\n\n**下一步建议**\n{next_steps}\n\n完整详情：{report_url}\n",
+  "ja": "{name} 様\n\n**{brand}**（{domain}）の {period} の AI SEO 成果をまとめました。\n\n- Share of Voice：**{sov}%**（前回比 {sov_delta} ポイント）\n- Google 掲載順位：{rank}\n- AI アシスタントでの言及率：{ai_rate}%\n- Google からのクリック（28日間）：{clicks}（表示回数 {impressions}）\n- インデックス済みのコンテンツページ：{indexed}\n- 新規公開コンテンツ：{published} 件\n\n**次に取り組むこと**\n{next_steps}\n\n詳細はこちら：{report_url}\n",
+  "ko": "{name}님, 안녕하십니까.\n\n**{brand}**({domain})의 {period} AI SEO 성과 요약입니다.\n\n- Share of Voice: **{sov}%** (지난 기간 대비 {sov_delta}포인트)\n- Google 순위: {rank}\n- AI 어시스턴트 언급률: {ai_rate}%\n- Google 클릭(28일): {clicks} (노출 {impressions})\n- 색인된 콘텐츠 페이지: {indexed}\n- 새로 게시한 콘텐츠: {published}건\n\n**다음에 할 일**\n{next_steps}\n\n전체 내용: {report_url}\n"
  },
  "ไม่มีข้อเร่งด่วน ทำต่อเนื่องตามแผน": {
   "en": "Nothing urgent — keep going with the plan",

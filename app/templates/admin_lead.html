@@ -406,7 +406,7 @@
           <option value="year" {% if default_cycle == 'year' %}selected{% endif %}>รายปี (ลด {{ yearly_pct }}%)</option><option value="month" {% if default_cycle == 'month' %}selected{% endif %}>รายเดือน</option>
         </select>
         <input class="only-custom" type="text" inputmode="numeric" name="year_total" value="" placeholder="ยอดทั้งปี (ไม่บังคับ)" style="width:140px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:12.5px" title="รายปีเท่านั้น — เว้นว่าง = 12 × ราคา × (1 − {{ yearly_pct }}%)">
-        <input class="only-custom" type="text" inputmode="numeric" name="setup_amount" value="" placeholder="GEO Setup (บาท)" style="width:130px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:12.5px" title="ค่า GEO Setup ครั้งเดียวพร้อมงวดแรก (ราคาตั้งเอง) · เว้นว่าง/0 = ไม่มี">
+        <input class="only-custom" type="text" inputmode="numeric" name="setup_amount" value="" placeholder="AI SEO Setup (บาท)" style="width:130px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:12.5px" title="ค่า AI SEO Setup ครั้งเดียวพร้อมงวดแรก (ราคาตั้งเอง) · เว้นว่าง/0 = ไม่มี">
       </div>
       <textarea class="only-custom" name="scope" rows="4" maxlength="6000" placeholder="ขอบเขตงาน บรรทัดละข้อ (ขึ้นบนใบเสนอราคาและในสัญญาข้อ 2) เช่น&#10;ติดตั้ง llms.txt และ schema ทั้งเว็บ&#10;เขียนบทความตอบคำถามลูกค้า 8 ชิ้น/เดือน&#10;ประชุมสรุปผลทุกเดือน" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:12.5px"></textarea>
       <div class="muted only-custom" style="font-size:11.5px">ขอบเขตงานเป็นข้อความที่คุณพิมพ์ ระบบไม่แปล — ลูกค้าภาษาอื่นให้พิมพ์เป็นภาษาของเขา</div>
@@ -414,7 +414,7 @@
         <div class="muted" style="font-size:12px">ราคาตามแพ็กเกจที่เลือกด้านบน · แพ็กเกจ Agency = ลูกค้าใช้แอปดูแลเว็บของเขาเองได้ (เอเจนซี/พันธมิตร)</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
           <input type="number" name="discount_pct" min="0" max="100" step="1" value="0" placeholder="ส่วนลดพิเศษ %" style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:12.5px" title="ส่วนลด % (เกิน {{ mandate.max_discount_pct }}% = นอกกรอบ CFO)">
-          <label style="font-size:12.5px"><input type="checkbox" name="setup" value="1" {% if needs_setup %}checked{% endif %}> รวม GEO Setup {{ "{:,}".format(setup_price) }} บาท (รายปีฟรี){% if needs_setup %} (แนะนำ: เว็บตกข้อโครงสร้าง){% endif %}</label>
+          <label style="font-size:12.5px"><input type="checkbox" name="setup" value="1" {% if needs_setup %}checked{% endif %}> รวม AI SEO Setup {{ "{:,}".format(setup_price) }} บาท (รายปีฟรี){% if needs_setup %} (แนะนำ: เว็บตกข้อโครงสร้าง){% endif %}</label>
         </div>
       </div>
       <label style="font-size:12.5px"><input type="checkbox" name="send" value="1"> ส่งให้ลูกค้าทันที (อีเมล/LINE ที่มี) — ไม่ติ๊ก = สร้างเป็นร่าง เปิดดูแล้วกด "ส่ง" ในตารางด้านบน</label>

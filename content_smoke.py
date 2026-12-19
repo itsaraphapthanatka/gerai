@@ -34,8 +34,8 @@ assert "เนื้อหา (Markdown)" in r.text, "body section missing"
 
 # content shows on brand page
 rb = c.get(f"/brands/{bid}")
-print("brand page lists content:", ("คอนเทนต์ GEO" in rb.text) and ("ร่าง" in rb.text))
-assert "คอนเทนต์ GEO" in rb.text
+print("brand page lists content:", ("คอนเทนต์ AI SEO" in rb.text) and ("ร่าง" in rb.text))
+assert "คอนเทนต์ AI SEO" in rb.text
 
 # generate English too
 r2 = c.post(f"/brands/{bid}/content", data={"question_id": qid, "lang": "en"})

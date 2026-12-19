@@ -92,7 +92,7 @@
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
     <span style="font-size:20px">⚡</span>
     <div>
-      <div style="font-weight:700;font-size:15px">{{ _("ติดตั้ง GEO บนเว็บ") }}</div>
+      <div style="font-weight:700;font-size:15px">{{ _("ติดตั้ง AI SEO บนเว็บ") }}</div>
       <div class="muted" style="font-size:12px">{{ _("เลือกตามชนิดเว็บ — แต่ละแบบมีวิธีติดตั้งและประสิทธิภาพต่างกัน") }}</div>
     </div>
   </div>
@@ -105,7 +105,7 @@
 
   <!-- WordPress -->
   <div class="inst-panel active" data-p="wp">
-    <div class="inst-best">✓ {{ _("ดีสุดสำหรับ GEO — schema อยู่ใน HTML ดิบ + เผยแพร่คอนเทนต์อัตโนมัติ") }}</div>
+    <div class="inst-best">✓ {{ _("ดีสุดสำหรับ AI SEO — schema อยู่ใน HTML ดิบ + เผยแพร่คอนเทนต์อัตโนมัติ") }}</div>
     {% if wp and wp['site_url'] %}
       <p style="font-size:13px;margin:10px 0">{{ _("เชื่อมแล้ว:") }} <b>{{ wp['site_url'] }}</b> · {{ _("สถานะ") }} {{ trx(wp['status']) if wp['status'] else '—' }}</p>
     {% else %}
@@ -141,7 +141,7 @@
 
     <!-- จำเป็น: หน้าบทความ -->
     <div style="margin-top:14px">
-      <div style="margin-bottom:4px"><span class="pri pri-req">{{ _("จำเป็น") }}</span><b style="font-size:13.5px">{{ _("หน้าบทความ GEO") }}</b></div>
+      <div style="margin-bottom:4px"><span class="pri pri-req">{{ _("จำเป็น") }}</span><b style="font-size:13.5px">{{ _("หน้าบทความ AI SEO") }}</b></div>
       <p class="muted" style="font-size:11.5px;line-height:1.6;margin:0 0 8px">
         {{ _("คอนเทนต์ที่เผยแพร่ =") }} <b>{{ _("หน้าจริง (เนื้อหา + schema ในตัว)") }}</b> {{ _("ที่ platform โฮสต์ให้ — เพิ่ม proxy path เดียวให้ขึ้นใต้โดเมนคุณ") }} <b>{{ _("ไม่ต้องเขียนโค้ด") }}</b>
       </p>
@@ -294,7 +294,7 @@
   </a>
   <a href="/brands/{{ brand['id'] }}/content" class="quick-card">
     <div class="qc-icon">📝</div>
-    <div class="qc-label">{{ _("คอนเทนต์ GEO") }}</div>
+    <div class="qc-label">{{ _("คอนเทนต์ AI SEO") }}</div>
     <div class="qc-count">{{ _("{n} ชิ้น", n=content_count) }}</div>
   </a>
   {% if not managed() %}

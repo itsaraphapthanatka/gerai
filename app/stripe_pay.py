@@ -1,4 +1,4 @@
-"""Stripe — ชำระงวดแรกด้วยบัตรผ่าน Stripe Checkout แบบสมัครสมาชิกรายเดือน (ต่ออายุอัตโนมัติ) + GEO Setup ครั้งเดียว
+"""Stripe — ชำระงวดแรกด้วยบัตรผ่าน Stripe Checkout แบบสมัครสมาชิกรายเดือน (ต่ออายุอัตโนมัติ) + AI SEO Setup ครั้งเดียว
 webhook ยืนยันยอดเอง → ระบบเปิดบัญชี+แบรนด์ทันทีโดยไม่ต้องรอคนเช็กบัญชี · ต่ออายุ/ค้างชำระ/ยกเลิก มาทาง webhook เช่นกัน
 คีย์เก็บเข้ารหัส (Fernet) ใน settings · ยิง API ตรงด้วย httpx (ไม่เพิ่ม SDK) · PromptPay ของ Stripe ใช้กับรายเดือนไม่ได้ จึงคงช่องทางโอน+สลิปไว้เป็นทางเลือก"""
 from __future__ import annotations
@@ -106,7 +106,7 @@ def _amount(kind: str) -> int:
 
 def _name(kind: str, company: str) -> str:
     if kind == "setup":
-        return f"{company} GEO Setup (ครั้งเดียว)"
+        return f"{company} AI SEO Setup (ครั้งเดียว)"
     if kind.endswith("_year"):
         return f"{company} แพ็กเกจ {billing.PLANS[kind[:-5]]['label']} รายปี"
     return f"{company} แพ็กเกจ {billing.PLANS[kind]['label']} รายเดือน"
@@ -178,7 +178,7 @@ def satang(amount: float) -> str:
 
 def custom_items(q, company: str = "เจอ.AI") -> dict:
     """ใบราคาที่เจ้าของตั้งเอง: ราคาแบบ inline (price_data) ไม่ใช้แคตตาล็อก/คูปอง — ยอดต่อรอบตามใบ (บาท → สตางค์) ต่ออายุตามรอบบิล
-    + GEO Setup ครั้งเดียวในบิลแรก (ถ้ามียอด) · VAT ใส่ทีหลังแบบเดียวกับแคตตาล็อก (tax_rates)"""
+    + AI SEO Setup ครั้งเดียวในบิลแรก (ถ้ามียอด) · VAT ใส่ทีหลังแบบเดียวกับแคตตาล็อก (tax_rates)"""
     from . import quotes as Q
     yearly = _cycle(q) == "year"
     label = Q.label_of(q)
@@ -188,7 +188,7 @@ def custom_items(q, company: str = "เจอ.AI") -> dict:
          "line_items[0][price_data][product_data][metadata][geo_kind]": "custom", "line_items[0][quantity]": "1"}
     if q["setup"] and q["setup_price"]:
         p.update({"line_items[1][price_data][currency]": CURRENCY, "line_items[1][price_data][unit_amount]": satang(q["setup_price"]),
-                  "line_items[1][price_data][product_data][name]": f"{company} GEO Setup (ครั้งเดียว)", "line_items[1][quantity]": "1"})
+                  "line_items[1][price_data][product_data][name]": f"{company} AI SEO Setup (ครั้งเดียว)", "line_items[1][quantity]": "1"})
     return p
 
 
@@ -206,14 +206,14 @@ def catalog_items(q, company: str = "เจอ.AI") -> dict:
     p = {"line_items[0][price_data][currency]": CURRENCY, "line_items[0][price_data][unit_amount]": satang(c["per"]),
          "line_items[0][price_data][recurring][interval]": "month",
          "line_items[0][price_data][recurring][interval_count]": str(c["months"]),
-         "line_items[0][price_data][product_data][name]": f"{company} GEO {c['n_langs']} ภาษา ({c['lang_names']}) {c['short']}"[:250],
+         "line_items[0][price_data][product_data][name]": f"{company} AI SEO {c['n_langs']} ภาษา ({c['lang_names']}) {c['short']}"[:250],
          "line_items[0][price_data][product_data][metadata][geo_kind]": "catalog",
          "line_items[0][quantity]": "1"}
     return p
 
 
 def checkout_params(q, lead, base: str, prices: dict, coupon: str | None = None, items: dict | None = None) -> dict:
-    """Checkout แบบ subscription จากแคตตาล็อก: แพ็กเกจรายเดือน (+คูปองส่วนลด) + GEO Setup ครั้งเดียวในบิลแรก
+    """Checkout แบบ subscription จากแคตตาล็อก: แพ็กเกจรายเดือน (+คูปองส่วนลด) + AI SEO Setup ครั้งเดียวในบิลแรก
     · items = รายการแบบ inline (ใบราคาตั้งเอง — custom_items) แทนราคาแคตตาล็อก
     เก็บเลขผู้เสียภาษีและที่อยู่ออกบิล (ธุรกิจไทยต้องการใบกำกับ) · Stripe เลือกวิธีจ่ายให้เอง (Link, บัตร)"""
     p = {

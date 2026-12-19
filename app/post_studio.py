@@ -131,7 +131,7 @@ def template(f: dict) -> dict:
                 "question": "เว็บของคุณอยู่ในกลุ่มไหน ลองตรวจดูแล้วมาเล่าให้ฟัง", "hashtags": ["#SEO", "#AI", "#ธุรกิจออนไลน์"]}
     if f["kind"] == "ai_test":
         return {"hook": f"เราถาม ChatGPT ว่า \"{f['prompt'][:60]}\" — AI ไปหยิบคำตอบจากใคร", "bullets": f["lines"],
-                "question": "ถ้าลูกค้าถาม AI เรื่องธุรกิจคุณ คิดว่าจะเจอชื่อคุณไหม", "hashtags": ["#ChatGPT", "#GEO", "#AEO"]}
+                "question": "ถ้าลูกค้าถาม AI เรื่องธุรกิจคุณ คิดว่าจะเจอชื่อคุณไหม", "hashtags": ["#ChatGPT", "#AISEO"]}
     if f["kind"] == "article":
         return {"hook": f["lines"][0][:90], "bullets": [], "question": "คุณเคยลองแบบนี้หรือยัง", "hashtags": ["#SEO", "#AI"]}
     return {"hook": f["hook"], "bullets": f["lines"], "question": f["q"], "hashtags": ["#SEO", "#AI", "#ทำเว็บ"]}

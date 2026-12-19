@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}{{ _("คอนเทนต์ GEO") }} — {{ brand['name'] }}{% endblock %}
+{% block title %}{{ _("คอนเทนต์ AI SEO") }} — {{ brand['name'] }}{% endblock %}
 {% block content %}
 {% from "_managed.html" import note, contacts with context %}
 {# แปลข้อความที่ระบบเก็บไว้เป็นไทย · ไม่มีคำแปลทั้งก้อน → แปลทีละท่อนที่คั่นด้วย " · " #}
 {% macro trx(s) %}{% set t = (s or '')|tr %}{% if t == s and ' · ' in (s or '') %}{{ s.split(' · ')|map('tr')|join(' · ') }}{% else %}{{ t }}{% endif %}{% endmacro %}
 <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
   <a href="/brands/{{ brand['id'] }}" class="btn ghost sm">← {{ brand['name'] }}</a>
-  <h1 style="margin:0">{{ _("คอนเทนต์ GEO") }}</h1>
+  <h1 style="margin:0">{{ _("คอนเทนต์ AI SEO") }}</h1>
 </div>
 <p class="muted">{{ _("สร้างบทความ + Schema JSON-LD จากคำถามเป้าหมาย แล้วเผยแพร่เข้า WordPress") }}</p>
 
@@ -18,7 +18,7 @@
 <!-- auto สร้างร่าง + โหมดเผยแพร่ -->
 <div class="card" style="margin-bottom:12px;border-color:var(--purple)">
   <div style="font-weight:600;font-size:14px;margin-bottom:2px">🤖 {{ _("auto สร้างคอนเทนต์ปิด gap") }}</div>
-  <div class="muted" style="font-size:12px;line-height:1.6;margin-bottom:12px">{{ _("ระบบสร้างคอนเทนต์สำหรับคำถามที่แบรนด์ยังไม่ปรากฏในผลค้นเว็บ ให้เองตามจังหวะ จนปิดครบ — แล้ว") }}<b>{{ _("คิดคำถามใหม่เพิ่มเอง") }}</b> {{ _("(รอบละ {n} ข้อ ไม่เกิน {max} ข้อ/แบรนด์) ให้มอนิเตอร์วัดก่อน ค่อยเขียนต่อ · เลือกรูปแบบ AEO ให้อัตโนมัติ (คำถามเชิงเทียบ → ⚖️ เปรียบเทียบ, เชิงลิสต์ → 🔢 อันดับ)", n=auto_topup[0], max=auto_topup[1]) }}</div>
+  <div class="muted" style="font-size:12px;line-height:1.6;margin-bottom:12px">{{ _("ระบบสร้างคอนเทนต์สำหรับคำถามที่แบรนด์ยังไม่ปรากฏในผลค้นเว็บ ให้เองตามจังหวะ จนปิดครบ — แล้ว") }}<b>{{ _("คิดคำถามใหม่เพิ่มเอง") }}</b> {{ _("(รอบละ {n} ข้อ ไม่เกิน {max} ข้อ/แบรนด์) ให้มอนิเตอร์วัดก่อน ค่อยเขียนต่อ · เลือกรูปแบบ AI SEO ให้อัตโนมัติ (คำถามเชิงเทียบ → ⚖️ เปรียบเทียบ, เชิงลิสต์ → 🔢 อันดับ)", n=auto_topup[0], max=auto_topup[1]) }}</div>
 
   <div style="display:flex;gap:20px;flex-wrap:wrap">
     {% set curw = brand['auto_content_weekly'] or 0 %}
@@ -92,7 +92,7 @@
         </select>
       </div>
       <div style="flex:1.4">
-        <label>{{ _("รูปแบบ") }} <span class="muted">(AEO)</span></label>
+        <label>{{ _("รูปแบบ") }}</label>
         <select name="ctype">
           <option value="auto">🤖 {{ _("อัตโนมัติตามคำถาม (แนะนำ)") }}</option>
           <option value="qa">{{ _("ถาม-ตอบ (มาตรฐาน)") }}</option>
@@ -143,7 +143,7 @@
 {% endif %}
 {% if aeo_summary %}
 <div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px;border-color:var(--purple)">
-  <b style="font-size:14px">📊 {{ _("AEO รวมทุกชิ้น") }}</b>
+  <b style="font-size:14px">📊 {{ _("AI SEO รวมทุกชิ้น") }}</b>
   <span style="font-size:14px">{{ _("เฉลี่ย") }} <b style="color:var(--purple)">{{ aeo_summary.avg }}/{{ aeo_summary.max }}</b></span>
   <span class="pill ok">{{ _("ครบ {n} ชิ้น", n=aeo_summary.full) }}</span>
   {% if aeo_summary.low %}<span class="pill admin" style="background:#fff0e6;color:#b4530b">{{ _("ควรปรับ {n} ชิ้น", n=aeo_summary.low) }}</span>{% endif %}
@@ -160,7 +160,7 @@
 {% endif %}
 <div class="card" style="padding:0;overflow:hidden;margin-top:4px">
   <table>
-    <thead><tr><th>{{ _("หัวข้อ") }}</th><th>AEO</th><th>{{ _("ภาษา") }}</th><th>{{ _("ที่มา") }}</th><th>{{ _("สถานะ") }}</th><th></th></tr></thead>
+    <thead><tr><th>{{ _("หัวข้อ") }}</th><th>AI SEO</th><th>{{ _("ภาษา") }}</th><th>{{ _("ที่มา") }}</th><th>{{ _("สถานะ") }}</th><th></th></tr></thead>
     <tbody>
     {% for ci in content %}
     <tr>

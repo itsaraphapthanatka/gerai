@@ -53,7 +53,7 @@ ys, ye = P0.isoformat(), (A.add_months(P0, 12) - dt.timedelta(days=1)).isoformat
 # บัญชี A: รายเดือน 10,700 (ก่อน VAT 10,000) + Setup 5,350 (5,000) ในใบเดียว · ค้นหา (organic) → ขอแผน
 a1 = lead("acme.co.th", audit_at=db.now())
 ev(a1, "audit_completed", "organic", "2026-01-01T10:00:00"); ev(a1, "plan_requested", "organic", "2026-01-02T10:00:00")
-rA = doc(a1, [{"desc": "ค่าบริการรายเดือน", "amount": 10700}, {"desc": "GEO Setup ครั้งเดียว", "amount": 5350}], 16050, 15000, ps, pe)
+rA = doc(a1, [{"desc": "ค่าบริการรายเดือน", "amount": 10700}, {"desc": "AI SEO Setup ครั้งเดียว", "amount": 5350}], 16050, 15000, ps, pe)
 # บัญชี A ผู้ติดต่อคนที่สอง (www. โดเมนเดียวกัน) มาทางพันธมิตร ขอแผนทีหลัง — ไม่มีใบเสร็จของตัวเอง
 a2 = lead("www.acme.co.th", partner_id=5)
 ev(a2, "plan_requested", "partner", "2026-01-05T10:00:00")

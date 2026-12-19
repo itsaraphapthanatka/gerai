@@ -57,7 +57,7 @@ assert set(rp.EXPORTS) == {"content", "questions", "sov", "rank", "ai", "gsc", "
 print("csv_bytes: BOM + quote คอมมา + None ว่าง OK")
 
 html = rp.render_html(d, pdf=True)
-assert "รายงาน GEO รายเดือน — JKP" in html and "25%" in html and "+25 จุด" in html and "ดาวน์โหลด PDF" not in html and "fonts.googleapis" not in html
+assert "รายงาน AI SEO รายเดือน — JKP" in html and "25%" in html and "+25 จุด" in html and "ดาวน์โหลด PDF" not in html and "fonts.googleapis" not in html
 html2 = rp.render_html(d, pdf=False) if False else None   # render_html ไม่ส่ง exports → ใช้ผ่าน route แทน
 print("render_html(pdf=True): ซ่อนปุ่ม/ไม่โหลดฟอนต์ภายนอก OK")
 
