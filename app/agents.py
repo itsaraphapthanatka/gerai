@@ -1611,7 +1611,7 @@ LEGACY_SEED = [                                    # 7 บทแรก (ก่�
 ACADEMY_FILE = Path(__file__).with_name("academy_content.json")
 ACADEMY_VERSION = "bible14-v1"
 CLOSING_FILE = Path(__file__).with_name("academy_closing.json")     # ส่วนที่ต่างเมื่อตัวแทนปิดการขายเอง + ข้อความข้อสอบที่แก้คำเพี้ยน
-ACADEMY_REPAIR = "ai-seo-ep2-1"
+ACADEMY_REPAIR = "ai-seo-2"
 LEVELS = {0: "ระดับ 0 · ปูพื้นฐาน", 1: "ระดับ 1 · เข้าใจเกม", 7: "บทบังคับ", 2: "ระดับ 2 · หาลูกค้า", 3: "ระดับ 3 · นำเสนอและปิด", 14: "สอบปลายทาง"}
 REQUIRED_EP = 7                                      # ต้องผ่านก่อนเปิด sale page และก่อนเข้าสอบ Roleplay
 EXAM_EP = 14
@@ -1669,18 +1669,21 @@ def seed_academy() -> int:
 
 
 def _repair_academy() -> int:
-    """แก้ข้อความแบบทดสอบที่เพี้ยนจากการดึง PDF ในฐานที่ลงไว้แล้ว ครั้งเดียว · แทนเฉพาะข้อความที่ยังตรงกับของเดิมทุกตัวอักษร (ที่ผู้ดูแลแก้เองไม่แตะ)"""
+    """แก้ข้อความแบบทดสอบ ชื่อบท และคำอธิบายบท ในฐานที่ลงไว้แล้ว ครั้งเดียว (เดิมใช้แก้คำเพี้ยนจาก PDF ตอนนี้ใช้เปลี่ยนคำ GEO เป็น AI SEO ด้วย) · แทนเฉพาะข้อความที่ยังตรงกับของเดิมทุกตัวอักษร (ที่ผู้ดูแลแก้เองไม่แตะ)"""
     if db.get_setting("academy_repair") == ACADEMY_REPAIR:
         return 0
     fixes, n = {(r["ep"], r["old"]): r["new"] for r in _closing_file()["repairs"]}, 0
     with db.get_conn() as c:
-        for r in c.execute("SELECT id, module, quiz_json FROM academy_lessons WHERE quiz_json IS NOT NULL").fetchall():
+        for r in c.execute("SELECT id, module, title, summary, quiz_json FROM academy_lessons").fetchall():
             f = lambda t: fixes.get((r["module"], t), t)
-            old = quiz_of(r)
+            old = quiz_of(r) if r["quiz_json"] else []
             new = [{**q, "q": f(q.get("q")), "options": [f(o) for o in q.get("options", [])], **({"explain": f(q["explain"])} if q.get("explain") else {})} for q in old]
             if new != old:
                 c.execute(db.q("UPDATE academy_lessons SET quiz_json=? WHERE id=?"), (json.dumps(new, ensure_ascii=False), r["id"]))
-                n += 1
+            for col in ("title", "summary"):                  # ชื่อบทและคำอธิบายบท แก้แบบเดียวกัน (ทั้งข้อความต้องตรงของเดิม)
+                if r[col] and f(r[col]) != r[col]:
+                    c.execute(db.q(f"UPDATE academy_lessons SET {col}=? WHERE id=?"), (f(r[col]), r["id"]))
+            n += new != old or any(r[col] and f(r[col]) != r[col] for col in ("title", "summary"))
     db.set_setting("academy_repair", ACADEMY_REPAIR)
     return n
 

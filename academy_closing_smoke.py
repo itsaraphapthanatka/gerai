@@ -27,7 +27,7 @@ by = lambda raw=False: {l["module"]: l for l in A.lessons(not raw)}
 def set_quiz(ep, qz):
     with db.get_conn() as c:
         c.execute(db.q("UPDATE academy_lessons SET quiz_json=? WHERE id=?"), (json.dumps(qz, ensure_ascii=False), by(True)[ep]["id"]))
-assert len(CF["repairs"]) == 27 and not {r["old"] for r in CF["repairs"]} & {t for e in A.episodes() for q in e["quiz"] for t in (q["q"], q["explain"], *q["options"])}
+assert len(CF["repairs"]) == 30 and not {r["old"] for r in CF["repairs"]} & {t for e in A.episodes() for q in e["quiz"] for t in (q["q"], q["explain"], *q["options"])}
 good = {ep: A.quiz_of(l) for ep, l in by(True).items()}
 for r in CF["repairs"]:
     qz = A.quiz_of(by(True)[r["ep"]])
@@ -41,6 +41,15 @@ assert {k: v for k, v in fixed.items() if k != 14} == {k: v for k, v in good.ite
 set_quiz(14, good[14])
 assert A._repair_academy() == 0
 print("repair: garbled PDF text fixed once · admin edits kept OK")
+# ชื่อบทและคำอธิบายบทเก่าที่ยังเขียน GEO → แก้เป็น AI SEO ครั้งเดียว · ชื่อที่ผู้ดูแลตั้งเองไม่แตะ
+ep4 = by(True)[4]
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE academy_lessons SET title=?, summary=? WHERE id=?"), (ep4["title"].replace("AI SEO", "GEO"), ep4["summary"].replace("AI SEO", "GEO"), ep4["id"]))
+    c.execute(db.q("UPDATE academy_lessons SET title=? WHERE module=5"), ("ชื่อที่ผู้ดูแลตั้งเอง GEO",))
+db.set_setting("academy_repair", "")
+assert A._repair_academy() == 1 and (by(True)[4]["title"], by(True)[4]["summary"]) == (ep4["title"], ep4["summary"]) and "GEO" not in ep4["title"]
+assert by(True)[5]["title"] == "ชื่อที่ผู้ดูแลตั้งเอง GEO"
+print("repair: old lesson title and summary say AI SEO, admin-set titles kept OK")
 
 # ---------- ปิด/เปิด flag ----------
 off = by()
