@@ -2454,6 +2454,55 @@ def _login_row(tok: str):
     return r
 
 
+# ---------- เข้าด้วยลิงก์เดิม + อีเมลที่สมัคร (ไม่ต้องขอลิงก์ใหม่) ----------
+REUSE_DAYS = 30                    # ลิงก์เข้าสู่ระบบที่ใช้ไปแล้ว/หมดอายุ ยังใช้คู่กับอีเมลได้กี่วันนับจากวันที่ออก
+EMAIL_FAIL_MAX = 5                 # กรอกอีเมลผิดได้กี่ครั้งต่อชั่วโมงต่อตัวแทน แล้วล็อก
+
+
+def link_partner(tok: str):
+    """ลิงก์เข้าสู่ระบบที่ใช้ไปแล้วหรือหมดอายุ → ตัวแทนเจ้าของลิงก์ (ให้กรอกอีเมลเข้าต่อ) · ต้องเป็นลิงก์ล่าสุดของคนนั้น
+    (ผู้ดูแลออกลิงก์ใหม่ = ลิงก์เก่าใช้ไม่ได้อีก) และออกไม่เกิน REUSE_DAYS วัน"""
+    if not tok or len(tok) < 20:
+        return None
+    with db.get_conn() as c:
+        r = c.execute(db.q("SELECT * FROM agent_login_tokens WHERE token_hash=?"), (_hash(tok),)).fetchone()
+        if not r:
+            return None
+        newer = c.execute(db.q("SELECT COUNT(*) AS n FROM agent_login_tokens WHERE partner_id=? AND id>?"),
+                          (r["partner_id"], r["id"])).fetchone()["n"]
+    since = (dt.datetime.now() - dt.timedelta(days=REUSE_DAYS)).isoformat(timespec="seconds")
+    if newer or r["created_at"] < since:
+        return None
+    p = db.get_partner(r["partner_id"])
+    return p if _can_login(p) else None
+
+
+def email_fails_left(p) -> int:
+    since = (dt.datetime.now() - dt.timedelta(hours=1)).isoformat(timespec="seconds")
+    with db.get_conn() as c:
+        n = c.execute(db.q("SELECT COUNT(*) AS n FROM agent_login_fails WHERE partner_id=? AND created_at>=?"),
+                      (p["id"], since)).fetchone()["n"]
+    return max(0, EMAIL_FAIL_MAX - n)
+
+
+def email_login(p, email: str, via: str) -> str:
+    """ตัวแทนเปิดลิงก์เดิมแล้วกรอกอีเมลที่สมัคร → "" = ตรง เข้าได้ · อื่นๆ = ข้อความบอกตัวแทน"""
+    import hmac
+    if not _can_login(p):
+        return "บัญชีตัวแทนนี้ใช้งานไม่ได้ ติดต่อผู้ดูแลทาง LINE"
+    if email_fails_left(p) <= 0:
+        return "กรอกอีเมลผิดหลายครั้งเกินไป ลองใหม่ในอีก 1 ชั่วโมง หรือขอลิงก์จากผู้ดูแลทาง LINE"
+    if clean_email(email) and hmac.compare_digest(clean_email(email), clean_email(p["email"])):
+        from . import partners
+        partners._record(p["id"], f"เข้าสู่ระบบด้วย{via} + อีเมล")
+        return ""
+    with db.get_conn() as c:
+        c.execute(db.q("INSERT INTO agent_login_fails(partner_id,created_at) VALUES(?,?)"), (p["id"], db.now()))
+    left = email_fails_left(p)
+    return (f"อีเมลไม่ตรงกับที่สมัครไว้ ลองอีกครั้ง (เหลือ {left} ครั้ง)" if left else
+            "กรอกอีเมลผิดหลายครั้งเกินไป ลองใหม่ในอีก 1 ชั่วโมง หรือขอลิงก์จากผู้ดูแลทาง LINE")
+
+
 def login_valid(tok: str) -> bool:
     return _login_row(tok) is not None
 

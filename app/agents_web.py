@@ -55,7 +55,7 @@ def _agent(request: Request, token: str, api: bool = False):
     if request.session.get(A.SESSION_KEY) != p["id"]:
         if api:
             raise HTTPException(status_code=401, detail="เข้าสู่ระบบก่อน")
-        raise HTTPException(status_code=303, headers={"Location": "/agent/login"})
+        raise HTTPException(status_code=303, headers={"Location": f"/agent/{p['token']}/signin"})   # ลิงก์แดชบอร์ดเดิม: กรอกอีเมลแล้วเข้าต่อได้เลย
     if A.welcome_due(p) and not _WELCOME_OK.fullmatch(f"{request.method} {request.url.path}"):
         # ยังไม่ได้ดูวิดีโอต้อนรับจนจบ: เปิดได้แค่หน้าแดชบอร์ด (ซึ่งมีหน้าต่างวิดีโอบังคับดู) · อย่างอื่นกลับไปดูให้จบก่อน
         if api:
@@ -226,9 +226,30 @@ def agent_login_request(request: Request, email: str = Form("")):
 
 @router.get("/agent/login/{tok}")
 def agent_login_confirm(request: Request, tok: str):
-    """หน้ายืนยัน (ปุ่ม) — ไม่ใช้ลิงก์ตอน GET กันระบบสแกนอีเมลกดลิงก์แทนเจ้าของ"""
+    """หน้ายืนยัน (ปุ่ม) — ไม่ใช้ลิงก์ตอน GET กันระบบสแกนอีเมลกดลิงก์แทนเจ้าของ · ลิงก์ที่ใช้ไปแล้ว = กรอกอีเมลเข้าต่อ"""
     _need(request)
-    return _render(request, "mk/agent_login.html", {"state": "confirm" if A.login_valid(tok) else "invalid", "tok": tok})
+    if A.login_valid(tok):
+        return _render(request, "mk/agent_login.html", {"state": "confirm", "tok": tok})
+    if A.link_partner(tok):
+        return _render(request, "mk/agent_login.html", {"state": "email", "action": f"/agent/login/{tok}/email"})
+    return _render(request, "mk/agent_login.html", {"state": "invalid", "tok": tok})
+
+
+def _email_signin(request: Request, p, email: str, via: str, action: str):
+    err = A.email_login(p, email, via)
+    if err:
+        return _render(request, "mk/agent_login.html", {"state": "email", "action": action, "error": err, "email": email})
+    request.session[A.SESSION_KEY] = p["id"]
+    return _go(f"/agent/{p['token']}")
+
+
+@router.post("/agent/login/{tok}/email", dependencies=CSRF)
+def agent_login_email(request: Request, tok: str, email: str = Form("")):
+    _need(request)
+    p = A.link_partner(tok)
+    if not p:
+        return _render(request, "mk/agent_login.html", {"state": "invalid"})
+    return _email_signin(request, p, email, "ลิงก์เข้าสู่ระบบเดิม", f"/agent/login/{tok}/email")
 
 
 @router.post("/agent/login/{tok}", dependencies=CSRF)
@@ -239,6 +260,30 @@ def agent_login_use(request: Request, tok: str):
         return _render(request, "mk/agent_login.html", {"state": "invalid"})
     request.session[A.SESSION_KEY] = p["id"]
     return _go(f"/agent/{p['token']}")
+
+
+def _dash_owner(token: str):
+    p = db.find_partner(token=token) if token and len(token) >= 16 else None
+    if not A._can_login(p):
+        _404()
+    return p
+
+
+@router.get("/agent/{token}/signin")
+def agent_dash_signin(request: Request, token: str):
+    """เปิดลิงก์แดชบอร์ดเดิมแต่ยังไม่ได้เข้าสู่ระบบในเบราว์เซอร์นี้ → กรอกอีเมลที่สมัครแล้วเข้าต่อ (ไม่ต้องขอลิงก์ใหม่)"""
+    _need(request)
+    p = _dash_owner(token)
+    if request.session.get(A.SESSION_KEY) == p["id"]:
+        return _go(f"/agent/{p['token']}")
+    return _render(request, "mk/agent_login.html", {"state": "email", "action": f"/agent/{p['token']}/signin"})
+
+
+@router.post("/agent/{token}/signin", dependencies=CSRF)
+def agent_dash_signin_post(request: Request, token: str, email: str = Form("")):
+    _need(request)
+    p = _dash_owner(token)
+    return _email_signin(request, p, email, "ลิงก์แดชบอร์ด", f"/agent/{p['token']}/signin")
 
 
 @router.get("/agent/me")

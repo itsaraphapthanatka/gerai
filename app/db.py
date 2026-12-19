@@ -970,6 +970,8 @@ def init_db() -> None:
         c.execute(f"""CREATE TABLE IF NOT EXISTS agent_login_tokens (
             id {_PK}, partner_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, via TEXT, created_at TEXT NOT NULL,
             expires_at TEXT NOT NULL, used_at TEXT)""")                   # ลิงก์เข้าสู่ระบบตัวแทนใช้ครั้งเดียว (เก็บเฉพาะ hash)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_login_fails (
+            id {_PK}, partner_id INTEGER NOT NULL, created_at TEXT NOT NULL)""")   # กรอกอีเมลผิดตอนเข้าด้วยลิงก์เดิม (จำกัดครั้ง/ชม.)
         c.execute(f"""CREATE TABLE IF NOT EXISTS agent_slugs (
             id {_PK}, slug TEXT NOT NULL UNIQUE, partner_id INTEGER NOT NULL, created_at TEXT NOT NULL)""")  # ชื่อลิงก์เก่าของตัวแทน → พาไปลิงก์ใหม่ (ไม่ให้คนอื่นเอาไปใช้)
         c.execute(f"""CREATE TABLE IF NOT EXISTS agent_replies (

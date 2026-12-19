@@ -113,7 +113,7 @@ print("apply via team link → owner approves · team lead · max 2 levels OK")
 # ---------- บทบังคับก่อนเปิดหน้า + ความคืบหน้าแยกต่อคน ----------
 assert anon.get(f"/s/{A1['slug']}").status_code == 404                  # ยังไม่ผ่านบทบังคับ
 req = next(l for l in AG.lessons() if l["required"])
-assert TestClient(app).get(f"/agent/{A1['token']}", follow_redirects=False).headers["location"] == "/agent/login"   # ต้องเข้าสู่ระบบก่อน
+assert TestClient(app).get(f"/agent/{A1['token']}", follow_redirects=False).headers["location"] == f"/agent/{A1['token']}/signin"   # ต้องเข้าสู่ระบบก่อน (กรอกอีเมลที่ลิงก์เดิม)
 ac = login_as(A1)
 r = anon.get(f"/s/{A1['slug']}")
 assert r.status_code == 404 and "หน้านี้ยังไม่เปิด" in r.text and "set-cookie" not in {k.lower() for k in r.headers}   # หน้าอ่านรู้เรื่อง ไม่ใช่ JSON
@@ -528,11 +528,45 @@ cp = mc.get(f"/agent/login/{tok}")
 assert AG.login_valid(tok)                                                                # เปิดลิงก์ (GET) ยังไม่ใช้ลิงก์
 mc.post(f"/agent/login/{tok}", data={"csrf_token": csrf_of(cp.text)})
 assert mc.get(f"/agent/{A1['token']}").status_code == 200
-assert "ใช้ไปแล้วหรือหมดอายุ" in TestClient(app).get(f"/agent/login/{tok}").text           # ใช้ซ้ำไม่ได้
+# ลิงก์ที่ใช้ไปแล้ว = กรอกอีเมลที่สมัครแล้วเข้าต่อได้เลย (ไม่ต้องขอลิงก์ใหม่)
+ec = TestClient(app); ep = ec.get(f"/agent/login/{tok}").text
+assert "ไม่ต้องขอลิงก์ใหม่" in ep and f"/agent/login/{tok}/email" in ep and not AG.login_valid(tok)
+r = ec.post(f"/agent/login/{tok}/email", data={"email": "other@agents.test", "csrf_token": csrf_of(ep)}, follow_redirects=False)
+assert r.status_code == 200 and "อีเมลไม่ตรง" in r.text and "เหลือ 4 ครั้ง" in r.text
+assert ec.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 303                  # ยังไม่ได้เข้า
+r = ec.post(f"/agent/login/{tok}/email", data={"email": " " + A1["email"].upper() + "ก", "csrf_token": csrf_of(ep)}, follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == f"/agent/{A1['token']}"                 # ตัวพิมพ์ใหญ่/ช่องว่าง/อักษรไทยติดมา = ยังตรง
+assert ec.get(f"/agent/{A1['token']}").status_code == 200
+assert "อีเมล" in db.get_partner(A1["id"])["notes"].split("\n")[0]                               # บันทึกไว้ในประวัติตัวแทน
+# ลิงก์แดชบอร์ดเดิม (ไม่มี session) → กรอกอีเมลเข้าได้ · ผิด 5 ครั้ง = ล็อก 1 ชม. แม้ครั้งต่อไปกรอกถูก
+with db.get_conn() as c:
+    c.execute(db.q("DELETE FROM agent_login_fails WHERE partner_id=?"), (A1["id"],))
+dc = TestClient(app); sp = dc.get(f"/agent/{A1['token']}").text
+assert "ไม่ต้องขอลิงก์ใหม่" in sp and f"/agent/{A1['token']}/signin" in sp
+assert TestClient(app).get("/agent/" + "x" * 30 + "/signin").status_code == 404
+for _ in range(5):
+    dc.post(f"/agent/{A1['token']}/signin", data={"email": "no@agents.test", "csrf_token": csrf_of(sp)})
+r = dc.post(f"/agent/{A1['token']}/signin", data={"email": A1["email"], "csrf_token": csrf_of(sp)}, follow_redirects=False)
+assert r.status_code == 200 and "ผิดหลายครั้งเกินไป" in r.text
+with db.get_conn() as c:
+    c.execute(db.q("DELETE FROM agent_login_fails WHERE partner_id=?"), (A1["id"],))
+r = dc.post(f"/agent/{A1['token']}/signin", data={"email": A1["email"], "csrf_token": csrf_of(sp)}, follow_redirects=False)
+assert r.status_code == 303 and dc.get(f"/agent/{A1['token']}/signin", follow_redirects=False).headers["location"] == f"/agent/{A1['token']}"
+print("reuse old link + email: login link + dashboard link · wrong email · lockout OK")
 AG.request_login(A1["email"]); AG.request_login(A1["email"])
 assert AG.request_login(A1["email"]) == "limited"                                          # 3 ครั้ง/ชั่วโมง
 old_tok = AG.issue_login(A1["id"], "t").rsplit("/", 1)[1].split("?")[0]; AG.issue_login(A1["id"], "t")
 assert not AG.login_valid(old_tok)                                                         # ออกใหม่ = ลิงก์เดิมใช้ไม่ได้
+assert AG.link_partner(old_tok) is None and AG.link_partner(tok) is None                   # มีลิงก์ใหม่กว่า = ลิงก์เดิมกรอกอีเมลเข้าไม่ได้แล้ว
+assert "ใช้ไปแล้วหรือหมดอายุ" in TestClient(app).get(f"/agent/login/{tok}").text
+last_tok = AG.issue_login(A1["id"], "t").rsplit("/", 1)[1].split("?")[0]
+assert AG.login_valid(last_tok) and "/agent/login/" + last_tok + "/email" not in TestClient(app).get(f"/agent/login/{last_tok}").text   # ยังไม่ใช้ = กดปุ่มแบบเดิม
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE agent_login_tokens SET used_at=? WHERE token_hash=?"), (db.now(), AG._hash(last_tok)))
+assert AG.link_partner(last_tok)["id"] == A1["id"]
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE agent_login_tokens SET created_at=? WHERE token_hash=?"), ("2000-01-01T00:00:00", AG._hash(last_tok)))
+assert AG.link_partner(last_tok) is None                                                    # เกิน 30 วัน
 with db.get_conn() as c:
     c.execute(db.q("UPDATE agent_login_tokens SET expires_at=? WHERE used_at IS NULL"), ("2000-01-01T00:00:00",))
 assert not AG.login_valid(AG.MAILS[-1][1].rsplit("/", 1)[1])                               # หมดอายุ
