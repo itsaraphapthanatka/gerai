@@ -307,6 +307,7 @@
 @keyframes aispin{to{transform:rotate(360deg)}}
 .ai-load-title{font-weight:700;font-size:15px;color:var(--ink)}
 .ai-load-sub{font-size:12px;color:var(--silver)}
+button.is-busy{opacity:.65;cursor:progress}
 </style>
 <script>
 document.addEventListener('submit',function(e){
@@ -317,8 +318,24 @@ document.addEventListener('submit',function(e){
     document.getElementById('ai-loading').classList.add('show');
   }
 },true);
+// กดปุ่มบันทึก (POST) แล้วหน้าถัดไปโหลดช้า: ปุ่มขึ้น "กำลังบันทึก…" ทันที และกันกดซ้ำ — ไม่ปิดปุ่ม (ค่าของปุ่มยังถูกส่ง)
+// ข้าม: ฟอร์มที่ JS จัดการเอง (preventDefault) · เปิดแท็บใหม่/ดาวน์โหลด (target) · data-no-busy · คืนสภาพเองใน 12 วิ
+document.addEventListener('submit',function(e){
+  var f=e.target;
+  if(!f||e.defaultPrevented||(f.method||'').toLowerCase()!=='post'||f.target||f.hasAttribute('data-no-busy')||f.matches('[data-loading]'))return;
+  if(f.getAttribute('aria-busy')==='true'){e.preventDefault();return;}
+  var b=e.submitter||f.querySelector('button[type=submit],button:not([type])');
+  f.setAttribute('aria-busy','true');
+  if(b){b.dataset.busyOld=b.innerHTML;b.classList.add('is-busy');b.innerHTML='{{ _("กำลังบันทึก…") }}';}
+  setTimeout(function(){unbusy(f);},12000);
+});
+function unbusy(f){
+  f.removeAttribute('aria-busy');
+  f.querySelectorAll('button.is-busy').forEach(function(b){b.classList.remove('is-busy');if(b.dataset.busyOld!=null){b.innerHTML=b.dataset.busyOld;delete b.dataset.busyOld;}});
+}
 window.addEventListener('pageshow',function(){
   var ov=document.getElementById('ai-loading');if(ov)ov.classList.remove('show');
+  document.querySelectorAll('form[aria-busy=true]').forEach(unbusy);
 });
 </script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}</script>

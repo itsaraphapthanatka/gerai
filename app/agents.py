@@ -1739,6 +1739,8 @@ def lessons(published_only: bool = True, p=None, closing: bool | None = None) ->
     with db.get_conn() as c:
         sql = "SELECT * FROM academy_lessons" + (" WHERE published=1" if published_only else "") + " ORDER BY module, ord, id"
         rows = c.execute(db.q(sql)).fetchall()
+    if published_only and closing is None:               # ถามโหมดปิดการขายครั้งเดียวต่อรายการ (เดิมถามทุกบท = ~3 query × 14 บท × ทุกตัวแทน)
+        closing = closing_for(p)
     return [closing_view(r, p, closing) for r in rows] if published_only else rows
 
 
