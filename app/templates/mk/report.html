@@ -1,5 +1,6 @@
 {% extends "mk/base.html" %}
 {% import "mk/_ui.html" as ui %}
+{% import "mk/_report_radar.html" as jr %}
 {# รายงานตรวจเว็บแบบ 4 ช่อง (stage 05-core, flag report_v2) + ฟอร์มขอแผน (stage 06-core, flag plan_request_v2)
    ตัวเลขทุกตัวมาจาก app/report_view.py · ช่องที่ไม่ได้ทดสอบ/ระบบไม่พร้อม ไม่มีตัวเลข (ไม่แสดง 0)
    ตารางละเอียดเดิมทั้งหมดอยู่ที่ ?view=full #}
@@ -44,14 +45,8 @@
 {% set st = vm.story %}
 {% set dparts = lead["domain"].rsplit(".", 1) %}
 <div class="jr-progress" aria-hidden="true"></div>
-<nav class="jr-rail" aria-label="ส่วนของรายงาน"><ol>
-  <li><a href="#h-rp">01 <span>ผลตรวจ</span></a></li>
-  {% if st.seen %}<li><a href="#summary">02 <span>สิ่งที่เราเห็น</span></a></li>{% endif %}
-  <li><a href="#opportunity">03 <span>โอกาส</span></a></li>
-  <li><a href="#actions">04 <span>สิ่งที่ควรทำก่อน</span></a></li>
-  <li><a href="#lanes">05 <span>ตัวเลข 4 ด้าน</span></a></li>
-  <li><a href="#plan">06 <span>ขอแผนแก้</span></a></li>
-</ol></nav>
+{% set rail_items = [("#h-rp", "ผลตรวจ")] + ([("#summary", "สิ่งที่เราเห็น")] if st.seen else []) + [("#opportunity", "โอกาส"), ("#actions", "สิ่งที่ควรทำก่อน"), ("#lanes", "ตัวเลข 4 ด้าน"), ("#plan", "ขอแผนแก้")] %}
+{{ jr.rail(rail_items, "ส่วนของรายงาน") }}
 {# หัวรายงาน: บอกผลเป็นภาษาธุรกิจก่อน (อิงตัวเลขที่วัดได้รอบนี้เท่านั้น) · ตัวเลขดิบอยู่ด้านล่างและในรายงานฉบับเต็ม #}
 <section class="mk-hero rp-hero jr-hero" aria-labelledby="h-rp">
   <div class="mk-wrap">
@@ -61,22 +56,8 @@
         <p class="jr-word" aria-hidden="true">{{ dparts[0] }}{% if dparts|length > 1 %}<span class="jr-dot"></span><span class="jr-tld">{{ dparts[1] }}</span>{% endif %}</p>
       </div>
       {# วัตถุหลัก: เรดาร์ 4 วง วงนอก = ด้านแรก · ความยาวเส้นส้ม = สัดส่วนที่วัดได้จริง · เส้นประ = ยังไม่ได้ทดสอบ (ไม่ใช่ศูนย์) #}
-      <figure class="jr-radar" id="jr-radar" style="margin:0">
-        <svg viewBox="0 0 400 400" focusable="false" aria-hidden="true">
-          <defs><linearGradient id="jr-sw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff5530" stop-opacity="0"/><stop offset="1" stop-color="#ff5530" stop-opacity=".28"/></linearGradient></defs>
-          <circle class="bg" cx="200" cy="200" r="192"/>
-          {% for a in range(0, 360, 30) %}<line class="tick" x1="200" y1="14" x2="200" y2="24" transform="rotate({{ a }} 200 200)"/>{% endfor %}
-          <path class="sweep" d="M200 200 L200 16 A184 184 0 0 1 292 40 Z" fill="url(#jr-sw)"/>
-          {% for x in vm.lanes %}{% set r = 172 - loop.index0 * 34 %}
-          <circle class="trk{% if not x.value %} none{% endif %}" cx="200" cy="200" r="{{ r }}"/>
-          {% if x.value %}<circle class="arc{% if x.state == 'found' %} good{% endif %}" cx="200" cy="200" r="{{ r }}" pathLength="1" transform="rotate(-90 200 200)" style="--f:{{ frac(x.value) }}"/>{% endif %}
-          <text x="192" y="{{ 200 - r + 4 }}" text-anchor="end">{{ x.title }}</text>
-          {% endfor %}
-          <circle class="halo" cx="200" cy="200" r="22"/><circle class="halo b" cx="200" cy="200" r="22"/>
-          <circle class="core" cx="200" cy="200" r="13"/>
-        </svg>
-        <button type="button" class="jr-pause" id="jr-pause" aria-pressed="false"><i aria-hidden="true"></i><span>หยุดภาพเคลื่อนไหว</span></button>
-      </figure>
+      {% set rings = [] %}{% for x in vm.lanes %}{% set fv = frac(x.value)|float %}{% set _x = rings.append({"t": x.title, "f": (fv if x.value else none), "good": x.state == "found"}) %}{% endfor %}
+      {{ jr.radar(rings, "หยุดภาพเคลื่อนไหว", "เล่นภาพเคลื่อนไหวต่อ") }}
     </div>
   </div>
   <div class="mk-wrap rp-hero-grid jr-poster">
@@ -410,25 +391,6 @@
   {% endif %}
 </div>
 </section>
-<script>
-/* เรดาร์: วาดเส้นเมื่อเลื่อนถึง · เอียงตามเมาส์เบา ๆ · หยุดได้ · ลดการเคลื่อนไหว = ภาพนิ่ง (CSS) */
-(function(){var r=document.getElementById('jr-radar');if(!r)return;var rm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-if(!('IntersectionObserver' in window)||rm){r.classList.add('on');}else{new IntersectionObserver(function(es,o){if(es[0].isIntersecting){r.classList.add('on');o.disconnect();}},{threshold:.3}).observe(r);}
-var b=document.getElementById('jr-pause');if(b){b.addEventListener('click',function(){var p=document.body.classList.toggle('jr-paused');b.setAttribute('aria-pressed',p?'true':'false');b.querySelector('span').textContent=p?'เล่นภาพต่อ':'หยุดภาพเคลื่อนไหว';});}
-if(rm||!window.matchMedia('(pointer:fine)').matches)return;var h=document.querySelector('.jr-hero');
-h.addEventListener('pointermove',function(e){if(document.body.classList.contains('jr-paused'))return;var q=r.getBoundingClientRect(),x=(e.clientX-q.left-q.width/2)/q.width,y=(e.clientY-q.top-q.height/2)/q.height;
-r.style.setProperty('--rx',(x*14).toFixed(2)+'deg');r.style.setProperty('--ry',(-y*14).toFixed(2)+'deg');});
-h.addEventListener('pointerleave',function(){r.style.setProperty('--rx','0deg');r.style.setProperty('--ry','0deg');});})();
-/* รางนำทาง: ไฮไลต์ส่วนล่าสุดที่หัวส่วนพ้นกลางจอ · บนพื้นกระดาษ/ส้มเปลี่ยนสีราง */
-(function(){var rail=document.querySelector('.jr-rail');if(!rail)return;var links=[].slice.call(rail.querySelectorAll('a'));
-var secs=links.map(function(a){var t=document.querySelector(a.getAttribute('href'));return t&&(t.closest('section')||t);});
-var all=[].slice.call(document.querySelectorAll('main section')),tick=false;
-function upd(){tick=false;var mid=innerHeight*.5,cur=0;secs.forEach(function(s,i){if(s&&s.getBoundingClientRect().top<=mid)cur=i;});
-links.forEach(function(a,j){a.classList.toggle('on',j===cur);});var under=null,y=rail.getBoundingClientRect().top+rail.offsetHeight/2;
-all.forEach(function(s){var q=s.getBoundingClientRect();if(q.top<=y&&q.bottom>=y)under=s;});
-rail.classList.toggle('paper',!!under&&(under.classList.contains('jr-paper')||under.classList.contains('jr-close')));}
-addEventListener('scroll',function(){if(!tick){tick=true;requestAnimationFrame(upd);}},{passive:true});addEventListener('resize',upd);upd();})();
-</script>
 {% if an_on %}
 <script>
 /* stage 08B: นับ "เปิดดูหลักฐาน" ครั้งแรกต่อส่วน · ส่งกลับเว็บเราเอง (same-origin + CSRF) · ไม่มี tracker ภายนอก ไม่ส่งข้อความหลักฐาน/URL */

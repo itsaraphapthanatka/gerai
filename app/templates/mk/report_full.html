@@ -1,9 +1,10 @@
 {% extends "mk/base.html" %}
 {% import "mk/_ui.html" as ui %}
+{% import "mk/_report_radar.html" as jr %}
 {# รายงานฉบับเต็ม (?view=full) ธีมเดียวกับหน้าแรก — flag report_v2 · ปิด flag = audit_result.html เดิม
    ข้อมูล/ตรรกะเหมือน audit_result.html ทุกอย่าง (ตัวเลขชุดเดียวกัน ข้อความชุดเดียวกัน แปลได้ทุกภาษา) เปลี่ยนแค่หน้าตา #}
 {% block title %}{{ _("รายงาน AI SEO {domain}", domain=lead["domain"]) }} · เจอ.AI{% endblock %}
-{% block head %}{% include "mk/_report_styles.html" %}<style>
+{% block head %}{% include "mk/_report_styles.html" %}{% include "mk/_report_jx.html" %}<style>
   .rf-kpis{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
   @media (min-width:900px){.rf-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
   .rf-kpi{border-radius:20px;padding:18px 18px 16px;display:grid;gap:8px;align-content:start;text-decoration:none;color:inherit;
@@ -69,6 +70,34 @@
   .rf-ok a{color:#fff}
   .rf-err{border-radius:12px;padding:10px 14px;background:rgba(255,122,107,.12);color:#ff8f82;font-size:14px}
   .rf-hp{position:absolute;left:-9999px;opacity:0}
+  /* jr: ตัวเลขหลัก 4 ช่องเป็นไม้บรรทัดเส้นบาง (แทนการ์ด) */
+  .jr-hero .rf-kpis{gap:0;border-top:1px solid rgba(244,241,236,.22)}
+  .jr-hero .rf-kpi{background:none;border:0;border-radius:0;padding:20px 16px 18px 0;overflow:visible;border-bottom:1px solid rgba(244,241,236,.1)}
+  .jr-hero .rf-kpi:nth-child(2n){border-left:1px solid rgba(244,241,236,.1);padding-left:16px}
+  @media (min-width:900px){.jr-hero .rf-kpi{border-bottom:0;border-left:1px solid rgba(244,241,236,.1);padding-left:clamp(14px,1.6vw,24px)}.jr-hero .rf-kpi:first-child{border-left:0;padding-left:0}}
+  .jr-hero .rf-kpi::after{left:0;right:auto;width:40px;top:-1px;border-radius:0}
+  .jr-hero .rf-kpi:nth-child(2n)::after{left:16px}
+  @media (min-width:900px){.jr-hero .rf-kpi::after{left:clamp(14px,1.6vw,24px)}.jr-hero .rf-kpi:first-child::after{left:0}}
+  .jr-hero .rf-kpi b{font-weight:300;font-size:clamp(48px,5.4vw,80px);letter-spacing:-.04em}
+  .jr-hero a.rf-kpi{border-style:solid}
+  .jr-hero a.rf-kpi:hover{transform:none}
+  /* jr: แท็บเป็นหัวข้อเส้นใต้ */
+  body.mk .jr-tabs .rf-tabs{display:flex;background:none;border:0;border-bottom:1px solid rgba(244,241,236,.22);border-radius:0;padding:0;gap:clamp(14px,3.4vw,44px);counter-reset:t}
+  body.mk .jr-tabs .rf-tabs button{border-radius:0!important;padding:14px 2px 16px!important;font-family:var(--mk-serif);font-weight:300;font-size:clamp(20px,2.6vw,32px);color:#8e8880!important;background:transparent!important;box-shadow:none!important}
+  body.mk .jr-tabs .rf-tabs button::before{counter-increment:t;content:"0" counter(t) " ";font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;vertical-align:super;margin-right:6px;color:#8e8880}
+  body.mk .jr-tabs .rf-tabs button:hover{color:#fff!important;background:transparent!important}
+  body.mk .jr-tabs .rf-tabs button.on{color:#fff!important;background:transparent!important;box-shadow:inset 0 -2px 0 var(--mk-coral)!important}
+  body.mk .jr-tabs .rf-tabs button.on::before{color:var(--mk-coral)}
+  /* jr: สิ่งที่เจอ.AI ทำให้ บนกระดาษ */
+  .jr-paper .mk-steps-line h3{color:#0a0a0a;font-weight:400}
+  .jr-paper .mk-steps-line .mk-muted{color:#4a453f}
+  .jr-paper .mk-steps-line .mk-step-n{-webkit-text-stroke:1px #0a0a0a}
+  .jr-paper .mk-steps-line li::before{background:linear-gradient(90deg,var(--mk-coral),rgba(10,10,10,.15))}
+  /* jr: ปิดท้ายส้ม */
+  .jr-close .rp-fine{color:#2a0d02} .jr-close .rp-fine a{color:#1a0600!important;font-weight:600}
+  .jr-close .mk-cta-band{box-shadow:0 50px 90px -40px rgba(60,10,0,.8)}
+  .jr-close .mk-cta-band .rp-h2{color:#fff}
+  .jr-close .rf-ok{background:#0a0a0a;border-color:#0a0a0a;color:#a8ecc4}
 </style>{% endblock %}
 {% block content %}
 {% set rk = deep.ranking if deep else None %}
@@ -78,10 +107,26 @@
 {% macro posclass(p) %}{% if not p %}p4{% elif p <= 5 %}p1{% elif p <= 10 %}p2{% elif p <= 20 %}p3{% else %}p4{% endif %}{% endmacro %}
 
 {# 1 · หัวรายงาน + ตัวเลขหลัก 4 ช่อง #}
-<section class="mk-hero rp-hero" aria-labelledby="h-rf">
-  <div class="mk-wrap mk-stack" style="gap:clamp(22px,3vw,32px)">
+{% set dparts = lead["domain"].rsplit(".", 1) %}
+<div class="jr-progress" aria-hidden="true"></div>
+{{ jr.rail([("#h-rf", _("รายงาน AI SEO")), ("#h-block", _("สรุปสำคัญ")), ("#details", "Ranking · AI · Audit"), ("#h-we", _("สิ่งที่เจอ.AI ทำให้")), ("#plan", _("ส่งแผนแก้ให้ฉัน"))], _("รายงาน AI SEO")) }}
+<section class="mk-hero rp-hero jr-hero" aria-labelledby="h-rf">
+  <div class="mk-wrap">
+    <div class="jr-top">
+      <div>
+        <div class="jr-tag"><span class="mk-eyebrow-pill">{{ _("รายงาน AI SEO") }}</span></div>
+        <p class="jr-word" aria-hidden="true">{{ dparts[0] }}{% if dparts|length > 1 %}<span class="jr-dot"></span><span class="jr-tld">{{ dparts[1] }}</span>{% endif %}</p>
+      </div>
+      {# วงจากตัวเลขหลักชุดเดียวกับช่องด้านล่าง · ยังไม่วัด = เส้นประ #}
+      {% set rings = [{"t": _("keyword ติดหน้าแรก Google"), "f": (rk.page1 / rk.n if rk and rk.get('ok', rk.n) and rk.n else none), "good": rk and rk.page1}] %}
+      {% set _x = rings.append({"t": _("คำถามที่ AI เอ่ยถึงคุณ"), "f": (ai.mentioned / ai.asked if ai and ai.asked else none), "good": ai and ai.mentioned}) %}
+      {% if hlth %}{% set _x = rings.append({"t": "Site health", "f": hlth.score / 100, "good": hlth.score >= benchmark}) %}
+      {% else %}{% set _x = rings.append({"t": _("ข้อที่ผ่าน (หน้าแรก)"), "f": (score.n_ok / score.n_checked if score.n_checked else none), "good": not score.n_fail}) %}{% endif %}
+      {{ jr.radar(rings, _("หยุดภาพเคลื่อนไหว"), _("เล่นภาพเคลื่อนไหวต่อ")) }}
+    </div>
+  </div>
+  <div class="mk-wrap mk-stack jr-poster" style="gap:clamp(22px,3vw,32px)">
     <div class="mk-stack" style="gap:16px">
-      <span class="mk-eyebrow-pill">{{ _("รายงาน AI SEO") }}</span>
       <h1 id="h-rf">{{ _("ผลตรวจ {domain}", domain=lead['domain']) }}</h1>
       <p class="rp-meta" style="font-size:14px">{{ _("ตรวจเมื่อ {at}", at=(lead['audit_at'] or '')[:16].replace('T',' ')) }}{% if deep %} · {{ _("ไต่เว็บ {n} หน้า", n=deep.crawl.n) }} · {{ _("อันดับ Google ประเทศไทย") }}{% endif %}{% if ai %} · {{ _("ถาม {engine} {n} คำถาม", engine=eng, n=ai.asked) }}{% endif %}</p>
       {%- if snap and snap.state == "partial" %}<p class="rp-note mk-small" role="note">{{ _("ตรวจได้บางส่วน: หมดเวลาก่อนตรวจครบ ส่วนที่ไม่ได้ตรวจไม่นับเป็นไม่ผ่าน") }} · {% for s in snap.steps if s.state == "skipped" %}{{ s.label }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
@@ -118,6 +163,7 @@
     <div class="mk-stack" style="gap:16px">
       {% if summary %}
       <h2 class="rp-h2" id="h-block">{{ _("ข้อที่ขวาง Google และ AI มากที่สุด") }}</h2>
+      <div class="jr-acts">
       {% for s in summary %}
       <article class="mk-card rp-act" data-reveal style="--d:{{ loop.index0 * 90 }}ms">
         <div class="rp-act-h"><span class="rp-act-n" aria-hidden="true">0{{ loop.index }}</span>
@@ -125,6 +171,7 @@
           {% if s.detail %}<span class="rp-fine">{{ (s.detail|tr)[:160] }}</span>{% endif %}</div></div>
       </article>
       {% endfor %}
+      </div>
       {% else %}
       <h2 class="rp-h2" id="h-block">{{ _("หน้าแรกผ่านทุกข้อที่ตรวจ") }}</h2>
       <p class="rp-sub">{{ _('ขั้นต่อไปคือทำให้ AI "เอ่ยถึง" เมื่อลูกค้าถาม ซึ่งต้องมีคอนเทนต์ที่ตอบคำถามจริงของลูกค้าและมีหน้าให้ AI อ่าน') }}</p>
@@ -134,7 +181,7 @@
 </section>
 
 {# 3 · ตารางละเอียด 3 แท็บ #}
-<section class="mk-section mk-band" aria-label="Ranking · AI Visibility · Site Audit">
+<section class="mk-section mk-band jr-tabs" id="details" aria-label="Ranking · AI Visibility · Site Audit">
   <div class="mk-wrap mk-stack" style="gap:20px">
   {% set t0 = "ranking" if deep else "audit" %}
   <div><div class="rf-tabs" role="tablist"><button data-t="ranking" role="tab" class="{{ 'on' if t0 == 'ranking' }}">Ranking</button><button data-t="ai" role="tab">AI Visibility</button><button data-t="audit" role="tab" class="{{ 'on' if t0 == 'audit' }}">Site Audit</button></div></div>
@@ -212,7 +259,7 @@
 </section>
 
 {# 4 · สิ่งที่เจอ.AI ทำให้ — เส้นขั้นตอนแบบหน้าแรก #}
-<section class="mk-section" aria-labelledby="h-we">
+<section class="mk-section jr-paper" aria-labelledby="h-we">
   <div class="mk-wrap mk-stack" style="gap:clamp(28px,4vw,44px)">
     <div class="mk-head mk-center" data-reveal><h2 class="rp-h2" id="h-we">{{ _("สิ่งที่เจอ.AI ทำให้") }}</h2></div>
     <ol class="mk-steps mk-steps-line">
@@ -226,7 +273,9 @@
 </section>
 
 {# 5 · ขอแผนแก้ / สถานะหลังส่ง — แถบใหญ่แบบหน้าแรก #}
-<section class="mk-wrap" style="padding-bottom:clamp(40px,6vw,72px)" id="plan" aria-labelledby="h-plan">
+<section class="mk-section jr-close" id="plan" aria-labelledby="h-plan">
+<span class="jr-mark" aria-hidden="true">เจอ.AI</span>
+<div class="mk-wrap">
   {% if sent %}
     {% if replied or lead['status'] in ('replied', 'call', 'met', 'quoted') %}
     <div class="rf-ok" role="status">{{ _("รับเรื่องแล้ว ทีมเจอ.AI จะติดต่อกลับเพื่อนัดคุย 30 นาทีภายในวันทำการนี้ พาดูผลตรวจของคุณและวางแผนที่เหมาะกับธุรกิจ") }}</div>
@@ -269,6 +318,7 @@
   </div>
   {% endif %}
   <p class="rp-fine" style="margin-top:22px">{{ _("ข้อมูล ณ วันที่ตรวจ ใช้ประกอบการตัดสินใจ ไม่ใช่การรับประกันอันดับหรือผลลัพธ์") }} · {{ _("ตรวจใหม่ได้ที่") }} <a href="/audit" style="color:#fff">{{ _("ตรวจเว็บฟรี") }}</a> · {{ _("รายงานโดยเจอ.AI") }}</p>
+</div>
 </section>
 <script>
 (function(){

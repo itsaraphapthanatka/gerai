@@ -77,7 +77,7 @@
     .jr-rail ol{list-style:none;margin:0;padding:0;display:grid;gap:4px;border-left:1px solid rgba(244,241,236,.18)}
     .jr-rail a{display:flex;align-items:center;gap:10px;padding:6px 12px;font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;color:#8e8880;text-decoration:none;position:relative}
     .jr-rail a span{font-family:var(--mk-sans);letter-spacing:0;max-width:0;overflow:hidden;white-space:nowrap;transition:max-width .4s var(--mk-ease);font-size:12.5px}
-    .jr-rail:hover a span,.jr-rail a.on span{max-width:160px}
+    .jr-rail:hover a span,.jr-rail a.on span{max-width:120px;text-overflow:ellipsis}
     .jr-rail a.on{color:#fff}
     .jr-rail a.on::before{content:"";position:absolute;left:-4px;width:7px;height:7px;border-radius:50%;background:var(--mk-coral)}
     .jr-rail.paper a{color:#6d665e} .jr-rail.paper a.on{color:#0a0a0a} .jr-rail.paper ol{border-color:rgba(10,10,10,.2)}
