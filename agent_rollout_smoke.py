@@ -123,9 +123,9 @@ print("modes: all blocked while not ready · busy agents kept in the group · of
 
 # ---------- สัญญาสองฉบับ ----------
 A.accept_contract(Y["id"]); A.accept_contract(X["id"]); assert A.contract_accepted(Y["id"])["version"] == 1 and A.contract_accepted(X["id"])["version"] == 2
-base = A.contract()["text"].replace("ฉบับร่าง — ต้องให้ที่ปรึกษากฎหมายตรวจก่อนใช้จริง", "ฉบับจริง"); act("contract", text=base + "\nข้อความปกติที่ทนายตรวจแล้ว")
+base = A.contract()["text"].replace("ฉบับร่าง — ต้องให้ที่ปรึกษากฎหมายตรวจรับรองก่อนใช้จริง", "ฉบับจริง"); act("contract", text=base + "\nข้อความปกติที่ทนายตรวจแล้ว")
 assert A.contract(Y)["version"] == 3 and A.contract(X)["version"] == 3 and next(c for c in RO.readiness() if "ฉบับปิดการขายเอง" in c["label"])["state"] == "bad"
-act("contract", text=A.contract(closing=True)["text"].replace("ฉบับร่าง — ต้องให้ที่ปรึกษากฎหมายตรวจก่อนใช้จริง", "ฉบับจริง") + "\nฉบับปิดการขายเองที่ทนายตรวจแล้ว", edition="closing", required="1")
+act("contract", text=A.contract(closing=True)["text"].replace("ฉบับร่าง — ต้องให้ที่ปรึกษากฎหมายตรวจรับรองก่อนใช้จริง", "ฉบับจริง") + "\nฉบับปิดการขายเองที่ทนายตรวจแล้ว", edition="closing", required="1")
 assert A.contract(X)["version"] == 4 and A.contract(X)["closing"] and A.contract(Y)["version"] == 3 and "ฉบับปิดการขายเอง" not in A.contract(Y)["text"]
 assert A.contract_accepted(X["id"], 2) and not A.contract_accepted(X["id"]) and not A.live(X) and A.make_quote(X, lx, "year", ["th"])[0] is None
 A.accept_contract(X["id"]); assert A.live(X) and A.contract_accepted(X["id"])["text_sha"] == A.contract(X)["sha"]

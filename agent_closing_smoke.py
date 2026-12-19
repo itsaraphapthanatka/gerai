@@ -119,8 +119,8 @@ assert "ขอใบเสนอราคาจากทีม" in dash_all(U, A
 F.set_enabled("agent_closing", True)
 assert AG.closing_on() and "quote" not in AG.lead_statuses()
 ct = AG.contract()
-assert ct["version"] == 2 and "ส่งใบเสนอราคาที่ระบบของเจอ.AI ออกจากแคตตาล็อก" in ct["text"] and "งวดที่ไม่ได้ชำระไม่มีค่านายหน้า" in ct["text"] \
-    and "ค่านายหน้าจากการต่ออายุสัญญาของลูกค้าตกลงแยกต่างหาก" in ct["text"] and "ส่งต่อทีมเจอ.AI ทำใบเสนอราคา" not in ct["text"]
+assert ct["version"] == 2 and "ส่งใบเสนอราคาที่สร้างจากแคตตาล็อกของระบบเจอ.AI เท่านั้น" in ct["text"] and "งวดที่ไม่ได้ชำระไม่มีค่านายหน้า" in ct["text"] \
+    and "ค่าตอบแทนจากการต่ออายุสัญญาของลูกค้าให้เป็นไปตามเงื่อนไขที่ประกาศแยกต่างหาก" in ct["text"] and "ส่งต่อให้ทีมของเจอ.AI ดำเนินการออกใบเสนอราคา" not in ct["text"]
 print("flag off = legacy · on = new statuses + agent contract v2 OK")
 
 # ---------- ยังไม่ได้ใบรับรอง → หัวหน้าทีมอนุมัติ ----------
