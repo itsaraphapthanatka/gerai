@@ -46,9 +46,9 @@
         <p class="mk-muted">กดปุ่มด้านล่างเพื่อเข้าแดชบอร์ดของคุณ ลิงก์นี้ใช้ได้ครั้งเดียว</p>
         <form method="post" action="/agent/login/{{ tok }}">{{ csrf_input(request) }}<div>{{ ui.button("เข้าสู่ระบบ", type="submit") }}</div></form>
       {% else %}
-        <div class="ag-err" role="alert">ลิงก์นี้ใช้ไปแล้วหรือหมดอายุ ขอลิงก์ใหม่ได้เลย</div>
+        <div class="ag-err" role="alert">ลิงก์นี้ใช้ไปแล้วหรือหมดอายุ เข้าสู่ระบบด้วยอีเมล + รหัสผ่านได้เลย</div>
         <div>{{ ui.button("เข้าด้วยอีเมล + รหัสผ่าน", href="/agent/login?other=1") }}</div>
-        <p class="mk-small mk-muted" style="margin:0">ยังไม่มีรหัสผ่าน? <a class="link" style="color:#ff8a6c" href="/agent/login?link=1">ขอลิงก์ใหม่ทางอีเมล</a></p>
+        <p class="mk-small mk-muted" style="margin:0">ยังไม่มีรหัสผ่าน? <a class="link" style="color:#ff8a6c" href="/agent/login?link=1">ขอลิงก์ใหม่ทางอีเมล</a> หรือขอรหัสชั่วคราวจากผู้ดูแลทาง LINE</p>
       {% endif %}
     </div>
   </div>
