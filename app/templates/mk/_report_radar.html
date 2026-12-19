@@ -10,7 +10,7 @@
     <path class="sweep" d="M200 200 L200 16 A184 184 0 0 1 292 40 Z" fill="url(#jr-sw)"/>
     {% for x in rings %}{% set r = 172 - loop.index0 * 34 %}
     <circle class="trk{% if x.f is none %} none{% endif %}" cx="200" cy="200" r="{{ r }}"/>
-    {% if x.f is not none %}<circle class="arc{% if x.good %} good{% endif %}" cx="200" cy="200" r="{{ r }}" pathLength="1" transform="rotate(-90 200 200)" style="--f:{{ '%.3f'|format([[x.f, 0]|max, 1]|min) }}"/>{% endif %}
+    {% if x.f is not none and x.f > 0 %}<circle class="arc{% if x.good %} good{% endif %}" cx="200" cy="200" r="{{ r }}" pathLength="1" transform="rotate(-90 200 200)" style="--f:{{ '%.3f'|format([[x.f, 0]|max, 1]|min) }}"/>{% endif %}
     <text x="192" y="{{ 200 - r + 4 }}" text-anchor="end">{{ x.t }}</text>
     {% endfor %}
     <circle class="halo" cx="200" cy="200" r="22"/><circle class="halo b" cx="200" cy="200" r="22"/>
