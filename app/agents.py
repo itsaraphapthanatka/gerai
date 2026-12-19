@@ -162,10 +162,11 @@ def contract(p=None, closing: bool | None = None) -> dict:
 
 
 def _next_contract_version() -> int:
-    """เลขฉบับใช้ร่วมกันทั้งสองแบบ ไม่ซ้ำกับฉบับที่มีคนยอมรับไปแล้ว (หลักฐานอ้างด้วยเลขฉบับ)"""
+    """เลขฉบับใช้ร่วมกันทั้งสองแบบ ไม่ซ้ำกับฉบับที่มีคนยอมรับไปแล้ว (หลักฐานอ้างด้วยเลขฉบับ)
+    · ข้ามเลขของร่างฉบับปิดการขายเอง (CONTRACT_CLOSING_V) เสมอ ฉบับที่บันทึกจะได้ไม่ใช้เลขเดียวกับร่าง"""
     with db.get_conn() as c:
         top = c.execute("SELECT MAX(version) AS v FROM agent_contract_accepts").fetchone()["v"] or 0
-    return 1 + max(int(top), contract()["version"], *[int(db.get_setting(k) or 0) for k in ("agent_contract_version", "agent_contract_closing_version")])
+    return 1 + max(int(top), contract()["version"], CONTRACT_CLOSING_V, *[int(db.get_setting(k) or 0) for k in ("agent_contract_version", "agent_contract_closing_version")])
 
 
 def save_contract(text: str, required: bool, who: str, closing: bool = False) -> str:

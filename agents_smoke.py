@@ -622,28 +622,44 @@ oh = owner.get("/admin/sales-agents").text
 _r = owner.post("/admin/sales-agents/contract", data={"text": AG.CONTRACT_DRAFT + "\n10. ข้อเพิ่มเติมทดสอบ", "required": "1",
                                                      "csrf_token": csrf_of(oh)}, follow_redirects=False)
 assert _r.status_code == 303
-assert AG.contract()["version"] == 2 and AG.contract()["required"] and not AG.contract_accepted(A1["id"])
+assert AG.contract()["version"] == 3 and AG.contract()["required"] and not AG.contract_accepted(A1["id"])   # ข้ามเลข 2 ของร่างฉบับปิดการขายเอง
 assert not AG.live(db.get_partner(A1["id"]))                                             # บังคับ + ยังไม่ยอมรับฉบับใหม่ = หน้าปิด
 assert AG.contract_accepted(A1["id"], 1)                                                  # หลักฐานฉบับเดิมยังอยู่
 dh = dash_all(cA, A1['token'])
-assert "สัญญาตัวแทนอิสระ ฉบับที่ 2" in dh
+assert "สัญญาตัวแทนอิสระ ฉบับที่ 3" in dh
 cA.post(f"/agent/{A1['token']}/contract", data={"agree": "1", "csrf_token": csrf_of(dh)})
 acc = AG.contract_accepted(A1["id"])
-assert acc and acc["version"] == 2 and acc["text_sha"] == AG.contract()["sha"] and AG.live(db.get_partner(A1["id"])) == was_live
+assert acc and acc["version"] == 3 and acc["text_sha"] == AG.contract()["sha"] and AG.live(db.get_partner(A1["id"])) == was_live
 assert "สัญญาตัวแทนอิสระ ฉบับที่" not in dash_all(cA, A1['token'])
 assert sales.post("/admin/sales-agents/contract", data={"text": "x", "required": "0"}, follow_redirects=False).status_code == 403
 oh = owner.get("/admin/sales-agents").text
 owner.post("/admin/sales-agents/contract", data={"text": "", "required": "0", "csrf_token": csrf_of(oh)})
-assert AG.contract()["version"] == 2 and not AG.contract()["required"]                   # เปลี่ยนแค่ตัวเลือกบังคับ = ฉบับเดิม
+assert AG.contract()["version"] == 3 and not AG.contract()["required"]                   # เปลี่ยนแค่ตัวเลือกบังคับ = ฉบับเดิม
 _saved = (db.get_setting("agent_contract_text"), db.get_setting("agent_contract_version"))
 db.set_setting("agent_contract_text", ""); db.set_setting("agent_contract_version", "")               # กลับเป็นร่างตั้งต้นของระบบ
 assert AG.contract()["draft"]
 oh = owner.get("/admin/sales-agents").text
 owner.post("/admin/sales-agents/contract", data={"text": AG.CONTRACT_DRAFT, "required": "0", "csrf_token": csrf_of(oh)})
-assert not AG.contract()["draft"] and AG.contract()["version"] == 3 and AG.contract()["text"] == AG.CONTRACT_DRAFT   # บันทึกร่างโดยไม่แก้ = ออกฉบับใหม่
+assert not AG.contract()["draft"] and AG.contract()["version"] == 4 and AG.contract()["text"] == AG.CONTRACT_DRAFT   # บันทึกร่างโดยไม่แก้ = ออกฉบับใหม่
 oh = owner.get("/admin/sales-agents").text
 owner.post("/admin/sales-agents/contract", data={"text": AG.CONTRACT_DRAFT, "required": "0", "csrf_token": csrf_of(oh)})
-assert AG.contract()["version"] == 3                                                        # บันทึกฉบับที่บันทึกไว้แล้วซ้ำ = ฉบับเดิม
+assert AG.contract()["version"] == 4                                                        # บันทึกฉบับที่บันทึกไว้แล้วซ้ำ = ฉบับเดิม
+db.set_setting("agent_contract_text", _saved[0]); db.set_setting("agent_contract_version", _saved[1])
+_cs = (db.get_setting("agent_contract_closing_text"), db.get_setting("agent_contract_closing_version"))
+with db.get_conn() as _c:
+    _acc = [dict(r) for r in _c.execute("SELECT * FROM agent_contract_accepts WHERE version > 1").fetchall()]
+    _c.execute("DELETE FROM agent_contract_accepts WHERE version > 1")
+for _k in ("agent_contract_text", "agent_contract_version"):
+    db.set_setting(_k, "")
+AG.save_contract(AG._closing_draft(), False, "test", closing=True)
+assert int(db.get_setting("agent_contract_closing_version")) == 3                  # มีแค่ฉบับ 1 ที่ถูกยอมรับ ก็ไม่ใช้เลข 2 ของร่าง
+AG.save_contract(AG.CONTRACT_DRAFT, False, "test")
+assert AG.contract(closing=False)["version"] == 4
+with db.get_conn() as _c:
+    for _r in _acc:
+        _c.execute(db.q("INSERT INTO agent_contract_accepts(partner_id,version,text_sha,accepted_at,ip,ua) VALUES(?,?,?,?,?,?)"),
+                   (_r["partner_id"], _r["version"], _r["text_sha"], _r["accepted_at"], _r["ip"], _r["ua"]))
+db.set_setting("agent_contract_closing_text", _cs[0] or ""); db.set_setting("agent_contract_closing_version", _cs[1] or "")
 db.set_setting("agent_contract_text", _saved[0]); db.set_setting("agent_contract_version", _saved[1])
 print("agent contract: accepted at sign-up · versioned · evidence (version/sha/time/ip) · required gate closes page · re-accept on new version OK")
 
