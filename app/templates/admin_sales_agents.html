@@ -311,6 +311,9 @@
     <h3>ขีดจำกัด</h3><div class="sa-grid"><label>ล็อกลีดกับลิงก์แรก (วัน)<input name="agent_lock_days" inputmode="numeric" value="{{ s.lock_days }}"></label>
     <label>แชต AI ต่อหน้าต่อวัน<input name="agent_chat_daily" inputmode="numeric" value="{{ s.chat_daily }}"></label>
     <label>AI ร่างข้อความ/ฝึกขาย ต่อคนต่อวัน<input name="agent_ai_daily" inputmode="numeric" value="{{ s.ai_daily }}"></label></div>
+    <h3>ตัวแทนเข้าระบบครั้งแรก</h3>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="agent_welcome" value="1" {% if s.welcome %}checked{% endif %} style="width:auto;margin-top:3px">
+      <span>บังคับดูวิดีโอต้อนรับจนจบก่อนเริ่มขั้นแรก <span class="sa-note">(หน้าต่างกลางจอ กรอข้ามไม่ได้ · ใช้ไฟล์ welcome.mp4 · ตัวแทนที่ดูจบแล้วไม่เห็นอีก)</span></span></label>
     <div><button class="btn sm" type="submit">บันทึกการตั้งค่า</button></div></form></details>
 </section>
 </div>

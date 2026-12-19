@@ -30,6 +30,7 @@ from agent_dash_pages import dash_all
 from app.sales_assets import bad_words
 
 db.init_db()
+db.set_setting("agent_welcome", "0")                  # วิดีโอต้อนรับตัวแทนทดสอบแยกใน agent_welcome_smoke.py
 ALERTS, NOTES, CUST = [], [], []
 P.alert_admins = lambda *a, **kw: ALERTS.append(a[0] if a else "")
 P._send_text = lambda lead, subject, body, plain=False: (CUST.append((lead["id"], subject, body)), "ส่งอีเมลแล้ว")[1] if lead["email"] else ""

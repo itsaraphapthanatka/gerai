@@ -20,6 +20,7 @@ import app.pipeline as P
 from app.main import app
 
 db.init_db()
+db.set_setting("agent_welcome", "0")                  # วิดีโอต้อนรับตัวแทนทดสอบแยกใน agent_welcome_smoke.py
 P.alert_admins = lambda *a, **kw: None
 P._send_text = lambda *a, **k: "อีเมล"
 F.set_enabled("sales_agents", True)

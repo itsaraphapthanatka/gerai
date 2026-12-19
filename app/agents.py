@@ -83,9 +83,14 @@ def ai_daily() -> int:
     return int(_num("agent_ai_daily", 20))
 
 
+def welcome_on() -> bool:
+    """บังคับดูวิดีโอต้อนรับก่อนเริ่มงาน · ค่าเริ่มต้น = เปิด (ปิดได้ที่หน้าตัวแทนขาย › ตั้งค่า)"""
+    return db.get_setting("agent_welcome") != "0"
+
+
 def settings() -> dict:
     return {"agent_pct": agent_pct(), "override_pct": override_pct(), "override_mode": override_mode(), "lock_days": lock_days(),
-            "chat_daily": chat_daily(), "ai_daily": ai_daily(), "wht": WHT_PCT}
+            "chat_daily": chat_daily(), "ai_daily": ai_daily(), "wht": WHT_PCT, "welcome": welcome_on()}
 
 
 def save_settings(**kw) -> None:
@@ -99,6 +104,8 @@ def save_settings(**kw) -> None:
                 pass
     if kw.get("agent_override_mode") in ("extra", "deduct"):
         db.set_setting("agent_override_mode", kw["agent_override_mode"])
+    if kw.get("agent_welcome") in ("0", "1"):
+        db.set_setting("agent_welcome", kw["agent_welcome"])
 
 
 # ---------- สัญญาตัวแทนอิสระ (มีฉบับ · เก็บหลักฐานการยอมรับ) ----------
@@ -1752,6 +1759,75 @@ def grade_quiz(l, answers: list[int]) -> list[bool]:
 
 # ---------- วิดีโอบทเรียน (ไฟล์ของเราเอง ดูได้เฉพาะตัวแทนที่เข้าสู่ระบบ) ----------
 MEDIA_DIRS = (Path(__file__).resolve().parent.parent / "uploads" / "academy", Path(__file__).resolve().parent / "academy_media")
+
+
+WELCOME_FILE = "welcome.mp4"
+WELCOME_T0 = "agent_welcome_t0"          # session: {pid: เวลาที่เปิดหน้าต่างวิดีโอต้อนรับครั้งแรก} · ใช้เช็กว่าดูนานพอจริง
+
+
+def welcome_file():
+    """วิดีโอต้อนรับตัวแทน (ดูครั้งแรกหลังเข้าสู่ระบบ) · ปิดในตั้งค่า หรือไม่มีไฟล์ = ไม่บังคับใคร"""
+    if not welcome_on():
+        return None
+    for d in MEDIA_DIRS:
+        f = d / WELCOME_FILE
+        if f.is_file():
+            return f
+    return None
+
+
+def mp4_seconds(path) -> float:
+    """ความยาว mp4 จากกล่อง mvhd (ไม่ต้องมี ffprobe บนเซิร์ฟเวอร์) · อ่านไม่ได้ = 0"""
+    try:
+        b = Path(path).read_bytes()
+        i = b.find(b"mvhd")
+        if i < 0:
+            return 0.0
+        v = b[i + 4]
+        if v == 1:
+            scale, dur = int.from_bytes(b[i + 24:i + 28], "big"), int.from_bytes(b[i + 28:i + 36], "big")
+        else:
+            scale, dur = int.from_bytes(b[i + 16:i + 20], "big"), int.from_bytes(b[i + 20:i + 24], "big")
+        return dur / scale if scale else 0.0
+    except OSError:
+        return 0.0
+
+
+@functools.lru_cache(maxsize=4)
+def _welcome_secs(path: str, mtime: float) -> float:
+    return mp4_seconds(path)
+
+
+def welcome_seconds() -> float:
+    f = welcome_file()
+    return _welcome_secs(str(f), f.stat().st_mtime) if f else 0.0
+
+
+def welcome_due(p) -> bool:
+    """ตัวแทนคนนี้ยังต้องดูวิดีโอต้อนรับให้จบ (มีไฟล์ และยังไม่เคยดูจบ)"""
+    return bool(p) and not _get(p, "welcome_seen_at") and welcome_file() is not None
+
+
+def welcome_start(session: dict, pid: int, now: float) -> None:
+    """จดเวลาที่เปิดหน้าต่างวิดีโอครั้งแรก (เปิดหน้าใหม่ไม่รีเซ็ต) · เวลาเป็นวินาที epoch"""
+    t0 = dict(session.get(WELCOME_T0) or {})
+    if str(pid) not in t0:
+        t0[str(pid)] = now
+        session[WELCOME_T0] = t0
+
+
+def welcome_finish(p, session: dict, now: float) -> tuple[bool, str]:
+    """กดปุ่มหลังวิดีโอจบ → บันทึกว่าดูแล้ว · กันข้าม: เวลาตั้งแต่เปิดหน้าต่างต้องไม่สั้นกว่าความยาววิดีโอ (เผื่อ 3 วินาที)"""
+    if not welcome_due(p):
+        return True, ""
+    t0 = (session.get(WELCOME_T0) or {}).get(str(p["id"]))
+    need = welcome_seconds()
+    if t0 is None or now - float(t0) < need - 3:
+        left = int(need - (now - float(t0))) if t0 is not None else int(need)
+        return False, f"ดูวิดีโอให้จบก่อนนะครับ (เหลืออีกประมาณ {max(left, 1)} วินาที)"
+    db.update_partner(p["id"], welcome_seen_at=db.now())
+    t0 = dict(session.get(WELCOME_T0) or {}); t0.pop(str(p["id"]), None); session[WELCOME_T0] = t0
+    return True, "ยินดีต้อนรับสู่ทีมครับ เริ่มขั้นแรกได้เลย"
 
 
 def video_file(l):

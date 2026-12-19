@@ -25,6 +25,7 @@ from app.main import app
 from agent_dash_pages import dash_all
 
 db.init_db()
+db.set_setting("agent_welcome", "0")                  # วิดีโอต้อนรับตัวแทนทดสอบแยกใน agent_welcome_smoke.py
 P.alert_admins = lambda *a, **kw: None
 P._send_text = lambda lead, subject, body, plain=False: "อีเมล"
 AG._notify_agent = lambda p, text, **k: None

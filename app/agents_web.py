@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import time
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
@@ -55,7 +56,22 @@ def _agent(request: Request, token: str, api: bool = False):
         if api:
             raise HTTPException(status_code=401, detail="เข้าสู่ระบบก่อน")
         raise HTTPException(status_code=303, headers={"Location": "/agent/login"})
+    if A.welcome_due(p) and not _WELCOME_OK.fullmatch(f"{request.method} {request.url.path}"):
+        # ยังไม่ได้ดูวิดีโอต้อนรับจนจบ: เปิดได้แค่หน้าแดชบอร์ด (ซึ่งมีหน้าต่างวิดีโอบังคับดู) · อย่างอื่นกลับไปดูให้จบก่อน
+        if api:
+            raise HTTPException(status_code=403, detail="ดูวิดีโอต้อนรับให้จบก่อน")
+        raise HTTPException(status_code=303, headers={"Location": f"/agent/{p['token']}"})
     return p
+
+
+
+def _clock() -> float:
+    """เวลาที่ใช้นับการดูวิดีโอต้อนรับ (แยกไว้ให้ smoke test เลื่อนเวลาได้โดยไม่กระทบคุกกี้ session)"""
+    return time.time()
+
+# ระหว่างยังไม่ได้ดูวิดีโอต้อนรับจนจบ: GET หน้าแดชบอร์ดทุกแท็บ (แสดงหน้าต่างวิดีโอ) · ไฟล์วิดีโอ · ปุ่ม "ดูจบแล้ว"
+_WELCOME_OK = re.compile(r"(?:(?:GET|HEAD) /agent/[^/]+(?:/(?:find|deals|meet|money|page|team|settings|academy|lead/\d+|welcome-video))?"
+                         r"|POST /agent/[^/]+/welcome-done)")
 
 
 def _admin(request: Request) -> str:
@@ -352,6 +368,9 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
     _need(request)
     p = _agent(request, token)
     ctx = {**_dash_ctx(p), "tab": tab, "notice": notice}
+    if A.welcome_due(p):                                # ครั้งแรกหลังเข้าสู่ระบบ: หน้าต่างวิดีโอต้อนรับกลางจอ ปิดไม่ได้จนกว่าจะดูจบ
+        A.welcome_start(request.session, p["id"], _clock())
+        ctx["welcome"] = {"secs": int(A.welcome_seconds() + 0.5)}
     if tab == "today":
         ctx["today"] = _today(p, ctx)
     elif tab == "deals" and ctx["closing"]:
@@ -855,6 +874,26 @@ def agent_video(request: Request, token: str, lid: int):
     return FileResponse(f, media_type="video/mp4", headers={**NOINDEX, "Cache-Control": "private, max-age=86400"})
 
 
+@router.get("/agent/{token}/welcome-video")
+def agent_welcome_video(request: Request, token: str):
+    """วิดีโอต้อนรับตัวแทน (ไฟล์ welcome.mp4 ใน uploads/academy หรือ app/academy_media)"""
+    _need(request)
+    _agent(request, token)
+    f = A.welcome_file()
+    if not f:
+        _404()
+    return FileResponse(f, media_type="video/mp4", headers={**NOINDEX, "Cache-Control": "private, max-age=3600"})
+
+
+@router.post("/agent/{token}/welcome-done", dependencies=CSRF)
+def agent_welcome_done(request: Request, token: str):
+    """ปุ่มหลังวิดีโอต้อนรับจบ · เซิร์ฟเวอร์เช็กเวลาเองว่าเปิดดูนานพอ (ข้ามด้วยการแก้หน้าเว็บไม่ได้)"""
+    _need(request)
+    p = _agent(request, token, api=True)
+    ok, msg = A.welcome_finish(p, request.session, _clock())
+    return JSONResponse({"ok": ok, "msg": msg}, status_code=200 if ok else 409)
+
+
 @router.post("/agent/{token}/lesson/{lid}", dependencies=CSRF)
 async def agent_lesson_submit(request: Request, token: str, lid: int):
     _need(request)
@@ -1090,7 +1129,7 @@ def admin_agent(request: Request, pid: int, notice: str = ""):
 def admin_agents_action(request: Request, action: str, pid: int = Form(0), name: str = Form(""), email: str = Form(""), phone: str = Form(""),
                         to: str = Form(""), lead_id: int = Form(0), reason: str = Form(""), agent_pct: str = Form(""),
                         agent_override_pct: str = Form(""), agent_override_mode: str = Form(""), agent_lock_days: str = Form(""),
-                        agent_chat_daily: str = Form(""), agent_ai_daily: str = Form(""), text: str = Form(""), required: str = Form(""),
+                        agent_chat_daily: str = Form(""), agent_ai_daily: str = Form(""), agent_welcome: str = Form("0"), text: str = Form(""), required: str = Form(""),
                         label: str = Form(""), pct: str = Form(""), ends_on: str = Form(""), starts_on: str = Form(""),
                         cycles: list[str] = Form([]), promo_id: int = Form(0), brand_id: int = Form(0), case_id: str = Form(""),
                         consent: str = Form(""), consent_note: str = Form(""), claim: str = Form(""), claim_ok: str = Form(""),
@@ -1123,7 +1162,8 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         note = A.transfer_lead(lead_id, int(to) if to.isdigit() else None, reason, who)
     elif action == "settings":
         A.save_settings(agent_pct=agent_pct, agent_override_pct=agent_override_pct, agent_override_mode=agent_override_mode,
-                        agent_lock_days=agent_lock_days, agent_chat_daily=agent_chat_daily, agent_ai_daily=agent_ai_daily)
+                        agent_lock_days=agent_lock_days, agent_chat_daily=agent_chat_daily, agent_ai_daily=agent_ai_daily,
+                        agent_welcome="1" if agent_welcome == "1" else "0")
         note = "บันทึกการตั้งค่าแล้ว"
     elif action == "login-link" and p:
         url = A.issue_login(p["id"], who)

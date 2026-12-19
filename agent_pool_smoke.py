@@ -22,6 +22,7 @@ from app.main import app
 from agent_dash_pages import dash_all
 
 db.init_db()
+db.set_setting("agent_welcome", "0")                  # วิดีโอต้อนรับตัวแทนทดสอบแยกใน agent_welcome_smoke.py
 P.alert_admins = lambda *a, **kw: None
 PW = bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode()
 F.set_enabled("sales_agents", True)

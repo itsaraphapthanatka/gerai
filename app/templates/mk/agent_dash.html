@@ -609,4 +609,5 @@
   n.style.margin='6px 0';t.scrollIntoView();
 })();
 </script>
+{% if welcome is defined and welcome %}{% include "mk/_agent_welcome.html" %}{% endif %}
 {% endblock %}

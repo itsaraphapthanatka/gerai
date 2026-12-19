@@ -14,6 +14,7 @@ import app.db as db, app.flags as F, app.agents as A, app.partners as PT, app.pi
 from app.main import app
 from app.sales_assets import bad_words
 db.init_db()
+db.set_setting("agent_welcome", "0")                  # วิดีโอต้อนรับตัวแทนทดสอบแยกใน agent_welcome_smoke.py
 P.alert_admins = lambda *a, **k: None
 A._notify_agent = lambda *a, **k: None
 F.set_enabled("sales_agents", True); F.set_enabled("agent_closing", False)

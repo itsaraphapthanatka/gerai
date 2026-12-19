@@ -16,6 +16,7 @@ import app.mailer as mailer
 from app.main import app
 
 db.init_db()
+db.set_setting("agent_welcome", "0")                  # วิดีโอต้อนรับตัวแทนทดสอบแยกใน agent_welcome_smoke.py
 PW = bcrypt.hashpw(b"pw123456", bcrypt.gensalt()).decode()
 
 
