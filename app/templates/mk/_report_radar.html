@@ -39,7 +39,11 @@ h.addEventListener('pointerleave',function(){r.style.setProperty('--rx','0deg');
 (function(){var rail=document.querySelector('.jr-rail');if(!rail)return;var links=[].slice.call(rail.querySelectorAll('a'));
 function secs(){return links.map(function(a){var t=document.querySelector(a.getAttribute('href'));return t&&(t.closest('section:not(.rf-pane)')||t);});}
 var tick=false;
-function upd(){tick=false;var ss=secs(),mid=innerHeight*.5,cur=0;ss.forEach(function(s,i){if(s&&s.getBoundingClientRect().top<=mid)cur=i;});
+var lock=-1;links.forEach(function(a,j){a.addEventListener('click',function(){lock=j;});});
+['wheel','touchstart','keydown'].forEach(function(ev){addEventListener(ev,function(){lock=-1;},{passive:true});});
+/* หัวข้อปัจจุบัน = ส่วนสุดท้ายที่ขอบบนเลยเส้น 30% ของจอ · เลื่อนถึงท้ายหน้า = ส่วนสุดท้าย · กดลิงก์ในแถบ = ข้อที่กด (จนกว่าจะเลื่อนเอง) */
+function upd(){tick=false;var ss=secs(),mid=innerHeight*.3,cur=0;ss.forEach(function(s,i){if(s&&s.getBoundingClientRect().top<=mid)cur=i;});
+if(innerHeight+scrollY>=document.documentElement.scrollHeight-4)cur=ss.length-1;if(lock>=0)cur=lock;
 links.forEach(function(a,j){a.classList.toggle('on',j===cur);});var under=null,y=rail.getBoundingClientRect().top+rail.offsetHeight/2;
 [].forEach.call(document.querySelectorAll('main section'),function(s){var q=s.getBoundingClientRect();if(q.top<=y&&q.bottom>=y)under=s;});
 rail.classList.toggle('paper',!!under&&!!under.closest('.jr-paper,.jr-close'));}
