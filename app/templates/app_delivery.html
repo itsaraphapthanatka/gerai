@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}{{ "พื้นที่งานส่งมอบ" if admin else "งานของคุณ" }} — เจอ.AI{% endblock %}
+{% block content %}
+<style>.dl-step{border:1.5px solid var(--coral,#f26b4f)}.dl-why{display:block;font-size:12.5px;margin:2px 0 8px}.dl-form label{display:block;margin-bottom:10px}.dl-form fieldset{border:1px solid var(--border,#e5e5e5);border-radius:10px;padding:10px 12px;margin:6px 0 12px}.dl-radio{display:flex!important;gap:8px;align-items:center}.dl-radio input{width:auto;margin:0}.dl-summary summary{cursor:pointer}.btn.ghost{background:transparent;color:var(--ink,#111);border:1px solid var(--border,#ddd)}</style>
+{% macro baseline_list(v, LS, LN) %}{% if v.baseline.lanes %}<ul style="font-size:13px;padding-left:18px">{% for k, l in v.baseline.lanes.items() %}
+  <li>{{ LN.get(k, k) }}: {{ LS.get(l.state, l.state) }}{% if l.state in ('found', 'absent', 'partial') and l.value is not none %} · {{ l.value }}{% if l.of %}/{{ l.of }}{% endif %}{% endif %}{% if l.at %} <span class="muted">({{ l.at }})</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">ยังไม่ได้วัด</p>{% endif %}{% endmacro %}
+{% macro setup_form(ws, v, pf, label) %}{% set mode = pf.mode or (v.access.mode if v.access and v.access.mode else ('wordpress' if v.wp_connected else 'existing_team')) %}
+<form method="post" action="/app/delivery/{{ ws.id }}/setup" class="dl-form">{{ csrf_input(request) }}
+  <label>บริการหลักของคุณ <input name="primary_service" value="{{ pf.primary_service or v.facts.fields.primary_service or '' }}" maxlength="80" required placeholder="เช่น โกดังให้เช่า บางนา"></label>
+  <label>พื้นที่ให้บริการ <input name="region" value="{{ pf.region or v.facts.fields.region or '' }}" maxlength="80" placeholder="เช่น กรุงเทพฯ ปริมณฑล"></label>
+  <label>ลูกค้าเป้าหมาย <input name="audience" value="{{ pf.audience or v.facts.fields.audience or '' }}" maxlength="120" placeholder="เช่น ผู้ประกอบการ SME"></label>
+  <label>ผู้อนุมัติงาน <input name="approver" value="{{ pf.approver or ws.approver or '' }}" maxlength="120" required placeholder="ชื่อคนที่ตัดสินใจเรื่องงานนี้"><span class="muted dl-why">{{ D.WHY.approver }}</span></label>
+  <fieldset class="dl-who"><legend>ใครเป็นคนแก้เว็บของคุณ</legend>
+    <span class="muted dl-why">{{ D.WHY.access }}</span>
+    {% if v.wp_connected %}<label class="dl-radio"><input type="radio" name="mode" value="wordpress" {{ 'checked' if mode == 'wordpress' }}> ให้เจอ.AI ทำผ่าน WordPress ที่คุณเชื่อมไว้แล้ว <span class="muted">(ไม่ต้องระบุคนดูแลเว็บ)</span></label>{% endif %}
+    <label class="dl-radio"><input type="radio" name="mode" value="existing_team" {{ 'checked' if mode == 'existing_team' }}> ทีมเว็บหรือคนดูแลเว็บของคุณเอง{% if not v.wp_connected %} <span class="muted">(ส่วนใหญ่เลือกข้อนี้)</span>{% endif %}</label>
+    <label style="margin-left:24px">ชื่อและเบอร์/อีเมลของคนนั้น <input name="team_contact" value="{{ pf.team_contact or (v.access.team_contact if v.access else '') or '' }}" maxlength="120" placeholder="เช่น คุณเอ 081-xxx-xxxx"></label>
+    <details {{ 'open' if mode == 'connector' or (mode == 'wordpress' and not v.wp_connected) }}><summary class="muted" style="font-size:13px">{{ "ตัวเลือกอื่น: ติดตั้งตัวเชื่อม /geo · อนุญาตให้เผยแพร่เอง" if v.wp_connected else "หรือให้เจอ.AI เชื่อมเว็บเอง (ต้องติดตั้งตัวเชื่อม หรือเชื่อม WordPress ไว้ก่อนที่หน้าแบรนด์)" }}</summary>
+      <label class="dl-radio"><input type="radio" name="mode" value="connector" {{ 'checked' if mode == 'connector' }}> {{ D.ACCESS.connector }}</label>
+      {% if not v.wp_connected %}<label class="dl-radio"><input type="radio" name="mode" value="wordpress" {{ 'checked' if mode == 'wordpress' }}> {{ D.ACCESS.wordpress }} <span class="muted">— ยังไม่ได้เชื่อม · <a href="/brands/{{ ws.brand_id }}">เชื่อมที่หน้าแบรนด์</a></span></label>{% endif %}
+      <label class="dl-radio"><input type="checkbox" name="publish" value="1" {{ 'checked' if pf.publish or ws.publish_allowed }}> อนุญาตให้เจอ.AI เผยแพร่เอง (ไม่ติ๊ก = ส่งร่างให้คุณตรวจก่อนทุกชิ้น)</label>
+    </details>
+  </fieldset>
+  <button class="btn" type="submit">{{ label }}</button>
+</form>{% endmacro %}
+<h1>{{ "พื้นที่งานส่งมอบ (ทุกลูกค้า)" if admin else "งานของคุณกับเจอ.AI" }}</h1>
+<p class="muted">{{ "ลำดับงาน: ลูกค้ากรอกข้อมูลเริ่มงาน → ทีมวัดผลและร่างแผน → ลูกค้าอนุมัติแผน → ทีมลงมือและส่งมอบ · " if admin else "สิ่งที่คุณต้องทำมีแค่ 2 อย่าง: กรอกข้อมูลเริ่มงานครั้งเดียว และอนุมัติแผน — ที่เหลือทีมเจอ.AI ทำให้ · " }}{{ "การชำระเงินไม่ได้แปลว่าเราเผยแพร่บนเว็บของลูกค้าได้ จนกว่าลูกค้าอนุญาต" if admin else "การชำระเงินไม่ได้แปลว่าเราจะเผยแพร่บนเว็บของคุณ จนกว่าคุณอนุญาต" }}</p>
+{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% if error %}<div class="err">{{ error }}</div>{% endif %}
+{% set LS = {'found': 'พบแล้ว', 'absent': 'ไม่พบ (ทดสอบแล้ว)', 'partial': 'บางส่วน', 'not_tested': 'ยังไม่ได้ทดสอบ', 'unavailable': 'ระบบไม่พร้อม'} %}
+{% set LN = {'ai_mention': 'AI พูดถึงแบรนด์', 'site_health': 'สุขภาพเว็บ', 'search_console': 'Search Console'} %}
+{% for v in views %}{% set ws = v.ws %}
+<div class="card" style="margin-top:16px" id="ws{{ ws.id }}">
+  <h2 style="margin-top:0;font-size:18px">{{ v.brand.name if v.brand else ('แบรนด์ #' ~ ws.brand_id) }} <span class="pill" style="font-size:11px">{{ v.staff_label if admin else v.state_label }}</span></h2>
+  {% if ws.blocked_reason %}<div class="err">{{ ws.blocked_reason }}</div>{% endif %}
+  <p><b>ขั้นถัดไป:</b> {{ v.next }}</p>
+  {% if v.waiting %}<div class="card" style="background:var(--warn-subtle, #fff7e6)"><b>{{ "รอลูกค้าอยู่" if admin else "รอคุณอยู่" }}</b><ul style="margin:6px 0 0;padding-left:18px">{% for w in (v.waiting_staff if admin else v.waiting) %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+
+  {% set pf = (prefill or {}).get(ws.id, {}) %}
+  {% set setup_done = v.gates.facts and v.gates.access %}
+  {% if not admin %}
+    {% if not setup_done %}
+    <div class="card dl-step" style="margin-top:12px">
+      <h3 style="margin-top:0;font-size:16px">ก่อนเริ่มงาน — กรอกครั้งเดียว</h3>
+      <p class="muted dl-why">ทำไม: {{ D.WHY.setup }}</p>
+      {{ setup_form(ws, v, pf, "บันทึกและเริ่มงาน") }}
+    </div>
+    {% else %}
+    <details class="dl-summary" style="margin-top:12px"><summary>✓ ข้อมูลเริ่มงาน: {{ v.facts.fields.primary_service or "—" }} · {{ v.facts.fields.region or "—" }} · ผู้อนุมัติ {{ ws.approver }} · {{ D.ACCESS.get(v.access.mode, v.access.mode) }} <span class="muted">(กดเพื่อแก้)</span></summary>
+      <p class="muted dl-why">แก้ข้อมูลธุรกิจ = แผนที่ยังไม่เริ่มต้องร่างใหม่และอนุมัติใหม่</p>
+      {{ setup_form(ws, v, pf, "บันทึกการแก้ไข") }}
+    </details>
+    {% endif %}
+  {% else %}
+  <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px">
+    <div style="flex:1;min-width:240px">
+      <h3 style="font-size:15px">1. ข้อมูลธุรกิจ + ผู้อนุมัติ {{ "✓" if v.gates.facts else "" }}</h3>
+      <p style="font-size:13px">บริการหลัก: {{ v.facts.fields.primary_service or "—" }} · พื้นที่: {{ v.facts.fields.region or "—" }} · ผู้อนุมัติ: {{ ws.approver or "—" }} · {{ "ยืนยันแล้ว" if v.facts.confirmed else "ระบบเดา (ยังไม่ยืนยัน)" }}</p>
+    </div>
+    <div style="flex:1;min-width:240px">
+      <h3 style="font-size:15px">2. ใครแก้เว็บ {{ "✓" if v.gates.access else "" }}</h3>
+      <p class="muted" style="font-size:12.5px">{% if v.access %}{{ D.STAFF_ACCESS.get(v.access.mode, v.access.mode) }} · {{ v.access.note }} · เผยแพร่เองได้: {{ "อนุญาต" if ws.publish_allowed else "ไม่ (ส่งร่างให้ตรวจ)" }}{% else %}ยังไม่ระบุ{% endif %}</p>
+    </div>
+    <div style="flex:1;min-width:240px">
+      <h3 style="font-size:15px">3. วัดผลตั้งต้น {{ "✓" if v.gates.baseline else "" }}</h3>
+      {{ baseline_list(v, LS, LN) }}
+    </div>
+  </div>
+  {% endif %}
+
+  <h3 style="font-size:15px;margin-top:16px">แผนงาน {{ "✓ อนุมัติแล้ว" if v.gates.plan else "" }}</h3>
+  {% set planned = v.ongoing|selectattr('status', 'equalto', 'planned')|list %}
+  {% if admin %}
+    {% if can_edit and not v.gates.plan %}
+      {% if setup_done %}<form method="post" action="/admin/delivery/{{ ws.id }}/prepare" style="display:inline">{{ csrf_input(request) }}<button class="btn sm" type="submit">{{ "วัดผลและร่างแผนใหม่" if planned else "วัดผลและร่างแผน" }}</button></form>
+        <span class="muted" style="font-size:12.5px">บันทึกผลวัดล่าสุดเป็นตั้งต้น แล้วร่างแผนจากผลตรวจในครั้งเดียว{% if planned %} · ส่งแผนแล้ว รอลูกค้ากดอนุมัติในหน้าของลูกค้า{% endif %}</span>
+      {% else %}<p class="muted" style="font-size:12.5px">รอลูกค้ากรอกข้อมูลเริ่มงานในหน้าของลูกค้าก่อน จึงวัดผลและร่างแผนได้</p>{% endif %}
+    {% endif %}
+  {% else %}
+    {% if v.baseline.lanes %}<p class="muted" style="font-size:12.5px">ผลวัดตั้งต้น: {% for k, l in v.baseline.lanes.items() %}{{ LN.get(k, k) }} {{ LS.get(l.state, l.state) }}{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if not v.gates.plan and planned %}
+    <div class="card dl-step"><b>แผนนี้รอคุณอนุมัติ</b><p class="muted dl-why">ทำไม: {{ D.WHY.plan }}</p>
+      <form method="post" action="/app/delivery/{{ ws.id }}/approve-plan">{{ csrf_input(request) }}<button class="btn sm" type="submit">อนุมัติแผนนี้</button></form></div>
+    {% elif not v.gates.plan %}<p class="muted" style="font-size:12.5px">{{ "ทีมเจอ.AI กำลังวัดผลและร่างแผน — เราจะส่งให้คุณอนุมัติที่นี่" if setup_done else "แผนจะขึ้นที่นี่หลังคุณกรอกข้อมูลเริ่มงาน" }}</p>{% endif %}
+    {% if v.work|selectattr('status', 'in', ['delivered', 'review'])|list %}<p class="muted dl-why">{{ D.WHY.accept.format(d=D.AUTO_ACCEPT_DAYS) }}</p>{% endif %}
+  {% endif %}
+  <div style="overflow-x:auto"><table style="margin-top:8px">
+    <thead><tr><th>#</th><th>งาน</th><th>ใครทำ</th><th>หลักฐาน</th><th>เกณฑ์รับงาน</th><th>สถานะ</th><th></th></tr></thead>
+    <tbody>{% for it in v.work %}<tr>
+      <td>{{ loop.index }}</td><td><span class="muted" style="font-size:12px">{{ D.KINDS.get(it.kind, it.kind) }}</span><br>{{ it.title }}{% if it.target %}<br><span class="muted" style="font-size:11.5px;word-break:break-all">{{ it.target }}</span>{% endif %}{% if it.depends_on %}<br><span class="muted" style="font-size:11.5px">ต้องรองานก่อนหน้าเสร็จ</span>{% endif %}</td>
+      <td style="font-size:12.5px">{{ (D.STAFF_OWNERS if admin else D.OWNERS).get(it.owner, it.owner) }}</td>
+      <td class="muted" style="font-size:12px">{% for e in it.evidence %}{{ e }}<br>{% endfor %}</td>
+      <td class="muted" style="font-size:12px">{{ it.acceptance }}</td>
+      <td style="font-size:12.5px">{{ D.ITEM_STATES.get(it.status, it.status) }}{% if it.note %}<br><span class="muted">{{ it.note }}</span>{% endif %}{% if it.auto_on %}<br><span class="muted" style="font-size:11.5px">รับอัตโนมัติ {{ it.auto_on }} ถ้าไม่มีความเห็น</span>{% endif %}</td>
+      <td>{% if admin %}{% if can_edit %}
+        {% if it.status == 'planned' and not v.gates.plan %}<span class="muted" style="font-size:12px">รอลูกค้าอนุมัติแผน</span>
+        {% else %}
+          {% set acts = {'planned': [('start','เริ่ม'),('cancel','ยกเลิก')], 'blocked': [('start','เริ่มใหม่'),('cancel','ยกเลิก')], 'in_progress': [('block','ติดปัญหา'),('cancel','ยกเลิก')], 'review': [('block','ติดปัญหา')], 'stale': [('cancel','ยกเลิก')]}.get(it.status, []) %}
+          {% for a, lb in acts %}<form method="post" action="/admin/delivery/items/{{ it.id }}/{{ a }}" style="display:inline">{{ csrf_input(request) }}<button class="btn sm{{ ' ghost' if a in ('cancel','block') else '' }}" type="submit">{{ lb }}</button></form>{% endfor %}
+          {% if it.status in ('in_progress', 'review') %}<form method="post" action="/admin/delivery/items/{{ it.id }}/deliver" style="margin-top:4px">{{ csrf_input(request) }}<input name="note" required maxlength="300" placeholder="ส่งอะไรให้ลูกค้า / ลิงก์หลักฐาน" size="26"> <button class="btn sm" type="submit">ส่งมอบ</button></form>{% endif %}
+          {% if it.status in ('delivered', 'accepted') %}<span class="muted" style="font-size:12px">{{ "รอลูกค้ารับงาน" if it.status == 'delivered' else "เสร็จแล้ว" }}</span>{% endif %}
+        {% endif %}{% else %}<span class="muted" style="font-size:12px">ดูอย่างเดียว</span>{% endif %}
+        {% elif it.status in ('delivered', 'review') %}<form method="post" action="/app/delivery/items/{{ it.id }}/accept">{{ csrf_input(request) }}<button class="btn sm" type="submit">รับงานนี้</button></form>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="7" class="muted">ยังไม่มีแผน</td></tr>{% endfor %}</tbody></table></div>
+  <p class="muted" style="font-size:12.5px">ส่งแล้ว {{ v.done|length }} · กำลังทำ/รอ {{ v.ongoing|length }}</p>
+
+  <details style="margin-top:8px"><summary>ขอบเขตงาน{% if v.scope %} (เวอร์ชัน {{ v.scope.version }} · {{ {'draft':'ร่าง','accepted':'ยอมรับแล้ว','superseded':'แทนแล้ว'}.get(v.scope.status, v.scope.status) }}){% endif %} · สิทธิ์ตามแพ็กเกจ</summary>
+    {% if v.scope %}{% set s = v.scope.scope %}
+    <p><b>สิ่งที่ส่งมอบ</b></p><ul>{% for x in s.deliverables %}<li>{{ x }}</li>{% endfor %}</ul>
+    <p><b>ไม่รวม</b></p><ul>{% for x in s.exclusions %}<li>{{ x }}</li>{% endfor %}</ul>
+    <p><b>{{ "สิ่งที่ต้องได้จากลูกค้า" if admin else "สิ่งที่ต้องได้จากคุณ" }}</b></p><ul>{% for x in s.customer_inputs %}<li>{{ x }}</li>{% endfor %}</ul>
+    <p>รอบแก้ {{ s.review_rounds }} รอบ · เกณฑ์รับงาน: {{ s.acceptance }} · เวลา: {{ s.timing }}</p>
+    {% if admin and can_edit and v.scope.status == 'draft' %}<form method="post" action="/admin/delivery/{{ ws.id }}/accept-scope">{{ csrf_input(request) }}<input type="hidden" name="version" value="{{ v.scope.version }}"><button class="btn sm" type="submit">บันทึกว่าลูกค้ายอมรับขอบเขตเวอร์ชันนี้</button></form>{% endif %}
+    {% endif %}
+    {% if v.ent %}<p class="muted" style="font-size:12.5px">แพ็กเกจเดิม {{ v.ent.label }}: คอนเทนต์ {{ v.ent.content_month }} ชิ้น/เดือน (ใช้ {{ v.usage.content }}) · มอนิเตอร์ {{ v.ent.runs_month }} ครั้ง/เดือน (ใช้ {{ v.usage.runs }}) · แบรนด์ {{ v.ent.brands }}</p>{% endif %}
+  </details>
+  {% if admin and can_edit %}<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+    <form method="post" action="/admin/delivery/{{ ws.id }}/{{ 'unblock' if ws.blocked_reason else 'block' }}">{{ csrf_input(request) }}{% if not ws.blocked_reason %}<input name="reason" placeholder="เหตุผลที่ติด" size="20">{% endif %}<button class="btn sm" type="submit">{{ "ปลดสถานะติดปัญหา" if ws.blocked_reason else "ตั้งว่าติดปัญหา" }}</button></form>
+    <form method="post" action="/admin/delivery/{{ ws.id }}/cancel">{{ csrf_input(request) }}<input name="reason" placeholder="เหตุผลยกเลิก" size="20"><button class="btn sm danger" type="submit">ยกเลิกพื้นที่งาน</button></form></div>{% endif %}
+</div>
+{% else %}<div class="card"><p class="muted">ยังไม่มีพื้นที่งาน — จะเปิดให้หลังยืนยันยอดชำระ</p></div>{% endfor %}
+
+{% if admin %}<div class="card" style="margin-top:16px"><h2 style="margin-top:0;font-size:17px">ร่างข้อเสนอใหม่ (setting <code>offer_drafts</code>)</h2>
+  <p class="muted" style="font-size:12.5px">เป็นร่างเท่านั้น ไม่เปลี่ยนแพ็กเกจหรือราคาของลูกค้าเดิม · ไม่มีราคา = ยังไม่ตั้งราคา (ระบบไม่เติมให้)</p>
+  <ul>{% for o in offers %}<li><b>{{ o.label }}</b> · {{ ("฿" ~ "{:,}".format(o.price_thb)) if o.price_thb is not none else "ยังไม่ตั้งราคา" }} · {{ o.deliverables|join(", ") }}</li>{% else %}<li class="muted">ยังไม่มีร่าง</li>{% endfor %}</ul></div>{% endif %}
+{% endblock %}

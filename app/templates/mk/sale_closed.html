@@ -1,0 +1,18 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui with context %}
+{# /s/<ชื่อ> ที่ยังไม่เปิด หรือไม่มีอยู่ — ตอบ 404 แต่เป็นหน้าอ่านรู้เรื่อง (ไม่บอกว่ามีตัวแทนชื่อนี้หรือไม่) #}
+{% set nav_dark = True %}
+{% block title %}หน้านี้ยังไม่เปิด · เจอ.AI{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark ag-hero">
+  <div class="mk-wrap" style="max-width:560px">
+    <div class="mk-glass mk-check mk-stack" style="padding:clamp(20px,3vw,32px);gap:16px">
+      <h1 style="font-size:clamp(26px,4vw,36px);color:#fff">หน้านี้ยังไม่เปิด</h1>
+      <p class="mk-muted">ลิงก์นี้ยังไม่พร้อมใช้งาน หรือพิมพ์ผิด ลองตรวจลิงก์อีกครั้ง หรือตรวจเว็บไซต์ของคุณฟรีได้เลย</p>
+      <div>{{ ui.button("ตรวจเว็บไซต์ฟรี", href="/") }}</div>
+      <p class="mk-small mk-muted">ถ้าคุณเป็นเจ้าของหน้านี้ <a class="link" style="color:#ff8a6c" href="/agent/login">เข้าสู่ระบบ</a> เพื่อดูสิ่งที่ต้องทำก่อนเปิดหน้า</p>
+    </div>
+  </div>
+</section>
+{% endblock %}

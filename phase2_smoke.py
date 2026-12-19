@@ -54,7 +54,7 @@ a.post(f"/admin/leads/{lead['id']}/quote", data={"package": "pro", "cycle": "yea
 q = db.list_quotes(lead["id"])[0]
 assert q["status"] == "draft" and q["package"] == "pro" and q["setup"] == 1 and q["cycle"] == "year" and q["first_total"] == 98604 and q["setup_price"] == 0 and q["number"].startswith("Q"), dict(q)   # รายปี (Setup ฟรี)
 assert c.get(f"/q/{q['token']}", follow_redirects=False).status_code == 303                           # ร่างยังไม่เปิดสาธารณะ
-print("reply: เปิดอ่าน → ขอนัดคุย (ไม่มีใบเอง) → เจ้าของสร้างใบเป็นร่าง (Pro + GEO Setup) OK")
+print("reply: เปิดอ่าน → ขอนัดคุย (ไม่มีใบเอง) → เจ้าของสร้างใบเป็นร่าง (Pro + AI SEO Setup) OK")
 
 # ---- 3) เจ้าของกดส่ง → ลูกค้าเปิดดู/ยืนยัน → สัญญา + PDF ----
 sent.clear(); a.post(f"/admin/quotes/{q['id']}/send")

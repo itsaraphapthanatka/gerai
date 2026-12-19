@@ -10,6 +10,7 @@ import re
 import threading
 
 from . import db, execs, leads as L, office
+from . import agent_policy as AP
 
 LOG_KEY, PENDING_KEY = "ceo_chat_log", "ceo_chat_pending"
 CONFIRM_WORDS = re.compile(r"^\s*(ยืนยัน|ใช่|ตกลง|โอเค|ok|okay|yes|y|จัดไป|เอา|ได้)\s*[.!✓]*\s*$", re.I)
@@ -252,13 +253,13 @@ def plan(action: str, args: dict) -> tuple[str, str | None]:
         warn = execs.cfo_check({"price": pr["price"], "discount_pct": disc, "cycle": cyc})
         if cyc == "year":
             head = (f"จะส่งใบเสนอราคา {pkg.capitalize()} รายปี {pr['period_total']:,} บาท/ปี (เทียบ {pr['net']:,}/เดือน ลด {pr['yearly_discount']:.0f}%"
-                    + (f" + พิเศษ {disc:.0f}%" if disc else "") + ")" + (" + GEO Setup ฟรี" if pr["setup"] else ""))
+                    + (f" + พิเศษ {disc:.0f}%" if disc else "") + ")" + (" + AI SEO Setup ฟรี" if pr["setup"] else ""))
         else:
             head = (f"จะส่งใบเสนอราคา {pkg.capitalize()} {pr['net']:,} บาท/เดือน" + (f" (ลด {disc:.0f}%)" if disc else "")
-                    + (f" + GEO Setup {pr['setup_price']:,}" if pr["setup"] else ""))
+                    + (f" + AI SEO Setup {pr['setup_price']:,}" if pr["setup"] else ""))
         if open_q:
             head = (f"{lead['domain']} มีใบ {open_q['number']} อยู่แล้ว ({Q.STATUS_LABEL.get(open_q['status'], open_q['status'])} · "
-                    f"{Q.CYCLES[Q.cycle_of(open_q)]} งวดแรก {open_q['first_total']:,} บาท) — จะปรับใบเดิมเป็น: " + head.replace("จะส่งใบเสนอราคา ", "")
+                    f"{Q.cycle_label(open_q)} งวดแรก {open_q['first_total']:,} บาท) — จะปรับใบเดิมเป็น: " + head.replace("จะส่งใบเสนอราคา ", "")
                     + (" แล้วส่งให้ลูกค้ายืนยันใหม่ทางลิงก์เดิม" if open_q["status"] == "accepted" else " แล้วส่งให้ลูกค้าดูอีกครั้ง"))
         vt = Q.vat_rate_now()
         return (head + f" งวดแรก {pr['first_total']:,} บาท" + (f" + VAT {vt:g}% = {Q.baht(Q.with_vat(pr['first_total'], vt))} บาท" if vt else "")
@@ -275,6 +276,8 @@ def plan(action: str, args: dict) -> tuple[str, str | None]:
         k = args.get("kind") if args.get("kind") in ("insight", "ai_test", "tip") else "insight"
         args["kind"] = k
         return f"จะโพสต์ {k} ทาง LINE OA และ Facebook ทันที (นอกโควตารายสัปดาห์)", "ok"
+    if action == "resume":
+        return "จะกลับมาทำงานตามโหมดเดิม — เรื่องที่เปิดให้ระบบทำเองจะทำเองอีกครั้ง", "ok"
     if action == "pause":
         return "จะหยุดฉุกเฉิน — ทุกเรื่องที่ทำเองจะกลับมารอคุณอนุมัติ", "ok"
     return "", None
@@ -396,7 +399,7 @@ def execute(action: str, args: dict) -> str:
                 return f"ปรับ {open_q['number']} ไม่ได้ — {err}"
             q = db.get_quote(open_q["id"])
             res = pipeline.send_quote(q, "owner (สั่งผ่าน CEO)", revised=True)
-            return f"ปรับ {q['number']} เป็น {Q.CYCLES[Q.cycle_of(q)]} งวดแรก {Q.baht(Q.payable(q))} บาท" + (" (รวม VAT)" if Q.vat_pct(q) else "") + f"แล้ว · {res}\n{pipeline.quote_url(q)}"
+            return f"ปรับ {q['number']} เป็น {Q.cycle_label(q)} งวดแรก {Q.baht(Q.payable(q))} บาท" + (" (รวม VAT)" if Q.vat_pct(q) else "") + f"แล้ว · {res}\n{pipeline.quote_url(q)}"
         q = pipeline.create_quote(lead, args.get("package") or "pro", float(args.get("discount_pct") or 0), created_by="owner",
                                   cycle=args.get("cycle") if args.get("cycle") in ("year", "month") else Q.default_cycle())
         res = pipeline.send_quote(q, "owner (สั่งผ่าน CEO)")
@@ -423,7 +426,7 @@ def execute(action: str, args: dict) -> str:
         lead, err = _need_lead(args)
         if err:
             return err
-        deep_audit.start(lead["id"], ai=True, force_ai=True)
+        deep_audit.start(lead["id"], ai=True, force_ai=True, reason="staff")
         return f"เริ่มถาม ChatGPT 20 คำถามเรื่อง {lead['domain']} แล้ว ราว 3 นาที ดูผลที่ {pipeline.result_url(lead)}#ai"
     if action == "find_leads":
         seg, area, n = args["segment"].strip(), (args.get("area") or "").strip(), int(args["n"])
@@ -551,6 +554,37 @@ def answer(question: str, llm=None) -> str:
 
 
 # ---------- ทางเข้า ----------
+# ---------- stage 14: ยืนยันผูกกับงานและเวอร์ชันที่เห็น ----------
+def _bind(action: str, args: dict, msg: str) -> str:
+    return AP.args_hash(action, {"args": {k: v for k, v in args.items() if k not in AP.ESCALATION_KEYS}, "msg": msg})
+
+
+def _run_checked(action: str, args: dict, who: str, confirmed: bool) -> str:
+    d = AP.authorize(action, args, source="owner", actor=who, confirmed=confirmed)
+    if d["decision"] != "allow":
+        return "ยังทำไม่ได้: " + d["reason"]
+    try:
+        reply = execute(action, {k: v for k, v in args.items() if k not in AP.ESCALATION_KEYS})
+        AP.finish(d["action_id"], "done", reply)
+    except Exception as e:
+        reply = f"ทำไม่สำเร็จ: {type(e).__name__}: {redact(e)[:120]}"
+        AP.finish(d["action_id"], "failed", reply)
+    return reply
+
+
+def _confirm_bound(p: dict, who: str) -> str:
+    """"ยืนยัน" ใช้ได้กับงานและรายละเอียดที่เจ้าของเห็นตอนถามเท่านั้น · ราคา/สถานะเปลี่ยนระหว่างนั้น = ถามใหม่ ไม่ทำ"""
+    args = dict(p["args"])
+    msg, need = plan(p["action"], args)
+    if not need:
+        return msg or "ทำงานนี้ไม่ได้แล้ว"
+    h = _bind(p["action"], args, msg)
+    if h != p.get("h"):
+        _set_pending({"action": p["action"], "args": args, "at": db.now(), "h": h})
+        return "ข้อมูลเปลี่ยนตั้งแต่ถามยืนยัน — ยังไม่ได้ทำ\n" + msg + "\nพิมพ์ \"ยืนยัน\" อีกครั้งเพื่อทำตามนี้ หรือ \"ยกเลิก\""
+    return _run_checked(p["action"], args, who, confirmed=True)
+
+
 def handle(text: str, who: str = "owner", llm=None) -> str:
     """ข้อความจากเจ้าของ → คำตอบของ CEO (ทำงานจริงตามคำสั่ง)"""
     text = (text or "").strip()
@@ -568,10 +602,13 @@ def handle(text: str, who: str = "owner", llm=None) -> str:
         p = _pending()
         if p and CONFIRM_WORDS.match(text):
             _set_pending(None)
-            try:
-                reply = execute(p["action"], p["args"])
-            except Exception as e:
-                reply = f"ทำไม่สำเร็จ: {type(e).__name__}: {redact(e)[:120]}"
+            if AP.on():
+                reply = _confirm_bound(p, who)
+            else:
+                try:
+                    reply = execute(p["action"], p["args"])
+                except Exception as e:
+                    reply = f"ทำไม่สำเร็จ: {type(e).__name__}: {redact(e)[:120]}"
         elif p and CANCEL_WORDS.match(text):
             _set_pending(None)
             reply = "ยกเลิกแล้ว"
@@ -580,15 +617,19 @@ def handle(text: str, who: str = "owner", llm=None) -> str:
             cmd = {"action": last["action"], "args": dict(last["args"])} if (last and REDO_WORDS.match(text)) else parse(text, llm)
             _set_last_cmd(cmd)
             msg, need = plan(cmd["action"], cmd["args"])
-            needs_confirm = ACTIONS[cmd["action"]][2]
+            needs_confirm = ACTIONS[cmd["action"]][2] or (AP.on() and AP.needs_confirm(cmd["action"]))   # stage 14: ระดับจากตารางในโค้ด
             if needs_confirm and need:
-                _set_pending({"action": cmd["action"], "args": cmd["args"], "at": db.now()})
+                _set_pending({"action": cmd["action"], "args": cmd["args"], "at": db.now(), "h": _bind(cmd["action"], cmd["args"], msg)})
                 reply = msg + "\nพิมพ์ \"ยืนยัน\" เพื่อทำ หรือ \"ยกเลิก\""
             elif needs_confirm and not need:
                 reply = msg or "ยังทำงานนี้ไม่ได้"
+            elif msg and need is None and cmd["action"] in ("contact_lead", "quote", "followup", "ai_report"):
+                reply = msg
+            elif AP.on():
+                reply = _run_checked(cmd["action"], cmd["args"], who, confirmed=False)
             else:
                 try:
-                    reply = msg if (msg and need is None and cmd["action"] in ("contact_lead", "quote", "followup", "ai_report")) else execute(cmd["action"], cmd["args"])
+                    reply = execute(cmd["action"], cmd["args"])
                 except Exception as e:
                     reply = f"ทำไม่สำเร็จ: {type(e).__name__}: {redact(e)[:120]}"
     _log("ceo", reply)

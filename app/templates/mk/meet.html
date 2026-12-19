@@ -1,0 +1,60 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui %}
+{# ขั้น ① — ลูกค้าเลือกเวลานัดกับตัวแทน (ลิงก์ลับ /meet/<token>) · ยืนยันแล้วเลื่อน/ยกเลิกได้จากหน้าเดิม #}
+{% block title %}นัดคุยกับเจอ.AI{% endblock %}
+{% block head %}<style>
+  body.mk .mt-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:8px;border:0;margin:0;padding:0;min-width:0}
+  body.mk .mt-slots legend{font-weight:600;font-size:14.5px;margin-bottom:8px;padding:0}
+  body.mk .mt-slots label{display:flex;gap:8px;align-items:center;border:1.5px solid var(--mk-hair);border-radius:12px;padding:12px 14px;min-height:48px;cursor:pointer;font-weight:500}
+  body.mk .mt-slots label:has(input:checked){border-color:var(--mk-accent,#ff5a2d);box-shadow:inset 0 0 0 1px var(--mk-accent,#ff5a2d)}
+  body.mk .mt-slots label:has(input:focus-visible){outline:2px solid currentColor;outline-offset:2px}
+  body.mk .mt-check{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+  body.mk .mt-check input{margin-top:4px;width:18px;height:18px;flex:none}
+  body.mk .mt-when{font-size:clamp(24px,5vw,34px);font-weight:700;line-height:1.3}
+  body.mk .mt-link{word-break:break-all}
+  body.mk .mt-act{display:flex;gap:10px;flex-wrap:wrap}
+</style>{% endblock %}
+{% block content %}
+<section class="mk-wrap mk-section mk-stack" style="max-width:640px;gap:18px" aria-labelledby="h-mt">
+  {% if why == 'closed' %}
+    <h1 id="h-mt" style="font-size:clamp(26px,4.5vw,36px)">{{ "ยกเลิกนัดแล้ว" if m.status == 'cancelled' else "ลิงก์นัดนี้ปิดแล้ว" }}</h1>
+    <p>{{ "ขอบคุณที่แจ้ง ถ้ายังอยากคุย ทักตัวแทนในแชตเดิมเพื่อขอเวลาใหม่ได้" if m.status == 'cancelled' and m.cancelled_by == 'customer' else "ทักตัวแทนในแชตที่ได้รับลิงก์นี้ เพื่อขอลิงก์ใหม่" }}</p>
+  {% elif why == 'past' %}
+    <h1 id="h-mt" style="font-size:clamp(26px,4.5vw,36px)">ถึงเวลานัดแล้ว</h1>
+    <p class="mt-when">{{ when }} น.</p><p class="mt-link">{% if meet_url %}<a href="{{ meet_url }}" target="_blank" rel="noopener noreferrer">เปิดห้องประชุม</a>{% else %}{{ where }}{% endif %}</p>
+  {% elif m.status == 'confirmed' and not move %}
+    <span class="mk-eyebrow">{{ notice or "นัดแล้ว" }}</span>
+    <h1 id="h-mt" style="font-size:clamp(26px,4.5vw,36px)">นัดคุยกับ {{ agent }}</h1>
+    <div class="mk-card mk-stack" style="gap:8px" role="status"><div class="mt-when">{{ when }} น.</div>
+      <div>{{ m.duration_min }} นาที · {{ fmt }}</div>
+      <div class="mt-link">{% if meet_url %}ห้องประชุม: <a href="{{ meet_url }}" target="_blank" rel="noopener noreferrer">{{ meet_url }}</a>{% else %}{{ where }}{% endif %}</div></div>
+    <p class="mk-muted">เราจะลองถาม AI เรื่องธุรกิจของคุณด้วยกัน เตรียมคำถามที่ลูกค้าของคุณน่าจะถามไว้สัก 1–2 ข้อ</p>
+    <div class="mt-act">{{ ui.button("เพิ่มลงปฏิทิน", href="/meet/" ~ m.token ~ "/invite.ics") }}
+      <a class="mk-btn mk-btn-secondary" href="/meet/{{ m.token }}?move=1">เลื่อนเวลา</a></div>
+    <details><summary style="cursor:pointer">ยกเลิกนัด</summary>
+      <form method="post" action="/meet/{{ m.token }}/cancel" class="mk-stack" style="gap:10px;margin-top:10px">{{ csrf_input(request) }}
+        {{ ui.field("mt-r", "บอกเหตุผลได้ ถ้าสะดวก", name="reason") }}
+        <div><button class="mk-btn mk-btn-secondary" type="submit">ยืนยันยกเลิกนัด</button></div></form></details>
+  {% else %}
+    <span class="mk-eyebrow">{{ "เลื่อนเวลา" if move else "นัดคุย " ~ m.duration_min ~ " นาที ไม่มีค่าใช้จ่าย" }}</span>
+    <h1 id="h-mt" style="font-size:clamp(26px,4.5vw,36px)">เลือกเวลาคุยกับ {{ agent }}</h1>
+    <p class="mk-muted">{% if move %}นัดเดิม {{ when }} น. จะเปลี่ยนเมื่อกดยืนยันเวลาใหม่{% else %}{{ agent }} เป็นตัวแทนอิสระของเจอ.AI จะถาม AI ให้ดูสดว่าตอนนี้ตอบเรื่องธุรกิจของคุณอย่างไร · {{ fmt }} · เวลาไทย{% endif %}</p>
+    {% if errors %}<div class="mk-card" role="alert" style="border-color:var(--mk-down)"><b>{{ "ยังไม่ได้เลื่อนนัด" if move else "ยังไม่ได้นัด" }}</b><ul class="mk-small" style="margin:0;padding-left:20px">{% for e in errors.values() %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+    <form method="post" action="/meet/{{ m.token }}" class="mk-stack" style="gap:18px">{{ csrf_input(request) }}
+      {% if offered %}<fieldset class="mt-slots"><legend>เวลาที่ {{ agent }} เสนอ</legend>{% for v, t in offered %}<label><input type="radio" name="slot" value="{{ v }}" required{% if form.slot == v %} checked{% endif %}> {{ t }} น.</label>{% endfor %}</fieldset>{% endif %}
+      {% if other %}<details{% if not offered or (form.slot and form.slot in other|map('first')|list) %} open{% endif %}><summary style="cursor:pointer;font-weight:600">{{ "เวลาอื่นที่ว่าง" if offered else "เลือกเวลาที่สะดวก" }}</summary>
+        <fieldset class="mt-slots" style="margin-top:10px"><legend class="mk-skip">เวลาอื่นที่ว่าง</legend>{% for v, t in other %}<label><input type="radio" name="slot" value="{{ v }}" required{% if form.slot == v %} checked{% endif %}> {{ t }} น.</label>{% endfor %}</fieldset></details>{% endif %}
+      {% if not offered and not other %}<p role="status">ตอนนี้ยังไม่มีเวลาว่าง ทักตัวแทนในแชตที่ได้รับลิงก์นี้เพื่อตกลงเวลา</p>
+      {% else %}
+      {% if not move %}
+      {{ ui.field("mt-n", "ชื่อที่ให้เรียก", name="name", value=form.name or "", error=errors.name, required=True, autocomplete="name") }}
+      {% if m.format == 'phone' %}{{ ui.field("mt-p", "เบอร์ที่ให้โทรหา", name="phone", value=form.phone or "", error=errors.phone, required=not has_phone, autocomplete="tel", type="tel") }}{% endif %}
+      {% if has_email %}<p class="mk-small mk-muted" style="margin:0">ยืนยันและเตือนนัดจะส่งไปที่อีเมลที่คุณเคยให้ไว้</p>{% else %}{{ ui.field("mt-e", "อีเมล สำหรับส่งยืนยันและเตือนนัด (ไม่บังคับ)", name="email", value=form.email or "", error=errors.email, autocomplete="email", type="email") }}{% endif %}
+      <label class="mt-check"><input type="checkbox" name="consent" value="1" required{% if form.consent %} checked{% endif %}> <span>{{ consent }}</span></label>
+      {% endif %}
+      <div class="mt-act"><button class="mk-btn mk-btn-primary" type="submit">{{ "ยืนยันเวลาใหม่" if move else "ยืนยันเวลานี้" }}</button>{% if move %}<a class="mk-btn mk-btn-secondary" href="/meet/{{ m.token }}">ใช้เวลาเดิม</a>{% endif %}</div>
+      {% endif %}
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

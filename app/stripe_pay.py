@@ -1,4 +1,4 @@
-"""Stripe — ชำระงวดแรกด้วยบัตรผ่าน Stripe Checkout แบบสมัครสมาชิกรายเดือน (ต่ออายุอัตโนมัติ) + GEO Setup ครั้งเดียว
+"""Stripe — ชำระงวดแรกด้วยบัตรผ่าน Stripe Checkout แบบสมัครสมาชิกรายเดือน (ต่ออายุอัตโนมัติ) + AI SEO Setup ครั้งเดียว
 webhook ยืนยันยอดเอง → ระบบเปิดบัญชี+แบรนด์ทันทีโดยไม่ต้องรอคนเช็กบัญชี · ต่ออายุ/ค้างชำระ/ยกเลิก มาทาง webhook เช่นกัน
 คีย์เก็บเข้ารหัส (Fernet) ใน settings · ยิง API ตรงด้วย httpx (ไม่เพิ่ม SDK) · PromptPay ของ Stripe ใช้กับรายเดือนไม่ได้ จึงคงช่องทางโอน+สลิปไว้เป็นทางเลือก"""
 from __future__ import annotations
@@ -72,7 +72,8 @@ def _mask(v: str) -> str:
 def public_config() -> dict:
     sk, wh = secret_key(), webhook_secret()
     return {"secret_set": bool(sk), "whsec_set": bool(wh), "ready": bool(sk and wh), "mode": mode(), "status": status(),
-            "key_mask": _mask(sk), "whsec_mask": _mask(wh), "webhook_path": "/stripe/webhook", "events": EVENTS}
+            "key_mask": _mask(sk), "whsec_mask": _mask(wh), "webhook_path": "/stripe/webhook", "events": EVENTS,
+            "catalog_live": db.get_setting("stripe_catalog_live") == "1"}
 
 
 # ---------- Stripe API ----------
@@ -105,7 +106,7 @@ def _amount(kind: str) -> int:
 
 def _name(kind: str, company: str) -> str:
     if kind == "setup":
-        return f"{company} GEO Setup (ครั้งเดียว)"
+        return f"{company} AI SEO Setup (ครั้งเดียว)"
     if kind.endswith("_year"):
         return f"{company} แพ็กเกจ {billing.PLANS[kind[:-5]]['label']} รายปี"
     return f"{company} แพ็กเกจ {billing.PLANS[kind]['label']} รายเดือน"
@@ -177,7 +178,7 @@ def satang(amount: float) -> str:
 
 def custom_items(q, company: str = "เจอ.AI") -> dict:
     """ใบราคาที่เจ้าของตั้งเอง: ราคาแบบ inline (price_data) ไม่ใช้แคตตาล็อก/คูปอง — ยอดต่อรอบตามใบ (บาท → สตางค์) ต่ออายุตามรอบบิล
-    + GEO Setup ครั้งเดียวในบิลแรก (ถ้ามียอด) · VAT ใส่ทีหลังแบบเดียวกับแคตตาล็อก (tax_rates)"""
+    + AI SEO Setup ครั้งเดียวในบิลแรก (ถ้ามียอด) · VAT ใส่ทีหลังแบบเดียวกับแคตตาล็อก (tax_rates)"""
     from . import quotes as Q
     yearly = _cycle(q) == "year"
     label = Q.label_of(q)
@@ -187,12 +188,32 @@ def custom_items(q, company: str = "เจอ.AI") -> dict:
          "line_items[0][price_data][product_data][metadata][geo_kind]": "custom", "line_items[0][quantity]": "1"}
     if q["setup"] and q["setup_price"]:
         p.update({"line_items[1][price_data][currency]": CURRENCY, "line_items[1][price_data][unit_amount]": satang(q["setup_price"]),
-                  "line_items[1][price_data][product_data][name]": f"{company} GEO Setup (ครั้งเดียว)", "line_items[1][quantity]": "1"})
+                  "line_items[1][price_data][product_data][name]": f"{company} AI SEO Setup (ครั้งเดียว)", "line_items[1][quantity]": "1"})
+    return p
+
+
+def catalog_ready() -> bool:
+    """ใบแคตตาล็อก (ต่อภาษา · 1/2/4 งวด) จ่ายบัตรผ่าน Stripe ได้ไหม: โหมด test เปิดเสมอ · โหมด live ต้องให้เจ้าของเปิดเองในหน้าตั้งค่า"""
+    m = mode()
+    return m == "test" or (m == "live" and db.get_setting("stripe_catalog_live") == "1")
+
+
+def catalog_items(q, company: str = "เจอ.AI") -> dict:
+    """ใบแคตตาล็อก: ราคา inline ตามใบ (สตางค์) ตัดเงินอัตโนมัติทุกงวด — รายปี = ทุก 12 เดือน · 2 งวด = ทุก 6 เดือน · 4 งวด = ทุก 3 เดือน
+    ยอดต่องวด = ราคา/เดือน × จำนวนภาษา × เดือนต่องวด (รวมโปรแล้ว ไม่ใช้คูปอง) · ไม่มี Setup · VAT ใส่ทีหลังด้วย tax_rates"""
+    from . import quotes as Q
+    c = Q.catalog_info(q)
+    p = {"line_items[0][price_data][currency]": CURRENCY, "line_items[0][price_data][unit_amount]": satang(c["per"]),
+         "line_items[0][price_data][recurring][interval]": "month",
+         "line_items[0][price_data][recurring][interval_count]": str(c["months"]),
+         "line_items[0][price_data][product_data][name]": f"{company} AI SEO {c['n_langs']} ภาษา ({c['lang_names']}) {c['short']}"[:250],
+         "line_items[0][price_data][product_data][metadata][geo_kind]": "catalog",
+         "line_items[0][quantity]": "1"}
     return p
 
 
 def checkout_params(q, lead, base: str, prices: dict, coupon: str | None = None, items: dict | None = None) -> dict:
-    """Checkout แบบ subscription จากแคตตาล็อก: แพ็กเกจรายเดือน (+คูปองส่วนลด) + GEO Setup ครั้งเดียวในบิลแรก
+    """Checkout แบบ subscription จากแคตตาล็อก: แพ็กเกจรายเดือน (+คูปองส่วนลด) + AI SEO Setup ครั้งเดียวในบิลแรก
     · items = รายการแบบ inline (ใบราคาตั้งเอง — custom_items) แทนราคาแคตตาล็อก
     เก็บเลขผู้เสียภาษีและที่อยู่ออกบิล (ธุรกิจไทยต้องการใบกำกับ) · Stripe เลือกวิธีจ่ายให้เอง (Link, บัตร)"""
     p = {
@@ -227,6 +248,15 @@ def create_checkout(q, lead, base: str, company: str = "เจอ.AI") -> str:
     if not available():
         raise RuntimeError("ยังไม่ได้ตั้งค่า Stripe")
     from . import quotes as Q
+    if Q.is_catalog(q):                                                  # ใบแคตตาล็อก → price_data inline ตามรอบจ่ายของใบ
+        if not catalog_ready():
+            raise RuntimeError("ยังไม่เปิดรับบัตรสำหรับใบเสนอราคาแบบนี้")
+        prices = {"tax_rate": ensure_tax_rate(Q.vat_pct(q)) if Q.vat_pct(q) else None}
+        params = checkout_params(q, lead, base, prices, items=catalog_items(q, company))
+        params["subscription_data[metadata][catalog]"] = "1"
+        resp = _post("/checkout/sessions", params, idem=f"geo-checkout-{q['id']}-{Q.cycle_of(q)}-{int(time.time()) // 600}")
+        db.update_quote(q["id"], stripe_session_id=resp.get("id"))
+        return resp["url"]
     if Q.is_custom(q):                                                   # ราคาตั้งเอง → price_data inline (ยอดตามใบ ไม่สร้างราคาในแคตตาล็อก)
         prices = {"tax_rate": ensure_tax_rate(Q.vat_pct(q)) if Q.vat_pct(q) else None}
         resp = _post("/checkout/sessions", checkout_params(q, lead, base, prices, items=custom_items(q, company)),
@@ -257,21 +287,30 @@ def ensure_webhook(base: str) -> str:
     if not available():
         raise RuntimeError("ยังไม่ได้ใส่ secret key")
     url = f"{base}/stripe/webhook"
-    mine = [e for e in (_get_json("/webhook_endpoints?limit=100").get("data") or []) if e.get("url") == url]
+    allh = _get_json("/webhook_endpoints?limit=100").get("data") or []
+    mine = [e for e in allh if e.get("url") == url]
+    # ย้ายโดเมน: endpoint ของเราบนโดเมนเดิม (site_url.old_hosts) ลบหลังมีอันใหม่แล้ว · ไม่แตะโดเมนอื่น (เช่นเว็บจริง)
+    from . import site_url
+    old = [e for e in allh if e.get("url") in {f"https://{h}/stripe/webhook" for h in site_url.old_hosts()}]
+
+    def _drop_old(note: str) -> str:
+        for e in old:
+            _delete(f"/webhook_endpoints/{e['id']}")
+        return note + (f" · ลบ webhook โดเมนเดิม {len(old)} รายการ" if old else "")
     if mine and webhook_secret():
         e = mine[0]
         if set(e.get("enabled_events") or []) != set(EVENTS):
             _post(f"/webhook_endpoints/{e['id']}", {"enabled_events[]": list(EVENTS)})
-            return "มี webhook อยู่แล้ว — อัปเดตรายการ event ให้ครบ"
-        return "มี webhook อยู่แล้วและพร้อมใช้"
+            return _drop_old("มี webhook อยู่แล้ว — อัปเดตรายการ event ให้ครบ")
+        return _drop_old("มี webhook อยู่แล้วและพร้อมใช้")
     for e in mine:                                    # มีแต่เราไม่มี secret (สร้างจากที่อื่น) → แทนที่
         _delete(f"/webhook_endpoints/{e['id']}")
-    created = _post("/webhook_endpoints", {"url": url, "description": "geo.appreview.cloud (เจอ.AI) — quotes, subscriptions, invoices",
+    created = _post("/webhook_endpoints", {"url": url, "description": f"{site_url.host_of(base)} (เจอ.AI) — quotes, subscriptions, invoices",
                                            "enabled_events[]": list(EVENTS)})
     if not created.get("secret"):
         raise RuntimeError("Stripe ไม่คืน signing secret")
     db.set_setting("stripe_webhook_secret", wp_client.encrypt(created["secret"]))
-    return "สร้าง webhook และเก็บ signing secret แล้ว" + (" (แทนอันเก่าที่ไม่มี secret)" if mine else "")
+    return _drop_old("สร้าง webhook และเก็บ signing secret แล้ว" + (" (แทนอันเก่าที่ไม่มี secret)" if mine else ""))
 
 
 def portal_url(customer_id: str, return_url: str) -> str:
@@ -358,6 +397,39 @@ def _paid_session(obj: dict) -> str:
     return "paid"
 
 
+def catalog_owed(q, today=None) -> dict:
+    """ใบแคตตาล็อกแบ่งงวด: ปีสัญญานี้ตัดเงินไปแล้วกี่งวด เหลือกี่งวด เป็นเงินเท่าไร (ไม่รวม VAT)
+    นับจากวันจ่ายงวดแรก — Stripe ตัดเงินต้นงวด จึงนับงวดที่เริ่มแล้วว่าตัดไปแล้ว"""
+    import datetime as _dt
+    from . import accounting as A, quotes as Q
+    c = Q.catalog_info(q)
+    paid = A._date(q["paid_at"]) or _dt.date.today()
+    today = today or _dt.date.today()
+    n, start = 0, paid
+    while start <= today and n < 1000:
+        n += 1
+        start = A.add_months(paid, c["months"] * n)
+    k = c["instalments"]
+    done = ((n - 1) % k) + 1 if n else 0
+    left = k - done
+    return {"instalments": k, "paid_in_year": done, "left": left, "amount": left * c["per"], "per": c["per"]}
+
+
+def _catalog_cancel_alert(q, lead, when: str) -> str:
+    """ลูกค้ายกเลิกการตัดบัตรกลางปีสัญญา — สัญญาให้ชำระครบทุกงวดของปีสัญญา → แจ้งทีมพร้อมยอดที่ค้าง (ไม่ตัดเงินเอง)"""
+    from . import pipeline, quotes as Q
+    o = catalog_owed(q)
+    if o["left"] <= 0:
+        pipeline.record(q["lead_id"], "note", f"Stripe: ลูกค้ายกเลิกการต่ออายุ{when} — ครบทุกงวดของปีสัญญาแล้ว ไม่มียอดค้าง", "stripe")
+        return "end-of-term"
+    msg = (f"ลูกค้ายกเลิกการตัดบัตร{when} กลางปีสัญญา — จ่ายแล้ว {o['paid_in_year']} จาก {o['instalments']} งวด "
+           f"ยังเหลือ {o['left']} งวด รวม {Q.baht(o['amount'])} บาท (ไม่รวม VAT) ซึ่งสัญญากำหนดให้ชำระครบ — ติดต่อลูกค้าและออกใบแจ้งหนี้")
+    pipeline.record(q["lead_id"], "note", "Stripe: " + msg, "stripe")
+    pipeline.alert_admins(f"⚠️ {lead['domain']} {msg}", f"/admin/leads/{lead['id']}", "payment",
+                          subject=f"⚠️ {lead['domain']} ยกเลิกกลางปีสัญญา ค้าง {o['left']} งวด")
+    return "mid-term"
+
+
 def handle_event(evt: dict) -> str:
     from . import pipeline
     typ = evt.get("type") or ""
@@ -393,6 +465,13 @@ def handle_event(evt: dict) -> str:
         return "renewed"
     if typ == "customer.subscription.updated":
         st = obj.get("status") or ""
+        from . import quotes as _Q
+        if _Q.is_catalog(q) and obj.get("cancel_at_period_end") and st == "active":
+            key = f"stripe_cancel_warned_{obj.get('id')}"
+            if not db.get_setting(key):                               # Stripe ส่ง updated ซ้ำได้ → แจ้งครั้งเดียวต่อการกดยกเลิก
+                db.set_setting(key, db.now())
+                return _catalog_cancel_alert(q, lead, " (มีผลสิ้นงวดนี้)")
+            return "updated"
         if st == "unpaid":                                          # Stripe หมดความพยายามแล้วทำเครื่องหมายว่าไม่ได้ชำระ → ระงับบริการ
             if q["tenant_id"]:
                 db.set_plan(q["tenant_id"], "free")
@@ -410,6 +489,15 @@ def handle_event(evt: dict) -> str:
             pipeline.record(q["lead_id"], "note", "Stripe: การสมัครกลับมา active — คืนแผน", "stripe")
             return "reactivated"
         return "updated"
+    if typ in ("charge.refunded", "credit_note.created"):
+        try:
+            from . import revenue                        # stage 17: บันทึกคืนเงิน/ลดหนี้จากสถานะที่ Stripe ยืนยัน (กันซ้ำด้วย id ของ Stripe)
+            if revenue.on() and obj.get("id"):
+                amt_ = int(obj.get("amount_refunded" if typ == "charge.refunded" else "amount") or 0) / 100
+                revenue.record_adjustment("refund" if typ == "charge.refunded" else "credit", amt_, ref=f"stripe:{obj['id']}",
+                                          lead_id=q["lead_id"], quote_id=q["id"], note=typ, by="stripe")
+        except Exception:
+            pass
     if typ == "charge.refunded":
         amt = int(obj.get("amount_refunded") or 0) // 100
         pipeline.record(q["lead_id"], "note", f"Stripe คืนเงิน {amt:,} บาท", "stripe")
@@ -435,6 +523,9 @@ def handle_event(evt: dict) -> str:
                               subject=f"⚠️ {lead['domain']} เก็บเงินรายเดือนไม่สำเร็จ")
         return "failed"
     if typ == "customer.subscription.deleted":
+        from . import quotes as _Q
+        if _Q.is_catalog(q) and not db.get_setting(f"stripe_cancel_warned_{obj.get('id')}"):
+            _catalog_cancel_alert(q, lead, "")
         if q["tenant_id"]:
             db.set_plan(q["tenant_id"], "free")                       # ตามสัญญา: ค้างชำระ/ยกเลิก → ระงับบริการ (ลดเป็น free)
         pipeline.record(q["lead_id"], "note", "การสมัครรายเดือนใน Stripe ถูกยกเลิก — ลดแผนเป็น free", "stripe")

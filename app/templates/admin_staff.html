@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}ทีมงานและสิทธิ์ — เจอ.AI{% endblock %}
 {% block content %}
+{% import "_ui_admin.html" as ui %}
 <style>
   .st-sub{color:var(--cool);font-size:14.5px;line-height:1.6;margin:8px 0 18px;max-width:72ch}
   .st-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px 20px;margin:0 0 14px}
   .st-card h2{margin:0 0 12px;border:none;padding:0;font-size:15px}
-  .st-add{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end}
+  .st-add{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end}
   .st-add label{font-size:12.5px}
   .st-mem{border:1px solid var(--border);border-radius:16px;background:var(--surface);margin:0 0 10px;overflow:hidden}
   .st-mem[open]{border-color:var(--ink)}
@@ -22,6 +23,10 @@
   .st-grid th.lv{text-align:center;font-weight:600;font-size:12px;color:var(--cool)}
   .st-grid .ds{display:block;font-size:12px;color:var(--silver);line-height:1.45}
   .st-grid input{margin:0;width:auto}
+  .st-grid tr.st-parent td{border-bottom:none}
+  .st-grid tr.st-sub-row td{padding-top:5px;padding-bottom:5px}
+  .st-grid tr.st-sub-row td:first-child{padding-left:20px}
+  .st-sub-name{font-weight:500}
   .st-side form{margin:0 0 14px}
   .st-side label{font-size:12.5px}
   .st-pill-off{background:var(--danger-subtle);color:var(--danger-text)}
@@ -36,25 +41,14 @@
 </style>
 
 <h1>ทีมงานและสิทธิ์</h1>
-<p class="st-sub">เพิ่มบัญชีให้ทีมงานหลังบ้าน แล้วเลือกว่าแต่ละคนเห็น/แก้หมวดไหนได้ · <b>ดูได้</b> = เปิดหน้าอ่านได้แต่กดบันทึก/สั่งงานไม่ได้ · <b>แก้ไขได้</b> = ทำทุกอย่างในหมวดนั้น ·
-  เปลี่ยนสิทธิ์หรือปิดบัญชีแล้วมีผลทันทีโดยไม่ต้องให้เขาออกจากระบบ · แจ้งเตือนและอีเมลจากเอเจนต์ส่งถึงเฉพาะคนที่เปิดเรื่องนั้นได้</p>
-{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
-{% if error %}<div class="err">{{ error }}</div>{% endif %}
+<p class="ui-lead">ใครเข้าหลังบ้านได้ และเห็นหรือแก้อะไรได้ มีผลทันทีที่บันทึก</p>
+{% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+<div class="ui" id="ui">
+{{ ui.tabs("หมวดของหน้าทีมงาน", [("team", "ทีมงาน", team|length, "คน"), ("roles", "บทบาทสำเร็จรูป", 0, ""), ("hist", "ประวัติการแก้ไข", 0, "")]) }}
 
-<div class="st-card" style="border-color:var(--purple)">
-  <h2>＋ เพิ่มทีมงาน</h2>
-  <form method="post" action="/admin/staff" class="st-add" autocomplete="off">
-    <div><label>อีเมล</label><input type="email" name="email" required placeholder="name@company.com"></div>
-    <div><label>ชื่อ</label><input name="name" placeholder="ชื่อเล่น / ตำแหน่ง"></div>
-    <div><label>รหัสผ่านเริ่มต้น (อย่างน้อย {{ min_pw }} ตัว)</label><input type="text" name="password" required minlength="{{ min_pw }}" autocomplete="new-password"></div>
-    <div><label>บทบาท</label>
-      <select name="role">{% for k, r in roles.items() %}<option value="{{ k }}" {{ 'selected' if k == 'viewer' }}>{{ r[0] }}</option>{% endfor %}</select></div>
-    <div><button type="submit">เพิ่ม</button></div>
-  </form>
-  <p class="muted" style="font-size:12.5px;margin:10px 0 0">ส่งรหัสเริ่มต้นให้เขาทางช่องทางส่วนตัว แล้วให้เปลี่ยนเองที่เมนู 🔑 รหัสผ่าน · ปรับสิทธิ์รายหมวดได้หลังเพิ่ม</p>
-</div>
-
-<h2>ทีมงาน ({{ team|length }})</h2>
+<section class="ui-panel" id="tab-team" role="tabpanel" aria-labelledby="tb-team">
+<div>
 {% for m in team %}{% set t = m.t %}
 <details class="st-mem" {{ 'open' if team|length == 1 }}>
   <summary>
@@ -74,9 +68,22 @@
         <thead><tr><th>หมวดงาน</th>{% for lk, ll in levels.items() %}<th class="lv">{{ ll }}</th>{% endfor %}</tr></thead>
         <tbody>
         {% for ak, a in areas.items() %}
+        {% if ak in subs %}
+        {# หมวดที่แยกย่อยได้: แถวหลักกดแล้วตั้งทุกหมวดย่อยพร้อมกัน (ไม่ถูกส่งไปบันทึก) · บันทึกจริงที่หมวดย่อย #}
+        {% set _lvs = [] %}{% for sk in subs[ak] %}{% set _ = _lvs.append(m.perms[sk]) %}{% endfor %}
+        <tr class="st-parent"><td><b>{{ a[0] }}</b><span class="ds">{{ a[1] }} · ตั้งทั้งหมวด หรือปรับรายหมวดย่อยด้านล่าง</span></td>
+          {% for lk, ll in levels.items() %}<td class="lv"><input type="radio" name="grp_{{ ak }}" value="{{ lk }}" data-group="{{ ak }}" aria-label="{{ a[0] }} ทั้งหมวด: {{ ll }}" {{ 'checked' if _lvs|unique|list == [lk] }}></td>{% endfor %}
+        </tr>
+        {% for sk in subs[ak] %}{% set sa = subareas[sk] %}
+        <tr class="st-sub-row" data-parent="{{ ak }}"><td><span class="st-sub-name">↳ {{ sa[1] }}</span><span class="ds">{{ sa[2] }}</span></td>
+          {% for lk, ll in levels.items() %}<td class="lv"><input type="radio" name="lv_{{ sk }}" value="{{ lk }}" aria-label="{{ a[0] }} › {{ sa[1] }}: {{ ll }}" {{ 'checked' if m.perms[sk] == lk }}></td>{% endfor %}
+        </tr>
+        {% endfor %}
+        {% else %}
         <tr><td><b>{{ a[0] }}</b><span class="ds">{{ a[1] }}</span></td>
           {% for lk, ll in levels.items() %}<td class="lv"><input type="radio" name="lv_{{ ak }}" value="{{ lk }}" aria-label="{{ a[0] }}: {{ ll }}" {{ 'checked' if m.perms[ak] == lk }}></td>{% endfor %}
         </tr>
+        {% endif %}
         {% endfor %}
         </tbody>
       </table>
@@ -102,9 +109,26 @@
   </div>
 </details>
 {% endfor %}
+</div>
+{% call ui.fold("add-staff", "เพิ่มทีมงาน", "สร้างบัญชีหลังบ้านและเลือกบทบาท", "", False, False) %}
+  <form method="post" action="/admin/staff" class="st-add" autocomplete="off">
+    <div><label>อีเมล</label><input type="email" name="email" required placeholder="name@company.com"></div>
+    <div><label>ชื่อ</label><input name="name" placeholder="ชื่อเล่น / ตำแหน่ง"></div>
+    <div><label>รหัสผ่านเริ่มต้น (อย่างน้อย {{ min_pw }} ตัว)</label><input type="text" name="password" required minlength="{{ min_pw }}" autocomplete="new-password"></div>
+    <div><label>บทบาท</label>
+      <select name="role">{% for k, r in roles.items() %}<option value="{{ k }}" {{ 'selected' if k == 'viewer' }}>{{ r[0] }}</option>{% endfor %}</select></div>
+    <div><button type="submit">เพิ่ม</button></div>
+  </form>
+  <p class="muted" style="font-size:12.5px;margin:10px 0 0">ส่งรหัสเริ่มต้นให้เขาทางช่องทางส่วนตัว แล้วให้เปลี่ยนเองที่เมนู 🔑 รหัสผ่าน · ปรับสิทธิ์รายหมวดได้หลังเพิ่ม</p>
+{% endcall %}
+{% call ui.fold("staff-how", "สิทธิ์ทำงานอย่างไร", "หมวดงาน การแจ้งเตือน และการปิดบัญชี", "", False, False) %}
+<p class="muted" style="line-height:1.75">เพิ่มบัญชีให้ทีมงานหลังบ้าน แล้วเลือกว่าแต่ละคนเห็น/แก้หมวดไหนได้ · หมวดขาย ลูกค้า และพันธมิตร แยกย่อยได้ (เช่น เซลส์คนหนึ่งรับลีดอย่างเดียว อีกคนปิดดีล) · <b>ดูได้</b> = เปิดหน้าอ่านได้แต่กดบันทึก/สั่งงานไม่ได้ · <b>แก้ไขได้</b> = ทำทุกอย่างในหมวดนั้น ·
+  เปลี่ยนสิทธิ์หรือปิดบัญชีแล้วมีผลทันทีโดยไม่ต้องให้เขาออกจากระบบ · แจ้งเตือนและอีเมลจากเอเจนต์ส่งถึงเฉพาะคนที่เปิดเรื่องนั้นได้</p>
+{% endcall %}
+</section>
 
-<h2>บทบาทสำเร็จรูป</h2>
-<div class="st-card" style="padding:6px 8px;overflow-x:auto">
+<section class="ui-panel" id="tab-roles" role="tabpanel" aria-labelledby="tb-roles">
+<div class="card"><h2>บทบาทสำเร็จรูป</h2><div class="ui-scroll">
   <table class="st-matrix">
     <thead><tr><th>บทบาท</th>{% for ak, a in areas.items() %}<th>{{ a[0] }}</th>{% endfor %}</tr></thead>
     <tbody>
@@ -113,17 +137,32 @@
     {% endfor %}
     </tbody>
   </table>
-</div>
+</div></div>
+</section>
 
-<h2>ประวัติการแก้ไขล่าสุด <a class="link" href="/admin/staff/history" style="font-size:13px;font-weight:500;margin-left:8px">ดูทั้งหมด / ค้นหา →</a></h2>
-<div class="st-card" style="padding:4px 8px;overflow-x:auto">
+<section class="ui-panel" id="tab-hist" role="tabpanel" aria-labelledby="tb-hist">
+<div class="card"><div class="ui-head" style="margin-bottom:8px"><h2>ประวัติการแก้ไขล่าสุด</h2><a class="link" href="/admin/staff/history" style="font-size:13px">ดูทั้งหมด / ค้นหา →</a></div><div class="ui-scroll">
   {% if log %}{% with rows=log, show_target=True, who_link=True %}{% include "_staff_history.html" %}{% endwith %}
   {% else %}<p class="muted" style="padding:14px">ยังไม่มีประวัติ — บันทึกการเข้าระบบ และทุกครั้งที่ทีมงานกดบันทึก/สั่งงาน/ลบ พร้อมค่าก่อน → หลัง</p>{% endif %}
+</div></div>
+</section>
+
 </div>
 
 <script>
 (function () {
   var presets = {{ presets|tojson }};
+  function syncGroups(f) {
+    f.querySelectorAll("input[data-group]").forEach(function (r) { r.checked = false; });
+    var seen = {};
+    f.querySelectorAll("tr[data-parent]").forEach(function (tr) { seen[tr.getAttribute("data-parent")] = 1; });
+    Object.keys(seen).forEach(function (g) {
+      var vals = {};
+      f.querySelectorAll('tr[data-parent="' + g + '"] input:checked').forEach(function (r) { vals[r.value] = 1; });
+      var k = Object.keys(vals);
+      if (k.length === 1) { var r = f.querySelector('input[data-group="' + g + '"][value="' + k[0] + '"]'); if (r) r.checked = true; }
+    });
+  }
   document.querySelectorAll("form[data-perms]").forEach(function (f) {
     var sel = f.querySelector("[data-role]");
     sel.addEventListener("change", function () {           // เลือกบทบาท → เติมระดับรายหมวดตามชุดสำเร็จรูป
@@ -133,6 +172,12 @@
         var r = f.querySelector('input[name="lv_' + a + '"][value="' + p[a] + '"]');
         if (r) r.checked = true;
       });
+      syncGroups(f);
+    });
+    f.addEventListener("change", function (e) {             // แถวหมวดหลัก → ตั้งทุกหมวดย่อยตาม · แก้หมวดย่อย → แถวหลักแสดงว่าตรงกันไหม
+      var g = e.target.getAttribute("data-group");
+      if (g) f.querySelectorAll('tr[data-parent="' + g + '"] input[value="' + e.target.value + '"]').forEach(function (r) { r.checked = true; });
+      else if (e.target.type === "radio") syncGroups(f);
     });
     f.addEventListener("change", function (e) {             // แก้รายหมวดเอง → บทบาทเป็น "กำหนดเอง" (ถ้าบังเอิญตรงชุด ระบบเก็บเป็นบทบาทนั้นให้)
       if (e.target.type === "radio") sel.value = "custom";

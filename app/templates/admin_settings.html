@@ -1,15 +1,20 @@
 {% extends "base.html" %}
 {% block title %}ตั้งค่า — เจอ.AI{% endblock %}
 {% block content %}
+{% import "_ui_admin.html" as ui %}
+{% set ai_n = ai_set.values()|select|list|length + (1 if or_set else 0) %}
 <h1>ตั้งค่า</h1>
-<p class="muted">บัญชีรับเงิน PromptPay — ใช้สร้าง QR ให้ลูกค้าสแกนจ่ายในหน้าอัปเกรดแผน/แพ็กเกจเสริม</p>
+<p class="ui-lead">เลือกหมวด แล้วกดหัวข้อที่ต้องการแก้ ป้ายด้านขวาบอกว่าตั้งแล้วหรือยัง</p>
 
-{% if saved %}<div class="ok-banner">บันทึกแล้ว ✓</div>{% endif %}
-{% if error %}<div class="err">{{ error }}</div>{% endif %}
+{% if request.url.path != "/admin/settings/line-staff" %}{% if saved %}<div class="ok-banner" role="status" data-notice>บันทึกแล้ว ✓</div>{% endif %}
+{% if error %}<div class="err" role="alert" data-notice>{{ error }}</div>{% endif %}{% endif %}
 
-<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
-  <div class="card" style="flex:1;min-width:300px;max-width:480px">
-    <h2 style="margin-top:0;font-size:17px">🏦 บัญชีรับเงิน PromptPay</h2>
+<div class="ui" id="ui">
+{{ ui.tabs("หมวดของหน้าตั้งค่า", [("money", "รับเงินและบริษัท", 0, ""), ("channels", "LINE และ SMS", 0, ""), ("find", "หาลูกค้า", 0, ""), ("ai", "AI และการค้นหา", 0, "")]) }}
+
+<section class="ui-panel" id="tab-money" role="tabpanel" aria-labelledby="tb-money">
+{% call ui.fold("promptpay", "บัญชีรับเงิน PromptPay", "QR ที่ลูกค้าสแกนจ่าย", "ตั้งแล้ว" if ppid else "ยังไม่ตั้ง", ppid, False) %}
+<div class="st-pp"><div>
     <form method="post" action="/admin/settings">
       <label>พร้อมเพย์ — เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน/ภาษี 13 หลัก</label>
       <input type="text" name="promptpay_id" value="{{ ppid }}" placeholder="0812345678" inputmode="numeric" autocomplete="off">
@@ -24,9 +29,9 @@
     <p class="muted" style="font-size:12px;margin-top:14px;line-height:1.6;color:var(--danger)">⚠️ ยังไม่ได้ตั้งบัญชี — ลูกค้าจะยังสแกนจ่ายไม่ได้ จนกว่าจะใส่เลขพร้อมเพย์</p>
     {% endif %}
     <p class="muted" style="font-size:12px;margin-top:14px;line-height:1.6">💡 ปล่อยช่องว่างแล้วบันทึก = ล้างค่า (ปิดการจ่ายชั่วคราว)</p>
-  </div>
 
-  <div class="card" style="flex:0 0 auto;text-align:center">
+  </div>
+  <div class="st-qr">
     <div class="muted" style="font-size:12px;margin-bottom:8px">ตัวอย่าง QR (ยอด ฿100)</div>
     {% if qr %}
     <img src="{{ qr }}" alt="ตัวอย่าง PromptPay QR" style="width:200px;height:200px;max-width:100%">
@@ -34,12 +39,231 @@
     {% else %}
     <div style="width:200px;height:200px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);border-radius:12px;color:var(--silver);font-size:13px">ยังไม่มี QR</div>
     {% endif %}
-  </div>
-</div>
 
-<!-- Search backend (วัด SoV) -->
-<div class="card" style="margin-top:16px;max-width:560px">
-  <h2 style="margin-top:0;font-size:17px">🔎 แหล่งค้นหา (วัด Share of Voice)</h2>
+  </div></div>
+{% endcall %}
+
+{% call ui.fold("stripe", "Stripe — รับบัตร", "ต่ออายุอัตโนมัติและยืนยันยอดเอง", stripe.status, stripe.ready, False) %}
+  <p class="muted" style="margin:0 0 12px">
+    ลูกค้าที่ยืนยันใบเสนอราคาจะได้ปุ่ม "ชำระผ่าน Stripe" (Checkout แบบรายเดือน + AI SEO Setup ในบิลแรก) จ่ายสำเร็จแล้ว Stripe แจ้งกลับทาง webhook →
+    ระบบเปิดบัญชี+แบรนด์และส่งอีเมลต้อนรับเองทันที ไม่ต้องรอคนเช็กบัญชี · ต่ออายุ/เก็บเงินไม่สำเร็จ/ยกเลิก มาทาง webhook เช่นกัน (ยกเลิก = ลดแผนเป็น free)
+  </p>
+  <form method="post" action="/admin/settings/stripe">
+    <label>Secret key (sk_live_… หรือ sk_test_…) {% if stripe.secret_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว ({{ stripe.mode }})</span>{% endif %}</label>
+    <input type="password" name="secret" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if stripe.secret_set else 'Stripe Dashboard → Developers → API keys → Secret key' }}" autocomplete="off">
+    {% if stripe.key_mask %}<div class="keymask">ในระบบ: <code>{{ stripe.key_mask }}</code></div>{% endif %}
+    <label style="margin-top:12px">Webhook signing secret (whsec_…) {% if stripe.whsec_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
+    <input type="password" name="whsec" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if stripe.whsec_set else 'Developers → Webhooks → Add endpoint → Signing secret' }}" autocomplete="off">
+    {% if stripe.whsec_mask %}<div class="keymask">ในระบบ: <code>{{ stripe.whsec_mask }}</code></div>{% endif %}
+    <label style="margin-top:12px;font-weight:400"><input type="checkbox" name="catalog_live" value="1" {% if stripe.catalog_live %}checked{% endif %}> เปิดรับบัตรสำหรับใบเสนอราคาแคตตาล็อก (ต่อภาษา · รายปี/2 งวด/4 งวด) ในโหมด live — โหมด test เปิดให้เสมอเพื่อทดสอบ</label>
+    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
+  </form>
+  <form method="post" action="/admin/settings/stripe/webhook" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button type="submit" class="btn ghost sm" {% if not stripe.secret_set %}disabled title="ใส่ secret key ก่อน"{% endif %}>ตั้ง webhook ให้อัตโนมัติ</button>
+    <span class="muted" style="font-size:12px">ใช้ secret key สร้าง endpoint ใน Stripe และเก็บ signing secret ให้เอง (ทำให้ทันทีเมื่อบันทึก secret key ครั้งแรก)</span>
+    {% if stripe_note %}<span class="pill ok" style="font-size:10px">{{ stripe_note }}</span>{% endif %}
+  </form>
+  {% call ui.more("วิธีตั้งค่าและรายละเอียด") %}<div class="muted st-how">
+    1. วาง secret key แล้วกดบันทึก ระบบจะสร้าง webhook endpoint <code>{{ public_base }}{{ stripe.webhook_path }}</code> พร้อม events <code>{{ stripe.events|join('</code> <code>')|safe }}</code> ให้เอง (บัญชีเดียวกับ hopai.online ได้ เป็น endpoint ที่สอง) · ถ้าอยากสร้างเองใน Dashboard ก็วาง Signing secret ในช่องด้านบนแทน<br>
+    2. ระบบสร้างสินค้า/ราคาในแคตตาล็อก Stripe ให้เองครั้งแรกที่มีคนจ่าย (Pro, Agency รายเดือน · AI SEO Setup ครั้งเดียว) ส่วนลดเป็นคูปองของ Stripe → ใบแจ้งหนี้โชว์ส่วนลดชัด · Checkout ขอเลขผู้เสียภาษีและที่อยู่ออกบิลให้ธุรกิจไทย<br>
+    3. ตั้งครั้งเดียวใน Dashboard (ไม่ต้องแก้โค้ด): Settings → <b>Billing → Revenue recovery</b> เปิด Smart Retries + อีเมลเตือนลูกค้า · <b>Customer portal</b> เปิดใช้ (ลูกค้าเปลี่ยนบัตร/ยกเลิกเองจากเมนู "อัปเกรดแผน") · <b>Branding</b> ใส่โลโก้ · <b>Emails</b> ส่งใบเสร็จอัตโนมัติ<br>
+    4. ชำระรายเดือนผ่าน Stripe รับเฉพาะบัตร — PromptPay ของ Stripe ใช้กับรายเดือนไม่ได้ ระบบจึงยังมีช่องทาง "โอน PromptPay + แนบสลิป" ไว้ให้ลูกค้าที่ไม่ใช้บัตร (คุณยืนยันยอดเองเหมือนเดิม)<br>
+    5. ถ้า webhook ยังไม่มาตอนลูกค้ากลับจากหน้าชำระ ระบบจะถาม Stripe ตรง ๆ และยืนยันให้เลย · Stripe Connect ไม่จำเป็นกับธุรกิจนี้ (ไม่ได้จ่ายเงินต่อให้บุคคลที่สาม)
+  </div>{% endcall %}
+{% endcall %}
+
+{% call ui.fold("company", "ข้อมูลบริษัท", "ชื่อ ที่อยู่ ภาษี ผู้ลงนาม และลายเซ็น บนใบเสนอราคา สัญญา และเอกสารบัญชี", "ยังไม่ได้บันทึก" if company.unsaved else "ตั้งแล้ว" if company.name else "ยังไม่ตั้ง", company.name and not company.unsaved, False) %}
+  <p class="muted" style="margin:0 0 12px">แสดงบนใบเสนอราคา/สัญญาที่ส่งให้ลูกค้าเป้าหมาย · ว่าง = ใช้ชื่อ "เจอ.AI" อย่างเดียว · สัญญาเป็น "ร่างมาตรฐาน" จนกว่าจะติ๊กว่าทนายตรวจแล้ว</p>
+  <form method="post" action="/admin/settings/company">
+    <label>ชื่อผู้ให้บริการ (บริษัท/บุคคล)</label>
+    <input type="text" name="name" value="{{ company.name }}" placeholder="เช่น บริษัท กู๊ดนิวส์ จำกัด">
+    <label style="margin-top:12px">ที่อยู่</label>
+    <input type="text" name="address" value="{{ company.address }}" placeholder="ที่อยู่สำหรับออกเอกสาร">
+    <label style="margin-top:12px">เลขประจำตัวผู้เสียภาษี</label>
+    <input type="text" name="tax_id" value="{{ company.tax_id }}" placeholder="13 หลัก (ต้องมีถ้าเปิด VAT)">
+    <label style="margin-top:12px">สำนักงานใหญ่/สาขา (บนใบกำกับภาษี)</label>
+    <input type="text" name="branch" value="{{ company.branch }}" placeholder="สำนักงานใหญ่ หรือ สาขาที่ 00001">
+    <label style="margin-top:12px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="vat" value="1" {% if company.vat %}checked{% endif %}> จดทะเบียนภาษีมูลค่าเพิ่มแล้ว — ใบเสร็จเป็น "ใบเสร็จรับเงิน/ใบกำกับภาษี" แยก VAT 7% จากราคา (ราคาแพ็กเกจถือว่ารวม VAT แล้ว)</label>
+    <label style="margin-top:12px">เบอร์โทร (แสดงท้ายอีเมลถึงลูกค้า)</label>
+    <input type="text" name="phone" value="{{ company.phone }}" placeholder="เช่น 02-123-4567">
+    <label style="margin-top:12px">อีเมลติดต่อ (แสดงท้ายอีเมลถึงลูกค้า)</label>
+    <input type="text" name="email" value="{{ company.email }}" placeholder="เช่น hello@appreview.cloud">
+    <label style="margin-top:12px">ผู้ลงนามฝั่งผู้ให้บริการ</label>
+    <input type="text" name="signer" value="{{ company.signer }}" placeholder="ชื่อ-ตำแหน่ง">
+    <label style="margin-top:12px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="contract_reviewed" value="1" {% if company.contract_reviewed %}checked{% endif %}> ทนาย/ที่ปรึกษากฎหมายตรวจสัญญามาตรฐานแล้ว (เอาป้าย "ร่าง" ออก)</label>
+    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
+  </form>
+  <form method="post" action="/admin/settings/company/signature" enctype="multipart/form-data" style="margin-top:22px;border-top:1px solid var(--line,#e5e7eb);padding-top:16px">{{ csrf_input(request) }}
+    <label>ลายเซ็น/ตราบริษัท บนใบเสนอราคา PDF (ลูกค้าองค์กร)</label>
+    <p class="keymask" style="margin:2px 0 8px">PNG/JPG พื้นใส ไม่เกิน 300 KB · ใบเสนอราคา PDF จะมีลายเซ็นเมื่อกรอกชื่อบริษัท เลขผู้เสียภาษี ผู้ลงนาม และอัปโหลดลายเซ็นครบ — ยังไม่ครบ ใบ PDF จะเขียนว่า "ยังไม่มีลายเซ็นบริษัท"</p>
+    {% if company.signature %}<img src="{{ company.signature }}" alt="ลายเซ็นปัจจุบัน" style="max-height:70px;display:block;margin-bottom:8px">{% endif %}
+    <input type="file" name="signature" accept=".png,.jpg,.jpeg">
+    <label style="margin-top:8px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="remove" value="1"> ลบลายเซ็นที่มีอยู่</label>
+    <div style="margin-top:10px"><button type="submit">บันทึกลายเซ็น</button></div>
+  </form>
+{% endcall %}
+
+{% call ui.fold("domain", "โดเมนหลักของระบบ", "โดเมนที่ใช้ในลิงก์ทุกจุด: หน้าตัวแทน ใบเสนอราคา อีเมล LINE รายงาน", public_base.split("://", 1)[-1], domain.active, False) %}
+  <p class="muted" style="margin:0 0 12px">ชี้ DNS ของโดเมนใหม่มาที่เซิร์ฟเวอร์นี้ก่อน แล้วค่อยบันทึกที่นี่ · ลิงก์ที่ระบบสร้างหลังจากนี้ใช้โดเมนใหม่ทั้งหมด
+    และคนที่เปิดหน้าเว็บผ่านโดเมนเดิม{% if domain.env_host %} (<code>{{ domain.env_host }}</code>){% endif %} จะถูกพามาโดเมนใหม่อัตโนมัติ · webhook และตัวเชื่อมบนเว็บลูกค้ายังใช้โดเมนเดิมได้</p>
+  {% if domain.own %}<form method="post" action="/admin/settings/domain">{{ csrf_input(request) }}
+    <label for="st-domain">โดเมนหลัก</label>
+    <input id="st-domain" type="text" name="domain" value="{{ domain.active.split('://', 1)[-1] if domain.active else '' }}" placeholder="{{ domain.env_host or 'เช่น jerai.net' }}" maxlength="100" autocomplete="off" spellcheck="false">
+    <div class="muted" style="font-size:11.5px;margin:4px 0 0">ใส่แค่ชื่อโดเมน เช่น jerai.net · เว้นว่างแล้วบันทึก = กลับไปใช้ค่าของเซิร์ฟเวอร์</div>
+    <div style="margin-top:12px"><button type="submit">บันทึกโดเมน</button></div>
+  </form>{% else %}<p class="muted" style="margin:0">เปลี่ยนโดเมนได้เฉพาะเจ้าของ</p>{% endif %}
+{% endcall %}
+</section>
+
+<section class="ui-panel" id="tab-channels" role="tabpanel" aria-labelledby="tb-channels">
+{% call ui.fold("line", "LINE Official Account", "ลูกค้าทักมาตรวจเว็บเอง · แจ้งเตือนเจ้าของและทีมงาน", line.status, line.ready, False) %}
+  <p class="muted" style="margin:0 0 12px">
+    ลูกค้าพิมพ์ที่อยู่เว็บใน OA → ระบบตรวจฟรีแล้วส่งผลกลับในแชต (เป็นลูกค้าเป้าหมายแหล่ง "LINE OA") · พิมพ์ "สนใจ" → แจ้งคุณให้โทรนัดคุย 30 นาที (ไม่ส่งใบเสนอราคาเอง) ·
+    เจ้าของผูกบัญชีแล้วรับสรุปเช้า lead ใหม่ และข้อเสนอรออนุมัติทาง LINE
+  </p>
+  <form method="post" action="/admin/settings/line">
+    <label>Channel access token (long-lived) {% if line.token_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
+    <input type="password" name="token" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if line.token_set else 'วางจาก LINE Developers → Messaging API → Channel access token' }}" autocomplete="off">
+    <label style="margin-top:12px">Channel secret {% if line.secret_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
+    <input type="password" name="secret" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if line.secret_set else 'วางจาก Basic settings → Channel secret' }}" autocomplete="off">
+    <label style="margin-top:12px">ชื่อที่บอทใช้แนะนำตัวในแชท</label>
+    <input type="text" name="bot_name" value="{{ line.bot_name }}" placeholder="ตามชื่อ OA (ว่าง = เจอ.AI)" maxlength="60">
+    <label style="margin-top:12px">LINE ID ของ OA (Basic ID) — ใช้กับปุ่ม "คุยต่อใน LINE" ในรายงาน</label>
+    <input type="text" name="oa_id" value="{{ line.oa_id_manual }}" placeholder="{{ 'เว้นว่างไว้บน sandbox' if line.send_only else ('ใช้ ' ~ line.oa_id ~ ' จาก OA ที่เชื่อมอยู่ — เว้นว่างไว้ได้') if line.oa_id_source == 'auto' else 'เว้นว่าง = ใช้ LINE ID ของ OA ที่เชื่อมอยู่ (ระบบถามจาก LINE ให้)' }}" maxlength="42" autocomplete="off">
+    {% if line.oa_id %}<div class="muted" style="font-size:11.5px;margin-top:4px">ปุ่ม "คุยต่อใน LINE" จะพาไป <code>{{ line.oa_id }}</code>{% if line.oa_id_source == 'auto' %} (ระบบอ่านจาก OA ที่เชื่อมอยู่){% endif %}</div>{% endif %}
+    {% if line.send_only %}<label style="margin-top:12px">User ID ของเจ้าของ {% if line.owner_set %}<span class="pill ok" style="font-size:9px">ผูกแล้ว {{ line.owner_mask }}</span>{% endif %}</label>
+    <input type="text" name="owner_uid" placeholder="{{ 'เว้นว่างเพื่อคงเดิม' if line.owner_set else 'ขึ้นต้นด้วย U จาก LINE Developers → Basic settings → Your user ID' }}" maxlength="40" autocomplete="off">{% endif %}
+    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
+  </form>
+  {% if line.send_only %}<div class="muted" style="font-size:12.5px;margin-top:14px;line-height:1.8">
+    <b style="color:var(--text)">sandbox ใช้ OA เดิมแบบส่งออกอย่างเดียว</b><br>
+    1. คัดลอก token และ secret <b>ชุดเดิม</b>ที่เว็บจริงใช้อยู่ อย่ากดออก token ใหม่ ของเดิมจะใช้ไม่ได้<br>
+    2. อย่าเปลี่ยน Webhook URL ให้ชี้เว็บจริงไว้ตามเดิม<br>
+    3. ใส่ User ID ของเจ้าของ และต้องเป็นเพื่อนกับ OA แล้ว<br>
+    sandbox ประกาศถึงผู้ติดตามทุกคนไม่ได้ · ปุ่มในแชตไม่ทำงาน เพราะการกดไปถึงเว็บจริง · ข้อความที่ส่งนับโควตารวมกับเว็บจริง
+    {% if line.owner_set and line_staff %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}</div>
+  {% else %}<div class="muted st-how" style="margin-top:14px">
+    1. LINE Developers → สร้าง Messaging API channel (หรือใช้ OA เดิม) → เปิด <b>Use webhook</b> และตั้ง Webhook URL เป็น <code>{{ public_base }}{{ line.webhook_path }}</code> · ปิด Auto-reply ของ OA Manager<br>
+    2. วาง token และ secret ด้านบน แล้วกด Verify ใน LINE Developers (ต้องตอบ 200)<br>
+    3. ผูกเจ้าของ: {% if line.link_code %}เพิ่ม OA เป็นเพื่อนแล้วพิมพ์รหัส <code style="font-size:13px">{{ line.link_code }}</code> ในแชต อย่าส่งรหัสนี้ให้คนอื่น{% else %}รหัสผูกเห็นได้เฉพาะบัญชีเจ้าของ{% endif %} — {% if line.owner_set %}ผูกแล้ว (<code>{{ line.owner_mask }}</code>){% else %}ยังไม่ผูก{% endif %}
+    {% if line.owner_set and line_staff %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}<br>
+    แผนฟรีของ LINE ส่ง push ได้ 200 ข้อความ/เดือน (reply ไม่นับ) — ผลตรวจที่ตอบในแชตใช้ reply ส่วนผลที่ตรวจเสร็จทีหลังและแจ้งเตือนเจ้าของใช้ push
+  </div>{% endif %}
+  {% if line_staff %}<div id="line-staff" style="scroll-margin-top:80px;border-top:1px solid var(--border);margin-top:18px;padding-top:16px">
+    <h3 style="margin:0 0 4px;font-size:15px">ทีมงานที่รับแจ้งเตือนด้วย <span class="muted" style="font-weight:400;font-size:12.5px">{{ line_staff.linked }}/{{ line_staff.max }} คน</span></h3>
+    <p class="muted" style="margin:0 0 12px;font-size:12.5px;line-height:1.7">แต่ละคนได้รับเฉพาะเรื่องที่สิทธิ์ในหน้า <a class="link" href="/admin/staff">ทีมงาน</a> เปิดดูได้ · รับอย่างเดียว สั่งงาน CEO ในแชตได้เฉพาะเจ้าของ · แจ้งเตือน 1 เรื่องถึง 3 คน นับโควตา LINE 3 ข้อความ</p>
+    {% if request.url.path == "/admin/settings/line-staff" %}<div class="{{ 'err' if error else 'ok-banner' }}" role="status">{{ error or "บันทึกแล้ว ✓" }}</div>{% endif %}
+    {% for r in line_staff.rows %}<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px">
+      <div style="min-width:0;flex:1 1 240px"><b>{{ r.name }}</b> <span class="muted" style="font-size:12.5px">{{ r.role }}</span>
+        <div class="muted" style="font-size:12.5px;line-height:1.7;overflow-wrap:anywhere">{% if r.off %}บัญชีถูกปิด ไม่ส่งแจ้งเตือน{% elif r.is_owner %}LINE เดียวกับเจ้าของ ส่งครั้งเดียว{% elif r.mask %}ผูกแล้ว <code>{{ r.mask }}</code> · {{ 'ได้สรุปเช้าที่มีตัวเลขเงิน' if r.digest else 'ไม่ได้สรุปเช้า' }}{% endif %}
+        {% if r.code %}{% if r.mask %}<br>{% endif %}ให้คนนี้เพิ่ม OA เป็นเพื่อน แล้วพิมพ์ <code style="font-size:14px;color:var(--text)">{{ r.code }}</code> ในแชต · ใช้ได้ถึง {{ r.exp }}{% endif %}</div></div>
+      <form method="post" action="/admin/settings/line-staff#line-staff" style="margin:0">{{ csrf_input(request) }}<input type="hidden" name="act" value="remove"><input type="hidden" name="tid" value="{{ r.id }}"><button type="submit" class="btn ghost sm" aria-label="เอา {{ r.name }} ออก">{{ 'เอาออก' if r.mask else 'ยกเลิกรหัส' }}</button></form>
+    </div>{% endfor %}
+    {% if line_staff.choices and line_staff.linked < line_staff.max %}<form method="post" action="/admin/settings/line-staff#line-staff" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">{{ csrf_input(request) }}
+      <div style="flex:1 1 200px;min-width:0"><label for="ls-tid">เพิ่มทีมงาน</label><select id="ls-tid" name="tid" required><option value="">เลือกคน</option>{% for c in line_staff.choices %}<option value="{{ c.id }}">{{ c.name }} ({{ c.role }})</option>{% endfor %}</select></div>
+      {% if line.send_only %}<div style="flex:2 1 260px;min-width:0"><label for="ls-uid">User ID ของคนนี้</label><input id="ls-uid" type="text" name="uid" maxlength="40" autocomplete="off" required placeholder="ขึ้นต้นด้วย U"></div>{% endif %}
+      <button type="submit">{{ 'เพิ่ม' if line.send_only else 'ออกรหัสผูก LINE' }}</button></form>
+      {% if line.send_only %}<p class="muted" style="font-size:12.5px;margin:8px 0 0;line-height:1.7">ให้คนนั้นล็อกอิน LINE Developers ด้วย LINE ของตัวเอง แล้วคัดลอก Basic settings → Your user ID มาให้ และต้องเป็นเพื่อนกับ OA แล้ว</p>{% endif %}
+    {% elif not line_staff.choices and not line_staff.rows %}<p class="muted" style="font-size:12.5px;margin:0">ยังไม่มีบัญชีทีมงานคนอื่น เพิ่มที่หน้า <a class="link" href="/admin/staff">ทีมงาน</a> ก่อน</p>{% endif %}
+  </div>{% endif %}
+{% endcall %}
+
+{% call ui.fold("sms", "SMS (ThaiBulkSMS)", "ช่องทางสำรองเมื่อไม่มีอีเมลหรือ LINE", "พร้อมส่ง" if sms.ready else "ยังไม่ตั้ง", sms.ready, sms_test|default("")|length > 0) %}
+  <p class="muted" style="font-size:12.5px;margin-top:0">ช่องทางสุดท้ายถึงลีดที่มีแต่เบอร์มือถือ (ไม่มีอีเมล/LINE) · ส่งเฉพาะ 08:00–20:00 นอกเวลาค้างไว้ส่งรอบถัดไป · ทุกข้อความมีลิงก์ไม่รับ · สมัครและสร้าง API key ที่ thaibulksms.com → Developer (ชื่อผู้ส่งต้องลงทะเบียนในบัญชีก่อน)</p>
+  {% if sms_test %}<div class="ok-banner" style="margin-bottom:10px;{{ '' if sms_test.startswith('✓') else 'background:var(--danger-subtle);color:var(--danger-text)' }}">{{ sms_test }}</div>{% endif %}
+  <div class="muted" style="font-size:12.5px;margin-bottom:8px">สถานะ: {{ 'ตั้งค่าแล้ว ' ~ sms.key_preview if sms.ready else 'ยังไม่ได้ตั้งค่า' }}{% if sms_balance %} · {{ sms_balance }}{% endif %} · วันนี้ส่งแล้ว {{ sms.today }}/{{ sms.daily }}</div>
+  <form method="post" action="/admin/settings/sms">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="on" value="1" {% if sms.on %}checked{% endif %}> เปิดใช้ SMS เป็นช่องทางทักลีด (คนที่ให้เบอร์ไว้เองผ่านหน้าตรวจฟรี/LINE)</label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:6px"><input type="checkbox" name="prospects" value="1" {% if sms.prospects %}checked{% endif %}> ส่งถึงลีดที่ระบบหาเองด้วย (เบอร์มือถือจากเว็บของเขา) <span class="muted" style="font-size:12px">— SMS โฆษณาถึงเบอร์ที่ไม่ได้ให้ความยินยอมเสี่ยงผิดประกาศ กสทช. และ PDPA เปิดเมื่อคุณยอมรับความเสี่ยงนี้แล้ว</span></label>
+    <label style="margin-top:10px">API Key</label><input type="password" name="api_key" autocomplete="off" placeholder="{{ 'เว้นว่าง = คงค่าเดิม' if sms.ready else '' }}">
+    <label style="margin-top:10px">API Secret</label><input type="password" name="api_secret" autocomplete="off" placeholder="{{ 'เว้นว่าง = คงค่าเดิม' if sms.ready else '' }}">
+    <label style="margin-top:10px">ชื่อผู้ส่ง (ภาษาอังกฤษ ไม่เกิน 11 ตัว ต้องลงทะเบียนแล้ว)</label><input type="text" name="sender" value="{{ sms.sender }}" maxlength="11">
+    <label style="margin-top:10px">เพดานต่อวัน</label><input type="number" name="daily" min="0" max="500" value="{{ sms.daily }}" style="max-width:120px">
+    <div style="margin-top:14px"><button type="submit">บันทึก</button></div>
+  </form>
+  {% if sms.ready %}<form method="post" action="/admin/settings/sms/test" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <input type="text" name="phone" placeholder="เบอร์มือถือของคุณ" style="max-width:200px"><button type="submit" class="btn ghost sm">ทดสอบส่ง</button></form>{% endif %}
+{% endcall %}
+</section>
+
+<section class="ui-panel" id="tab-find" role="tabpanel" aria-labelledby="tb-find">
+{% call ui.fold("prospect", "หาลูกค้าอัตโนมัติ (Prospecting)", "ค้นธุรกิจ ตรวจเว็บฟรี ร่างข้อความ ติดตามผล และดูแลหลังการขาย", "เปิด" if prospect.enabled else "ปิด", prospect.enabled, True) %}
+  <p class="muted" style="margin:0 0 12px">
+    ทุกเช้า 06:30 ระบบค้นธุรกิจตามกลุ่มเป้าหมายด้านล่าง (หมุนกลุ่ม × จังหวัดไปเรื่อย ๆ ผ่าน {% if prospect.maps %}Google Maps แล้วเติมด้วย {% endif %}{{ prospect.backend }}) กรองโซเชียล/พอร์ทัล/ไดเรกทอรี/ราชการออก
+    → ตรวจเว็บฟรี → หาอีเมลธุรกิจที่เปิดเผยบนเว็บ → CEO ร่างข้อความทักให้คุณอนุมัติในสรุปเช้า 08:00 · รายที่ไม่พบอีเมลจะรออยู่ที่หน้าลูกค้าเป้าหมายให้เติมช่องทางเอง
+  </p>
+  <form method="post" action="/admin/settings/prospect">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="enabled" value="1" {% if prospect.enabled %}checked{% endif %}> เปิดให้หาลูกค้าเองทุกเช้า</label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:6px"><input type="checkbox" name="maps" value="1" {% if prospect.maps %}checked{% endif %} {% if not prospect.maps_available %}disabled{% endif %}> หาจาก Google Maps ก่อน (ผ่าน Serper · 1 เครดิตต่อคำค้น) <span class="muted" style="font-size:12px">— ได้เบอร์โทร คะแนน และจำนวนรีวิวติดมาด้วย เรียงธุรกิจรีวิวเยอะก่อน ข้ามรายที่รีวิวน้อยกว่า {{ prospect.maps_min_reviews }} · รายที่ไม่มีอีเมลแต่มีเบอร์จะขึ้นรายการโทร{% if not prospect.maps_available %} · ต้องใส่คีย์ Serper ก่อน{% endif %}</span></label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px"><input type="checkbox" name="followup_on" value="1" {% if followup_on %}checked{% endif %}> SDR ติดตามผลลีดที่ทักแล้วเงียบ (วันที่ 3 · 7 · 14 · 10:00 ทุกวัน · หยุดเมื่อตอบ/ขอไม่รับ)</label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px"><input type="checkbox" name="cs_on" value="1" {% if cs_on %}checked{% endif %}> ดูแลลูกค้าหลังการขาย (แผน 30 วัน · เช็กติดตั้งวันที่ 3 · งานชิ้นแรกวันที่ 7 · รายงานวันที่ 25 · 10:30 ทุกวัน)</label>
+    <div style="margin-top:14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px">
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" name="pool_on" value="1" {% if pool.saved_on %}checked{% endif %} {% if not pool.agents_on %}disabled{% endif %}> ส่งลีดเข้ากองให้ตัวแทนขายกดรับ</label>
+      <div class="muted" style="font-size:12px;line-height:1.7;margin:4px 0 0 24px">ลีดที่หาได้จะเข้ากองตามกลุ่มธุรกิจที่ตัวแทนถนัด · <b>ระบบจะไม่ส่งอีเมล/SMS ทักลีดเหล่านี้เอง</b> ตัวแทนทักเอง (AI ช่วยร่าง)
+        · รับแล้วต้องบันทึกว่าติดต่อภายใน {{ pool.days }} วัน ไม่งั้นคืนกอง{% if pool.on %} · ตอนนี้มีลีดรอในกอง {{ pool.waiting }} ราย{% endif %}{% if not pool.agents_on %} · ต้องเปิดระบบตัวแทนขายก่อน{% endif %}</div>
+      <label style="margin:10px 0 0 24px;display:flex;gap:8px;align-items:center;font-weight:400">ตัวแทนรับได้วันละ <input type="number" name="pool_daily" min="1" max="30" value="{{ pool.daily }}" style="max-width:80px"> ราย/คน</label>
+    </div>
+    <label style="margin-top:12px">จำนวนเว็บใหม่ต่อวัน (1–30)</label>
+    <input type="number" name="daily" min="1" max="30" value="{{ prospect.daily }}" style="max-width:120px">
+    <label style="margin-top:12px">กลุ่มเป้าหมาย (บรรทัดละกลุ่ม — ระบบเติมชื่อจังหวัดให้เอง)</label>
+    <textarea name="segments" rows="6" style="width:100%;font-family:inherit;font-size:13px;padding:10px;border-radius:8px;border:1px solid var(--border)" placeholder="{{ prospect.default_text }}">{{ prospect.segments_text }}</textarea>
+    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
+  </form>
+  <form method="post" action="/admin/prospect/run" style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button type="submit" class="btn ghost sm">หาตอนนี้</button>
+    <input type="number" name="limit" min="1" max="30" value="5" style="max-width:90px"> <span class="muted" style="font-size:12px">เว็บ · ราวครึ่งนาทีต่อเว็บ</span>
+  </form>
+  {% if prospect.last %}<div class="muted" style="font-size:11.5px;margin-top:12px;line-height:1.7">รอบล่าสุด {{ (prospect.last.at or '')[:16].replace('T',' ') }}: {% if prospect.last.skipped %}{{ prospect.last.skipped }}{% else %}คำค้น {{ prospect.last.queries|join(' · ') }}<br>พบ {{ prospect.last.found }} เว็บ{% if prospect.last.maps %} (Google Maps {{ prospect.last.maps }}{% if prospect.last.maps_no_site %} · ไม่มีเว็บ {{ prospect.last.maps_no_site }}{% endif %}){% endif %} · เพิ่ม {{ prospect.last.added }} · ตรวจ {{ prospect.last.audited }} · มีอีเมล {{ prospect.last.with_email }}{% if prospect.last.with_phone %} · มีเบอร์ {{ prospect.last.with_phone }}{% endif %} · เสนอทัก {{ prospect.last.proposed }}{% if prospect.last.errors %} · ล้ม {{ prospect.last.errors }}{% endif %}{% if prospect.last.leads %}<br>{{ prospect.last.leads|join(', ') }}{% endif %}{% endif %}</div>{% endif %}
+{% endcall %}
+</section>
+
+<section class="ui-panel" id="tab-ai" role="tabpanel" aria-labelledby="tb-ai">
+{% call ui.fold("ai-keys", "คีย์ AI ผู้ช่วย", "ใช้ถาม ChatGPT, Claude, Perplexity, Gemini ว่าเอ่ยถึงแบรนด์ไหม", (ai_n ~ " คีย์") if ai_n else "ยังไม่มีคีย์", ai_n > 0, False) %}
+  <p class="muted" style="margin:0 0 12px">
+    ใช้ถาม ChatGPT / Claude / Perplexity / Gemini ตรง ๆ ว่าแบรนด์ลูกค้าถูกเอ่ยถึงไหม (หน้า "มองเห็นบน AI" ของแต่ละแบรนด์)
+    ใส่เจ้าเดียวก่อนก็ได้ เจ้าที่ไม่มีคีย์จะถูกข้าม · <b>ทุกคำถามมีค่าใช้จ่าย</b> รอบเต็ม = จำนวนแบรนด์ × คำถาม × เจ้าที่เปิด
+  </p>
+  <form method="post" action="/admin/settings/ai">
+    {# OpenRouter = คีย์เดียวถึงทั้ง 4 เจ้า ใช้ตัวค้นของเจ้าของโมเดลจริง — ถ้ามีคีย์ตรงของเจ้าไหน ระบบใช้คีย์ตรงก่อน #}
+    <label>{{ openrouter.label }} API key — <b>คีย์เดียวใช้ได้ทั้ง 4 เจ้า</b> {% if or_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
+    <input type="password" name="{{ openrouter.db_key }}" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if or_set else 'วางคีย์จาก ' ~ openrouter.hint }}" autocomplete="off">
+    {% if or_mask %}<div class="keymask">ในระบบ: <code>{{ or_mask }}</code></div>{% endif %}
+    <div class="muted" style="font-size:11.5px;margin:4px 0 14px">ราคา token เท่าซื้อตรง (+5.5% ตอนเติมเครดิต) · ค้นเว็บด้วยตัวค้นของ OpenAI/Anthropic/Google/Perplexity เอง · เจ้าที่ใส่คีย์ตรงไว้ด้านล่างจะใช้คีย์ตรงก่อน</div>
+    {% for e, spec in ai_engines.items() %}
+    <label{% if not loop.first %} style="margin-top:12px"{% endif %}>{{ spec.label }} API key {% if ai_set[e] %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
+    <input type="password" name="{{ spec.db_key }}" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if ai_set[e] else 'วางคีย์จาก ' ~ spec.hint }}" autocomplete="off">
+    {% if ai_mask[e] %}<div class="keymask">ในระบบ: <code>{{ ai_mask[e] }}</code></div>{% endif %}
+    {% endfor %}
+    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
+  </form>
+  {% call ui.more("วิธีตั้งค่าและรายละเอียด") %}<div class="muted st-how">
+    ทางที่ง่ายสุดคือ <b>OpenRouter คีย์เดียว</b> แล้วค่อยเลือกเปิดเจ้าไหนทีหลัง · ถ้าจะซื้อตรง แนะนำเริ่มที่ <b>Gemini</b> (grounding ฟรี 1,500 ครั้ง/วัน) หรือ <b>Perplexity</b> (ค้นเว็บในตัว ถูก) · บันทึกแล้วไปที่แบรนด์ → "มองเห็นบน AI" → ถามแบรนด์เดียวก่อนเพื่อยืนยันว่าผลออกมาสมเหตุสมผล ก่อนปล่อยให้รันรายสัปดาห์
+  </div>{% endcall %}
+{% endcall %}
+
+{% call ui.fold("models", "โมเดลต่องาน", "เลือกว่าแต่ละงานเขียนใช้โมเดลไหน", (llm_tasks|length) ~ " งาน", False, False) %}
+  <p class="muted" style="margin:0 0 12px">
+    งานเขียนทุกอย่างใช้โมเดลในเครื่องผ่าน proxy (<code>{{ llm_status.questions.local_model }}</code>) ·
+    เฉพาะ <b>คิดคำถามเป้าหมาย</b> (ปุ่ม "สร้างคำถาม" และการเติมคำถามอัตโนมัติเมื่อปิดครบทุกข้อ) สลับไปใช้ Gemini ได้
+    ด้วยคีย์ Gemini ตัวเดียวกับการ์ดผู้ช่วย AI — คำถามเจาะจงและเหมือนคนจริงกว่า เร็วกว่าเท่าตัว ค่าใช้จ่ายราว 0.07 บาท/รอบ ·
+    Gemini ตอบไม่ได้จะถอยมาใช้โมเดลในเครื่องเอง และบอกไว้ตรงนี้
+  </p>
+  {% for t, label in llm_tasks.items() %}{% set st = llm_status[t] %}
+  <form method="post" action="/admin/settings/llm" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <input type="hidden" name="task" value="{{ t }}">
+    <label style="margin:0">{{ label }}</label>
+    <select name="model" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:14px">
+      {% for v, name in llm_choices %}<option value="{{ v }}" {% if st.choice == v %}selected{% endif %}>{{ name }}{% if v == 'gemini' and st.gemini_model %} · {{ st.gemini_model }}{% endif %}</option>{% endfor %}
+    </select>
+    <button type="submit">บันทึก</button>
+    {% if st.choice == 'gemini' and not st.gemini_ready %}<span class="pill no">ยังไม่มีคีย์ Gemini — ใส่ที่การ์ดผู้ช่วย AI ก่อน ตอนนี้ยังใช้โมเดลในเครื่อง</span>
+    {% elif st.choice == 'gemini' %}<span class="pill ok">ใช้ Gemini อยู่</span>{% endif %}
+    {% if st.fallback %}<span class="muted" style="font-size:12px">ครั้งล่าสุด Gemini ใช้ไม่ได้ ({{ st.fallback }}) จึงใช้โมเดลในเครื่องแทน</span>{% endif %}
+  </form>
+  {% endfor %}
+{% endcall %}
+
+{% call ui.fold("search", "แหล่งค้นหา (Share of Voice)", "ดูว่าแบรนด์โผล่ในผลค้นไหม", active_backend, active_backend != 'ddgs', False) %}
   <p class="muted" style="font-size:12.5px;line-height:1.6;margin:0 0 14px">
     SoV วัดจากผลค้นเว็บว่าแบรนด์โผล่ไหม · <b>ddgs (ฟรี)</b> ผลไม่เสถียร →
     ใช้ <b>Serper (ผล Google จริง)</b> หรือ <b>Brave</b> จะแม่นกว่ามาก
@@ -65,62 +289,15 @@
 
     <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
   </form>
-  <div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.7">
+  {% call ui.more("วิธีตั้งค่าและรายละเอียด") %}<div class="muted st-how">
     <b>วิธีเอา Serper key (ผล Google):</b><br>
     1. สมัครที่ <code>serper.dev</code> (ล็อกอิน Google ได้เลย) — ฟรี 2,500 ครั้ง<br>
     2. ไปหน้า <b>API Key</b> → คัดลอกคีย์<br>
     3. เลือก "Serper" ด้านบน → วางคีย์ → บันทึก · เสร็จแล้วรันมอนิเตอร์ SoV จะใช้ผล Google จริง
-  </div>
-</div>
+  </div>{% endcall %}
+{% endcall %}
 
-<div class="card">
-  <h2>คีย์ AI ผู้ช่วย — วัดการมองเห็นจริง</h2>
-  <p class="muted" style="margin:0 0 12px">
-    ใช้ถาม ChatGPT / Claude / Perplexity / Gemini ตรง ๆ ว่าแบรนด์ลูกค้าถูกเอ่ยถึงไหม (หน้า "มองเห็นบน AI" ของแต่ละแบรนด์)
-    ใส่เจ้าเดียวก่อนก็ได้ เจ้าที่ไม่มีคีย์จะถูกข้าม · <b>ทุกคำถามมีค่าใช้จ่าย</b> รอบเต็ม = จำนวนแบรนด์ × คำถาม × เจ้าที่เปิด
-  </p>
-  <form method="post" action="/admin/settings/ai">
-    {# OpenRouter = คีย์เดียวถึงทั้ง 4 เจ้า ใช้ตัวค้นของเจ้าของโมเดลจริง — ถ้ามีคีย์ตรงของเจ้าไหน ระบบใช้คีย์ตรงก่อน #}
-    <label>{{ openrouter.label }} API key — <b>คีย์เดียวใช้ได้ทั้ง 4 เจ้า</b> {% if or_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
-    <input type="password" name="{{ openrouter.db_key }}" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if or_set else 'วางคีย์จาก ' ~ openrouter.hint }}" autocomplete="off">
-    {% if or_mask %}<div class="keymask">ในระบบ: <code>{{ or_mask }}</code></div>{% endif %}
-    <div class="muted" style="font-size:11.5px;margin:4px 0 14px">ราคา token เท่าซื้อตรง (+5.5% ตอนเติมเครดิต) · ค้นเว็บด้วยตัวค้นของ OpenAI/Anthropic/Google/Perplexity เอง · เจ้าที่ใส่คีย์ตรงไว้ด้านล่างจะใช้คีย์ตรงก่อน</div>
-    {% for e, spec in ai_engines.items() %}
-    <label{% if not loop.first %} style="margin-top:12px"{% endif %}>{{ spec.label }} API key {% if ai_set[e] %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
-    <input type="password" name="{{ spec.db_key }}" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if ai_set[e] else 'วางคีย์จาก ' ~ spec.hint }}" autocomplete="off">
-    {% if ai_mask[e] %}<div class="keymask">ในระบบ: <code>{{ ai_mask[e] }}</code></div>{% endif %}
-    {% endfor %}
-    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
-  </form>
-  <div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.7">
-    ทางที่ง่ายสุดคือ <b>OpenRouter คีย์เดียว</b> แล้วค่อยเลือกเปิดเจ้าไหนทีหลัง · ถ้าจะซื้อตรง แนะนำเริ่มที่ <b>Gemini</b> (grounding ฟรี 1,500 ครั้ง/วัน) หรือ <b>Perplexity</b> (ค้นเว็บในตัว ถูก) · บันทึกแล้วไปที่แบรนด์ → "มองเห็นบน AI" → ถามแบรนด์เดียวก่อนเพื่อยืนยันว่าผลออกมาสมเหตุสมผล ก่อนปล่อยให้รันรายสัปดาห์
-  </div>
-</div>
-<div class="card">
-  <h2>โมเดลต่องาน — ตัวคิดคำถาม</h2>
-  <p class="muted" style="margin:0 0 12px">
-    งานเขียนทุกอย่างใช้โมเดลในเครื่องผ่าน proxy (<code>{{ llm_status.questions.local_model }}</code>) ·
-    เฉพาะ <b>คิดคำถามเป้าหมาย</b> (ปุ่ม "สร้างคำถาม" และการเติมคำถามอัตโนมัติเมื่อปิดครบทุกข้อ) สลับไปใช้ Gemini ได้
-    ด้วยคีย์ Gemini ตัวเดียวกับการ์ดผู้ช่วย AI — คำถามเจาะจงและเหมือนคนจริงกว่า เร็วกว่าเท่าตัว ค่าใช้จ่ายราว 0.07 บาท/รอบ ·
-    Gemini ตอบไม่ได้จะถอยมาใช้โมเดลในเครื่องเอง และบอกไว้ตรงนี้
-  </p>
-  {% for t, label in llm_tasks.items() %}{% set st = llm_status[t] %}
-  <form method="post" action="/admin/settings/llm" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <input type="hidden" name="task" value="{{ t }}">
-    <label style="margin:0">{{ label }}</label>
-    <select name="model" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:14px">
-      {% for v, name in llm_choices %}<option value="{{ v }}" {% if st.choice == v %}selected{% endif %}>{{ name }}{% if v == 'gemini' and st.gemini_model %} · {{ st.gemini_model }}{% endif %}</option>{% endfor %}
-    </select>
-    <button type="submit">บันทึก</button>
-    {% if st.choice == 'gemini' and not st.gemini_ready %}<span class="pill no">ยังไม่มีคีย์ Gemini — ใส่ที่การ์ดผู้ช่วย AI ก่อน ตอนนี้ยังใช้โมเดลในเครื่อง</span>
-    {% elif st.choice == 'gemini' %}<span class="pill ok">ใช้ Gemini อยู่</span>{% endif %}
-    {% if st.fallback %}<span class="muted" style="font-size:12px">ครั้งล่าสุด Gemini ใช้ไม่ได้ ({{ st.fallback }}) จึงใช้โมเดลในเครื่องแทน</span>{% endif %}
-  </form>
-  {% endfor %}
-</div>
-
-<div class="card">
-  <h2>Google Search Console — index จริง · ส่ง sitemap · คลิก</h2>
+{% call ui.fold("gsc", "Google Search Console", "หน้าอยู่ใน index จริงไหม ส่ง sitemap และดึงจำนวนคลิก", "ตั้งแล้ว" if gsc_info else "ยังไม่ตั้ง", gsc_info, False) %}
   <p class="muted" style="margin:0 0 12px">
     ใช้บัญชีบริการ (service account) ของ Google Cloud หนึ่งบัญชี แล้วให้ลูกค้าเพิ่มอีเมลของมันเป็นผู้ใช้ใน Search Console ของแต่ละเว็บ — ไม่ต้องขอรหัสผ่านใคร
     ระบบจะส่ง geo-sitemap.xml ให้เอง ตรวจว่าหน้าคอนเทนต์อยู่ใน index จริงไหม และดึงคลิก 28 วัน (ไม่มีค่าใช้จ่าย)
@@ -140,16 +317,16 @@
       style="width:100%;box-sizing:border-box;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:inherit"></textarea>
     <div style="margin-top:12px"><button type="submit">บันทึกและทดสอบ</button></div>
   </form>
-  <div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.7">
+  {% call ui.more("วิธีตั้งค่าและรายละเอียด") %}<div class="muted st-how">
     <b>ทำครั้งเดียว:</b><br>
     1. <code>console.cloud.google.com</code> → สร้างโปรเจกต์ → APIs &amp; Services → Library → เปิดใช้ <b>Google Search Console API</b><br>
     2. IAM &amp; Admin → Service Accounts → Create → เสร็จแล้วแท็บ <b>Keys</b> → Add key → JSON → วางเนื้อหาไฟล์ที่นี่ แล้วกด "บันทึกและทดสอบ"<br>
     3. ในแต่ละ Search Console ของลูกค้า: การตั้งค่า → ผู้ใช้และสิทธิ์ → เพิ่มอีเมลบัญชีบริการ สิทธิ์ <b>Full</b> (Restricted ส่ง sitemap ไม่ได้) → ไปที่แบรนด์ → "Search Console" → ซิงค์<br>
     ไฟล์ JSON มี private key — ระบบเก็บแบบเข้ารหัสและไม่แสดงซ้ำ ถ้าคีย์หลุดให้ลบคีย์นั้นใน Google Cloud แล้วสร้างใหม่มาวางแทน
-  </div>
-</div>
-<div class="card">
-  <h2>Google AI Overview / AI Mode (SerpApi) · ความเร็วเว็บ (PageSpeed)</h2>
+  </div>{% endcall %}
+{% endcall %}
+
+{% call ui.fold("serp", "Google AI Overview และความเร็วเว็บ", "SerpApi และ PageSpeed", "ตั้งแล้ว" if serpapi_set else "ยังไม่ตั้ง", serpapi_set, False) %}
   <p class="muted" style="margin:0 0 12px">
     AI Overview (กล่องสรุปเหนือผลค้น) และ AI Mode ของ Google ไม่มี API ตรงและ Serper ไม่ให้ — ใช้ <b>SerpApi</b> คีย์เดียวได้ทั้งสองอย่าง
     (1 search ต่อคำถามต่อแบบ รอบละ ~2 × จำนวนคำถาม × แบรนด์) · PageSpeed Insights เรียกได้โดยไม่มีคีย์ ใส่คีย์เมื่อโควตาไม่พอ
@@ -163,127 +340,12 @@
     {% if psi_mask %}<div class="keymask">ในระบบ: <code>{{ psi_mask }}</code></div>{% endif %}
     <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
   </form>
-  <div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.7">
+  {% call ui.more("วิธีตั้งค่าและรายละเอียด") %}<div class="muted st-how">
     SerpApi: สมัครที่ <code>serpapi.com</code> → Your Account → API Key · แผนฟรี 100 search/เดือน (พอทดลอง 1 แบรนด์ 6 คำถาม × 2 แบบ ≈ 12/รอบ) · บันทึกแล้วไปที่แบรนด์ → "Google AI Overview / AI Mode" → เช็คแบรนด์เดียวก่อน
-  </div>
-</div>
-<div class="card" style="margin-bottom:14px">
-  <h2 style="margin-top:0;font-size:16px">SMS (ThaiBulkSMS)</h2>
-  <p class="muted" style="font-size:12.5px;margin-top:0">ช่องทางสุดท้ายถึงลีดที่มีแต่เบอร์มือถือ (ไม่มีอีเมล/LINE) · ส่งเฉพาะ 08:00–20:00 นอกเวลาค้างไว้ส่งรอบถัดไป · ทุกข้อความมีลิงก์ไม่รับ · สมัครและสร้าง API key ที่ thaibulksms.com → Developer (ชื่อผู้ส่งต้องลงทะเบียนในบัญชีก่อน)</p>
-  {% if sms_test %}<div class="ok-banner" style="margin-bottom:10px;{{ '' if sms_test.startswith('✓') else 'background:var(--danger-subtle);color:var(--danger-text)' }}">{{ sms_test }}</div>{% endif %}
-  <div class="muted" style="font-size:12.5px;margin-bottom:8px">สถานะ: {{ 'ตั้งค่าแล้ว ' ~ sms.key_preview if sms.ready else 'ยังไม่ได้ตั้งค่า' }}{% if sms_balance %} · {{ sms_balance }}{% endif %} · วันนี้ส่งแล้ว {{ sms.today }}/{{ sms.daily }}</div>
-  <form method="post" action="/admin/settings/sms">
-    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="on" value="1" {% if sms.on %}checked{% endif %}> เปิดใช้ SMS เป็นช่องทางทักลีด (คนที่ให้เบอร์ไว้เองผ่านหน้าตรวจฟรี/LINE)</label>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:6px"><input type="checkbox" name="prospects" value="1" {% if sms.prospects %}checked{% endif %}> ส่งถึงลีดที่ระบบหาเองด้วย (เบอร์มือถือจากเว็บของเขา) <span class="muted" style="font-size:12px">— SMS โฆษณาถึงเบอร์ที่ไม่ได้ให้ความยินยอมเสี่ยงผิดประกาศ กสทช. และ PDPA เปิดเมื่อคุณยอมรับความเสี่ยงนี้แล้ว</span></label>
-    <label style="margin-top:10px">API Key</label><input type="password" name="api_key" autocomplete="off" placeholder="{{ 'เว้นว่าง = คงค่าเดิม' if sms.ready else '' }}">
-    <label style="margin-top:10px">API Secret</label><input type="password" name="api_secret" autocomplete="off" placeholder="{{ 'เว้นว่าง = คงค่าเดิม' if sms.ready else '' }}">
-    <label style="margin-top:10px">ชื่อผู้ส่ง (ภาษาอังกฤษ ไม่เกิน 11 ตัว ต้องลงทะเบียนแล้ว)</label><input type="text" name="sender" value="{{ sms.sender }}" maxlength="11">
-    <label style="margin-top:10px">เพดานต่อวัน</label><input type="number" name="daily" min="0" max="500" value="{{ sms.daily }}" style="max-width:120px">
-    <div style="margin-top:14px"><button type="submit">บันทึก</button></div>
-  </form>
-  {% if sms.ready %}<form method="post" action="/admin/settings/sms/test" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <input type="text" name="phone" placeholder="เบอร์มือถือของคุณ" style="max-width:200px"><button type="submit" class="btn ghost sm">ทดสอบส่ง</button></form>{% endif %}
-</div>
+  </div>{% endcall %}
+{% endcall %}
+</section>
 
-<div class="card">
-  <h2>LINE Official Account — ลูกค้าทักมาตรวจเว็บเอง · แจ้งเตือนเจ้าของ <span class="pill {{ 'ok' if line.ready else '' }}" style="font-size:10px">{{ line.status }}</span></h2>
-  <p class="muted" style="margin:0 0 12px">
-    ลูกค้าพิมพ์ที่อยู่เว็บใน OA → ระบบตรวจฟรีแล้วส่งผลกลับในแชต (เป็นลูกค้าเป้าหมายแหล่ง "LINE OA") · พิมพ์ "สนใจ" → แจ้งคุณให้โทรนัดคุย 30 นาที (ไม่ส่งใบเสนอราคาเอง) ·
-    เจ้าของผูกบัญชีแล้วรับสรุปเช้า lead ใหม่ และข้อเสนอรออนุมัติทาง LINE
-  </p>
-  <form method="post" action="/admin/settings/line">
-    <label>Channel access token (long-lived) {% if line.token_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
-    <input type="password" name="token" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if line.token_set else 'วางจาก LINE Developers → Messaging API → Channel access token' }}" autocomplete="off">
-    <label style="margin-top:12px">Channel secret {% if line.secret_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
-    <input type="password" name="secret" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if line.secret_set else 'วางจาก Basic settings → Channel secret' }}" autocomplete="off">
-    <label style="margin-top:12px">ชื่อที่บอทใช้แนะนำตัวในแชท</label>
-    <input type="text" name="bot_name" value="{{ line.bot_name }}" placeholder="ตามชื่อ OA (ว่าง = เจอ.AI)" maxlength="60">
-    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
-  </form>
-  <div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.8">
-    1. LINE Developers → สร้าง Messaging API channel (หรือใช้ OA เดิม) → เปิด <b>Use webhook</b> และตั้ง Webhook URL เป็น <code>{{ public_base }}{{ line.webhook_path }}</code> · ปิด Auto-reply ของ OA Manager<br>
-    2. วาง token และ secret ด้านบน แล้วกด Verify ใน LINE Developers (ต้องตอบ 200)<br>
-    3. ผูกเจ้าของ: เพิ่ม OA เป็นเพื่อนแล้วพิมพ์รหัส <code style="font-size:13px">{{ line.link_code }}</code> ในแชต — {% if line.owner_set %}ผูกแล้ว (<code>{{ line.owner_mask }}</code>){% else %}ยังไม่ผูก{% endif %}
-    {% if line.owner_set %}<form method="post" action="/admin/settings/line" style="display:inline;margin-left:6px"><input type="hidden" name="unlink" value="1"><button type="submit" class="btn ghost sm" style="font-size:11px">ยกเลิกการผูก</button></form>{% endif %}<br>
-    แผนฟรีของ LINE ส่ง push ได้ 200 ข้อความ/เดือน (reply ไม่นับ) — ผลตรวจที่ตอบในแชตใช้ reply ส่วนผลที่ตรวจเสร็จทีหลังและแจ้งเตือนเจ้าของใช้ push
-  </div>
-</div>
-
-<div class="card">
-  <h2>หาลูกค้าอัตโนมัติ (Prospecting) <span class="pill {{ 'ok' if prospect.enabled else '' }}" style="font-size:10px">{{ 'เปิด' if prospect.enabled else 'ปิด' }}</span></h2>
-  <p class="muted" style="margin:0 0 12px">
-    ทุกเช้า 06:30 ระบบค้นธุรกิจตามกลุ่มเป้าหมายด้านล่าง (หมุนกลุ่ม × จังหวัดไปเรื่อย ๆ ผ่าน {% if prospect.maps %}Google Maps แล้วเติมด้วย {% endif %}{{ prospect.backend }}) กรองโซเชียล/พอร์ทัล/ไดเรกทอรี/ราชการออก
-    → ตรวจเว็บฟรี → หาอีเมลธุรกิจที่เปิดเผยบนเว็บ → CEO ร่างข้อความทักให้คุณอนุมัติในสรุปเช้า 08:00 · รายที่ไม่พบอีเมลจะรออยู่ที่หน้าลูกค้าเป้าหมายให้เติมช่องทางเอง
-  </p>
-  <form method="post" action="/admin/settings/prospect">
-    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="enabled" value="1" {% if prospect.enabled %}checked{% endif %}> เปิดให้หาลูกค้าเองทุกเช้า</label>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:6px"><input type="checkbox" name="maps" value="1" {% if prospect.maps %}checked{% endif %} {% if not prospect.maps_available %}disabled{% endif %}> หาจาก Google Maps ก่อน (ผ่าน Serper · 1 เครดิตต่อคำค้น) <span class="muted" style="font-size:12px">— ได้เบอร์โทร คะแนน และจำนวนรีวิวติดมาด้วย เรียงธุรกิจรีวิวเยอะก่อน ข้ามรายที่รีวิวน้อยกว่า {{ prospect.maps_min_reviews }} · รายที่ไม่มีอีเมลแต่มีเบอร์จะขึ้นรายการโทร{% if not prospect.maps_available %} · ต้องใส่คีย์ Serper ก่อน{% endif %}</span></label>
-    <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px"><input type="checkbox" name="followup_on" value="1" {% if followup_on %}checked{% endif %}> SDR ติดตามผลลีดที่ทักแล้วเงียบ (วันที่ 3 · 7 · 14 · 10:00 ทุกวัน · หยุดเมื่อตอบ/ขอไม่รับ)</label>
-    <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px"><input type="checkbox" name="cs_on" value="1" {% if cs_on %}checked{% endif %}> ดูแลลูกค้าหลังการขาย (แผน 30 วัน · เช็กติดตั้งวันที่ 3 · งานชิ้นแรกวันที่ 7 · รายงานวันที่ 25 · 10:30 ทุกวัน)</label>
-    <label style="margin-top:12px">จำนวนเว็บใหม่ต่อวัน (1–30)</label>
-    <input type="number" name="daily" min="1" max="30" value="{{ prospect.daily }}" style="max-width:120px">
-    <label style="margin-top:12px">กลุ่มเป้าหมาย (บรรทัดละกลุ่ม — ระบบเติมชื่อจังหวัดให้เอง)</label>
-    <textarea name="segments" rows="6" style="width:100%;font-family:inherit;font-size:13px;padding:10px;border-radius:8px;border:1px solid var(--border)" placeholder="{{ prospect.default_text }}">{{ prospect.segments_text }}</textarea>
-    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
-  </form>
-  <form method="post" action="/admin/prospect/run" style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <button type="submit" class="btn ghost sm">หาตอนนี้</button>
-    <input type="number" name="limit" min="1" max="30" value="5" style="max-width:90px"> <span class="muted" style="font-size:12px">เว็บ · ราวครึ่งนาทีต่อเว็บ</span>
-  </form>
-  {% if prospect.last %}<div class="muted" style="font-size:11.5px;margin-top:12px;line-height:1.7">รอบล่าสุด {{ (prospect.last.at or '')[:16].replace('T',' ') }}: {% if prospect.last.skipped %}{{ prospect.last.skipped }}{% else %}คำค้น {{ prospect.last.queries|join(' · ') }}<br>พบ {{ prospect.last.found }} เว็บ{% if prospect.last.maps %} (Google Maps {{ prospect.last.maps }}{% if prospect.last.maps_no_site %} · ไม่มีเว็บ {{ prospect.last.maps_no_site }}{% endif %}){% endif %} · เพิ่ม {{ prospect.last.added }} · ตรวจ {{ prospect.last.audited }} · มีอีเมล {{ prospect.last.with_email }}{% if prospect.last.with_phone %} · มีเบอร์ {{ prospect.last.with_phone }}{% endif %} · เสนอทัก {{ prospect.last.proposed }}{% if prospect.last.errors %} · ล้ม {{ prospect.last.errors }}{% endif %}{% if prospect.last.leads %}<br>{{ prospect.last.leads|join(', ') }}{% endif %}{% endif %}</div>{% endif %}
-</div>
-
-<div class="card">
-  <h2>Stripe — รับบัตร ต่ออายุอัตโนมัติ ยืนยันยอดเอง <span class="pill {{ 'ok' if stripe.ready else '' }}" style="font-size:10px">{{ stripe.status }}</span></h2>
-  <p class="muted" style="margin:0 0 12px">
-    ลูกค้าที่ยืนยันใบเสนอราคาจะได้ปุ่ม "ชำระผ่าน Stripe" (Checkout แบบรายเดือน + GEO Setup ในบิลแรก) จ่ายสำเร็จแล้ว Stripe แจ้งกลับทาง webhook →
-    ระบบเปิดบัญชี+แบรนด์และส่งอีเมลต้อนรับเองทันที ไม่ต้องรอคนเช็กบัญชี · ต่ออายุ/เก็บเงินไม่สำเร็จ/ยกเลิก มาทาง webhook เช่นกัน (ยกเลิก = ลดแผนเป็น free)
-  </p>
-  <form method="post" action="/admin/settings/stripe">
-    <label>Secret key (sk_live_… หรือ sk_test_…) {% if stripe.secret_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว ({{ stripe.mode }})</span>{% endif %}</label>
-    <input type="password" name="secret" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if stripe.secret_set else 'Stripe Dashboard → Developers → API keys → Secret key' }}" autocomplete="off">
-    {% if stripe.key_mask %}<div class="keymask">ในระบบ: <code>{{ stripe.key_mask }}</code></div>{% endif %}
-    <label style="margin-top:12px">Webhook signing secret (whsec_…) {% if stripe.whsec_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
-    <input type="password" name="whsec" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if stripe.whsec_set else 'Developers → Webhooks → Add endpoint → Signing secret' }}" autocomplete="off">
-    {% if stripe.whsec_mask %}<div class="keymask">ในระบบ: <code>{{ stripe.whsec_mask }}</code></div>{% endif %}
-    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
-  </form>
-  <form method="post" action="/admin/settings/stripe/webhook" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <button type="submit" class="btn ghost sm" {% if not stripe.secret_set %}disabled title="ใส่ secret key ก่อน"{% endif %}>ตั้ง webhook ให้อัตโนมัติ</button>
-    <span class="muted" style="font-size:12px">ใช้ secret key สร้าง endpoint ใน Stripe และเก็บ signing secret ให้เอง (ทำให้ทันทีเมื่อบันทึก secret key ครั้งแรก)</span>
-    {% if stripe_note %}<span class="pill ok" style="font-size:10px">{{ stripe_note }}</span>{% endif %}
-  </form>
-  <div class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.8">
-    1. วาง secret key แล้วกดบันทึก ระบบจะสร้าง webhook endpoint <code>{{ public_base }}{{ stripe.webhook_path }}</code> พร้อม events <code>{{ stripe.events|join('</code> <code>')|safe }}</code> ให้เอง (บัญชีเดียวกับ hopai.online ได้ เป็น endpoint ที่สอง) · ถ้าอยากสร้างเองใน Dashboard ก็วาง Signing secret ในช่องด้านบนแทน<br>
-    2. ระบบสร้างสินค้า/ราคาในแคตตาล็อก Stripe ให้เองครั้งแรกที่มีคนจ่าย (Pro, Agency รายเดือน · GEO Setup ครั้งเดียว) ส่วนลดเป็นคูปองของ Stripe → ใบแจ้งหนี้โชว์ส่วนลดชัด · Checkout ขอเลขผู้เสียภาษีและที่อยู่ออกบิลให้ธุรกิจไทย<br>
-    3. ตั้งครั้งเดียวใน Dashboard (ไม่ต้องแก้โค้ด): Settings → <b>Billing → Revenue recovery</b> เปิด Smart Retries + อีเมลเตือนลูกค้า · <b>Customer portal</b> เปิดใช้ (ลูกค้าเปลี่ยนบัตร/ยกเลิกเองจากเมนู "อัปเกรดแผน") · <b>Branding</b> ใส่โลโก้ · <b>Emails</b> ส่งใบเสร็จอัตโนมัติ<br>
-    4. ชำระรายเดือนผ่าน Stripe รับเฉพาะบัตร — PromptPay ของ Stripe ใช้กับรายเดือนไม่ได้ ระบบจึงยังมีช่องทาง "โอน PromptPay + แนบสลิป" ไว้ให้ลูกค้าที่ไม่ใช้บัตร (คุณยืนยันยอดเองเหมือนเดิม)<br>
-    5. ถ้า webhook ยังไม่มาตอนลูกค้ากลับจากหน้าชำระ ระบบจะถาม Stripe ตรง ๆ และยืนยันให้เลย · Stripe Connect ไม่จำเป็นกับธุรกิจนี้ (ไม่ได้จ่ายเงินต่อให้บุคคลที่สาม)
-  </div>
-</div>
-
-<div class="card" id="company">
-  <h2>ข้อมูลบริษัท — ใบเสนอราคา สัญญา และเอกสารบัญชี</h2>
-  <p class="muted" style="margin:0 0 12px">แสดงบนใบเสนอราคา/สัญญาที่ส่งให้ลูกค้าเป้าหมาย · ว่าง = ใช้ชื่อ "เจอ.AI" อย่างเดียว · สัญญาเป็น "ร่างมาตรฐาน" จนกว่าจะติ๊กว่าทนายตรวจแล้ว</p>
-  <form method="post" action="/admin/settings/company">
-    <label>ชื่อผู้ให้บริการ (บริษัท/บุคคล)</label>
-    <input type="text" name="name" value="{{ company.name }}" placeholder="เช่น บริษัท กู๊ดนิวส์ จำกัด">
-    <label style="margin-top:12px">ที่อยู่</label>
-    <input type="text" name="address" value="{{ company.address }}" placeholder="ที่อยู่สำหรับออกเอกสาร">
-    <label style="margin-top:12px">เลขประจำตัวผู้เสียภาษี</label>
-    <input type="text" name="tax_id" value="{{ company.tax_id }}" placeholder="13 หลัก (ต้องมีถ้าเปิด VAT)">
-    <label style="margin-top:12px">สำนักงานใหญ่/สาขา (บนใบกำกับภาษี)</label>
-    <input type="text" name="branch" value="{{ company.branch }}" placeholder="สำนักงานใหญ่ หรือ สาขาที่ 00001">
-    <label style="margin-top:12px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="vat" value="1" {% if company.vat %}checked{% endif %}> จดทะเบียนภาษีมูลค่าเพิ่มแล้ว — ใบเสร็จเป็น "ใบเสร็จรับเงิน/ใบกำกับภาษี" แยก VAT 7% จากราคา (ราคาแพ็กเกจถือว่ารวม VAT แล้ว)</label>
-    <label style="margin-top:12px">เบอร์โทร (แสดงท้ายอีเมลถึงลูกค้า)</label>
-    <input type="text" name="phone" value="{{ company.phone }}" placeholder="เช่น 02-123-4567">
-    <label style="margin-top:12px">อีเมลติดต่อ (แสดงท้ายอีเมลถึงลูกค้า)</label>
-    <input type="text" name="email" value="{{ company.email }}" placeholder="เช่น hello@appreview.cloud">
-    <label style="margin-top:12px">ผู้ลงนามฝั่งผู้ให้บริการ</label>
-    <input type="text" name="signer" value="{{ company.signer }}" placeholder="ชื่อ-ตำแหน่ง">
-    <label style="margin-top:12px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="contract_reviewed" value="1" {% if company.contract_reviewed %}checked{% endif %}> ทนาย/ที่ปรึกษากฎหมายตรวจสัญญามาตรฐานแล้ว (เอาป้าย "ร่าง" ออก)</label>
-    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
-  </form>
 </div>
 
 <style>
@@ -292,8 +354,19 @@
   .eye { flex:0 0 auto; background:rgba(148,151,169,0.12); color:var(--ink); border:0; border-radius:10px;
          padding:0 11px; height:40px; font-size:16px; line-height:1; cursor:pointer; }
   .eye:hover { background:rgba(148,151,169,0.22); filter:none; }
-  .keymask { font-size:11.5px; color:var(--silver); margin:4px 0 0; }
+  .keymask { font-size:11.5px; color:var(--cool); margin:4px 0 0; }
   .keymask code { font-size:11.5px; letter-spacing:.5px; }
+  .ui-in > form { max-width:680px; }
+  .ui-in form > div > button[type=submit]:not(.sm) { min-width:120px; }
+  .st-how { font-size:13px; line-height:1.75; }
+  .st-pp { display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start; }
+  .st-pp > :first-child { flex:1 1 320px; max-width:520px; }
+  .st-qr { flex:0 0 auto; text-align:center; background:var(--canvas); border-radius:12px; padding:16px; }
+  #models form { display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto; gap:6px 12px !important; align-items:center; padding:9px 0; border-top:1px solid var(--border); max-width:none; }
+  #models form label { color:var(--ink); font-size:14px; }
+  #models form > .pill, #models form > .muted { grid-column:2 / -1; }
+  #models button { background:#fff; color:var(--ink); border-color:var(--border); padding:8px 16px; font-size:13px; }
+  @media (max-width:700px) { #models form { grid-template-columns:minmax(0,1fr) auto; } #models form label { grid-column:1 / -1; } .st-qr { width:100%; } }
 </style>
 <script>
 // ปุ่มตาเปิด/ปิดดูค่าในช่องคีย์ก่อนกดบันทึก — ช่อง password ซ่อนสิ่งที่วางลงไป

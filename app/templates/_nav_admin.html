@@ -1,0 +1,55 @@
+{# เมนูหลังบ้าน: หมวดพับได้ (<details>) · เซิร์ฟเวอร์เปิดหมวดของหน้าปัจจุบันให้ · ไม่มี JS ก็กดพับ/กางได้
+   โชว์เฉพาะหน้าที่ทีมงานคนนี้ดูได้ (app/staff.py) · หมวดที่ไม่มีหน้าให้ดูจะไม่ขึ้นหัวข้อ · เพิ่มหน้าใหม่ = เพิ่มบรรทัดใน _groups
+   รายการ: (ลิงก์, ชื่อ, มีสิทธิ์, พาธที่ถือว่าอยู่หน้านี้, ตัวเลขแจ้ง) #}
+{% set _p = request.url.path %}
+{% macro ico(d) %}<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ d }}"/></svg>{% endmacro %}
+{% macro on(paths, exact=False) %}{% for p in paths if (_p == p if exact else (_p == p or _p.startswith(p ~ '/'))) %}1{% endfor %}{% endmacro %}
+{% set _inb = can(request, 'sales.inbound') %}{% set _cls = can(request, 'sales.close') %}{% set _ag = can(request, 'agents') %}{% set _mk = can(request, 'marketing') %}{% set _fin = can(request, 'finance') %}
+{% set _groups = [
+  ('inbound', _("ลูกค้าเข้ามา"), 'M4 13l2.5-7h11L20 13v5H4zM4 13h5l1 2h4l1-2h5', [
+    ('/admin/contacts', _("ผู้ติดต่อ"), _inb, ['/admin/contacts'], 0),
+    ('/admin/salesbot', _("ตอบแชตขาย"), _inb, ['/admin/salesbot'], 0),
+    ('/admin/inbox', _("อีเมลตอบกลับ"), _inb, ['/admin/inbox'], 0)]),
+  ('close', _("ปิดการขาย"), 'M5 4h4l1.5 5L8 10.5a12 12 0 0 0 5.5 5.5L15 13.500l5 1.500v4c0 .6-.4 1-1 1A15 15 0 0 1 4 5c0-.6.4-1 1-1z', [
+    ('/admin/deals', _("ดีล"), _cls, ['/admin/deals'], new_contacts_count(request)),
+    ('/admin/calls', _("โทรปิดดีล"), _cls, ['/admin/calls'], 0),
+    ('/admin/appointments', _("นัดคุย"), _cls, ['/admin/appointments'], 0)]),
+  ('clients', _("ลูกค้าปัจจุบัน"), 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', [
+    ('/admin/customers', _("ลูกค้า"), can(request, 'customers.list'), ['/admin/customers'], 0),
+    ('/admin/results', _("ผลลัพธ์ลูกค้า"), can(request, 'customers.results'), ['/admin/results'], 0),
+    ('/admin/delivery', _("งานส่งมอบ"), delivery_on() and can(request, 'customers.delivery'), ['/admin/delivery'], 0)]),
+  ('agents', _("ตัวแทนและพันธมิตร"), 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.500 19c0-3 2.500-5 5.500-5s5.500 2 5.500 5M16 5.500a3 3 0 0 1 0 5.500M17.500 14.500c1.900.7 3 2.300 3 4.500', [
+    ('/admin/sales-agents', _("ตัวแทนขาย"), can(request, 'partners.program'), ['/admin/sales-agents'], 0),
+    ('/admin/partners', _("พันธมิตร"), can(request, 'partners.program'), ['/admin/partners'], 0),
+    ('/admin/academy', _("อคาเดมี่ตัวแทน"), _mk, ['/admin/academy'], 0)]),
+  ('marketing', _("การตลาดและอีเมล"), 'M4 10v4h3l8 4V6l-8 4zM18 9.500c1 .7 1.500 1.500 1.500 2.500s-.5 1.800-1.500 2.500', [
+    ('/admin/marketing', _("การตลาด"), _mk, ['/admin/marketing'], 0),
+    ('/admin/email', _("อีเมล", _ns="app"), _mk, ['/admin/email'], 0),
+    ('/admin/deliverability', _("การส่งอีเมล"), _mk, ['/admin/deliverability'], 0),
+    ('/admin/analytics', _("สถิติหน้าเว็บ"), _mk, ['/admin/analytics'], 0)]),
+  ('money', _("การเงิน"), 'M6 3.500h12v17l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', [
+    ('/admin/accounting', _("บัญชี"), _fin, ['/admin/accounting'], 0),
+    ('/admin/revenue', _("รายได้และต้นทุน"), _fin, ['/admin/revenue'], 0)]),
+  ('ai', _("เอเจนต์ AI"), 'M12 3.500l1.800 5.200L19 10.500l-5.200 1.800L12 17.500l-1.800-5.200L5 10.500l5.200-1.800zM18.500 16v4M16.500 18h4', [
+    ('/admin/decisions', _("การตัดสินใจ"), _ag, ['/admin/decisions'], 0),
+    ('/admin/ceo', _("สั่งงาน CEO"), _ag, ['/admin/ceo'], 0),
+    ('/admin/tasks', _("งานที่ CEO แจก"), _ag, ['/admin/tasks'], 0),
+    ('/admin/office', _("ออฟฟิศ"), _ag, ['/admin/office'], 0),
+    ('/admin/skills', _("ทักษะเอเจนต์"), _ag, ['/admin/skills'], 0),
+    ('/admin/jobs', _("คิวงานระบบ"), _ag, ['/admin/jobs'], 0)]),
+  ('system', _("ทีมและระบบ"), 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM9 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z', [
+    ('/admin/settings', _("ตั้งค่า"), can(request, 'settings'), ['/admin/settings'], 0),
+    ('/admin/staff', _("ทีมงานและสิทธิ์"), can(request, 'staff'), ['/admin/staff'], 0)]),
+] %}
+<div class="nav-pins">
+  {% if c360_on() %}<a href="/admin/today"{% if on(['/admin/today', '/admin/c360']) %} class="active" aria-current="page"{% endif %}>{{ ico('M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400') }}{{ _("วันนี้") }}</a>{% endif %}
+  <a href="/admin"{% if on(['/admin'], True) %} class="active" aria-current="page"{% endif %}>{{ ico('M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z') }}{{ _("ผู้ดูแลระบบ") }}</a>
+  {% if _inb %}<a href="/admin/leads"{% if on(['/admin/leads']) %} class="active" aria-current="page"{% endif %}>{{ ico('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01') }}{{ _("ลูกค้าเป้าหมาย") }}</a>{% endif %}{# เจ้าของสั่ง 18 ธ.ค.: ใช้ทุกวัน ให้อยู่บนสุด ไม่ซ่อนในหมวด #}
+  <a href="/app"{% if on(['/app'], True) %} class="active" aria-current="page"{% endif %}>{{ ico('M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z') }}{{ _("หน้าหลัก") }}</a>
+</div>
+{% for key, name, d, items in _groups %}{% set ns = namespace(show=[], here=False, n=0) %}
+{% for it in items if it[2] %}{% set ns.show = ns.show + [it] %}{% set ns.n = ns.n + it[4] %}{% if on(it[3]) %}{% set ns.here = True %}{% endif %}{% endfor %}
+{% if ns.show %}<details class="nav-g{{ ' here' if ns.here }}" data-g="{{ key }}"{{ ' open' if ns.here }}>
+  <summary>{{ ico(d) }}<span>{{ name }}</span>{% if ns.n %}<b class="menu-badge">{{ ns.n }}</b>{% endif %}</summary>
+  <div>{% for it in ns.show %}<a href="{{ it[0] }}"{% if on(it[3]) %} class="active" aria-current="page"{% endif %}>{{ it[1] }}{% if it[4] %}<b class="menu-badge">{{ it[4] }}</b>{% endif %}</a>{% endfor %}</div>
+</details>{% endif %}{% endfor %}

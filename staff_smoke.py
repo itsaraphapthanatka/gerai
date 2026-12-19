@@ -26,10 +26,12 @@ paths = sorted({r.path for r in M.app.routes if getattr(r, "path", "").startswit
 loose = [p for p in paths if S.area_for(p) == S.OWNER_ONLY and not p.startswith("/admin/staff")]
 assert not loose, f"route หลังบ้านที่ยังไม่มีหมวดใน staff.RULES: {loose}"
 assert S.area_for("/admin") is None and S.area_for("/app") == "" and S.area_for("/admin/something-new") == "staff"
-assert S.area_for("/admin/quotes/5/send") == "sales" and S.area_for("/admin/quotes/5/confirm") == "finance"
-assert S.area_for("/admin/inbox") == "sales" and S.area_for("/admin/inbox/settings") == "settings"
+assert S.area_for("/admin/quotes/5/send") == "sales.close" and S.area_for("/admin/quotes/5/confirm") == "finance"
+assert S.area_for("/admin/inbox") == "sales.inbound" and S.area_for("/admin/inbox/settings") == "settings"
 assert S.area_for("/admin/deliverability") == "marketing" and S.area_for("/admin/deliverability/add") == "settings"
-assert S.area_for("/admin/accounting.csv") == "finance" and S.area_for("/admin/customers.csv") == "customers"
+assert S.area_for("/admin/accounting.csv") == "finance" and S.area_for("/admin/customers.csv") == "customers.list"
+assert S.area_for("/admin/partners/paid") == "partners.payouts" and S.area_for("/admin/partners/invite") == "partners.program"
+assert S.area_for("/admin/delivery") == "customers.delivery" and S.area_for("/admin/results/run") == "customers.results"
 print(f"กฎ: route หลังบ้าน {len(paths)} เส้นเข้าหมวดครบ · ตัวที่ไม่มีกฎ = เจ้าของเท่านั้น OK")
 
 # ---- บทบาท/สิทธิ์ ----
@@ -40,6 +42,23 @@ assert r == "custom" and pj == '{"sales": "view"}'
 legacy = {"is_admin": 1, "disabled": 0, "staff_role": None}
 assert S.role_key(legacy) == "owner" and S.is_owner(legacy)                     # แอดมินเดิม = เจ้าของ
 assert not S.can({"is_admin": 0}, "sales") and not S.can({**legacy, "disabled": 1}, "sales")
+# ---- หมวดย่อย: ไม่กำหนด = ตามหมวดหลัก · กำหนดแล้วแยกกันจริง · หมวดหลัก = สูงสุดในหมวด ----
+sp = S.perms({"is_admin": 1, "staff_role": "sales"})
+assert sp["sales.inbound"] == sp["sales.close"] == "edit" and sp["customers.brands"] == "view" and sp["partners.payouts"] == "view"
+r, pj = S.normalize("custom", {**{a: v for a, v in S.ROLES["sales"][1].items()}, "sales.inbound": "edit", "sales.close": "edit",
+                               "customers.list": "view", "customers.results": "view", "customers.delivery": "view", "customers.brands": "view",
+                               "partners.program": "view", "partners.payouts": "view"})
+assert (r, pj) == ("sales", None)                                                # หมวดย่อยตรงบทบาท = เก็บเป็นบทบาทเดิม
+r, pj = S.normalize("custom", {"sales.inbound": "edit", "sales.close": "none", "customers.list": "view", "customers.results": "none",
+                               "customers.delivery": "none", "customers.brands": "none", "partners.program": "none", "partners.payouts": "none"})
+inb = {"is_admin": 1, "staff_role": r, "staff_perms": pj}
+assert r == "custom" and S.can(inb, "sales.inbound", "edit") and not S.can(inb, "sales.close") and S.can(inb, "sales", "edit")
+assert S.can(inb, "customers.list") and not S.can(inb, "customers.brands") and not S.can(inb, "partners")
+assert S.allowed(inb, "/admin/leads", "POST") and not S.allowed(inb, "/admin/deals", "GET") and not S.allowed(inb, "/admin/quotes/1/send", "POST")
+old = {"is_admin": 1, "staff_role": "custom", "staff_perms": '{"sales": "view"}'}                 # ข้อมูลเดิม (ก่อนมีหมวดย่อย) ทำงานเหมือนเดิม
+assert S.perms(old)["sales.close"] == "view" and not S.can(old, "sales.inbound", "edit")
+assert S.area_label("sales.close") == "ขายและดีล › ปิดการขาย"
+print("หมวดย่อย: ตามหมวดหลักถ้าไม่กำหนด · แยกรับลีด/ปิดดีลได้จริง · ข้อมูลเดิมไม่เปลี่ยน OK")
 print("บทบาท: แอดมินเดิม = เจ้าของ · ตรงชุดเก็บเป็นบทบาท · ค่าแปลกถูกทิ้ง · ปิดบัญชี = ไม่มีสิทธิ์ OK")
 
 owner_id = db.create_tenant("owner@x.test", pw("pass12345"), "Owner", is_admin=True)
@@ -103,6 +122,21 @@ assert S.role_key(sale) == "custom" and S.perms(sale)["finance"] == "edit" and S
 assert sc.get("/admin/accounting").status_code == 200 and sc.post("/admin/contacts/1/handled").status_code == 403
 assert sc.get(f"/brands/{brand}", follow_redirects=False).status_code == 303                      # ไม่มีหมวดลูกค้าแล้ว = เปิดแบรนด์ลูกค้าไม่ได้
 print("สิทธิ์ใหม่มีผลทันที: บัญชีเข้าได้ · ดีลดูอย่างเดียว · แบรนด์ลูกค้าเข้าไม่ได้ OK")
+# เซลส์รับลีดอย่างเดียว (ตั้งผ่านหน้าทีมงาน): ลีดแก้ได้ · ดีล/ใบเสนอราคาไม่เห็น · เมนูขึ้นเฉพาะที่ทำได้ · หน้าทีมงานแสดงหมวดย่อย
+r = own.post(f"/admin/staff/{sale['id']}/perms", data={"role": "custom", "lv_sales.inbound": "edit", "lv_sales.close": "none",
+                                                       "lv_customers.list": "view", "lv_customers.results": "none", "lv_customers.delivery": "none",
+                                                       "lv_customers.brands": "none", "lv_partners.program": "none", "lv_partners.payouts": "none"})
+assert "notice=" in str(r.url)
+sale = db.get_tenant(sale["id"])
+assert S.can(sale, "sales.inbound", "edit") and not S.can(sale, "sales.close")
+assert sc.get("/admin/leads").status_code == 200 and sc.get("/admin/deals").status_code == 403
+x = sc.get("/admin/leads").text
+assert 'href="/admin/contacts"' in x and 'href="/admin/deals"' not in x and 'href="/admin/calls"' not in x and 'href="/admin/partners"' not in x
+d = sc.get("/admin/deals").text
+assert "ขายและดีล › ปิดการขาย" in d                                                               # หน้าแจ้งไม่มีสิทธิ์บอกหมวดย่อย
+st = own.get("/admin/staff").text
+assert 'name="lv_sales.inbound"' in st and 'name="grp_sales"' in st and "รับลูกค้าใหม่" in st and 'name="lv_sales"' not in st
+print("หมวดย่อยผ่านหน้าทีมงาน: เซลส์รับลีดอย่างเดียว เข้าลีดได้ ดีล = 403 · เมนูซ่อนส่วนที่ทำไม่ได้ OK")
 
 # ---- กันล็อกเจ้าของคนสุดท้าย · ปิดตัวเองไม่ได้ ----
 r = own.post(f"/admin/staff/{owner_id}/perms", data={"role": "sales"})

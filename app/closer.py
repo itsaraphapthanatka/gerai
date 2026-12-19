@@ -209,13 +209,13 @@ def script(lead) -> dict:
     disc = execs.MANDATE["max_discount_pct"]
     yearly = bool(q) and Q.cycle_of(q) == "year"
     if q and Q.is_custom(q):                                     # ราคาที่คุณตั้งเองไว้แล้ว
-        price = (f"{Q.label_of(q)} {Q.CYCLES[Q.cycle_of(q)]} " + (f"{Q.period_total(q):,} บาท/ปี (เทียบ {q['net']:,} บาท/เดือน)" if yearly else f"{q['net']:,} บาท/เดือน")
-                 + (f" + GEO Setup {q['setup_price']:,} บาท" if q["setup"] and q["setup_price"] else "") + f" · งวดแรก {Q.baht(Q.payable(q))} บาท"
+        price = (f"{Q.label_of(q)} {Q.cycle_label(q)} " + (f"{Q.period_total(q):,} บาท/ปี (เทียบ {q['net']:,} บาท/เดือน)" if yearly else f"{q['net']:,} บาท/เดือน")
+                 + (f" + AI SEO Setup {q['setup_price']:,} บาท" if q["setup"] and q["setup_price"] else "") + f" · งวดแรก {Q.baht(Q.payable(q))} บาท"
                  + (" รวม VAT" if Q.vat_pct(q) else "") + (" · ขอบเขต: " + "; ".join(Q.scope_lines(q))[:200] if Q.scope_lines(q) else ""))
     else:
         price = (f"แพ็กเกจ {q['package'].capitalize()} รายปี {Q.period_total(q):,} บาท (เทียบ {q['net']:,} บาท/เดือน ลด {Q.yearly_discount():.0f}%"
-             + (" · GEO Setup ฟรี" if q["setup"] else "") + ")" + (f" · คืนเงินได้ภายใน {Q.refund_days(q)} วันแรก" if Q.refund_days(q) else "") + f" · ถ้าอยากเริ่มเบา ๆ มีรายเดือน {Q.alternative(q)['net']:,} บาท/เดือน") if yearly else \
-            (f"แพ็กเกจ {q['package'].capitalize()} {q['net']:,} บาท/เดือน" + (f" + GEO Setup {q['setup_price']:,} บาท (ครั้งเดียว)" if q["setup"] else "")
+             + (" · AI SEO Setup ฟรี" if q["setup"] else "") + ")" + (f" · คืนเงินได้ภายใน {Q.refund_days(q)} วันแรก" if Q.refund_days(q) else "") + f" · ถ้าอยากเริ่มเบา ๆ มีรายเดือน {Q.alternative(q)['net']:,} บาท/เดือน") if yearly else \
+            (f"แพ็กเกจ {q['package'].capitalize()} {q['net']:,} บาท/เดือน" + (f" + AI SEO Setup {q['setup_price']:,} บาท (ครั้งเดียว)" if q["setup"] else "")
              + f" · งวดแรก {Q.baht(Q.payable(q))} บาท" + (" รวม VAT" if Q.vat_pct(q) else "") + (f" (ลดแล้ว {q['discount_pct']:.0f}%)" if q["discount_pct"] else "")
              + f" · เสนอรายปีได้ ประหยัด {Q.alternative(q)['saving_year']:,} บาท (Setup ฟรี)") if q else \
             (f"เริ่มต้น {execs._plan('pro')['price']:,} บาท/เดือน (ราคาตาราง Pro · รายปีลด {Q.yearly_discount():g}%) — ราคาสุดท้ายตามขอบเขตงานที่ตกลงในสาย "

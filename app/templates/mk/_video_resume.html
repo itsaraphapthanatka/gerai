@@ -1,0 +1,48 @@
+{# วิดีโอบทเรียน: จำจุดที่ดูไว้ในเครื่อง (localStorage แยกตามตัวแทน+ตอน) · กลับมาเล่นต่อจากจุดเดิม · ปุ่มเริ่มใหม่ตั้งแต่ต้น · ดูจบแล้วกดดูอีกรอบ
+   ใช้คู่กับ #lv ใน agent_lesson.html · ไม่ส่งอะไรขึ้นเซิร์ฟเวอร์ (เปลี่ยนเครื่อง/เบราว์เซอร์ = เริ่มจากต้น) #}
+<style>
+  #lv{display:grid;gap:10px}
+  #lv .lv-end{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(8,8,8,.78);text-align:center}
+  #lv .lv-end[hidden]{display:none}
+  #lv .lv-end p{margin:0;color:#f4f1ec;font-size:18px}
+  #lv .lv-bar{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;color:#a9a39b;font-size:14px}
+  #lv button{display:inline-flex;align-items:center;gap:8px;border-radius:999px;font-family:inherit;font-weight:600;line-height:1;cursor:pointer}
+  #lv button svg{width:18px;height:18px;fill:currentColor}
+  #lv #lv-again{border:0;background:#ff5530;color:#fff;font-size:17px;padding:14px 24px;box-shadow:0 14px 40px -12px rgba(255,85,48,.8)}
+  #lv #lv-restart{border:1px solid rgba(255,255,255,.18);background:transparent;color:#f4f1ec;font-size:14px;padding:10px 16px}
+  #lv #lv-restart[hidden]{display:none}
+  #lv button:focus-visible{outline:2px solid #ff8a70;outline-offset:3px}
+</style>
+<script>
+(function(){
+  var v=document.getElementById('lv-v');if(!v)return;
+  var key=v.dataset.key,end=document.getElementById('lv-end'),again=document.getElementById('lv-again'),
+      msg=document.getElementById('lv-msg'),rs=document.getElementById('lv-restart'),ready=false,want=0,last=0;
+  function load(){try{return JSON.parse(localStorage.getItem(key)||'null')||{};}catch(e){return {};}}
+  function save(o){try{localStorage.setItem(key,JSON.stringify(o));}catch(e){}}
+  function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+('0'+s%60).slice(-2);}
+  function keep(){                                   // จดจุดที่ดูอยู่ (หลังคืนตำแหน่งเดิมแล้วเท่านั้น ไม่ให้ 0:00 ตอนโหลดทับของเดิม)
+    if(!ready||!isFinite(v.duration)||!v.duration)return;
+    var t=Math.floor(v.currentTime);if(t>=v.duration-5)t=0;
+    save({t:t,done:!!load().done});
+  }
+  function restore(){
+    if(ready)return;ready=true;
+    var s=load(),d=v.duration;
+    if(s.t>5&&isFinite(d)&&s.t<d-5){want=s.t;v.currentTime=s.t;rs.hidden=false;
+      msg.textContent='ดูต่อจาก '+fmt(s.t)+' ที่หยุดไว้ครั้งก่อน';}
+    else if(s.done)msg.textContent='คุณเคยดูตอนนี้จบแล้ว กดเล่นเพื่อดูอีกรอบ';
+  }
+  if(v.readyState>=1)restore();else v.addEventListener('loadedmetadata',restore);
+  v.addEventListener('play',function(){end.hidden=true;                     // บางเบราว์เซอร์มือถือไม่ยอมเลื่อนก่อนกดเล่น → เลื่อนอีกครั้งตอนเริ่มเล่น
+    if(want&&Math.abs(v.currentTime-want)>2&&v.currentTime<1)v.currentTime=want;want=0;});
+  v.addEventListener('timeupdate',function(){rs.hidden=v.currentTime<3;if(Date.now()-last>2000){last=Date.now();keep();}});
+  v.addEventListener('pause',keep);v.addEventListener('seeked',keep);
+  window.addEventListener('pagehide',keep);
+  document.addEventListener('visibilitychange',function(){if(document.hidden)keep();});
+  v.addEventListener('ended',function(){save({t:0,done:true});end.hidden=false;rs.hidden=true;msg.textContent='ดูจบแล้ว';again.focus();});
+  function fromStart(){want=0;end.hidden=true;v.currentTime=0;save({t:0,done:!!load().done});var p=v.play();if(p&&p.catch)p.catch(function(){});}
+  again.addEventListener('click',function(){fromStart();msg.textContent='กำลังดูอีกรอบ';});
+  rs.addEventListener('click',function(){fromStart();msg.textContent='เริ่มดูใหม่ตั้งแต่ต้น';});
+})();
+</script>

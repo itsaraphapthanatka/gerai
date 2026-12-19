@@ -134,7 +134,7 @@ def next_steps(d: dict) -> list:
         steps.append(f"{gaps['critical']} คำถามยังไม่มีคอนเทนต์รองรับ — สร้างจากหน้า คอนเทนต์ (ระบบเขียนให้)")
     c = d.get("content") or {}
     if c.get("total") and not c.get("published_period"):
-        steps.append(f"ไม่มีคอนเทนต์เผยแพร่ใหม่ใน {PERIOD_DAYS} วัน — GEO ต้องเติมต่อเนื่อง ตั้ง auto สร้าง/เผยแพร่ได้")
+        steps.append(f"ไม่มีคอนเทนต์เผยแพร่ใหม่ใน {PERIOD_DAYS} วัน — AI SEO ต้องเติมต่อเนื่อง ตั้ง auto สร้าง/เผยแพร่ได้")
     ai = d.get("ai")
     if ai and ai.get("asked") and not (ai.get("cited") or ai.get("named")):
         steps.append("ผู้ช่วย AI ยังไม่พูดถึงแบรนด์เลย — ดูว่า AI อ้างหน้าแบบไหนของคู่แข่ง (หน้า มองเห็นบน AI) แล้วทำหน้าแบบนั้น")

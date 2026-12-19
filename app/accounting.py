@@ -21,7 +21,7 @@ from . import db, mailer, office
 
 VAT_RATE = 7
 WHT_RATE = 3
-INVOICE_LEAD = {"month": 7, "year": 30}          # ออกใบแจ้งหนี้ก่อนครบรอบกี่วัน
+INVOICE_LEAD = {"month": 7, "year": 30, "half": 14, "quarter": 14}          # ออกใบแจ้งหนี้ก่อนครบรอบกี่วัน
 REMIND_AFTER = (0, 3, 7)                         # วันหลังครบกำหนดที่ส่งเตือน (ครั้งละ 1 ฉบับ)
 OVERDUE_OWNER = 7
 SUSPEND_ASK = 14
@@ -33,7 +33,8 @@ HOOKS = {"pdf": None}                            # เทสต์ฉีดข�
 
 
 def _base() -> str:
-    return os.getenv("PUBLIC_BASE_URL", BASE_URL).rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 def enabled() -> bool:
@@ -132,6 +133,9 @@ def th_date(s) -> str:
 
 def _months(q) -> int:
     from . import quotes as Q
+    if Q.is_catalog(q):                                  # แคตตาล็อก Bible: รายปี 12 · 2 งวด 6 · 4 งวด 3 เดือนต่องวด
+        from . import catalog
+        return catalog.months(Q.cycle_of(q))
     return 12 if Q.cycle_of(q) == "year" else 1
 
 
@@ -173,19 +177,25 @@ def _items(q, first: bool) -> list[dict]:
     label = billing.PLANS[q["package"]]["label"]
     yearly = Q.cycle_of(q) == "year"
     disc = f" ลดพิเศษ {q['discount_pct']:.0f}%" if q["discount_pct"] else ""
+    if Q.is_catalog(q):                                  # แคตตาล็อก Bible: 1 บรรทัดต่องวด
+        c = Q.catalog_info(q)
+        n = c["instalments"]
+        return [{"desc": f"ค่าบริการ AI SEO {c['n_langs']} ภาษา ({c['lang_names']}) {c['short']}"
+                         + (f" งวดละ {c['months']} เดือน" if n > 1 else " 12 เดือน") + (f" · {c['promo']} ลด {c['pct']:g}%" if c["pct"] else ""),
+                 "amount": float(Q.period_total(q))}]
     if Q.is_custom(q):                                   # ราคาที่เจ้าของตั้งเอง: ตามขอบเขตงานที่ตกลง (ไม่มีส่วนลดตาราง)
         items = [{"desc": f"ค่าบริการเจอ.AI {Q.label_of(q)} ตามขอบเขตงานที่ตกลง {'รายปี' if yearly else 'รายเดือน'}", "amount": float(Q.period_total(q))}]
         if first and q["setup"] and q["setup_price"]:
-            items.append({"desc": "GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
+            items.append({"desc": "AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
         return items
     if yearly:
         items = [{"desc": f"ค่าบริการเจอ.AI แพ็กเกจ {label} รายปี (ลด {Q.yearly_discount():.0f}%{disc})", "amount": float(Q.period_total(q))}]
         if first and q["setup"]:
-            items.append({"desc": "GEO Setup (ฟรีเมื่อชำระรายปี)", "amount": 0.0})
+            items.append({"desc": "AI SEO Setup (ฟรีเมื่อชำระรายปี)", "amount": 0.0})
         return items
     items = [{"desc": f"ค่าบริการเจอ.AI แพ็กเกจ {label} รายเดือน{disc}", "amount": float(q["net"])}]
     if first and q["setup"] and q["setup_price"]:
-        items.append({"desc": "GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
+        items.append({"desc": "AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
     return items
 
 
@@ -539,12 +549,12 @@ def reissue(doc, who: str = "admin") -> str:
     q = db.get_quote(doc["quote_id"])
     db.update_acct_doc(doc["id"], status="void", void_reason=f"ออกใบใหม่แทน · โดย {who} {db.now()[:16]}")
     from . import partners
-    partners.void_for_receipt(doc)
     inv = db.get_acct_doc(doc["invoice_id"]) if doc["invoice_id"] else None
     did = _create("receipt", q, db.get_lead(q["lead_id"]), json.loads(doc["items_json"] or "[]"), (doc["period_start"], doc["period_end"]),
                   doc["source"], "issued", stripe_ref=None, invoice_id=inv["id"] if inv else None, wht=doc["wht"], total=doc["total"])
     new = db.get_acct_doc(did)
-    partners.accrue(new)
+    if not partners.move_for_reissue(doc, new):            # ค่าคอมเดิมตามไปใบใหม่ (จ่ายแล้วไม่จ่ายซ้ำ) · ไม่มีค่าคอมเดิม = คิดตามปกติ
+        partners.accrue(new)
     from . import i18n
     res = send(new, intro=i18n.tr("แนบใบเสร็จฉบับแก้ไขแทนเลขที่ {number} ครับ", doc_lang(new), number=doc["number"]))
     _record(q["lead_id"], "acct_receipt", f"{new['number']} ออกแทน {doc['number']} · {res}")

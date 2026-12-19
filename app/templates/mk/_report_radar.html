@@ -1,0 +1,53 @@
+{# วัตถุหลักของหน้ารายงาน (ใช้ร่วม report.html + report_full.html) — สไตล์อยู่ที่ _report_jx.html
+   rings = [{"t": ชื่อวง, "f": 0–1 หรือ None (= ยังไม่ได้วัด เส้นประ ไม่ใช่ศูนย์), "good": bool}] · วงนอกสุด = รายการแรก
+   ข้อความทุกตัวรับจากผู้เรียก (แปลแล้ว) · ไม่มีเลขตามด้วย % ใน HTML #}
+{% macro radar(rings, stop, play) -%}
+<figure class="jr-radar" id="jr-radar" style="margin:0">
+  <svg viewBox="0 0 400 400" focusable="false" aria-hidden="true">
+    <defs><linearGradient id="jr-sw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff5530" stop-opacity="0"/><stop offset="1" stop-color="#ff5530" stop-opacity=".28"/></linearGradient></defs>
+    <circle class="bg" cx="200" cy="200" r="192"/>
+    {% for a in range(0, 360, 30) %}<line class="tick" x1="200" y1="14" x2="200" y2="24" transform="rotate({{ a }} 200 200)"/>{% endfor %}
+    <path class="sweep" d="M200 200 L200 16 A184 184 0 0 1 292 40 Z" fill="url(#jr-sw)"/>
+    {% for x in rings %}{% set r = 172 - loop.index0 * 34 %}
+    <circle class="trk{% if x.f is none %} none{% endif %}" cx="200" cy="200" r="{{ r }}"/>
+    {% if x.f is not none and x.f > 0 %}<circle class="arc{% if x.good %} good{% endif %}" cx="200" cy="200" r="{{ r }}" pathLength="1" transform="rotate(-90 200 200)" style="--f:{{ '%.3f'|format([[x.f, 0]|max, 1]|min) }}"/>{% endif %}
+    <text x="192" y="{{ 200 - r + 4 }}" text-anchor="end">{{ x.t }}</text>
+    {% endfor %}
+    <circle class="halo" cx="200" cy="200" r="22"/><circle class="halo b" cx="200" cy="200" r="22"/>
+    <circle class="core" cx="200" cy="200" r="13"/>
+  </svg>
+  <button type="button" class="jr-pause" id="jr-pause" aria-pressed="false" data-stop="{{ stop }}" data-play="{{ play }}"><i aria-hidden="true"></i><span>{{ stop }}</span></button>
+</figure>
+<script>
+/* เรดาร์: วาดเส้นเมื่อเลื่อนถึง · เอียงตามเมาส์เบา ๆ · หยุดได้ · ลดการเคลื่อนไหว = ภาพนิ่ง (CSS) */
+(function(){var r=document.getElementById('jr-radar');if(!r)return;var rm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(!('IntersectionObserver' in window)||rm){r.classList.add('on');}else{new IntersectionObserver(function(es,o){if(es[0].isIntersecting){r.classList.add('on');o.disconnect();}},{threshold:.3}).observe(r);}
+var b=document.getElementById('jr-pause');if(b){b.addEventListener('click',function(){var p=document.body.classList.toggle('jr-paused');b.setAttribute('aria-pressed',p?'true':'false');b.querySelector('span').textContent=p?b.dataset.play:b.dataset.stop;});}
+if(rm||!window.matchMedia('(pointer:fine)').matches)return;var h=r.closest('.jr-hero')||r;
+h.addEventListener('pointermove',function(e){if(document.body.classList.contains('jr-paused'))return;var q=r.getBoundingClientRect(),x=(e.clientX-q.left-q.width/2)/q.width,y=(e.clientY-q.top-q.height/2)/q.height;
+r.style.setProperty('--rx',(x*14).toFixed(2)+'deg');r.style.setProperty('--ry',(-y*14).toFixed(2)+'deg');});
+h.addEventListener('pointerleave',function(){r.style.setProperty('--rx','0deg');r.style.setProperty('--ry','0deg');});})();
+</script>
+{%- endmacro %}
+
+{# รางนำทางด้านซ้าย (จอกว้าง): items = [(href, label)] · ไฮไลต์ส่วนล่าสุดที่หัวส่วนพ้นกลางจอ · บนพื้นกระดาษ/ส้มเปลี่ยนสีราง #}
+{% macro rail(items, label) -%}
+<nav class="jr-rail" aria-label="{{ label }}"><ol>
+  {% for href, t in items %}<li><a href="{{ href }}">0{{ loop.index }} <span>{{ t }}</span></a></li>{% endfor %}
+</ol></nav>
+<script>
+(function(){var rail=document.querySelector('.jr-rail');if(!rail)return;var links=[].slice.call(rail.querySelectorAll('a'));
+function secs(){return links.map(function(a){var t=document.querySelector(a.getAttribute('href'));return t&&(t.closest('section:not(.rf-pane)')||t);});}
+var tick=false;
+var lock=-1;links.forEach(function(a,j){a.addEventListener('click',function(){lock=j;});});
+['wheel','touchstart','keydown'].forEach(function(ev){addEventListener(ev,function(){lock=-1;},{passive:true});});
+/* หัวข้อปัจจุบัน = ส่วนสุดท้ายที่ขอบบนเลยเส้น 30% ของจอ · เลื่อนถึงท้ายหน้า = ส่วนสุดท้าย · กดลิงก์ในแถบ = ข้อที่กด (จนกว่าจะเลื่อนเอง) */
+function upd(){tick=false;var ss=secs(),mid=innerHeight*.3,cur=0;ss.forEach(function(s,i){if(s&&s.getBoundingClientRect().top<=mid)cur=i;});
+if(innerHeight+scrollY>=document.documentElement.scrollHeight-4)cur=ss.length-1;if(lock>=0)cur=lock;
+links.forEach(function(a,j){a.classList.toggle('on',j===cur);});var under=null,y=rail.getBoundingClientRect().top+rail.offsetHeight/2;
+[].forEach.call(document.querySelectorAll('main section'),function(s){var q=s.getBoundingClientRect();if(q.top<=y&&q.bottom>=y)under=s;});
+rail.classList.toggle('paper',!!under&&!!under.closest('.jr-paper,.jr-close'));}
+addEventListener('scroll',function(){if(!tick){tick=true;requestAnimationFrame(upd);}},{passive:true});addEventListener('resize',upd);
+if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',upd);}else{upd();}})();
+</script>
+{%- endmacro %}

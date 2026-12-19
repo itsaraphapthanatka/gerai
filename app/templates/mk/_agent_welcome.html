@@ -1,0 +1,138 @@
+{# วิดีโอต้อนรับตัวแทน: หน้าต่างกลางจอครั้งแรกหลังเข้าสู่ระบบ · ปิดไม่ได้ กรอไปข้างหน้าไม่ได้ (ย้อนดูซ้ำได้)
+   จำจุดที่ดูไว้ในเครื่อง (localStorage) → ปิดหน้าแล้วกลับมาดูต่อจากเดิม · ปุ่มเริ่มใหม่ · ดูจบแล้วกดดูอีกรอบได้
+   ปุ่มเริ่มขั้นแรกเปิดเมื่อวิดีโอจบ → POST welcome-done · เซิร์ฟเวอร์เช็กเวลาที่เปิดดูเองอีกชั้น (agents.welcome_finish)
+   ระหว่างยังไม่ดูจบ ทุกหน้าอื่น/ทุกปุ่มของตัวแทนพากลับมาที่นี่ (agents_web._agent) #}
+{% set w_m, w_s = (welcome.secs // 60), (welcome.secs % 60) %}
+<div id="ag-welcome" role="dialog" aria-modal="true" aria-labelledby="agw-h" data-done-url="{{ base }}/welcome-done" data-next="{{ base }}" data-key="jerai:vpos:{{ p.id }}:welcome">
+  <div class="agw-card">
+    <header class="agw-head">
+      <span class="agw-kicker"><i aria-hidden="true"></i>ตัวแทนอิสระ · เริ่มต้นที่นี่</span>
+      <h2 id="agw-h">ยินดีต้อนรับสู่ทีม <b>เจอ.AI</b></h2>
+      <p>ดูวิดีโอนี้ให้จบก่อน ({{ w_m }}:{{ '%02d' % w_s }} นาที) แล้วเริ่มขั้นแรกได้เลย</p>
+    </header>
+    <div class="agw-stage">
+      <video id="agw-v" src="{{ base }}/welcome-video" playsinline preload="auto" disablepictureinpicture controlslist="nodownload noplaybackrate noremoteplayback" aria-label="วิดีโอต้อนรับตัวแทน"></video>
+      <button type="button" class="agw-big" id="agw-big" aria-label="เริ่มดูวิดีโอ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span id="agw-big-t">เริ่มดู</span></button>
+    </div>
+    <div class="agw-bar">
+      <button type="button" class="agw-ic" id="agw-pp" aria-label="เล่น"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="agw-pp-i" d="M8 5.5v13l10.5-6.5z"/></svg></button>
+      <div class="agw-track" aria-hidden="true"><span id="agw-seen"></span><span id="agw-now"></span></div>
+      <button type="button" class="agw-ic" id="agw-rs" aria-label="เริ่มใหม่ตั้งแต่ต้น" title="เริ่มใหม่ตั้งแต่ต้น" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
+      <span class="agw-time" id="agw-t">0:00 / {{ w_m }}:{{ '%02d' % w_s }}</span>
+      <button type="button" class="agw-ic" id="agw-mute" aria-label="ปิดเสียง"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="agw-wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button type="button" class="agw-ic" id="agw-fs" aria-label="เต็มจอ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <footer class="agw-foot">
+      <p class="agw-msg" id="agw-msg" aria-live="polite">ปุ่มด้านขวาจะเปิดเมื่อดูวิดีโอจบ</p>
+      <button type="button" class="agw-go" id="agw-go" disabled><svg class="agw-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>เริ่มขั้นแรก</span> <span aria-hidden="true">→</span></button>
+    </footer>
+    <noscript><p class="agw-msg">ต้องเปิด JavaScript เพื่อดูวิดีโอต้อนรับ</p></noscript>
+  </div>
+</div>
+<style>
+  #ag-welcome{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:clamp(10px,3vw,40px);background:rgba(8,8,8,.88);
+    -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);overflow:auto;animation:agw-in .5s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes agw-in{from{opacity:0}to{opacity:1}}
+  #ag-welcome .agw-card{width:min(1120px,100%,max(340px,calc((100dvh - 400px) * 16 / 9 + 56px)));background:#111;border:1px solid rgba(255,255,255,.09);border-radius:28px;padding:clamp(16px,2.4vw,28px);
+    box-shadow:0 40px 120px -30px rgba(255,85,48,.35),0 20px 60px rgba(0,0,0,.6);display:grid;gap:16px;animation:agw-up .7s cubic-bezier(.2,.8,.2,1) .05s both}
+  @keyframes agw-up{from{transform:translateY(24px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+  #ag-welcome .agw-head{display:grid;gap:6px}
+  #ag-welcome .agw-kicker{justify-self:start;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#ff8a70;background:rgba(255,85,48,.12);border-radius:999px;padding:6px 14px}
+  #ag-welcome .agw-kicker i{width:8px;height:8px;border-radius:50%;background:#ff5530}
+  #ag-welcome .agw-head h2{margin:0;font-size:clamp(24px,3.4vw,40px);font-weight:400;line-height:1.15;color:#f4f1ec;letter-spacing:-.01em}
+  #ag-welcome .agw-head h2 b{color:#ff5530;font-weight:600}
+  #ag-welcome .agw-head p{margin:0;color:#a9a39b;font-size:15px}
+  #ag-welcome .agw-stage{position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:#000}
+  #ag-welcome .agw-stage video{width:100%;height:100%;display:block;object-fit:contain;background:#000}
+  #ag-welcome .agw-big{position:absolute;inset:0;margin:auto;width:max-content;height:max-content;display:flex;align-items:center;gap:12px;border:0;cursor:pointer;
+    background:#ff5530;color:#fff;font-family:inherit;font-size:20px;font-weight:600;line-height:1;padding:18px 30px 18px 22px;border-radius:999px;box-shadow:0 18px 50px -10px rgba(255,85,48,.7);transition:transform .2s}
+  #ag-welcome .agw-big:hover{transform:scale(1.05)}
+  #ag-welcome .agw-big svg{width:30px;height:30px;fill:#fff}
+  #ag-welcome .agw-big[hidden]{display:none}
+  #ag-welcome .agw-bar{display:flex;align-items:center;gap:12px}
+  #ag-welcome .agw-ic{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:transparent;color:#f4f1ec;display:grid;place-items:center;cursor:pointer}
+  #ag-welcome .agw-ic[hidden]{display:none}
+  #ag-welcome .agw-ic svg{width:20px;height:20px;fill:currentColor}
+  #ag-welcome .agw-ic:focus-visible,#ag-welcome .agw-go:focus-visible,#ag-welcome .agw-big:focus-visible{outline:2px solid #ff8a70;outline-offset:3px}
+  #ag-welcome .agw-track{position:relative;flex:1;height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+  #ag-welcome .agw-track span{position:absolute;inset:0 auto 0 0;width:0;border-radius:99px}
+  #ag-welcome #agw-seen{background:rgba(255,85,48,.35)} #ag-welcome #agw-now{background:#ff5530}
+  #ag-welcome .agw-time{flex:none;font-variant-numeric:tabular-nums;color:#a9a39b;font-size:14px;min-width:92px;text-align:right}
+  #ag-welcome .agw-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  #ag-welcome .agw-msg{margin:0;color:#a9a39b;font-size:15px}
+  #ag-welcome .agw-go{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:999px;padding:16px 28px;font-family:inherit;font-size:18px;font-weight:600;line-height:1;cursor:pointer;
+    background:#ff5530;color:#fff;box-shadow:0 14px 40px -12px rgba(255,85,48,.8);transition:transform .2s,background .3s,opacity .3s}
+  #ag-welcome .agw-go:not([disabled]):hover{transform:translateY(-2px)}
+  #ag-welcome .agw-go[disabled]{background:#2a2725;color:#7d766e;box-shadow:none;cursor:not-allowed}
+  #ag-welcome .agw-lock{width:18px;height:18px;fill:currentColor}
+  #ag-welcome .agw-go:not([disabled]) .agw-lock{display:none}
+  #ag-welcome .agw-go.agw-ready{animation:agw-pop .6s cubic-bezier(.3,1.6,.5,1)}
+  @keyframes agw-pop{0%{transform:scale(.9)}100%{transform:scale(1)}}
+  @media (max-width:640px){ #ag-welcome .agw-card{border-radius:20px}#ag-welcome .agw-go{width:100%;justify-content:center}#ag-welcome .agw-time{min-width:0}#ag-welcome .agw-big{font-size:16px;padding:12px 20px 12px 16px;gap:8px}#ag-welcome .agw-big svg{width:22px;height:22px}#ag-welcome .agw-bar{gap:8px}}
+  @media (prefers-reduced-motion:reduce){ #ag-welcome,.agw-card,.agw-go.agw-ready{animation:none}}
+</style>
+<script>
+(function(){
+  var box=document.getElementById('ag-welcome');if(!box)return;
+  document.body.appendChild(box);                                       // อยู่เหนือทุกอย่าง · ส่วนอื่นของหน้ากดไม่ได้ระหว่างดู
+  [].forEach.call(document.body.children,function(el){if(el!==box&&el.tagName!=='SCRIPT'){el.inert=true;el.setAttribute('aria-hidden','true');}});
+  document.documentElement.style.overflow='hidden';
+  var v=document.getElementById('agw-v'),big=document.getElementById('agw-big'),pp=document.getElementById('agw-pp'),ppi=document.getElementById('agw-pp-i'),
+      seen=document.getElementById('agw-seen'),now=document.getElementById('agw-now'),t=document.getElementById('agw-t'),go=document.getElementById('agw-go'),
+      msg=document.getElementById('agw-msg'),mute=document.getElementById('agw-mute'),wave=document.getElementById('agw-wave'),fs=document.getElementById('agw-fs'),
+      rs=document.getElementById('agw-rs'),bigT=document.getElementById('agw-big-t'),key=box.dataset.key,last=0,
+      maxT=0,ended=false,PLAY='M8 5.5v13l10.5-6.5z',PAUSE='M7 5h3.5v14H7zM13.5 5H17v14h-3.5z';
+  function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+('0'+s%60).slice(-2);}
+  function dur(){return isFinite(v.duration)&&v.duration>0?v.duration:{{ welcome.secs }};}
+  function draw(){var d=dur();now.style.width=(v.currentTime/d*100)+'%';seen.style.width=(maxT/d*100)+'%';t.textContent=fmt(v.currentTime)+' / '+fmt(d);}
+  function play(){var p=v.play();if(p&&p.catch)p.catch(function(){big.hidden=false;});}
+  function load(){try{return JSON.parse(localStorage.getItem(key)||'null')||{};}catch(e){return {};}}
+  var gone=false;                                                       // กดผ่านแล้ว = ล้างจุดที่จำไว้ ไม่บันทึกซ้ำตอนเปลี่ยนหน้า
+  function save(){if(gone)return;try{localStorage.setItem(key,JSON.stringify({t:Math.floor(v.currentTime),max:Math.floor(maxT),done:ended}));}catch(e){}}
+  var ready=false,want=0;
+  function restore(){                                                   // กลับมาดูต่อจากจุดเดิม (ดูถึงไหนแล้วก็กรอได้ถึงตรงนั้น)
+    if(ready)return;ready=true;var s=load(),d=dur();
+    if(s.done){ended=true;maxT=d;go.disabled=false;msg.textContent='คุณดูจบแล้ว เริ่มขั้นแรกได้เลย หรือดูอีกรอบก็ได้';bigT.textContent='ดูอีกรอบ';}
+    else if(s.t>5&&s.t<d-5){maxT=Math.max(s.max||0,s.t);want=s.t;v.currentTime=s.t;rs.hidden=false;
+      bigT.textContent='ดูต่อจาก '+fmt(s.t);msg.textContent='ดูต่อจากที่หยุดไว้ หรือกดปุ่มเริ่มใหม่ตั้งแต่ต้น';}
+    draw();
+  }
+  if(v.readyState>=1)restore();else v.addEventListener('loadedmetadata',restore);
+  function fromStart(){want=0;v.currentTime=0;big.hidden=true;play();draw();}
+  rs.addEventListener('click',fromStart);
+  big.addEventListener('click',function(){if(v.ended||(ended&&v.currentTime<1&&!want))fromStart();else{big.hidden=true;play();}});
+  pp.addEventListener('click',function(){if(v.paused){big.hidden=true;play();}else v.pause();});
+  v.addEventListener('click',function(){if(v.paused){big.hidden=true;play();}else v.pause();});
+  v.addEventListener('play',function(){ppi.setAttribute('d',PAUSE);pp.setAttribute('aria-label','หยุดชั่วคราว');big.hidden=true;
+    if(want&&Math.abs(v.currentTime-want)>2&&v.currentTime<1)v.currentTime=want;want=0;});   // มือถือบางรุ่นไม่ยอมเลื่อนก่อนกดเล่น
+  v.addEventListener('pause',function(){ppi.setAttribute('d',PLAY);pp.setAttribute('aria-label','เล่น');if(ready)save();});
+  window.addEventListener('pagehide',function(){if(ready)save();});
+  v.addEventListener('timeupdate',function(){if(!v.seeking&&v.currentTime>maxT&&v.currentTime-maxT<1.5)maxT=v.currentTime;draw();
+    rs.hidden=v.currentTime<3;if(ready&&Date.now()-last>2000){last=Date.now();save();}});
+  v.addEventListener('seeking',function(){if(v.currentTime>maxT+.5)v.currentTime=maxT;});   // กรอไปข้างหน้าไม่ได้ · ย้อนได้
+  v.addEventListener('ratechange',function(){if(v.playbackRate!==1)v.playbackRate=1;});
+  document.addEventListener('visibilitychange',function(){if(document.hidden&&!v.paused)v.pause();});
+  mute.addEventListener('click',function(){v.muted=!v.muted;wave.style.display=v.muted?'none':'';mute.setAttribute('aria-label',v.muted?'เปิดเสียง':'ปิดเสียง');});
+  fs.addEventListener('click',function(){var s=v.parentNode;(s.requestFullscreen||s.webkitRequestFullscreen||function(){}).call(s);});
+  v.addEventListener('ended',function(){ended=true;maxT=dur();draw();go.disabled=false;go.classList.add('agw-ready');save();
+    bigT.textContent='ดูอีกรอบ';big.hidden=false;rs.hidden=true;
+    msg.textContent='ดูจบแล้ว เริ่มขั้นแรกได้เลย หรือกดดูอีกรอบ';go.focus();});
+  // โหลดวิดีโอไม่ได้ (เน็ตช้า/เบราว์เซอร์เก่า): ไม่ให้ติดค้าง · ปุ่มเปิดเองเมื่อครบความยาววิดีโอ (เซิร์ฟเวอร์เช็กเวลาเดียวกันอยู่แล้ว)
+  var t0=Date.now(),failed=false;
+  v.addEventListener('error',function(){
+    if(failed||ended)return;failed=true;big.hidden=true;
+    (function tick(){var left=Math.ceil({{ welcome.secs }}-(Date.now()-t0)/1000);
+      if(left<=0){ended=true;go.disabled=false;go.classList.add('agw-ready');msg.textContent='เริ่มขั้นแรกได้เลย';return;}
+      msg.textContent='โหลดวิดีโอไม่ได้ ลองรีเฟรชหน้านี้ หรือรออีก '+left+' วินาทีแล้วปุ่มจะเปิดให้';setTimeout(tick,1000);})();
+  });
+  go.addEventListener('click',function(){
+    if(!ended)return;go.disabled=true;msg.textContent='กำลังบันทึก…';
+    var tok=(document.querySelector('meta[name=csrf-token]')||{}).content||'';
+    fetch(box.dataset.doneUrl,{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':tok}})
+      .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+      .then(function(x){if(x.ok){gone=true;try{localStorage.removeItem(key);}catch(e){}location.href=box.dataset.next;}else{go.disabled=false;msg.textContent=(x.j&&x.j.msg)||'บันทึกไม่สำเร็จ ลองอีกครั้ง';}})
+      .catch(function(){go.disabled=false;msg.textContent='เชื่อมต่อไม่ได้ ลองอีกครั้ง';});
+  });
+  draw();
+})();
+</script>

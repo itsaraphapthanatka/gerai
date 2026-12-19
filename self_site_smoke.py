@@ -35,7 +35,7 @@ for path in ("/geo-sitemap.xml", "/sitemap.xml"):
 print("sitemap: /geo-sitemap.xml และ /sitemap.xml · หน้าแรก 5 ภาษา + hreflang · ตรวจเว็บ · พันธมิตร · บทความ OK")
 
 l = c.get("/llms.txt").text
-assert "เอเจนซี่ GEO/AEO" in l and f"{B.PLANS['pro']['price']:,} บาท/เดือน" in l and "แพลตฟอร์มเก่า" not in l
+assert "เอเจนซี่ AI SEO" in l and f"{B.PLANS['pro']['price']:,} บาท/เดือน" in l and "แพลตฟอร์มเก่า" not in l
 assert "## หน้าหลัก / Key pages" in l and "https://ours.example/audit" in l and "บทความทดสอบหนึ่ง" in l
 B.PLANS["pro"]["price"] = 12345
 assert "12,345 บาท/เดือน" in c.get("/llms.txt").text

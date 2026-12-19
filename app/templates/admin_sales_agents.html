@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+{% block title %}ตัวแทนขาย — เจอ.AI{% endblock %}
+{% macro post(action, pid, label, cls, request, confirm="") %}<form method="post" action="/admin/sales-agents/{{ action }}"{% if confirm %} onsubmit="return confirm('{{ confirm }}')"{% endif %}>{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ pid }}"><button class="btn {{ cls }} sm" type="submit">{{ label }}</button></form>{% endmacro %}
+{% macro rcheck(c, request) %}<li class="sa-check"><span class="sa-state {{ c.state }}">{{ {'bad': 'ต้องแก้', 'warn': 'ควรแก้', 'ok': 'พร้อม', 'skip': 'ข้ามได้'}[c.state] }}</span><div><b>{{ c.label }}</b><div class="sa-note">{{ c.detail }}</div></div>
+  {% if c.href %}<div><a class="btn ghost sm" href="{{ c.href }}" aria-label="ไปแก้: {{ c.label }}">ไปแก้</a></div>{% endif %}{% if c.act == 'require' %}<form method="post" action="/admin/sales-agents/contract-require" onsubmit="return confirm('บังคับให้ตัวแทนทุกคนยอมรับสัญญาก่อนขาย? คนที่ยังไม่ยอมรับ หน้าขายจะปิดจนกว่าจะกดยอมรับ')">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">เปิดบังคับ</button></form>{% endif %}</li>{% endmacro %}
+{% block content %}
+{# แท็บ: เซิร์ฟเวอร์ส่งทุกส่วนมาครบ · JS ตั้ง data-tab แล้ว CSS ซ่อนส่วนอื่น (ไม่มี JS = เห็นทุกส่วนเรียงลงมา) · ลิงก์ #rollout #help #cases … จาก LINE/แจ้งเตือนยังเปิดถูกแท็บ #}
+{% set ro = rollout %}
+{% set n_applied = rows|selectattr('a.status', 'equalto', 'applied')|list|length %}
+{% set help_open = help_rows|selectattr('status', 'equalto', 'open')|list %}{% set help_done = help_rows|rejectattr('status', 'equalto', 'open')|list %}
+{% set late = help_rows|selectattr('late')|list %}
+{% set n_due = rows|selectattr('tot.approved')|list|length %}
+{% set show_closing = ro and (ro.mode == 'pilot' or contract_closing.closing or (ro.mode == 'all' and not contract.draft)) %}
+{% set tabs = [('agents', 'ตัวแทน', n_applied + reviews|length, 'รออนุมัติ', ''), ('help', 'คำขอ', help_open|length, 'รอตอบ', 'late' if late else '')]
+  + ([('rollout', 'ปิดการขายเอง', ro.n_bad + ro.n_warn, 'รายการที่ควรแก้', '')] if ro else [])
+  + [('sell', 'โปรและเคส' if case_owner else 'ราคาและโปร', 0, '', ''), ('contract', 'สัญญา', 0, '', ''), ('pay', 'ค่าคอม', n_due, 'คนถึงกำหนดจ่าย', '')] %}
+<style>
+  .sa { font-size: 14px; line-height: 1.5; }
+  .sa-lead { color: var(--cool); font-size: 14px; margin: 0 56px 18px 0; }
+  .sa-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  .sa-tabs a { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 13px; min-height: 44px; color: var(--cool); text-decoration: none; font-weight: 500; font-size: 14.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; border-radius: 8px 8px 0 0; }
+  .sa-tabs a:hover { color: var(--ink); background: #fff; }
+  .sa-tabs a[aria-selected=true] { color: var(--ink); font-weight: 600; border-bottom-color: var(--coral); }
+  .sa-tabs a:focus-visible, .sa summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sa-n { background: var(--border); color: var(--ink); font-size: 11.5px; font-weight: 600; min-width: 20px; padding: 1px 6px; border-radius: 99px; text-align: center; }
+  .sa-n.late { background: #fee2e2; color: #991b1b; }
+  {% for t in tabs %}.sa[data-tab={{ t[0] }}] .sa-panel:not(#tab-{{ t[0] }}){{ ", " if not loop.last }}{% endfor %} { display: none; }
+  .sa-panel { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; margin-bottom: 14px; }
+  .sa-panel > * { margin: 0; scroll-margin-top: 70px; }
+  .sa h2, .sa h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: 0; border: 0; padding: 0; }
+  .sa h3 { font-size: 14.5px; }
+  .sa-note { color: var(--cool); font-size: 13px; margin: 0; }
+  .sa-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+  .sa-empty { color: var(--cool); text-align: center; padding: 26px 10px; margin: 0; }
+  .sa-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .sa-act form { margin: 0; }
+  .sa .btn { white-space: nowrap; }
+  .sa input:not([type=checkbox]):not([type=radio]), .sa select, .sa textarea { font-size: 14px; padding: 9px 11px; min-height: 42px; }
+  .sa label { font-size: 13px; margin: 0; }
+  .sa-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; align-items: end; }
+  .sa-grid label > input, .sa-grid label > select { margin-top: 5px; }
+  .sa-opts { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; }
+  .sa .sa-opts label, .sa .sa-modes label, .sa .sa-act label { align-items: center; }
+  .sa-opts label { min-height: 32px; }
+  .sa .sa-opts input, .sa .sa-modes input, .sa .sa-act input { margin: 0; }
+  .sa textarea { line-height: 1.6; }
+  /* แถวตัวแทน */
+  .sa-agent { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px 18px; padding: 16px 0; border-top: 1px solid var(--border); }
+  .sa-agent:first-child { border-top: 0; padding-top: 4px; }
+  .sa-agent:last-child { padding-bottom: 4px; }
+  .sa-agent .who a { font-size: 15.5px; font-weight: 600; }
+  .sa-agent .who .sa-note { overflow-wrap: anywhere; }
+  .sa-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .pill.wait { background: #fef3c7; color: #92400e; }
+  .sa-nums { display: flex; gap: 22px; text-align: right; margin: 0; }
+  .sa-nums dt { color: var(--cool); font-size: 12px; }
+  .sa-nums dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sa-agent > details { grid-column: 1 / -1; grid-row: 2; }
+  .sa-agent > .sa-act { grid-column: 2; grid-row: 2; justify-content: flex-end; align-self: start; }   /* ปุ่มหลักอยู่บรรทัดเดียวกับ "จัดการ" */
+  /* ส่วนที่พับได้ */
+  .sa summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 32px; border-radius: 8px; }
+  .sa summary::-webkit-details-marker { display: none; }
+  .sa summary::after { content: ""; width: 7px; height: 7px; border-right: 1.8px solid var(--cool); border-bottom: 1.8px solid var(--cool); transform: rotate(45deg); margin: -4px 4px 0 auto; flex: none; }
+  .sa details[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+  .sa .inner { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; padding-top: 14px; }
+  .sa details.quiet > summary { color: var(--cool); font-weight: 500; font-size: 13.5px; width: max-content; max-width: 100%; }
+  .sa details.quiet > summary::after { margin-left: 2px; }
+  .sa details.line { border-top: 1px solid var(--border); padding-top: 8px; }
+  .sa-box { background: var(--canvas); border-radius: 12px; padding: 14px; display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .sa-box form { margin: 0; display: flex; gap: 6px; align-items: center; }
+  .sa .sa-box select, .sa .sa-box input { width: auto; min-width: 130px; }
+  /* ความพร้อม */
+  .sa-checks { list-style: none; margin: 0; padding: 0; }
+  .sa-check { display: grid; grid-template-columns: 64px minmax(0,1fr) auto; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); align-items: center; }
+  .sa-check form { margin: 0; }
+  .sa-state { font-size: 12.5px; font-weight: 600; color: #475569; }
+  .sa-state.bad { color: #b91c1c; } .sa-state.warn { color: #92400e; } .sa-state.ok { color: #166534; }
+  .sa-modes { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; border: 0; padding: 0; margin: 0; }
+  .sa-modes label { border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; font-size: 14px; color: var(--ink); align-items: center; cursor: pointer; min-height: 46px; }
+  .sa-modes label:has(:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+  .sa-modes label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sa-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px 16px; align-items: center; padding: 13px 0; border-top: 1px solid var(--border); }
+  .sa-scroll { overflow-x: auto; }
+  .sa-scroll table { min-width: 680px; margin: 0; }
+  .sa-scroll td { white-space: nowrap; }
+  @media (max-width: 700px) {
+    .sa-tabs { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; border: 0; margin-bottom: 14px; }
+    .sa-tabs a { border: 1px solid var(--border); background: #fff; border-radius: 10px; padding: 8px 4px; font-size: 13.5px; margin: 0; gap: 5px; }
+    .sa-tabs a[aria-selected=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .sa-n { min-width: 18px; padding: 0 5px; }
+    .sa-lead { margin-right: 0; }
+    .sa .card { padding: 16px; }
+    .sa-agent { grid-template-columns: minmax(0,1fr); }
+    .sa-agent > .sa-act, .sa-agent > details { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+    .sa-nums { text-align: left; gap: 10px; justify-content: space-between; }
+    .sa-modes { grid-template-columns: minmax(0,1fr); }
+    .sa-check { grid-template-columns: 56px minmax(0,1fr); gap: 6px 10px; align-items: start; }
+    .sa-check > :nth-child(n+3) { grid-column: 2; }
+    .sa-row { grid-template-columns: minmax(0,1fr); }
+    .sa input:not([type=checkbox]):not([type=radio]), .sa select, .sa textarea { font-size: 16px; }
+    .sa .btn.sm { min-height: 40px; }
+    .sa summary { min-height: 40px; }
+    .sa-box form { max-width: 100%; }
+    .sa .sa-box select, .sa .sa-box input { min-width: 0; flex: 1; }
+  }
+</style>
+<h1>ตัวแทนขาย (ฟรีแลนซ์)</h1>
+<p class="sa-lead">ดูแลตัวแทน ตอบคำขอ ตั้งโปร สัญญา และค่าคอม · <a class="link" href="/admin/academy">จัดการอคาเดมี่และคลังสื่อ</a></p>
+{% if notice %}<div class="{{ 'err' if notice_bad else 'ok-banner' }}" id="notice" role="status" style="margin:0 0 14px">{{ notice }}</div>{% endif %}
+{% if temp_pw %}<div class="card" style="margin:0 0 16px;border:2px solid var(--coral,#ff5530)">
+  <b>รหัสผ่านชั่วคราวของ {{ temp_pw.name }}</b> — ส่งให้เจ้าตัวทาง LINE เท่านั้น · หน้านี้แสดงครั้งเดียว ระบบไม่เก็บตัวรหัส · เข้าแล้วระบบจะให้ตั้งรหัสของตัวเองก่อน
+  {% set tmsg = "เข้าสู่ระบบตัวแทนเจอ.AI: " ~ temp_pw.url ~ "\nชื่อผู้ใช้: " ~ temp_pw.email ~ "\nรหัสผ่านชั่วคราว: " ~ temp_pw.pw ~ "\nเข้าแล้วตั้งรหัสผ่านของคุณเองได้เลย" %}
+  <textarea id="tpw" readonly rows="4" aria-label="ข้อความรหัสชั่วคราว" style="width:100%;margin-top:8px" onclick="this.select()">{{ tmsg }}</textarea>
+  <div style="margin-top:6px"><button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('tpw').value);this.textContent='คัดลอกแล้ว'">คัดลอกข้อความ</button></div></div>{% endif %}
+{% if login_link %}<div class="card" style="margin:0 0 16px;border:2px solid var(--coral,#ff5530)">
+  <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ลิงก์เดิมของเจ้าตัวยังเข้าด้วยอีเมลได้ จนกว่าจะเปิดลิงก์ใหม่นี้)
+  <div style="display:flex;gap:6px;margin-top:8px"><input id="ll" readonly value="{{ login_link.url }}" aria-label="ลิงก์เข้าสู่ระบบ" style="flex:1;min-width:0" onclick="this.select()">
+  <button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('ll').value);this.textContent='คัดลอกแล้ว'">คัดลอก</button></div></div>{% endif %}
+
+<div class="sa" id="sa">
+<nav class="sa-tabs" role="tablist" aria-label="หมวดของหน้าตัวแทนขาย">{% for k, name, n, what, cls in tabs %}<a role="tab" id="tb-{{ k }}" href="#tab-{{ k }}" aria-controls="tab-{{ k }}" aria-selected="false">{{ name }}{% if n %}<span class="sa-n {{ cls }}" title="{{ what }} {{ n }}">{{ n }}</span>{% endif %}</a>{% endfor %}</nav>
+<script>
+(function(){
+  var sa=document.getElementById('sa'),tabs=[].slice.call(sa.querySelectorAll('[role=tab]')),key=function(t){return t.id.slice(3)},keys=tabs.map(key);
+  var home={promos:'sell',cases:'sell','contract-text':'contract','contract-closing':'contract',settings:'pay',lines:'pay',ready:'rollout',pilot:'rollout'};   // id ของส่วน → แท็บที่อยู่
+  function tabOf(h){h=h.replace(/^#/,'').replace(/^tab-/,'');h=home[h]||h;return keys.indexOf(h)<0?keys[0]:h}
+  function show(k){sa.dataset.tab=k;tabs.forEach(function(t){var on=key(t)===k;t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1})}
+  function pick(t){var n=document.getElementById('notice');if(n)n.remove();show(key(t));history.replaceState(null,'','#tab-'+key(t))}
+  function reveal(){                                        // มาจากลิงก์: เปิดแท็บ กางส่วนที่พับ แล้วเลื่อนไปหา
+    var el=location.hash.length>1&&document.getElementById(location.hash.slice(1)),n=document.getElementById('notice');show(tabOf(location.hash));
+    if(!el||!sa.contains(el))return;
+    if(!n&&el.tagName==='DETAILS')el.open=true;
+    if(el.classList.contains('sa-panel')||!el.previousElementSibling)return scrollTo(0,0);
+    if(n)el.insertAdjacentElement('beforebegin',n);
+    (n||el).scrollIntoView();
+  }
+  show(tabOf(location.hash));
+  tabs.forEach(function(t,i){
+    t.addEventListener('click',function(e){if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();pick(t)});
+    t.addEventListener('keydown',function(e){
+      var to={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1,' ':i}[e.key];if(to===undefined)return;
+      e.preventDefault();to=tabs[(to+tabs.length)%tabs.length];pick(to);to.focus()});
+  });
+  addEventListener('hashchange',reveal);addEventListener('load',function(){reveal();setTimeout(reveal,60)});          // เบราว์เซอร์เลื่อนไปหา # เองหลัง load อีกรอบ
+})();
+</script>
+
+<section class="sa-panel" id="tab-agents" role="tabpanel" aria-labelledby="tb-agents">
+{% if reviews %}<div class="card">
+  <h2>รออนุมัติข้อความ/รูป ({{ reviews|length }})</h2>
+  {% for r in reviews %}<div style="border-top:1px solid var(--border);padding:12px 0;margin-top:12px;display:grid;gap:8px">
+    <b>{{ r.display_name or r.name }}</b>
+    {% if r.bio_pending %}<div style="white-space:pre-line;background:var(--canvas);padding:10px 12px;border-radius:10px">{{ r.bio_pending }}</div>
+      <div class="sa-act">{{ post('bio-ok', r.id, 'อนุมัติข้อความ', '', request) }}{{ post('bio-no', r.id, 'ไม่อนุมัติ', 'ghost', request) }}</div>{% endif %}
+    {% if r.photo_pending %}<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <img src="{{ r.photo_pending }}" alt="รูปรออนุมัติ" style="width:96px;height:96px;object-fit:cover;border-radius:50%">
+      {% if r.photo_ai and r.photo_pending == r.photo_ai and r.photo_orig %}<figure class="sa-note"><img src="{{ r.photo_orig }}" alt="รูปต้นฉบับ" style="width:56px;height:56px;object-fit:cover;border-radius:50%;display:block">ต้นฉบับ</figure>
+      <span class="sa-note">AI แต่งชุดให้ · เทียบหน้ากับต้นฉบับก่อนอนุมัติ</span>{% endif %}</div>
+      <div class="sa-act">{{ post('photo-ok', r.id, 'อนุมัติรูป', '', request) }}{{ post('photo-no', r.id, 'ไม่อนุมัติ', 'ghost', request) }}</div>{% endif %}
+  </div>{% endfor %}
+</div>{% endif %}
+
+<div class="card">
+  {% if rows|length > 6 %}<input type="search" placeholder="ค้นหาชื่อหรืออีเมล" aria-label="ค้นหาตัวแทน" style="margin-bottom:12px" oninput="var q=this.value.trim().toLowerCase();document.querySelectorAll('.sa-agent').forEach(function(r){r.style.display=r.querySelector('.who').textContent.toLowerCase().indexOf(q)<0?'none':''})">{% endif %}
+  <div>{% for r in rows %}{% set a = r.a %}<article class="sa-agent">
+    <div class="who"><a class="link" href="/admin/sales-agents/{{ a.id }}">{{ r.name }}</a>
+      <div class="sa-note">{{ a.email }}{% if a.slug %} · /s/{{ a.slug }}{% endif %}</div>
+      <div class="sa-tags"><span class="pill {{ {'applied': 'wait', 'active': 'ok'}.get(a.status, '') }}">{{ {'applied': 'รออนุมัติ', 'active': 'ใช้งาน', 'paused': 'พักไว้'}.get(a.status, a.status) }}</span>
+        {% if a.is_team_lead %}<span class="pill">หัวหน้าทีม</span>{% elif r.lead %}<span class="pill">ทีม {{ r.lead }}</span>{% endif %}
+        {% if not r.contract %}<span class="pill wait">ยังไม่ยอมรับสัญญา</span>{% endif %}
+        {% if a.gate_waived %}<span class="pill">ยกเว้นบทบังคับ</span>{% elif not r.gate %}<span class="pill wait">ยังไม่ผ่านบทบังคับ</span>{% else %}<span class="pill">ผ่านบทบังคับ</span>{% endif %}</div></div>
+    <dl class="sa-nums"><div><dt>ลีด</dt><dd>{{ r.leads }}</dd></div><div><dt>แชต</dt><dd>{{ r.chats }}</dd></div><div><dt>ค่าคอมรอ</dt><dd>{{ "{:,.0f}".format(r.tot.pending) }}</dd></div><div><dt>ถึงกำหนด</dt><dd>{{ "{:,.0f}".format(r.tot.approved) }}</dd></div><div><dt>จ่ายแล้ว</dt><dd>{{ "{:,.0f}".format(r.tot.paid) }}</dd></div></dl>
+    {% if a.status == 'applied' or r.tot.approved %}<div class="sa-act">{% if a.status == 'applied' %}{{ post('activate', a.id, 'อนุมัติตัวแทน', '', request) }}{% endif %}
+      {% if r.tot.approved %}{{ post('paid', a.id, 'บันทึกว่าจ่ายแล้ว ' ~ "{:,.0f}".format(r.tot.due_net) ~ ' บาท', '', request, 'บันทึกว่าโอนค่าคอม ' ~ "{:,.2f}".format(r.tot.due_net) ~ ' บาท (หลังหัก ณ ที่จ่าย) แล้ว?') }}{% endif %}</div>{% endif %}
+    <details class="quiet"><summary aria-label="จัดการ {{ r.name }}">จัดการ</summary><div class="sa-box">
+      {% if a.status in ('active', 'paused') %}{{ post('login-link', a.id, 'ออกลิงก์เข้าสู่ระบบ', 'ghost', request) }}{{ post('temp-password', a.id, 'ตั้งรหัสชั่วคราว', 'ghost', request, 'ตั้งรหัสผ่านชั่วคราวให้ตัวแทนนี้? รหัสเดิม (ถ้ามี) จะใช้ไม่ได้') }}{{ post('pause', a.id, 'พักตัวแทน' if a.status == 'active' else 'เปิดใช้งานอีกครั้ง', 'ghost', request) }}{% endif %}
+      {% if not a.team_lead_id %}{{ post('lead-off' if a.is_team_lead else 'lead-on', a.id, 'เลิกเป็นหัวหน้าทีม' if a.is_team_lead else 'ตั้งเป็นหัวหน้าทีม', 'ghost', request) }}{% endif %}
+      {% if a.gate_waived %}{{ post('gate-require', a.id, 'ยกเลิกการยกเว้นบทบังคับ', 'ghost', request) }}{% endif %}
+      {% if a.photo_orig %}{{ post('photo-reset', a.id, 'ล้างโควตาแต่งรูปวันนี้', 'ghost', request) }}{% endif %}
+      {% if not a.is_team_lead and heads %}<form method="post" action="/admin/sales-agents/move">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}">
+        <select name="to" aria-label="ย้ายไปทีม"><option value="">ไม่มีทีม</option>{% for h in heads %}<option value="{{ h.id }}" {% if a.team_lead_id == h.id %}selected{% endif %}>ทีม {{ h.display_name or h.name }}</option>{% endfor %}</select><button class="btn ghost sm" type="submit">ย้ายทีม</button></form>{% endif %}
+      {% if not a.gate_waived and not r.gate %}<form method="post" action="/admin/sales-agents/gate-waive">{{ csrf_input(request) }}<input type="hidden" name="pid" value="{{ a.id }}">
+        <input name="reason" required maxlength="200" placeholder="เหตุผลที่ยกเว้น" aria-label="เหตุผลที่ยกเว้นบทบังคับ"><button class="btn ghost sm" type="submit" title="เปิดหน้าให้โดยไม่ต้องรอบทบังคับ">เปิดหน้าให้เลย</button></form>{% endif %}
+    </div></details>
+  </article>{% else %}<p class="sa-empty">ยังไม่มีตัวแทน</p>{% endfor %}</div>
+</div>
+
+<details class="card" id="add-agent"><summary><h2>เพิ่มตัวแทนเอง</h2></summary>
+  <form class="inner" method="post" action="/admin/sales-agents/add">{{ csrf_input(request) }}
+    <div class="sa-grid"><label>ชื่อ<input name="name" required></label><label>อีเมล<input name="email" type="email" required></label><label>เบอร์โทร<input name="phone" inputmode="tel"></label></div>
+    <div class="sa-act"><button class="btn sm" type="submit">เพิ่มตัวแทน</button><span class="sa-note">เพิ่มแล้วกด "อนุมัติตัวแทน" ในรายชื่อด้านบน</span></div></form></details>
+{% if agent_leads %}<details class="card" id="transfer"><summary><h2>โอนลีดระหว่างตัวแทน</h2></summary>
+  <form class="inner" method="post" action="/admin/sales-agents/transfer">{{ csrf_input(request) }}
+    <div class="sa-grid"><label>ลีด<select name="lead_id" required>{% for l in agent_leads %}<option value="{{ l.id }}">{{ l.domain }} — {{ names.get(l.partner_id) }}</option>{% endfor %}</select></label>
+    <label>โอนให้<select name="to"><option value="">ไม่มีตัวแทน (ทีมขายภายใน)</option>{% for r in rows if r.a.status == 'active' %}<option value="{{ r.a.id }}">{{ r.name }}</option>{% endfor %}</select></label>
+    <label>เหตุผล (บันทึกในประวัติลีด)<input name="reason" required minlength="5"></label></div>
+    <div><button class="btn sm" type="submit">โอนลีด</button></div></form></details>{% endif %}
+</section>
+
+<section class="sa-panel" id="tab-help" role="tabpanel" aria-labelledby="tb-help">
+<div class="card" id="help">
+  <div class="sa-head"><h2>คำขอความช่วยเหลือจากตัวแทน</h2>{% if late %}<span class="pill no">เกินเวลา {{ late|length }}</span>{% endif %}</div>
+  <p class="sa-note" style="margin-top:4px">ตอบภายใน 4 ชม. ทำการ (จ.–ศ. 9:00–18:00) · คำตอบส่งถึงตัวแทนทาง LINE/อีเมล และขึ้นในแดชบอร์ด · ราคาพิเศษ/งานนอกแคตตาล็อก: ทีมตั้งราคาแล้วให้เจ้าของอนุมัติ</p>
+  {% for h in help_open %}<form method="post" action="/admin/sales-agents/help-answer" style="display:grid;gap:8px;border-top:1px solid var(--border);padding-top:14px;margin-top:14px">{{ csrf_input(request) }}<input type="hidden" name="help_id" value="{{ h.id }}">
+    <div class="sa-head"><b>{{ h.kind_label }} · {{ h.agent_name }}{% if h.domain %} <span class="sa-note" style="font-weight:400">{{ h.domain }}</span>{% endif %}</b><span class="pill {{ 'no' if h.late else 'wait' }}">{{ "เกินเวลาแล้ว" if h.late else "ตอบภายใน" }} · {{ h.due }}</span></div>
+    <div style="white-space:pre-line">{{ h.body }}</div><span class="sa-note">ส่งเมื่อ {{ h.created_at[:16].replace('T', ' ') }}</span>
+    <textarea name="answer" rows="3" required maxlength="2000" aria-label="คำตอบถึง {{ h.agent_name }}" placeholder="พิมพ์คำตอบ"></textarea><div><button class="btn sm" type="submit">ส่งคำตอบ</button></div></form>
+  {% else %}<p class="sa-empty">ไม่มีคำขอที่รอตอบ</p>{% endfor %}
+</div>
+{% if help_done %}<details class="card"><summary><h2>ตอบแล้ว ({{ help_done|length }})</h2></summary><div class="inner">
+  {% for h in help_done %}<div style="border-top:1px solid var(--border);padding-top:12px"><b>{{ h.kind_label }} · {{ h.agent_name }}</b>{% if h.domain %} <span class="sa-note">{{ h.domain }}</span>{% endif %}<div style="white-space:pre-line">{{ h.body }}</div>
+    <div style="white-space:pre-line;background:var(--canvas);border-radius:10px;padding:10px 12px;margin-top:8px">{{ h.answer }}</div><span class="sa-note">{{ h.answered_by }} · {{ (h.answered_at or '')[:16].replace('T', ' ') }}</span></div>{% endfor %}</div></details>{% endif %}
+</section>
+
+{% if ro %}<section class="sa-panel" id="tab-rollout" role="tabpanel" aria-labelledby="tb-rollout">
+<div class="card" id="rollout" style="display:grid;gap:14px">
+  <div><h2>เปิดใช้ตัวแทนปิดการขายเอง</h2>
+  <p class="sa-note" style="margin-top:4px">ตอนนี้: <b style="color:var(--ink)">{{ ro.modes[ro.mode] }}</b>{% if ro.mode == 'pilot' %} ({{ ro.n_on }} คน){% endif %} · คนที่ไม่ได้อยู่ในกลุ่มใช้แบบเดิม คือขอใบเสนอราคาจากทีม{% if ro.by %}<br>เปลี่ยนล่าสุดโดย {{ ro.by }}{% endif %}</p></div>
+  {% if ro.env %}<p style="margin:0">สวิตช์ถูกตั้งจากเซิร์ฟเวอร์ เปลี่ยนจากหน้านี้ไม่ได้</p>{% else %}
+  <form method="post" action="/admin/sales-agents/rollout" style="display:grid;gap:12px">{{ csrf_input(request) }}
+    <fieldset class="sa-modes" aria-label="โหมด">{% for k, v in ro.modes.items() %}<label><input type="radio" name="mode" value="{{ k }}" {% if ro.mode == k %}checked{% endif %}> {{ v }}</label>{% endfor %}</fieldset>
+    <div class="sa-act"><button class="btn sm" type="submit">บันทึกโหมด</button><label style="align-items:center"><input type="checkbox" name="force" value="1"> ยืนยันแม้ยังมีรายการที่ต้องแก้หรือดีลค้าง</label></div></form>{% endif %}
+</div>
+
+<div class="card" id="ready">
+  <div class="sa-head" style="margin-bottom:10px"><h2>ความพร้อมของระบบ</h2><span class="sa-note">{% if ro.n_bad %}ต้องแก้ {{ ro.n_bad }} · {% endif %}{% if ro.n_warn %}ควรแก้ {{ ro.n_warn }} · {% endif %}พร้อม {{ ro.n_ok }}</span></div>
+  {% if ro.n_bad or ro.n_warn %}<ul class="sa-checks">{% for s in ('bad', 'warn') %}{% for c in ro.checks if c.state == s %}{{ rcheck(c, request) }}{% endfor %}{% endfor %}</ul>{% endif %}
+  <details class="quiet line"><summary>ดูรายการที่พร้อมแล้ว ({{ ro.n_ok }})</summary><ul class="sa-checks" style="margin-top:8px">{% for s in ('ok', 'skip') %}{% for c in ro.checks if c.state == s %}{{ rcheck(c, request) }}{% endfor %}{% endfor %}</ul></details>
+  <form method="post" action="/admin/sales-agents/rollout-test" class="sa-act" style="margin-top:12px">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">ทดสอบส่งตอนนี้</button>
+    <span class="sa-note" style="flex:1 1 260px">ส่งการ์ดตัวอย่างเข้า LINE ของเจ้าของและทีมงานที่ผูก LINE ไว้ (เจ้าของไม่ได้ผูก = อีเมล) ไม่ถึงตัวแทนหรือลูกค้า</span></form>
+</div>
+
+<div class="card" id="pilot">
+  <h2>กลุ่มนำร่อง ({{ ro.n_on }} คน)</h2>
+  <p class="sa-note" style="margin:4px 0 12px">ยังไม่มีใบรับรองก็เพิ่มได้ แต่หัวหน้าทีมในกลุ่มหรือทีมเจอ.AI ต้องอนุมัติใบเสนอราคาก่อนส่ง · ถอดคนที่มีงานค้างไม่ได้</p>
+  {% for r in ro.rows %}<div class="sa-row"><div><a class="link" href="/admin/sales-agents/{{ r.id }}"><b>{{ r.name }}</b></a>{% if r.on %} <span class="pill ok">อยู่ในกลุ่ม{% if r.paused %} (พักไว้){% endif %}</span>{% endif %}{% if r.lead %} <span class="pill">หัวหน้าทีม</span>{% endif %}
+      {% set miss = r.checks|rejectattr('ok')|map(attribute='label')|list %}<div class="sa-note">{% if miss %}ยังขาด: {{ miss|join(' · ') }}{% else %}พร้อมทุกข้อ{% endif %}{% if r.busy %}<br>งานค้าง: {{ r.busy|join(' · ') }}{% endif %}</div></div>
+    <div class="sa-act">{{ post('pilot-off' if r.on else 'pilot-on', r.id, 'ถอดออก' if r.on else 'เพิ่มเข้ากลุ่ม', 'ghost', request) }}{% if r.team_n %}{{ post('pilot-team', r.id, 'เพิ่มทั้งทีม (ลูกทีม ' ~ r.team_n ~ ')', 'ghost', request) }}{% endif %}</div></div>
+  {% else %}<p class="sa-empty">ยังไม่มีตัวแทนที่เปิดใช้งาน</p>{% endfor %}
+</div>
+</section>{% endif %}
+
+<section class="sa-panel" id="tab-sell" role="tabpanel" aria-labelledby="tb-sell">
+<div class="card" id="promos">
+  <div class="sa-head"><h2>แคตตาล็อกราคาและโปร</h2>{% if not closing %}<span class="pill">ยังไม่ได้เปิดใช้</span>{% endif %}</div>
+  <p class="sa-note" style="margin-top:4px">ราคาต่อ 1 ภาษา ไม่รวม VAT · ตัวแทนเลือกได้แค่รอบจ่าย ภาษา และโปรที่เปิดอยู่</p>
+  <ul class="sa-checks" style="margin:12px 0">{% for k, v in cat_cycles.items() %}{% set pr = v.split(' · ') %}<li class="sa-head" style="padding:9px 0;border-top:1px solid var(--border)"><span>{{ pr[0] }}</span><b>{{ pr[1:]|join(' · ') }}</b></li>{% endfor %}</ul>
+  <h3 style="margin-top:18px">โปรของตัวแทน</h3>
+  {% for r in promos %}<div class="sa-row"{% if loop.first %} style="border-top:0"{% endif %}><div><b>{{ r.p.label }}</b> ลด {{ '%g'|format(r.p.pct) }}% <span class="pill {{ 'ok' if r.usable }}">{{ "ใช้ได้" if r.usable else ("ปิดอยู่" if not r.p.active else "ยังไม่เริ่ม/หมดเขต") }}</span><div class="sa-note">{{ r.cycles }} · {{ r.p.starts_on or 'ตอนนี้' }} – {{ r.p.ends_on }}</div></div>
+    <form method="post" action="/admin/sales-agents/{{ 'promo-off' if r.p.active else 'promo-on' }}" style="margin:0">{{ csrf_input(request) }}<input type="hidden" name="promo_id" value="{{ r.p.id }}"><button class="btn ghost sm" type="submit">{{ "ปิดโปร" if r.p.active else "เปิดโปร" }}</button></form></div>
+  {% else %}<p class="sa-note" style="margin:4px 0 8px">ยังไม่มีโปร — ตัวแทนขายราคาปกติเท่านั้น</p>{% endfor %}
+  <details class="quiet line"><summary>เพิ่มโปร</summary>
+  <form class="inner" method="post" action="/admin/sales-agents/promo-add">{{ csrf_input(request) }}
+    <div class="sa-grid"><label>ชื่อโปร<input name="label" required maxlength="80" placeholder="เช่น โปรเปิดตัว ม.ค."></label><label>ลด (%)<input name="pct" required inputmode="decimal"></label>
+    <label>เริ่ม (ไม่ใส่ = วันนี้)<input type="date" name="starts_on"></label><label>หมดเขต<input type="date" name="ends_on" required></label></div>
+    <div class="sa-opts" role="group" aria-label="ใช้กับรอบจ่าย"><span>ใช้กับ</span>{% for k, v in cat_cycles.items() %}<label><input type="checkbox" name="cycles" value="{{ k }}"> {{ v.split(' · ')[0] }}</label>{% endfor %}<span class="sa-note">ไม่ติ๊ก = ทุกรอบ</span></div>
+    <div><button class="btn sm" type="submit">เปิดโปร</button></div></form></details>
+</div>
+
+{% if case_owner %}<div class="card" id="cases">
+  <h2>การ์ดเคสลูกค้าจริง</h2>
+  <p class="sa-note" style="margin:4px 0 12px">หลักฐานให้ตัวแทนใช้ สร้างจากผลถาม AI จริงของแบรนด์ลูกค้า ตัวแทนแก้ไม่ได้ · <b>ไม่เผยแพร่จนกว่าจะติ๊กว่าได้หนังสือยินยอมแล้ว</b></p>
+  {% for x in cases %}<details class="line" style="padding-bottom:8px"><summary><b>{{ x.c.title }}</b> <span class="pill {{ 'ok' if x.c.consent and x.card else 'wait' }}">{{ "ยังไม่มีผลตรวจ" if not x.card else ("เผยแพร่ได้" if x.c.consent else "รอหนังสือยินยอม") }}</span></summary>
+  <form class="inner" method="post" action="/admin/sales-agents/case-save" style="padding-bottom:10px">{{ csrf_input(request) }}<input type="hidden" name="case_id" value="{{ x.c.id }}">
+    {% if x.card %}<div class="sa-note">ตรวจครั้งแรก {{ x.card.first_at }}: AI แนะนำ {{ x.card.first_hit }}/{{ x.card.first_n }} คำถาม · ล่าสุด {{ x.card.last_at }}: {{ x.card.last_hit }}/{{ x.card.last_n }} คำถาม
+    <ul style="margin:6px 0 0;padding-left:18px">{% for r in x.card.rows %}<li>{{ r.question }} — {{ r.engines|join(', ') if r.engines else "ยังไม่แนะนำ" }}</li>{% endfor %}</ul></div>
+    {% else %}<span class="sa-note">แบรนด์นี้ยังไม่มีผลถาม AI ในระบบ — การ์ดจะยังไม่แสดงที่ไหน</span>{% endif %}
+    <label><input type="checkbox" name="consent" value="1" {% if x.c.consent %}checked{% endif %}> ได้หนังสือยินยอมให้เผยแพร่ชื่อและผลแล้ว{% if x.c.consent_on %} (บันทึก {{ x.c.consent_on }}){% endif %}</label>
+    <label>รายละเอียดหนังสือยินยอม (เลขที่/วันที่ลงนาม · ช่องทางที่อนุญาต · ระยะเวลา)<input name="consent_note" maxlength="200" value="{{ x.c.consent_note }}" style="margin-top:5px"></label>
+    <label>ข้อความผลลัพธ์ (ถ้ามี — เล่าผลของลูกค้ารายนี้ ห้ามคำรับประกัน)<input name="claim" maxlength="200" value="{{ x.c.claim }}" placeholder="เช่น ภายในไม่ถึง 3 เดือน มีลูกค้า 2 รายที่บอกว่าเจอผ่าน AI" style="margin-top:5px"></label>
+    <label><input type="checkbox" name="claim_ok" value="1" {% if x.c.claim_ok %}checked{% endif %}> มีหลักฐานข้อความผลลัพธ์เป็นลายลักษณ์อักษร (CEO ยืนยัน + บันทึกของลูกค้า) — ข้อความจะแสดงเมื่อติ๊กข้อนี้</label>
+    <label><input type="checkbox" name="on_quote" value="1" {% if x.c.on_quote %}checked{% endif %}> แสดงในหน้าใบเสนอราคาของตัวแทน (ภาษาไทย)</label>
+    <div class="sa-act"><button class="btn sm" type="submit">บันทึก</button>
+      <button class="btn ghost sm" type="submit" formaction="/admin/sales-agents/case-del" onclick="return confirm('ลบการ์ดนี้?')">ลบการ์ด</button>
+      {% if x.c.consent and x.card %}<a class="link" href="/case/{{ x.c.id }}" target="_blank" rel="noopener">ดูหน้าที่ตัวแทนแชร์</a>{% endif %}</div>
+  </form></details>{% else %}<p class="sa-note" style="margin-bottom:8px">ยังไม่มีการ์ดเคส</p>{% endfor %}
+  <details class="quiet line"><summary>สร้างการ์ดเคส</summary>
+  {% if case_brands %}<form class="inner" method="post" action="/admin/sales-agents/case-add">{{ csrf_input(request) }}
+    <div class="sa-grid"><label>แบรนด์ลูกค้า<select name="brand_id" required>{% for b in case_brands %}<option value="{{ b.id }}">{{ b.name }} ({{ b.domain }}) · ตรวจแล้ว {{ b.n }} ครั้ง</option>{% endfor %}</select></label>
+    <label>ชื่อที่แสดง<input name="label" maxlength="80" placeholder="เช่น JKP Property"></label></div>
+    <div><button class="btn sm" type="submit">สร้างการ์ด</button></div></form>{% else %}<p class="sa-note" style="margin-top:8px">ยังไม่มีแบรนด์ลูกค้าให้เลือก</p>{% endif %}</details>
+</div>{% endif %}
+</section>
+
+<section class="sa-panel" id="tab-contract" role="tabpanel" aria-labelledby="tb-contract">
+<p class="sa-note">แก้ข้อความ = ขึ้นฉบับใหม่ ตัวแทนที่ใช้ฉบับนั้นต้องกดยอมรับใหม่ · ระบบเก็บว่าใครยอมรับฉบับไหน เมื่อไหร่ จาก IP ไหน</p>
+<details class="card" id="contract-text"><summary><div><h2>สัญญาตัวแทนอิสระ — ฉบับที่ {{ contract.version }}</h2><span class="sa-note">ยอมรับแล้ว {{ contract_count }} / {{ rows|length }} คน · {{ "บังคับยอมรับ" if contract.required else "ยังไม่บังคับยอมรับ" }}</span></div>{% if contract.draft %}<span class="pill wait">ร่างตั้งต้น</span>{% endif %}</summary>
+  <form class="inner" method="post" action="/admin/sales-agents/contract">{{ csrf_input(request) }}
+  {% if contract.draft %}<p class="sa-note">ร่างตั้งต้นของระบบ — ให้ทนายตรวจก่อนบังคับใช้</p>{% endif %}
+  <textarea name="text" rows="18" aria-label="ข้อความสัญญาตัวแทนอิสระ">{{ contract.text }}</textarea>
+  <label><input type="checkbox" name="required" value="1" {% if contract.required %}checked{% endif %}> บังคับยอมรับก่อนหน้า sale page เปิด (หน้าของคนที่ยังไม่ยอมรับจะปิดทันที)</label>
+  <div><button class="btn sm" type="submit">บันทึกสัญญา</button></div></form></details>
+{% if show_closing %}<details class="card" id="contract-closing"><summary><div><h2>สัญญาฉบับปิดการขายเอง{% if contract_closing.closing %} — ฉบับที่ {{ contract_closing.version }}{% endif %}</h2><span class="sa-note">ใช้เฉพาะตัวแทนที่ปิดการขายเอง · {{ "บังคับยอมรับ" if contract_closing.required else "ยังไม่บังคับยอมรับ" }}</span></div>{% if not contract_closing.closing %}<span class="pill wait">ยังไม่ได้บันทึก</span>{% endif %}</summary>
+  <form class="inner" method="post" action="/admin/sales-agents/contract">{{ csrf_input(request) }}<input type="hidden" name="edition" value="closing">
+  {% if not contract_closing.closing %}<p class="sa-note">ตรวจข้อ 2 (ส่งใบเสนอราคาเอง) และข้อ 5 (ค่าคอมตามงวด) ก่อนบันทึก</p>{% endif %}
+  <textarea name="text" rows="18" aria-label="ข้อความสัญญาฉบับปิดการขายเอง">{{ contract_closing.text }}</textarea>
+  <label><input type="checkbox" name="required" value="1" {% if contract_closing.required %}checked{% endif %}> บังคับยอมรับก่อนขาย (ใช้ร่วมกันทั้งสองฉบับ)</label>
+  <div><button class="btn sm" type="submit">บันทึกสัญญาฉบับปิดการขายเอง</button></div></form></details>{% endif %}
+</section>
+
+<section class="sa-panel" id="tab-pay" role="tabpanel" aria-labelledby="tb-pay">
+<div class="card" id="lines">
+  <div class="sa-head" style="margin-bottom:12px"><h2>รายการค่าคอมล่าสุด</h2>
+  {% if can(request, "partners.payouts", "edit") %}<details class="quiet"><summary>ส่งออก ภ.ง.ด.3</summary><form class="sa-box" method="get" action="/admin/sales-agents/pnd3.csv"><label for="pnd3-m">ค่าคอมที่จ่ายในเดือน</label>
+    <input id="pnd3-m" type="month" name="month" required><button class="btn ghost sm" type="submit">ดาวน์โหลด CSV</button></form></details>{% endif %}</div>
+  {% if lines %}<div class="sa-scroll" tabindex="0" role="region" aria-label="รายการค่าคอม"><table><thead><tr><th>เมื่อ</th><th>ตัวแทน</th><th>ใบเสร็จ</th><th>ชั้น</th><th>ยอดก่อน VAT</th><th>%</th><th>ค่าคอม</th><th>สถานะ</th></tr></thead><tbody>
+  {% for x in lines %}<tr><td>{{ x.created_at[:10] }}</td><td>{{ names.get(x.partner_id, x.partner_id) }}</td><td>{{ x.note }}</td><td>{{ x.level }}</td><td>{{ "{:,.2f}".format(x.base) }}</td><td>{{ "%g"|format(x.pct) }}</td><td>{{ "{:,.2f}".format(x.amount) }}</td><td>{{ lst.get(x.status, x.status) }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="sa-empty">ยังไม่มีรายการค่าคอม</p>{% endif %}
+</div>
+<details class="card" id="settings"><summary><div><h2>ตั้งค่าค่าคอมและขีดจำกัด</h2><span class="sa-note">ชั้น 1 {{ "%g"|format(s.agent_pct) }}% · หัวหน้าทีม {{ "%g"|format(s.override_pct) }}% ({{ "บริษัทจ่ายเพิ่ม" if s.override_mode == 'extra' else "หักจากชั้น 1" }}) · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}% · ล็อกลีด {{ s.lock_days }} วัน</span></div></summary>
+  <form class="inner" method="post" action="/admin/sales-agents/settings">{{ csrf_input(request) }}
+    <p class="sa-note">คิดจากยอดขายจริงเท่านั้น · ลีดผูกกับลิงก์แรกที่ลูกค้ากด</p>
+    <h3>ค่าคอม</h3><div class="sa-grid"><label>ชั้น 1 ตัวแทน (%)<input name="agent_pct" inputmode="decimal" value="{{ '%g'|format(s.agent_pct) }}"></label>
+    <label>ชั้น 2 หัวหน้าทีม (%)<input name="agent_override_pct" inputmode="decimal" value="{{ '%g'|format(s.override_pct) }}"></label>
+    <label>ชั้น 2 จ่ายจาก<select name="agent_override_mode"><option value="extra" {% if s.override_mode == 'extra' %}selected{% endif %}>บริษัทจ่ายเพิ่ม</option><option value="deduct" {% if s.override_mode == 'deduct' %}selected{% endif %}>หักจากชั้น 1 ของลูกทีม</option></select></label></div>
+    <h3>ขีดจำกัด</h3><div class="sa-grid"><label>ล็อกลีดกับลิงก์แรก (วัน)<input name="agent_lock_days" inputmode="numeric" value="{{ s.lock_days }}"></label>
+    <label>แชต AI ต่อหน้าต่อวัน<input name="agent_chat_daily" inputmode="numeric" value="{{ s.chat_daily }}"></label>
+    <label>AI ร่างข้อความ/ฝึกขาย ต่อคนต่อวัน<input name="agent_ai_daily" inputmode="numeric" value="{{ s.ai_daily }}"></label></div>
+    <h3>ตัวแทนเข้าระบบครั้งแรก</h3>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="agent_welcome" value="1" {% if s.welcome %}checked{% endif %} style="width:auto;margin-top:3px">
+      <span>บังคับดูวิดีโอต้อนรับจนจบก่อนเริ่มขั้นแรก <span class="sa-note">(หน้าต่างกลางจอ กรอข้ามไม่ได้ · ใช้ไฟล์ welcome.mp4 · ตัวแทนที่ดูจบแล้วไม่เห็นอีก)</span></span></label>
+    <div><button class="btn sm" type="submit">บันทึกการตั้งค่า</button></div></form></details>
+</section>
+</div>
+{% endblock %}

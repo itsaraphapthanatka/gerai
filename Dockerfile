@@ -14,6 +14,8 @@ COPY . .
 RUN useradd --uid 10001 --create-home app \
  && install -m 755 deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ENV PYTHONDONTWRITEBYTECODE=1
+# โค้ดทั้งระบบถือว่า datetime.now() = เวลาไทย (สรุปเช้า โควตารายวัน ช่วงเวลาส่ง SMS) · image ดีฟอลต์เป็น UTC ช้าไป 7 ชม.
+ENV TZ=Asia/Bangkok
 ENTRYPOINT ["docker-entrypoint.sh"]
 
 EXPOSE 8095

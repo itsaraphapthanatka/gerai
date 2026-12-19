@@ -11,7 +11,7 @@ import json
 import re
 import secrets
 
-from . import db, office
+from . import agents, db, office
 
 SEGMENTS = ["รับทำเว็บไซต์", "บริษัทรับทำ SEO", "เอเจนซี่การตลาดออนไลน์", "รับทำเว็บ WordPress", "digital marketing agency"]
 DAILY_DEFAULT, DAILY_MAX = 5, 15
@@ -139,6 +139,11 @@ def run(now: dt.datetime | None = None, limit: int | None = None, force: bool = 
     now = now or dt.datetime.now()
     res = {"at": db.now(), "found": 0, "added": 0, "proposed": 0, "followups": 0, "approved_commissions": 0, "domains": []}
     res["approved_commissions"] = approve_due(now)
+    try:                                                # ตัวแทนปิดการขายเอง: สรุปเช้า (แอปเรียกเองอยู่แล้ว รอบนี้เก็บตก · วันละครั้ง ช่วงกลางวัน)
+        from . import agent_rollout
+        res["agent_reminders"] = agent_rollout.run_jobs(now).get("daily")
+    except Exception:
+        pass
     if not enabled() and not force:
         res["skipped"] = "ปิดอยู่"
         db.set_setting("partner_last", json.dumps(res, ensure_ascii=False))
@@ -208,7 +213,7 @@ def send_invite(d, who: str) -> str:
 
 # ---------- สมัคร / อนุมัติ ----------
 def apply(name: str, company: str, email: str, phone: str, website: str, clients: str, payout: str = "", src: str = "",
-          lang: str | None = None) -> tuple[str, int | None]:
+          lang: str | None = None, alert: bool = True) -> tuple[str, int | None]:
     """lang = ภาษาของหน้าที่สมัคร (อีเมลต้อนรับ/แจ้งพันธมิตรใช้ภาษานี้) · None = ไม่เปลี่ยน (ผู้ดูแลเพิ่มเอง)"""
     from . import leads
     email = (email or "").strip().lower()
@@ -226,6 +231,8 @@ def apply(name: str, company: str, email: str, phone: str, website: str, clients
         fields["lang"] = i18n.valid(lang)
     if p and p["status"] == "active":
         return "อีเมลนี้เป็นพันธมิตรอยู่แล้ว — ลิงก์แดชบอร์ดส่งไปในอีเมลต้อนรับ", p["id"]
+    if p and p["status"] == "paused":                     # บัญชีที่ทีมพักไว้: สมัครซ้ำไม่รีเซ็ตสถานะ/ทีม ต้องคุยกับทีมเจอ.AI
+        return "อีเมลนี้มีบัญชีอยู่แล้วแต่ถูกพักไว้ — ติดต่อทีมเจอ.AI", p["id"]
     if p:
         db.update_partner(p["id"], status="applied", applied_at=db.now(), **fields)
         pid = p["id"]
@@ -238,13 +245,17 @@ def apply(name: str, company: str, email: str, phone: str, website: str, clients
                           f"{p['name']} · {p['company'] or '-'} · {p['email']} · {p['phone'] or '-'}\nเว็บ: {p['website'] or '-'}\nลูกค้าที่ดูแล: {p['clients'] or '-'}\n"
                           f"อนุมัติ = ออกรหัสแนะนำ ส่งอีเมลต้อนรับพร้อมลิงก์และแดชบอร์ด · ค่าแนะนำ {pct():g}% {months()} เดือนแรก",
                           {"partner_id": pid})
-    pipeline.alert_admins(f"🤝 {p['company'] or p['name']} สมัครเป็นพันธมิตร — อนุมัติที่หน้าการตัดสินใจ", "/admin/partners", "lead",
-                          subject=f"🤝 ผู้สมัครพันธมิตรใหม่: {p['company'] or p['name']}")
+    if alert:                                          # ตัวแทนขาย (agents.apply) แจ้งเองด้วยข้อความของตัวแทน
+        pipeline.alert_admins(f"🤝 {p['company'] or p['name']} สมัครเป็นพันธมิตร — อนุมัติที่หน้าการตัดสินใจ", "/admin/partners", "lead",
+                              subject=f"🤝 ผู้สมัครพันธมิตรใหม่: {p['company'] or p['name']}")
     return "", did
 
 
 def activate(p, who: str = "admin") -> str:
     from . import mailer
+    if (p["kind"] if "kind" in p.keys() else "") == "agent":          # ตัวแทนขาย: ข้อความ อีเมล และลิงก์ของตัวแทน ไม่ใช่ของพันธมิตร
+        from . import agents
+        return agents.activate(p, who)
     if p["status"] == "active":
         return "เป็นพันธมิตรอยู่แล้ว"
     code = p["code"] or _new_code(p["company"] or p["domain"] or p["name"] or "")
@@ -319,6 +330,15 @@ def attribute(lead_id: int, code: str, how: str = "ลิงก์") -> bool:
         return False
     if p["domain"] and lead["domain"] == p["domain"]:
         return False                                        # แนะนำตัวเองไม่นับ
+    if lead["domain"]:
+        from . import leads as L
+        if L.customer_brand(lead["domain"]):
+            return False                                    # ลูกค้าที่จ่ายเงินแล้วมาตรวจเว็บซ้ำ ไม่ใช่ลูกค้าที่ผู้แนะนำพามา
+        with db.get_conn() as c:                            # โดเมนเดียวกันมีผู้แนะนำคนอื่นแล้ว (เช่นตรวจซ้ำจากอีกเครื่อง) = ของคนแรก
+            taken = c.execute(db.q("SELECT 1 FROM leads WHERE domain=? AND id<>? AND partner_id IS NOT NULL AND partner_id<>? LIMIT 1"),
+                              (lead["domain"], lead_id, p["id"])).fetchone()
+        if taken:
+            return False
     db.update_lead(lead_id, partner_id=p["id"])
     db.add_lead_event(lead_id, "partner_ref", f"มาจากพันธมิตร {p['company'] or p['name']} ({how} · {p['code']})", "partner")
     return True
@@ -358,18 +378,34 @@ def submit_client(p, website: str, email: str, name: str, consent: bool, lang: s
 
 
 # ---------- ค่าแนะนำ ----------
+def in_window(receipt, lead_id: int) -> bool:
+    """ใบเสร็จนี้อยู่ใน N เดือนแรกของลูกค้ารายนี้ไหม (N = partner_commission_months)
+    นับเป็นเดือนของรอบบริการ (period_start) เทียบกับรอบแรก · ใบที่ไม่มีรอบใช้วันออกใบ
+    รายปี: ใบต่ออายุปีที่ 2 เริ่มเดือนที่ 13 = นอกช่วง · แบ่ง 2/4 งวด: ทุกงวดของปีแรกอยู่ในช่วง แม้ออกใบช้า"""
+    def when(r) -> dt.date:
+        v = (r["period_start"] if "period_start" in r.keys() else None) or r["created_at"]
+        return dt.date.fromisoformat(str(v)[:10])
+
+    def began(r) -> dt.date:                              # จุดเริ่มนับ = วันออกใบหรือวันเริ่มรอบ แล้วแต่อันไหนก่อน (ฝั่งเข้มกว่า)
+        return min(when(r), dt.date.fromisoformat(str(r["created_at"])[:10]))
+    first = [r for r in db.list_acct_docs("receipt", lead_id=lead_id, limit=500) if r["status"] != "void"]
+    start, this = min((began(r) for r in first), default=when(receipt)), when(receipt)
+    gone = (this.year - start.year) * 12 + (this.month - start.month) - (1 if this.day < start.day else 0)
+    return gone < months()
+
+
 def accrue(receipt) -> int | None:
     """เรียกจากฝ่ายบัญชีทุกครั้งที่ออกใบเสร็จ"""
     from . import execs
     lead = db.get_lead(receipt["lead_id"]) if receipt["lead_id"] else None
+    if agents.handles(lead):                              # ตัวแทนขาย (flag sales_agents): ค่าคอม 2 ชั้นใน commission_lines แทน
+        return agents.accrue(receipt)
     if not lead or not lead["partner_id"] or db.commission_for_receipt(receipt["id"]):
         return None
     p = db.get_partner(lead["partner_id"])
     if not p or p["status"] not in ("active", "paused"):
         return None
-    first = [r for r in db.list_acct_docs("receipt", lead_id=lead["id"], limit=500) if r["status"] != "void"]
-    start = min((r["created_at"] for r in first), default=receipt["created_at"])
-    if (dt.datetime.fromisoformat(receipt["created_at"][:19]) - dt.datetime.fromisoformat(start[:19])).days > months() * 31:
+    if not in_window(receipt, lead["id"]):
         return None                                       # พ้นช่วงได้ค่าแนะนำแล้ว
     base = float(receipt["subtotal"])
     amt = round(base * pct() / 100, 2)
@@ -380,7 +416,18 @@ def accrue(receipt) -> int | None:
     return cid
 
 
+def move_for_reissue(old, new) -> int:
+    """ใบเสร็จออกใหม่แทนใบเดิม (แก้ชื่อ/เลขภาษีผู้ซื้อ · ยอดเท่าเดิม) → ค่าคอมเดิมย้ายตามไปใบใหม่ สถานะเดิม (จ่ายแล้ว = ยังจ่ายแล้ว)
+    คืนจำนวนรายการที่ย้าย · 0 = ใบเดิมไม่มีค่าคอม (ให้คิดใหม่ตามปกติ)"""
+    n = 0
+    with db.get_conn() as c:
+        for table in ("commission_lines", "partner_commissions"):     # ตัวแทนขาย 2 ชั้น · พาร์ตเนอร์เดิม (สร้างใน init_db ทั้งคู่)
+            n += c.execute(db.q(f"UPDATE {table} SET receipt_id=? WHERE receipt_id=? AND status<>'void'"), (new["id"], old["id"])).rowcount or 0
+    return n
+
+
 def void_for_receipt(receipt) -> None:
+    agents.void_for_receipt(receipt)                      # ค่าคอมตัวแทนทั้ง 2 ชั้น (ไม่มี = ไม่ทำอะไร)
     c = db.commission_for_receipt(receipt["id"])
     if c and c["status"] in ("pending", "approved"):
         db.update_commission(c["id"], status="void", note=f"{c['note'] or ''} · ใบเสร็จถูกยกเลิก")
@@ -388,7 +435,7 @@ def void_for_receipt(receipt) -> None:
 
 def approve_due(now: dt.datetime | None = None) -> int:
     now = now or dt.datetime.now()
-    n = 0
+    n = agents.approve_due(now)
     for c in db.list_commissions(status="pending"):
         r = db.get_acct_doc(c["receipt_id"]) if c["receipt_id"] else None
         if r and r["status"] == "void":
