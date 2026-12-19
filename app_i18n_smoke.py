@@ -88,7 +88,7 @@ db.add_chat_message(bid, "user", "How did we do this month?")
 db.add_chat_message(bid, "assistant", "Share of Voice is 50% this month.")
 for m in ("🔴 Acme Widgets: เข้าเว็บไม่ได้ — ต่อเซิร์ฟเวอร์ไม่ได้ (timeout หรือถูกปฏิเสธ)",
           "🟢 Acme Widgets: เว็บกลับมาเข้าได้แล้ว — ล่มไป 2 วัน",
-          "🔧 ซ่อม AEO เสร็จแล้ว — ปรับปรุง 2 ชิ้น · เผยแพร่ 1 ชิ้น",
+          "🔧 ซ่อม AI SEO เสร็จแล้ว — ปรับปรุง 2 ชิ้น · เผยแพร่ 1 ชิ้น",
           "✅ เปิดใช้แผน Pro แล้ว — ขอบคุณที่ใช้บริการ",
           "✅ ยืนยันแพ็กเกจ คอนเทนต์เพิ่ม 20 ชิ้น แล้ว ทีมงานจะดำเนินการให้",
           "ต่อเวลาทดลองใช้ฟรีถึง 10/11/2569 แล้ว",
@@ -112,7 +112,7 @@ get(c, "/app", "en", must=["Your brands", "Free trial: 14 days left", "Log out",
 get(c, "/app", "ja", must=["あなたのブランド", "無料トライアル残り 14 日", "ログアウト"])
 get(c, B, "en", must=["Latest Share of Voice", "1/2 questions", "Status: Done", "Questions to write for (2)", "Not appearing + no content yet",
                        "Not measured yet — run the monitor", "Connector connected (v1.4.0) · schema + llms.txt set up automatically",
-                       "2 issues", "Off — let the system do it weekly", "Install GEO on your site", "Delete brand Acme Widgets and all its data?"])
+                       "2 issues", "Off — let the system do it weekly", "Install AI SEO on your site", "Delete brand Acme Widgets and all its data?"])
 get(c, B + "/monitor", "en", must=["Monitor history", "Every week", "Running", "Done"])
 get(c, B + "/monitor", "zh", must=["监测记录", "每周"])
 get(c, B + "/theme", "en", must=["Article page theme", "Brand color", "Footer background", "Logo height", "Preview"])
@@ -124,7 +124,7 @@ get(c, B + "/wp", "en", must=["Connected", "Connector connected (v1.4.0) · sche
 get(c, B + "/wp", "ja", must=["接続済み", "接続を解除"])
 get(c, "/notifications", "en", must=["🔴 Acme Widgets: the site can't be reached — Can't connect to the server (timeout or refused)",
                                      "🟢 Acme Widgets: the site is reachable again — it was down for 2 days",
-                                     "🔧 AEO fix done — 2 pieces improved · 1 published", "✅ Pro plan activated",
+                                     "🔧 AI SEO fix done — 2 pieces improved · 1 published", "✅ Pro plan activated",
                                      "✅ 20 extra content pieces confirmed", "Your plan has been set to Pro",
                                      "3 content pieces for acme.example.com are waiting for your review"])
 get(c, B + "/chat?error=" + "ถามโมเดลไม่สำเร็จ: TimeoutError: slow", "en", must=["Couldn't get an answer from the model: TimeoutError: slow", "Did the brand get better or worse this month, and why?"])

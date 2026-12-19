@@ -26,7 +26,7 @@ LANGS = {"th": "ไทย", "en": "อังกฤษ", "zh": "จีน", "ja":
 MAX_LANGS = 6
 MAX_PROMO_PCT = 30.0                # กันพิมพ์ผิด (เช่น 90%) — เกินนี้ต้องแก้โค้ด
 SCOPE_DEFAULT = [
-    "ทีมเจอ.AI ทำงาน GEO ให้ทั้งหมดในภาษาที่เลือก — ปรับข้อมูลบนเว็บให้ AI อ่านเข้าใจ และสร้างคอนเทนต์ตอบคำถามที่ลูกค้าของคุณถาม",
+    "ทีมเจอ.AI ทำงาน AI SEO ให้ทั้งหมดในภาษาที่เลือก — ปรับข้อมูลบนเว็บให้ AI อ่านเข้าใจ และสร้างคอนเทนต์ตอบคำถามที่ลูกค้าของคุณถาม",
     "ผลงานชิ้นแรกส่งภายในวันที่ 7 นับจากวันที่ยืนยันยอดชำระ",
     "รายงานวัดผลทุกสัปดาห์: คำถามเป้าหมายที่ติดตาม และ AI แนะนำธุรกิจของคุณหรือไม่",
     "ราคาคิดต่อภาษา — แต่ละภาษาที่เลือกมีงานและการวัดผลแยกกัน",
@@ -84,7 +84,7 @@ def price(cycle: str, langs, promo=None) -> dict:
     list_month = rate * n
     net = round(list_month * (1 - pct / 100))
     per = net * m
-    return {"package": PACKAGE, "label": "GEO ต่อภาษา", "price": rate, "discount_pct": pct, "net": net, "setup": False, "setup_price": 0,
+    return {"package": PACKAGE, "label": "AI SEO ต่อภาษา", "price": rate, "discount_pct": pct, "net": net, "setup": False, "setup_price": 0,
             "setup_list": 0, "first_total": per, "perks": [], "cycle": cycle, "period_total": per, "list_period": list_month * m,
             "yearly_discount": 0, "languages": ",".join(codes), "n_langs": n, "instalments": instalments(cycle),
             "contract_total": per * instalments(cycle), "promo_id": promo["id"] if promo is not None else None,

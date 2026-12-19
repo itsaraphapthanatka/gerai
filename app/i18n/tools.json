@@ -17,23 +17,23 @@
   "ja": "作成元 {source}",
   "ko": "출처 {source}"
  },
- "ความพร้อม AEO / GEO": {
-  "en": "AEO / GEO readiness",
-  "zh": "AEO / GEO 就绪度",
-  "ja": "AEO / GEO 対応度",
-  "ko": "AEO / GEO 준비도"
+ "ความพร้อม AI SEO": {
+  "en": "AI SEO readiness",
+  "zh": "AI SEO 就绪度",
+  "ja": "AI SEO 対応度",
+  "ko": "AI SEO 준비도"
  },
- "กำลังสร้างใหม่ให้ครบ AEO… (~30-60 วิ)": {
-  "en": "Rebuilding to full AEO… (~30–60 s)",
-  "zh": "正在按完整 AEO 重新生成…（约 30–60 秒）",
-  "ja": "AEO 対応で再生成しています…（約30〜60秒）",
-  "ko": "AEO 기준으로 다시 생성하는 중…(약 30~60초)"
+ "กำลังสร้างใหม่ให้ครบ AI SEO… (~30-60 วิ)": {
+  "en": "Rebuilding to full AI SEO… (~30–60 s)",
+  "zh": "正在按完整 AI SEO 重新生成…（约 30–60 秒）",
+  "ja": "AI SEO 対応で再生成しています…（約30〜60秒）",
+  "ko": "AI SEO 기준으로 다시 생성하는 중…(약 30~60초)"
  },
- "สร้างเนื้อหาชิ้นนี้ใหม่ด้วยฟอร์แมต AEO เต็ม (answer-first + ลิสต์/ตาราง + FAQ + schema)?": {
-  "en": "Regenerate this piece in the full AEO format (answer-first + lists/tables + FAQ + schema)?",
-  "zh": "用完整 AEO 格式（答案优先 + 列表/表格 + FAQ + schema）重新生成这篇内容？",
-  "ja": "このコンテンツを AEO の完全な形式（answer-first + リスト/表 + FAQ + schema）で作り直しますか？",
-  "ko": "이 콘텐츠를 완전한 AEO 형식(answer-first + 목록/표 + FAQ + schema)으로 다시 생성하시겠습니까?"
+ "สร้างเนื้อหาชิ้นนี้ใหม่ด้วยฟอร์แมต AI SEO เต็ม (answer-first + ลิสต์/ตาราง + FAQ + schema)?": {
+  "en": "Regenerate this piece in the full AI SEO format (answer-first + lists/tables + FAQ + schema)?",
+  "zh": "用完整 AI SEO 格式（答案优先 + 列表/表格 + FAQ + schema）重新生成这篇内容？",
+  "ja": "このコンテンツを AI SEO の完全な形式（answer-first + リスト/表 + FAQ + schema）で作り直しますか？",
+  "ko": "이 콘텐츠를 완전한 AI SEO 형식(answer-first + 목록/표 + FAQ + schema)으로 다시 생성하시겠습니까?"
  },
  "เนื้อหาเดิมจะถูกเขียนทับ": {
   "en": "The current content will be overwritten.",
@@ -41,11 +41,11 @@
   "ja": "現在の内容は上書きされます。",
   "ko": "기존 내용은 덮어쓰게 됩니다."
  },
- "สร้างใหม่ให้ครบ AEO": {
-  "en": "Rebuild to full AEO",
-  "zh": "按完整 AEO 重新生成",
-  "ja": "AEO 対応で作り直す",
-  "ko": "AEO 기준으로 다시 생성"
+ "สร้างใหม่ให้ครบ AI SEO": {
+  "en": "Rebuild to full AI SEO",
+  "zh": "按完整 AI SEO 重新生成",
+  "ja": "AI SEO 対応で作り直す",
+  "ko": "AI SEO 기준으로 다시 생성"
  },
  "ระบบจะเขียนใหม่ให้ได้ครบ 6/6 (answer-first, ลิสต์, FAQ, schema)": {
   "en": "The system will rewrite it to score 6/6 (answer-first, lists, FAQ, schema)",
@@ -899,11 +899,11 @@
   "ja": "変化なし",
   "ko": "변화 없음"
  },
- "อันดับ Google เป็นตัวชี้วัดตั้งต้นของ GEO — หน้าที่ไม่ติด index/อันดับต่ำมาก AI แทบไม่หยิบไปอ้างอิง": {
-  "en": "Google ranking is GEO's leading indicator — AI rarely cites pages that aren't indexed or rank very low",
-  "zh": "Google 排名是 GEO 的先行指标 — 未被收录或排名很低的页面几乎不会被 AI 引用",
-  "ja": "Google 順位は GEO の先行指標です — インデックスされていない、または順位が非常に低いページは AI にほとんど引用されません",
-  "ko": "Google 순위는 GEO의 선행 지표입니다 — 색인되지 않았거나 순위가 매우 낮은 페이지는 AI가 거의 인용하지 않습니다"
+ "อันดับ Google เป็นตัวชี้วัดตั้งต้นของ AI SEO — หน้าที่ไม่ติด index/อันดับต่ำมาก AI แทบไม่หยิบไปอ้างอิง": {
+  "en": "Google ranking is AI SEO's leading indicator — AI rarely cites pages that aren't indexed or rank very low",
+  "zh": "Google 排名是 AI SEO 的先行指标 — 未被收录或排名很低的页面几乎不会被 AI 引用",
+  "ja": "Google 順位は AI SEO の先行指標です — インデックスされていない、または順位が非常に低いページは AI にほとんど引用されません",
+  "ko": "Google 순위는 AI SEO의 선행 지표입니다 — 색인되지 않았거나 순위가 매우 낮은 페이지는 AI가 거의 인용하지 않습니다"
  },
  "การปรากฏในผลค้นเว็บ": {
   "en": "Web search presence",
@@ -1145,11 +1145,11 @@
   "ja": "サイトの健全性",
   "ko": "사이트 상태"
  },
- "ตรวจว่ามีอะไรบนเว็บขวางไม่ให้ GEO ได้ผล": {
-  "en": "Checks for anything on the site that keeps GEO from working",
-  "zh": "检查网站上是否有阻碍 GEO 见效的问题",
-  "ja": "サイト上に GEO の効果を妨げるものがないか確認します",
-  "ko": "사이트에 GEO 효과를 막는 요소가 있는지 점검합니다"
+ "ตรวจว่ามีอะไรบนเว็บขวางไม่ให้ AI SEO ได้ผล": {
+  "en": "Checks for anything on the site that keeps AI SEO from working",
+  "zh": "检查网站上是否有阻碍 AI SEO 见效的问题",
+  "ja": "サイト上に AI SEO の効果を妨げるものがないか確認します",
+  "ko": "사이트에 AI SEO 효과를 막는 요소가 있는지 점검합니다"
  },
  "เว็บเปิดได้ปกติ": {
   "en": "Site is up",
@@ -1883,11 +1883,11 @@
   "ja": "表示されるように",
   "ko": "새로 노출"
  },
- "รายงาน GEO": {
-  "en": "GEO report",
-  "zh": "GEO 报告",
-  "ja": "GEO レポート",
-  "ko": "GEO 리포트"
+ "รายงาน AI SEO": {
+  "en": "AI SEO report",
+  "zh": "AI SEO 报告",
+  "ja": "AI SEO レポート",
+  "ko": "AI SEO 리포트"
  },
  "ดาวน์โหลด PDF": {
   "en": "Download PDF",
@@ -1901,11 +1901,11 @@
   "ja": "ブランドページに戻る",
   "ko": "브랜드 페이지로 돌아가기"
  },
- "รายงาน GEO รายเดือน": {
-  "en": "Monthly GEO report",
-  "zh": "GEO 月度报告",
-  "ja": "月次 GEO レポート",
-  "ko": "월간 GEO 리포트"
+ "รายงาน AI SEO รายเดือน": {
+  "en": "Monthly AI SEO report",
+  "zh": "AI SEO 月度报告",
+  "ja": "月次 AI SEO レポート",
+  "ko": "월간 AI SEO 리포트"
  },
  "ช่วง {start} ถึง {end} ({days} วัน)": {
   "en": "Period {start} to {end} ({days} days)",
@@ -2255,11 +2255,11 @@
   "ja": "表示された質問数",
   "ko": "노출된 질문 수"
  },
- "ให้ระบบทำงาน GEO ครบวงจรเองทุกสัปดาห์: วัดทุกตัว → เขียนคอนเทนต์ปิดช่องว่าง → ส่งรายงาน แล้วบอกว่าทำอะไรไปบ้าง": {
-  "en": "Let the system run the full GEO cycle every week: measure everything → write content to close gaps → send the report, then tell you what it did",
-  "zh": "让系统每周自动完成整套 GEO 工作：全面测量 → 撰写内容填补空缺 → 发送报告，并告诉您做了什么",
-  "ja": "GEO の一連の作業を毎週システムに任せます: すべて計測 → ギャップを埋めるコンテンツを作成 → レポートを送信し、実施内容をお知らせします",
-  "ko": "매주 GEO 전 과정을 시스템이 알아서 처리합니다: 모든 지표 측정 → 공백을 메우는 콘텐츠 작성 → 리포트 발송 후 무엇을 했는지 알려 드립니다"
+ "ให้ระบบทำงาน AI SEO ครบวงจรเองทุกสัปดาห์: วัดทุกตัว → เขียนคอนเทนต์ปิดช่องว่าง → ส่งรายงาน แล้วบอกว่าทำอะไรไปบ้าง": {
+  "en": "Let the system run the full AI SEO cycle every week: measure everything → write content to close gaps → send the report, then tell you what it did",
+  "zh": "让系统每周自动完成整套 AI SEO 工作：全面测量 → 撰写内容填补空缺 → 发送报告，并告诉您做了什么",
+  "ja": "AI SEO の一連の作業を毎週システムに任せます: すべて計測 → ギャップを埋めるコンテンツを作成 → レポートを送信し、実施内容をお知らせします",
+  "ko": "매주 AI SEO 전 과정을 시스템이 알아서 처리합니다: 모든 지표 측정 → 공백을 메우는 콘텐츠 작성 → 리포트 발송 후 무엇을 했는지 알려 드립니다"
  },
  "บันทึกการตั้งค่า Autopilot แล้ว": {
   "en": "Autopilot settings saved",
@@ -3017,11 +3017,11 @@
   "ja": "{n} 件の質問にまだ対応するコンテンツがありません — コンテンツページから作成してください（システムが作成します）",
   "ko": "질문 {n}개에 아직 콘텐츠가 없습니다 — 콘텐츠 페이지에서 만드세요(시스템이 작성합니다)"
  },
- "ไม่มีคอนเทนต์เผยแพร่ใหม่ใน {n} วัน — GEO ต้องเติมต่อเนื่อง ตั้ง auto สร้าง/เผยแพร่ได้": {
-  "en": "No new content published in {n} days — GEO needs steady additions; you can set up auto create/publish",
-  "zh": "{n} 天内没有发布新内容 — GEO 需要持续补充，可设置自动生成/发布",
-  "ja": "{n} 日間、新しいコンテンツが公開されていません — GEO は継続的な追加が必要です。自動作成/公開を設定できます",
-  "ko": "{n}일 동안 새로 게시한 콘텐츠가 없습니다 — GEO는 꾸준히 채워야 하며, 자동 작성/게시를 설정할 수 있습니다"
+ "ไม่มีคอนเทนต์เผยแพร่ใหม่ใน {n} วัน — AI SEO ต้องเติมต่อเนื่อง ตั้ง auto สร้าง/เผยแพร่ได้": {
+  "en": "No new content published in {n} days — AI SEO needs steady additions; you can set up auto create/publish",
+  "zh": "{n} 天内没有发布新内容 — AI SEO 需要持续补充，可设置自动生成/发布",
+  "ja": "{n} 日間、新しいコンテンツが公開されていません — AI SEO は継続的な追加が必要です。自動作成/公開を設定できます",
+  "ko": "{n}일 동안 새로 게시한 콘텐츠가 없습니다 — AI SEO는 꾸준히 채워야 하며, 자동 작성/게시를 설정할 수 있습니다"
  },
  "ผู้ช่วย AI ยังไม่พูดถึงแบรนด์เลย — ดูว่า AI อ้างหน้าแบบไหนของคู่แข่ง (หน้า มองเห็นบน AI) แล้วทำหน้าแบบนั้น": {
   "en": "AI assistants don't mention the brand at all yet — see which kinds of competitor pages AI cites (on the AI visibility page) and build pages like those",

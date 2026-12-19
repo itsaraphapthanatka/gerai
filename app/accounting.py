@@ -180,22 +180,22 @@ def _items(q, first: bool) -> list[dict]:
     if Q.is_catalog(q):                                  # แคตตาล็อก Bible: 1 บรรทัดต่องวด
         c = Q.catalog_info(q)
         n = c["instalments"]
-        return [{"desc": f"ค่าบริการเจอ.AI GEO {c['n_langs']} ภาษา ({c['lang_names']}) {c['short']}"
+        return [{"desc": f"ค่าบริการ AI SEO {c['n_langs']} ภาษา ({c['lang_names']}) {c['short']}"
                          + (f" งวดละ {c['months']} เดือน" if n > 1 else " 12 เดือน") + (f" · {c['promo']} ลด {c['pct']:g}%" if c["pct"] else ""),
                  "amount": float(Q.period_total(q))}]
     if Q.is_custom(q):                                   # ราคาที่เจ้าของตั้งเอง: ตามขอบเขตงานที่ตกลง (ไม่มีส่วนลดตาราง)
         items = [{"desc": f"ค่าบริการเจอ.AI {Q.label_of(q)} ตามขอบเขตงานที่ตกลง {'รายปี' if yearly else 'รายเดือน'}", "amount": float(Q.period_total(q))}]
         if first and q["setup"] and q["setup_price"]:
-            items.append({"desc": "GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
+            items.append({"desc": "AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
         return items
     if yearly:
         items = [{"desc": f"ค่าบริการเจอ.AI แพ็กเกจ {label} รายปี (ลด {Q.yearly_discount():.0f}%{disc})", "amount": float(Q.period_total(q))}]
         if first and q["setup"]:
-            items.append({"desc": "GEO Setup (ฟรีเมื่อชำระรายปี)", "amount": 0.0})
+            items.append({"desc": "AI SEO Setup (ฟรีเมื่อชำระรายปี)", "amount": 0.0})
         return items
     items = [{"desc": f"ค่าบริการเจอ.AI แพ็กเกจ {label} รายเดือน{disc}", "amount": float(q["net"])}]
     if first and q["setup"] and q["setup_price"]:
-        items.append({"desc": "GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
+        items.append({"desc": "AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
     return items
 
 

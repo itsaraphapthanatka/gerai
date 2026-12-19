@@ -45,7 +45,7 @@
 
 {% call ui.fold("stripe", "Stripe — รับบัตร", "ต่ออายุอัตโนมัติและยืนยันยอดเอง", stripe.status, stripe.ready, False) %}
   <p class="muted" style="margin:0 0 12px">
-    ลูกค้าที่ยืนยันใบเสนอราคาจะได้ปุ่ม "ชำระผ่าน Stripe" (Checkout แบบรายเดือน + GEO Setup ในบิลแรก) จ่ายสำเร็จแล้ว Stripe แจ้งกลับทาง webhook →
+    ลูกค้าที่ยืนยันใบเสนอราคาจะได้ปุ่ม "ชำระผ่าน Stripe" (Checkout แบบรายเดือน + AI SEO Setup ในบิลแรก) จ่ายสำเร็จแล้ว Stripe แจ้งกลับทาง webhook →
     ระบบเปิดบัญชี+แบรนด์และส่งอีเมลต้อนรับเองทันที ไม่ต้องรอคนเช็กบัญชี · ต่ออายุ/เก็บเงินไม่สำเร็จ/ยกเลิก มาทาง webhook เช่นกัน (ยกเลิก = ลดแผนเป็น free)
   </p>
   <form method="post" action="/admin/settings/stripe">
@@ -65,7 +65,7 @@
   </form>
   {% call ui.more("วิธีตั้งค่าและรายละเอียด") %}<div class="muted st-how">
     1. วาง secret key แล้วกดบันทึก ระบบจะสร้าง webhook endpoint <code>{{ public_base }}{{ stripe.webhook_path }}</code> พร้อม events <code>{{ stripe.events|join('</code> <code>')|safe }}</code> ให้เอง (บัญชีเดียวกับ hopai.online ได้ เป็น endpoint ที่สอง) · ถ้าอยากสร้างเองใน Dashboard ก็วาง Signing secret ในช่องด้านบนแทน<br>
-    2. ระบบสร้างสินค้า/ราคาในแคตตาล็อก Stripe ให้เองครั้งแรกที่มีคนจ่าย (Pro, Agency รายเดือน · GEO Setup ครั้งเดียว) ส่วนลดเป็นคูปองของ Stripe → ใบแจ้งหนี้โชว์ส่วนลดชัด · Checkout ขอเลขผู้เสียภาษีและที่อยู่ออกบิลให้ธุรกิจไทย<br>
+    2. ระบบสร้างสินค้า/ราคาในแคตตาล็อก Stripe ให้เองครั้งแรกที่มีคนจ่าย (Pro, Agency รายเดือน · AI SEO Setup ครั้งเดียว) ส่วนลดเป็นคูปองของ Stripe → ใบแจ้งหนี้โชว์ส่วนลดชัด · Checkout ขอเลขผู้เสียภาษีและที่อยู่ออกบิลให้ธุรกิจไทย<br>
     3. ตั้งครั้งเดียวใน Dashboard (ไม่ต้องแก้โค้ด): Settings → <b>Billing → Revenue recovery</b> เปิด Smart Retries + อีเมลเตือนลูกค้า · <b>Customer portal</b> เปิดใช้ (ลูกค้าเปลี่ยนบัตร/ยกเลิกเองจากเมนู "อัปเกรดแผน") · <b>Branding</b> ใส่โลโก้ · <b>Emails</b> ส่งใบเสร็จอัตโนมัติ<br>
     4. ชำระรายเดือนผ่าน Stripe รับเฉพาะบัตร — PromptPay ของ Stripe ใช้กับรายเดือนไม่ได้ ระบบจึงยังมีช่องทาง "โอน PromptPay + แนบสลิป" ไว้ให้ลูกค้าที่ไม่ใช้บัตร (คุณยืนยันยอดเองเหมือนเดิม)<br>
     5. ถ้า webhook ยังไม่มาตอนลูกค้ากลับจากหน้าชำระ ระบบจะถาม Stripe ตรง ๆ และยืนยันให้เลย · Stripe Connect ไม่จำเป็นกับธุรกิจนี้ (ไม่ได้จ่ายเงินต่อให้บุคคลที่สาม)

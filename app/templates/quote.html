@@ -89,7 +89,7 @@
     <tbody>
       {% if catalog %}
       {% set c = catalog %}
-      <tr><td>{{ _("บริการ GEO ต่อภาษา") }} × {{ c.n_langs }}<div class="why" style="color:var(--slate);font-size:13px">{{ c.lang_list|map('tr')|join(', ') }} · {{ _("{price} บาท/เดือน/ภาษา", price="{:,}".format(c.rate)) }}</div></td><td>{{ c.cycle_label|tr }}</td><td class="num">{{ "{:,}".format(c.list_month) }}/{{ _("เดือน") }}</td></tr>
+      <tr><td>{{ _("บริการ AI SEO ต่อภาษา") }} × {{ c.n_langs }}<div class="why" style="color:var(--slate);font-size:13px">{{ c.lang_list|map('tr')|join(', ') }} · {{ _("{price} บาท/เดือน/ภาษา", price="{:,}".format(c.rate)) }}</div></td><td>{{ c.cycle_label|tr }}</td><td class="num">{{ "{:,}".format(c.list_month) }}/{{ _("เดือน") }}</td></tr>
       {% if c.pct %}<tr><td>{{ c.promo }} ({{ _("ลด {pct}%", pct="%g"|format(c.pct)) }})</td><td></td><td class="num">−{{ "{:,}".format(c.list_month - c.net) }}/{{ _("เดือน") }}</td></tr>{% endif %}
       <tr><td>{{ _("ค่าบริการต่อเดือน") }}</td><td></td><td class="num">{{ "{:,}".format(c.net) }}</td></tr>
       {% if c.instalments > 1 %}<tr><td>{{ _("ชำระ {k} งวด งวดละ {m} เดือน (รวมทั้งปีสัญญา {total} บาท)", k=c.instalments, m=c.months, total="{:,}".format(c.contract_total)) }}</td><td></td><td class="num">{{ "{:,}".format(c.per) }}/{{ _("งวด") }}</td></tr>{% endif %}
@@ -135,8 +135,8 @@
 
   {% if not pdf and q.status in ('draft','sent','viewed') and alt %}
   <div class="item" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px">
-    <div>{% if yearly %}<div class="lb">{{ _("อยากเริ่มแบบรายเดือนก่อน?") }}</div><div class="why">{{ _("รายเดือน {amount} บาท/เดือน", amount="{:,}".format(alt.net)) }}{% if alt.setup_price %} + {{ _("GEO Setup {amount} บาท", amount="{:,}".format(alt.setup_price)) }}{% endif %} · {{ _("ยกเลิกได้ทุกเมื่อ") }} · {{ _("รายปีที่เสนอไว้ประหยัดกว่า {amount} บาท", amount="{:,}".format(alt.saving_year)) }}</div>
-      {% else %}<div class="lb">{{ _("จ่ายรายปีประหยัด {amount} บาท", amount="{:,}".format(alt.saving_year)) }}</div><div class="why">{{ _("รายปี {amount} บาท", amount="{:,}".format(alt.period_total)) }} ({{ _("เทียบ {amount} บาท/เดือน", amount="{:,}".format(alt.net)) }} · {{ _("ลด {pct}%", pct="%g"|format(yearly_pct)) }}{% if q.setup %} · {{ _("GEO Setup ฟรี") }}{% endif %}){% if refund_days %} · {{ _("คืนเงินเต็มได้ภายใน {d} วันแรก", d=refund_days) }}{% endif %}</div>{% endif %}</div>
+    <div>{% if yearly %}<div class="lb">{{ _("อยากเริ่มแบบรายเดือนก่อน?") }}</div><div class="why">{{ _("รายเดือน {amount} บาท/เดือน", amount="{:,}".format(alt.net)) }}{% if alt.setup_price %} + {{ _("AI SEO Setup {amount} บาท", amount="{:,}".format(alt.setup_price)) }}{% endif %} · {{ _("ยกเลิกได้ทุกเมื่อ") }} · {{ _("รายปีที่เสนอไว้ประหยัดกว่า {amount} บาท", amount="{:,}".format(alt.saving_year)) }}</div>
+      {% else %}<div class="lb">{{ _("จ่ายรายปีประหยัด {amount} บาท", amount="{:,}".format(alt.saving_year)) }}</div><div class="why">{{ _("รายปี {amount} บาท", amount="{:,}".format(alt.period_total)) }} ({{ _("เทียบ {amount} บาท/เดือน", amount="{:,}".format(alt.net)) }} · {{ _("ลด {pct}%", pct="%g"|format(yearly_pct)) }}{% if q.setup %} · {{ _("AI SEO Setup ฟรี") }}{% endif %}){% if refund_days %} · {{ _("คืนเงินเต็มได้ภายใน {d} วันแรก", d=refund_days) }}{% endif %}</div>{% endif %}</div>
     <form method="post" action="/q/{{ q.token }}/cycle"><input type="hidden" name="cycle" value="{{ 'month' if yearly else 'year' }}"><input class="hp" type="text" name="website" tabindex="-1" autocomplete="off">
       <button type="submit" style="background:#fff;color:var(--primary);border:1px solid var(--hairline)">{{ _("เปลี่ยนเป็นรายเดือน") if yearly else _("เปลี่ยนเป็นรายปี") }}</button></form>
   </div>

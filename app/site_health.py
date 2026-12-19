@@ -352,7 +352,7 @@ def judge_freshness(last_published: str, n_published: int, today: datetime.date)
     msg = f"ล่าสุด {d} ({days} วัน) · {n_published} ชิ้น"
     if days > STALE_DAYS:
         return [_c("freshness", "มีคอนเทนต์เผยแพร่ต่อเนื่อง", FAIL,
-                   msg + " — GEO ต้องเติมคอนเทนต์ต่อเนื่อง ปล่อยนิ่ง SoV ไม่ขยับ")]
+                   msg + " — AI SEO ต้องเติมคอนเทนต์ต่อเนื่อง ปล่อยนิ่ง SoV ไม่ขยับ")]
     return [_c("freshness", "มีคอนเทนต์เผยแพร่ต่อเนื่อง", OK, msg)]
 
 

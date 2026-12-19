@@ -164,11 +164,11 @@ assert q["setup"] == 1 and q["setup_price"] == 5000 and q["first_total"] == 2000
 assert q["package"] == Q.CUSTOM_BASE and Q.label_of(q) == "แบบกำหนดเอง" and Q.scope_lines(q) == ["ติดตั้ง llms.txt และ schema ทั้งเว็บ", "เขียนบทความตอบคำถามลูกค้า 8 ชิ้น/เดือน", "ประชุมสรุปผลทุกเดือน"]
 assert q["status"] == "sent" and Q.alternative(q) is None
 em_q = [m for m in mails if m["to"] == "owner@custom-month.example.com"][-1]["text"]
-assert "แบบกำหนดเอง 15,000 บาท/เดือน" in em_q and "เขียนบทความตอบคำถามลูกค้า 8 ชิ้น/เดือน" in em_q and "GEO Setup" in em_q and "20,000" in em_q and "รายปี" not in em_q
+assert "แบบกำหนดเอง 15,000 บาท/เดือน" in em_q and "เขียนบทความตอบคำถามลูกค้า 8 ชิ้น/เดือน" in em_q and "AI SEO Setup" in em_q and "20,000" in em_q and "รายปี" not in em_q
 r = c.get(f"/q/{q['token']}?lang=th"); t = r.text
 assert r.status_code == 200 and "แบบกำหนดเอง — ตามขอบเขตงานที่ตกลง" in t and "ขอบเขตงาน" in t and "ประชุมสรุปผลทุกเดือน" in t and "20,000" in t and "5,000" in t
 assert "เปลี่ยนเป็นรายปี" not in t and "ราคาตามตารางแพ็กเกจมาตรฐาน" not in t and "ราคาและขอบเขตงานตามที่ตกลงกับทีมเจอ.AI" in t
-assert "ค่า GEO Setup ชำระครั้งเดียวพร้อมงวดแรก" in t and "5 แบรนด์" not in t and "30 แบรนด์" not in t                       # แบบกำหนดเอง = ขอบเขตงานแทนรายการแพ็กเกจ
+assert "ค่า AI SEO Setup ชำระครั้งเดียวพร้อมงวดแรก" in t and "5 แบรนด์" not in t and "30 แบรนด์" not in t                       # แบบกำหนดเอง = ขอบเขตงานแทนรายการแพ็กเกจ
 assert "เปลี่ยนรอบบิลเองไม่ได้" in c.post(f"/q/{q['token']}/cycle", data={"cycle": "year"}).text and Q.cycle_of(db.get_quote(q["id"])) == "month"
 r = c.get(f"/q/{q['token']}/contract?lang=th"); t = r.text
 assert "ตามขอบเขตงานที่ตกลงในใบเสนอราคา" in t and "ติดตั้ง llms.txt และ schema ทั้งเว็บ" in t and "ค่าบริการ 5,000 บาท" in t and "ค่าบริการ 15,000 บาทต่อเดือน" in t

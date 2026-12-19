@@ -425,7 +425,7 @@ def unsubscribe(lead, actor: str = "customer") -> None:
 def create_quote(lead, package: str = "pro", discount_pct: float = 0, setup: bool | None = None,
                  created_by: str = "ceo", notes: str = "", cycle: str = "month", custom: float | None = None,
                  custom_setup: float = 0, custom_year: float | None = None, custom_label: str | None = None, scope: list | None = None):
-    """custom = ราคา/เดือนที่เจ้าของตั้งเอง (≥ 0 ไม่ผูกตาราง) · custom_setup = ค่า GEO Setup ที่ใส่เอง · custom_year = ยอดทั้งปีที่ใส่เอง (รายปี)
+    """custom = ราคา/เดือนที่เจ้าของตั้งเอง (≥ 0 ไม่ผูกตาราง) · custom_setup = ค่า AI SEO Setup ที่ใส่เอง · custom_year = ยอดทั้งปีที่ใส่เอง (รายปี)
     · custom_label = ชื่อบริการ (แบบกำหนดเอง) · scope = ขอบเขตงานทีละบรรทัด · ไม่ใส่ custom = ใบแบบตารางเหมือนเดิม"""
     if custom is not None:
         pr = Q.custom_price_for(package, custom, cycle, custom_setup, custom_year if cycle == "year" else None)

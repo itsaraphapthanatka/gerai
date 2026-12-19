@@ -36,7 +36,7 @@
 <div class="card" style="border-color:var(--ok,#1c7a44)">
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <span class="pill ok">{{ q['status_label'] }}</span>
-    <b>{{ q['domain'] }}</b> · {{ q['number'] }} · แพ็กเกจ {{ q['package'] }}{% if q['setup'] %} + GEO Setup{% endif %}
+    <b>{{ q['domain'] }}</b> · {{ q['number'] }} · แพ็กเกจ {{ q['package'] }}{% if q['setup'] %} + AI SEO Setup{% endif %}
     <span style="margin-left:auto;font-weight:700">{{ q_payable(q) }} บาท</span>
   </div>
   <div class="muted" style="font-size:12.5px;margin:8px 0">ยืนยันโดย {{ q['accepted_name'] }} เมื่อ {{ (q['accepted_at'] or '')[:16].replace('T',' ') }}{% if q['status'] == 'claimed' %} · ลูกค้าแจ้งชำระแล้ว{% if q['slip_path'] %} <a class="link" href="/admin/quotes/{{ q['id'] }}/slip" target="_blank">ดูสลิป ↗</a>{% endif %} — ข้อเสนอของ CFO อยู่ด้านล่าง{% else %} · ลูกค้ายังไม่แจ้งชำระ/แนบสลิป — ถ้าเงินเข้าแล้ว (เช่น แจ้งทาง LINE) กดยืนยันได้เลย{% endif %}</div>

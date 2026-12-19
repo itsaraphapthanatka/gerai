@@ -1780,7 +1780,7 @@ def admin_lead_quote(request: Request, lead_id: int, package: str = Form("pro"),
                      year_total: str = Form(""), setup_amount: str = Form(""), scope: str = Form(""), pricing: str = Form("")):
     """แอดมินสร้างใบเสนอราคาเอง = การตัดสินใจของเจ้าของ ส่งได้ทันที (CFO ยังบอกว่าอยู่ในกรอบไหม)
     · price = ราคา/เดือนที่เจ้าของตั้งเอง (โหมดเอเจนซี ≥ 0 ไม่ผูกตาราง/เพดานส่วนลด — CFO เตือนอย่างเดียว) · year_total = ยอดทั้งปีที่ใส่เอง
-    · setup_amount = ค่า GEO Setup · scope = ขอบเขตงานบรรทัดละข้อ · package "custom" = แบบกำหนดเอง · price ว่าง = ราคาตารางแบบเดิม"""
+    · setup_amount = ค่า AI SEO Setup · scope = ขอบเขตงานบรรทัดละข้อ · package "custom" = แบบกำหนดเอง · price ว่าง = ราคาตารางแบบเดิม"""
     if not _is_admin(request):
         return _redirect("/login")
     lead = db.get_lead(lead_id)
@@ -1952,9 +1952,9 @@ def account_password(request: Request, current: str = Form(""), new: str = Form(
 @app.get("/manifest.webmanifest")
 def pwa_manifest():
     return JSONResponse({
-        "name": "เจอ.AI — GEO Platform",
+        "name": "เจอ.AI — AI SEO",
         "short_name": "เจอ.AI",
-        "description": "ตรวจความพร้อมของเว็บ วัดการปรากฏในผลค้นเว็บ และสร้างคอนเทนต์ GEO",
+        "description": "ตรวจความพร้อมของเว็บ วัดการปรากฏในผลค้นเว็บ และสร้างคอนเทนต์ AI SEO",
         "lang": "th",
         "start_url": "/app",
         "scope": "/",
@@ -3460,7 +3460,7 @@ def _fix_all_worker(brand_id: int, tenant_id: int, publish_drafts: bool):
                 pass
         db.add_notification(
             tenant_id,
-            f"🔧 ซ่อม AEO เสร็จแล้ว — ปรับปรุง {fixed} ชิ้น" + (f" · เผยแพร่ {published} ชิ้น" if published else ""),
+            f"🔧 ซ่อม AI SEO เสร็จแล้ว — ปรับปรุง {fixed} ชิ้น" + (f" · เผยแพร่ {published} ชิ้น" if published else ""),
             f"/brands/{brand_id}/content", "info")
     finally:
         _fixing_brands.discard(brand_id)
@@ -3766,7 +3766,7 @@ def embed_js(key: str):
   }}
   _injectSchema({org_json});
 {faq_block}
-  /* เจอ.AI GEO Embed — {brand['name']} | อัปเดตอัตโนมัติ */
+  /* เจอ.AI Embed — {brand['name']} | อัปเดตอัตโนมัติ */
 }})();"""
     return Response(js, media_type="application/javascript",
                     headers={"Cache-Control": "public, max-age=3600"})
@@ -3949,7 +3949,7 @@ def _self_summary() -> str:
     """คำสรุปเจอ.AI ใน llms.txt — สร้างสดจากระบบ (ราคา Pro · AI ที่วัดได้จริง) ไม่ให้ AI จำข้อความเก่า"""
     live = _ai_live()
     ais = live["text"] if live["n"] else "ผู้ช่วย AI"
-    return (f"เอเจนซี่ GEO/AEO สำหรับธุรกิจไทย — ทีมเจอ.AI ถาม {ais} และ Google AI ด้วยคำถามแบบที่ลูกค้าของคุณถามจริงทุกสัปดาห์ "
+    return (f"เอเจนซี่ AI SEO สำหรับธุรกิจไทย — ทีมเจอ.AI ถาม {ais} และ Google AI ด้วยคำถามแบบที่ลูกค้าของคุณถามจริงทุกสัปดาห์ "
             f"แล้วแก้เว็บและเขียนคำตอบลงเว็บของคุณให้ จนกว่า AI จะหยิบไปแนะนำ · เริ่มจากตรวจเว็บฟรี คุยกัน 30 นาที "
             f"แล้วส่งข้อเสนอตามขอบเขตงาน เริ่มต้น {billing.PLANS['pro']['price']:,} บาท/เดือน (ยังไม่รวม VAT) · "
             "ไม่รับประกันอันดับหรือการถูกแนะนำ รายงานผลจริงทุกเดือน · เอเจนซี่และฟรีแลนซ์ร่วมเป็นพันธมิตรได้")

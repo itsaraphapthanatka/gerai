@@ -11,7 +11,7 @@ from . import billing, i18n
 
 VALID_DAYS = 14
 PACKAGES = ("pro", "agency")
-STRUCTURAL = {"csr", "page_identity", "canonical", "noindex"}      # ตกข้อพวกนี้ = ต้องแก้ตัวเว็บ → เสนอ GEO Setup เป็นงานแยก
+STRUCTURAL = {"csr", "page_identity", "canonical", "noindex"}      # ตกข้อพวกนี้ = ต้องแก้ตัวเว็บ → เสนอ AI SEO Setup เป็นงานแยก
 STATUS_LABEL = {"draft": "ร่าง", "sent": "ส่งแล้ว", "viewed": "ลูกค้าเปิดดูแล้ว", "accepted": "ลูกค้ายืนยันแล้ว รอชำระ",
                 "claimed": "แจ้งชำระแล้ว รอยืนยันยอด", "paid": "ชำระแล้ว เปิดบัญชีแล้ว", "expired": "หมดอายุ", "cancelled": "ยกเลิก"}
 OPEN = {"draft", "sent", "viewed", "accepted", "claimed"}          # ใบที่ยังเดินอยู่ (มีได้ทีละใบต่อลูกค้า)
@@ -44,8 +44,8 @@ def yearly_discount() -> float:
 
 def price_for(package: str, discount_pct: float = 0, setup: bool = False, cycle: str = "month",
               custom: float | None = None, custom_setup: float = 0, custom_year: float | None = None) -> dict:
-    """custom = ราคาต่อเดือนที่เจ้าของตั้งเอง (ไม่ใช้ตาราง/ส่วนลด) → custom_price_for · ไม่ใส่ = คำนวณจากตารางแพ็กเกจ · รายเดือน: ราคา − ส่วนลด + GEO Setup ครั้งเดียว
-    · รายปี: 12 เดือน ลด yearly_discount() % (ส่วนลดพิเศษของดีลซ้อนได้อีก) GEO Setup ฟรี จ่ายครั้งเดียวทั้งปี
+    """custom = ราคาต่อเดือนที่เจ้าของตั้งเอง (ไม่ใช้ตาราง/ส่วนลด) → custom_price_for · ไม่ใส่ = คำนวณจากตารางแพ็กเกจ · รายเดือน: ราคา − ส่วนลด + AI SEO Setup ครั้งเดียว
+    · รายปี: 12 เดือน ลด yearly_discount() % (ส่วนลดพิเศษของดีลซ้อนได้อีก) AI SEO Setup ฟรี จ่ายครั้งเดียวทั้งปี
     คืน net = เทียบต่อเดือน (ใช้กับ CFO/ลีด/KPI) · period_total = ยอดต่อรอบบิล · first_total = ยอดงวดแรก"""
     if custom is not None:
         return custom_price_for(package, custom, cycle, custom_setup, custom_year)
@@ -141,7 +141,7 @@ def label_of(q, lang: str = "th") -> str:
 
 def custom_price_for(package: str, monthly: float, cycle: str = "month", setup_amount: float = 0, year_total: float | None = None) -> dict:
     """ราคาที่เจ้าของตั้งเอง (≥ 0 บาท ไม่ผูกตาราง ไม่มีเพดานส่วนลด) · รายปี = 12 × ราคา × (1 − ส่วนลดรายปี) เว้นเจ้าของใส่ยอดทั้งปีเอง
-    · GEO Setup = ยอดที่เจ้าของใส่ (0 = ไม่มี) ชำระครั้งเดียวพร้อมงวดแรกทั้งรายเดือนและรายปี · คืนรูปแบบเดียวกับ price_for"""
+    · AI SEO Setup = ยอดที่เจ้าของใส่ (0 = ไม่มี) ชำระครั้งเดียวพร้อมงวดแรกทั้งรายเดือนและรายปี · คืนรูปแบบเดียวกับ price_for"""
     if package not in PACKAGES:
         raise ValueError("แพ็กเกจไม่ถูกต้อง")
     if cycle not in CYCLES:
@@ -287,26 +287,26 @@ def summary_text(q, domain: str, lang: str = "th") -> str:
                    net=f"{q['net']:,}", price=f"{q['price']:,}")
                  + t(" · ลด {pct}%", pct=f"{yearly_discount():.0f}") + (t(" และส่วนลดพิเศษอีก {pct}%", pct=f"{q['discount_pct']:.0f}") if q["discount_pct"] else "") + ")"]
         if q["setup"]:
-            lines.append(t("• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ฟรีเมื่อจ่ายรายปี (ปกติ {price} บาท)", price=f"{setup_addon()['price']:,}"))
+            lines.append(t("• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ฟรีเมื่อจ่ายรายปี (ปกติ {price} บาท)", price=f"{setup_addon()['price']:,}"))
         lines.append(t("• ยอดชำระครั้งเดียวทั้งปี {total} บาท", total=f"{q['first_total']:,}")
                      + (t(" + VAT {vat}% = {payable} บาท", vat=f"{vat_pct(q):g}", payable=baht(payable(q))) if vat_pct(q) else "")
                      + t(" · ใบเสนอราคาใช้ได้ถึง {date}", date=q['valid_until']))
         alt = alternative(q)
         lines.append(t("• หรือเลือกจ่ายรายเดือน {net} บาท/เดือน", net=f"{alt['net']:,}")
-                     + (t(" + GEO Setup {price} บาท", price=f"{alt['setup_price']:,}") if alt["setup_price"] else "")
+                     + (t(" + AI SEO Setup {price} บาท", price=f"{alt['setup_price']:,}") if alt["setup_price"] else "")
                      + t(" (รายปีประหยัดกว่า {saving} บาท) — เปลี่ยนได้ในหน้าใบเสนอราคา", saving=f"{alt['saving_year']:,}"))
         return "\n".join(lines)
     lines = [t("ใบเสนอราคา {number} สำหรับ {dom}", number=q['number'], dom=domain),
              t("• แพ็กเกจ {label} {price} บาท/เดือน", label=label, price=f"{q['price']:,}")
              + (t(" ลด {pct}% เหลือ {net} บาท/เดือน", pct=f"{q['discount_pct']:.0f}", net=f"{q['net']:,}") if q["discount_pct"] else "")]
     if q["setup"]:
-        lines.append(t("• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท", price=f"{q['setup_price']:,}"))
+        lines.append(t("• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท", price=f"{q['setup_price']:,}"))
     lines.append(t("• ยอดชำระงวดแรก {total} บาท", total=f"{q['first_total']:,}")
                  + (t(" + VAT {vat}% = {payable} บาท", vat=f"{vat_pct(q):g}", payable=baht(payable(q))) if vat_pct(q) else "")
                  + t(" · ใบเสนอราคาใช้ได้ถึง {date}", date=q['valid_until']))
     alt = alternative(q)
     lines.append(t("• หรือจ่ายรายปี {total} บาท (ประหยัด {saving} บาท", total=f"{alt['period_total']:,}", saving=f"{alt['saving_year']:,}")
-                 + (t(" · GEO Setup ฟรี") if q["setup"] else "") + t(") — เปลี่ยนได้ในหน้าใบเสนอราคา"))
+                 + (t(" · AI SEO Setup ฟรี") if q["setup"] else "") + t(") — เปลี่ยนได้ในหน้าใบเสนอราคา"))
     return "\n".join(lines)
 
 
@@ -327,7 +327,7 @@ def _custom_summary(q, domain: str, lang: str = "th") -> str:
         lines.append(t("• ขอบเขตงาน:"))
         lines += [f"   – {x}" for x in scope]
     if q["setup"] and q["setup_price"]:
-        lines.append(t("• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท", price=f"{q['setup_price']:,}"))
+        lines.append(t("• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท", price=f"{q['setup_price']:,}"))
     lines.append((t("• ยอดชำระครั้งเดียวทั้งปี {total} บาท", total=f"{q['first_total']:,}") if cycle_of(q) == "year"
                   else t("• ยอดชำระงวดแรก {total} บาท", total=f"{q['first_total']:,}")) + vat + t(" · ใบเสนอราคาใช้ได้ถึง {date}", date=q['valid_until']))
     return "\n".join(lines)
@@ -338,7 +338,7 @@ def _catalog_summary(q, domain: str, lang: str = "th") -> str:
     c = catalog_info(q)
     vat = (t(" + VAT {vat}% = {payable} บาท", vat=f"{vat_pct(q):g}", payable=baht(payable(q))) if vat_pct(q) else "")
     lines = [t("ใบเสนอราคา {number} สำหรับ {dom}", number=q["number"], dom=domain),
-             t("• บริการ GEO {n} ภาษา ({langs}) สัญญา 12 เดือน", n=c["n_langs"], langs=lang_names_tr(q, lang)),
+             t("• บริการ AI SEO {n} ภาษา ({langs}) สัญญา 12 เดือน", n=c["n_langs"], langs=lang_names_tr(q, lang)),
              t("• {cycle}: เดือนละ {net} บาท", cycle=t(c["cycle_label"]), net=f"{c['net']:,}")
              + (t(" (ราคาปกติ {list} บาท · {promo} ลด {pct}%)", list=f"{c['list_month']:,}", promo=c["promo"], pct=f"{c['pct']:g}") if c["pct"] else "")]
     if c["instalments"] > 1:
@@ -410,14 +410,14 @@ def terms_for(q, lang: str = "th") -> list[str]:
                 (t("ไม่พอใจภายใน {d} วันนับจากชำระ คืนเงินเต็มจำนวน — หลังจากนั้นไม่คืนเงินส่วนที่เหลือของปี แต่ใช้บริการได้จนครบปี", d=d) if d
                  else t("ค่าบริการที่ชำระแล้วไม่คืนเงิน รวมถึงส่วนที่เหลือของปี แต่ใช้บริการได้จนครบปี")),
                 t("ราคาและขอบเขตงานตามที่ตกลงในใบเสนอราคานี้ และรายงานผลจริงทุกเดือน") if custom
-                else t("GEO Setup ฟรีเมื่อจ่ายรายปี และรายงานผลจริงทุกเดือนเหมือนรายเดือน")]
+                else t("AI SEO Setup ฟรีเมื่อจ่ายรายปี และรายงานผลจริงทุกเดือนเหมือนรายเดือน")]
     else:
         base = [t("ค่าบริการเป็นรายเดือน ชำระล่วงหน้าต้นรอบ ยกเลิกได้ทุกเมื่อ มีผลเมื่อสิ้นรอบที่ชำระแล้ว"),
                 (t("ไม่พอใจภายใน {d} วันนับจากชำระงวดแรก คืนเงินเต็มจำนวน", d=d) if d else t("ค่าบริการที่ชำระแล้วไม่คืนเงิน"))]
         if custom:
             base.append(t("ราคาและขอบเขตงานตามที่ตกลงในใบเสนอราคานี้ และรายงานผลจริงทุกเดือน"))
     if custom and q["setup"] and q["setup_price"]:
-        base.append(t("ค่า GEO Setup ชำระครั้งเดียวพร้อมงวดแรก ไม่เรียกเก็บซ้ำเมื่อต่ออายุ"))
+        base.append(t("ค่า AI SEO Setup ชำระครั้งเดียวพร้อมงวดแรก ไม่เรียกเก็บซ้ำเมื่อต่ออายุ"))
     v = vat_pct(q)
     return base + [t(x) for x in TERMS_COMMON] + ([t("ราคายังไม่รวมภาษีมูลค่าเพิ่ม {v}% ซึ่งบวกเพิ่มในยอดชำระและใบกำกับภาษี", v=f"{v:g}")] if v else [])
 
@@ -437,7 +437,7 @@ def contract_sections(company: dict, customer: dict, q, lang: str = "th") -> lis
     items = "; ".join(perks + scope)                                  # ขอบเขตงานเป็นข้อมูลที่เจ้าของพิมพ์ — ไม่แปล
     setup_txt = ""
     if q["setup"] and (q["setup_price"] or not custom):
-        setup_txt = (" " + t("และงาน GEO Setup ครั้งเดียว (แก้โครงสร้างเว็บให้บอทอ่านได้ ติดตั้ง /geo, llms.txt, sitemap, แก้ robots/canonical/index)") + " "
+        setup_txt = (" " + t("และงาน AI SEO Setup ครั้งเดียว (แก้โครงสร้างเว็บให้บอทอ่านได้ ติดตั้ง /geo, llms.txt, sitemap, แก้ robots/canonical/index)") + " "
                      + (t("โดยไม่มีค่าใช้จ่ายเพิ่มเมื่อชำระรายปี") if yearly and not custom else t("ค่าบริการ {price} บาท", price=f"{q['setup_price']:,}")))
     vt = vat_pct(q)
     vtxt = ((lambda amt: " " + t("ยังไม่รวมภาษีมูลค่าเพิ่ม ผู้รับบริการชำระภาษีมูลค่าเพิ่มร้อยละ {v} เพิ่ม รวมเป็น {total} บาท", v=f"{vt:g}", total=baht(with_vat(amt, vt))))
@@ -469,7 +469,7 @@ def contract_sections(company: dict, customer: dict, q, lang: str = "th") -> lis
                  total=f"{c['contract_total']:,}", k=c["instalments"], per=f"{c['per']:,}", m=c["months"]))
         mid = [
             {"h": t("2. บริการ"), "p": [
-                t("ผู้ให้บริการให้บริการ GEO ของเจอ.AI สำหรับ {n} ภาษา ({langs}) ประกอบด้วย {items}", n=c["n_langs"], langs=lang_names_tr(q, lang),
+                t("ผู้ให้บริการให้บริการ AI SEO ของเจอ.AI สำหรับ {n} ภาษา ({langs}) ประกอบด้วย {items}", n=c["n_langs"], langs=lang_names_tr(q, lang),
                   items="; ".join(t(x) for x in c["scope"])),
                 t("บริการเริ่มเมื่อผู้ให้บริการยืนยันการชำระงวดแรก"),
             ]},

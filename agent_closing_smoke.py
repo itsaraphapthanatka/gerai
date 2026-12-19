@@ -155,7 +155,7 @@ print("uncertified agent → team lead approves (no customer site shown) → sys
 # ---------- หน้าใบเสนอราคาของลูกค้า: ต่อภาษา · 3 รอบจ่าย · ไม่มี Stripe · สัญญาตามงวด ----------
 cust = TestClient(app)
 pg = cust.get(f"/q/{q1['token']}").text
-assert "บริการ GEO ต่อภาษา" in pg and "ไทย, อังกฤษ" in pg and "เลือกรอบจ่าย" in pg and "ชำระ 2 งวด งวดละ 6 เดือน" in pg
+assert "บริการ AI SEO ต่อภาษา" in pg and "ไทย, อังกฤษ" in pg and "เลือกรอบจ่าย" in pg and "ชำระ 2 งวด งวดละ 6 เดือน" in pg
 assert "{:,}".format(13900 * 2 * 6) in pg and "ไม่คืนเงิน" in pg and "ชำระผ่าน Stripe" not in pg and "ยังไม่มีลายเซ็นบริษัท" in pg
 assert "สิ่งที่รวมอยู่ในแพ็กเกจ" not in pg and "ผลงานชิ้นแรกส่งภายในวันที่ 7" in pg
 cust.post(f"/q/{q1['token']}/cycle", data={"cycle": "quarter"})
@@ -175,7 +175,7 @@ q1 = db.get_quote(q1["id"])
 assert q1["status"] == "accepted" and AG.deal_stage(db.get_lead(la))[0] == "accepted"
 assert "ยกเลิกเองไม่ได้" in AG.cancel_quote(A1, q1["id"])
 en = TestClient(app).get(f"/q/{q1['token']}?lang=en").text
-assert "GEO service per language" in en and "Thai, English" in en and "2 instalments of 6 months each" in en
+assert "AI SEO service per language" in en and "Thai, English" in en and "2 instalments of 6 months each" in en
 print("customer quote page: per-language lines · switch among 3 cycles · locked price · contract per instalment · no Stripe OK")
 
 # ---------- จ่ายงวดแรก → ใบเสร็จ → ค่าคอม · งวดถัดไป = ใบแจ้งหนี้ · ไม่จ่าย = ไม่มีค่าคอม ----------
@@ -184,7 +184,7 @@ P.confirm_payment(db.get_quote(q1["id"]), "owner")
 q1 = db.get_quote(q1["id"])
 assert q1["status"] == "paid" and AG.deal_stage(db.get_lead(la))[0] == "paid"
 rc = db.list_acct_docs("receipt", lead_id=la)
-assert len(rc) == 1 and float(rc[0]["subtotal"]) == 13900 * 2 * 6 and "GEO 2 ภาษา (ไทย, อังกฤษ) 2 งวด งวดละ 6 เดือน" in json.dumps(dict(rc[0]), ensure_ascii=False, default=str)
+assert len(rc) == 1 and float(rc[0]["subtotal"]) == 13900 * 2 * 6 and "AI SEO 2 ภาษา (ไทย, อังกฤษ) 2 งวด งวดละ 6 เดือน" in json.dumps(dict(rc[0]), ensure_ascii=False, default=str)
 lns = AG.lines(receipt_id=rc[0]["id"])
 assert sorted(x["level"] for x in lns) == [1, 2]
 l1 = next(x for x in lns if x["level"] == 1)

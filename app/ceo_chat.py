@@ -253,10 +253,10 @@ def plan(action: str, args: dict) -> tuple[str, str | None]:
         warn = execs.cfo_check({"price": pr["price"], "discount_pct": disc, "cycle": cyc})
         if cyc == "year":
             head = (f"จะส่งใบเสนอราคา {pkg.capitalize()} รายปี {pr['period_total']:,} บาท/ปี (เทียบ {pr['net']:,}/เดือน ลด {pr['yearly_discount']:.0f}%"
-                    + (f" + พิเศษ {disc:.0f}%" if disc else "") + ")" + (" + GEO Setup ฟรี" if pr["setup"] else ""))
+                    + (f" + พิเศษ {disc:.0f}%" if disc else "") + ")" + (" + AI SEO Setup ฟรี" if pr["setup"] else ""))
         else:
             head = (f"จะส่งใบเสนอราคา {pkg.capitalize()} {pr['net']:,} บาท/เดือน" + (f" (ลด {disc:.0f}%)" if disc else "")
-                    + (f" + GEO Setup {pr['setup_price']:,}" if pr["setup"] else ""))
+                    + (f" + AI SEO Setup {pr['setup_price']:,}" if pr["setup"] else ""))
         if open_q:
             head = (f"{lead['domain']} มีใบ {open_q['number']} อยู่แล้ว ({Q.STATUS_LABEL.get(open_q['status'], open_q['status'])} · "
                     f"{Q.cycle_label(open_q)} งวดแรก {open_q['first_total']:,} บาท) — จะปรับใบเดิมเป็น: " + head.replace("จะส่งใบเสนอราคา ", "")
