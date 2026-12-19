@@ -345,7 +345,7 @@ def _today(p, ctx) -> dict:
     return {"steps": [{"label": a, "done": b, "href": c} for a, b, c in steps], "next": {"label": nxt[0], "href": nxt[2]} if nxt else None,
             "n_done": sum(1 for s in steps if s[1]), "tasks": [{"urgent": u == 0, "text": t, "href": h, "btn": b} for u, t, h, b in tasks],
             "open": sum(1 for l in rows if l["stage"] not in ("lost", "paid", "not_interested", "won")), "meets": meets,
-            "pool_left": max(ctx["pool"]["cap"] - ctx["pool"]["used"], 0) if ctx["pool"]["on"] else None}
+            "pool_left": max(ctx["pool"]["cap"] - ctx["pool"]["used"], 0) if (ctx["pool"]["on"] and not ctx["pool"]["why"]) else None}
 
 
 def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int | None = None):

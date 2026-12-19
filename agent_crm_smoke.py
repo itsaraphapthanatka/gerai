@@ -193,3 +193,13 @@ for path in ("", "/deals", f"/lesson/{req['id']}"):
 pub = chrome(TestClient(app).get("/agent/login").text)
 assert pub.count('href="/partners"') == 2 and pub.count('href="/login"') == 2                                 # หน้าสาธารณะ (หน้าเข้าสู่ระบบตัวแทน) ยังครบทั้งบนและล่าง
 print("agent pages: no marketing links in top bar or footer · public pages unchanged OK")
+
+# ---------- กองลีดเปิด แต่ยังไม่ผ่านบทบังคับ: บอกว่าต้องผ่านก่อน · ไม่โชว์โควตาที่รับไม่ได้ · สะกด "อคาเดมี่" ----------
+POOL.save_config(True, "5")
+bn = f"/agent/{N1['token']}"
+tn, fn = UN.get(bn).text, UN.get(bn + "/find").text
+assert "ผ่านบทบังคับในอคาเดมี่ก่อน จึงจะรับลีดจากกองได้" in tn and "บทบังคับในอคาเดมี่แล้ว" not in tn
+assert "ลีดที่รับจากกองได้อีกวันนี้" not in tn
+assert "กองลีดจากระบบ" in fn and "ผ่านบทบังคับในอคาเดมี่ก่อน แล้วจึงรับลีดได้" in fn and "อคาเดมีก่อน" not in fn
+assert "ลีดที่รับจากกองได้อีกวันนี้" in U.get(base).text                                                       # ผ่านแล้ว → ยังเห็นโควตา
+print("pool before the gate: clear wording · no quota shown OK")

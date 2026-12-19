@@ -53,7 +53,7 @@
     <p class="ag-next-step">{{ td.next.label }}</p>
     <a class="mk-btn mk-btn-primary" href="{{ td.next.href }}">ทำขั้นนี้</a>
     <ol class="ag-checklist">{% for s in td.steps %}<li class="{{ 'done' if s.done else '' }}{{ ' now' if s.label == td.next.label else '' }}">{% if s.done %}<span aria-hidden="true">✓</span> {{ s.label }}<span class="ag-sr"> (เสร็จแล้ว)</span>{% else %}<a href="{{ s.href }}">{{ s.label }}</a>{% endif %}</li>{% endfor %}</ol>
-    {% if pool.on and pool.why and not gate and not p.gate_waived %}<p class="mk-small mk-muted" style="margin:8px 0 0">ผ่านบทบังคับในอคาเดมี่แล้ว จึงรับลีดจากกองได้</p>{% endif %}
+    {% if pool.on and pool.why and not gate and not p.gate_waived %}<p class="mk-small mk-muted" style="margin:8px 0 0">ผ่านบทบังคับในอคาเดมี่ก่อน จึงจะรับลีดจากกองได้</p>{% endif %}
   </div>{% endif %}
   <div class="ag-kpis">
     <div class="ag-kpi"><b>{{ td.tasks|length }}</b><span>งานวันนี้</span></div>
