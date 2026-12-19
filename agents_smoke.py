@@ -634,6 +634,16 @@ assert sales.post("/admin/sales-agents/contract", data={"text": "x", "required":
 oh = owner.get("/admin/sales-agents").text
 owner.post("/admin/sales-agents/contract", data={"text": "", "required": "0", "csrf_token": csrf_of(oh)})
 assert AG.contract()["version"] == 2 and not AG.contract()["required"]                   # เปลี่ยนแค่ตัวเลือกบังคับ = ฉบับเดิม
+_saved = (db.get_setting("agent_contract_text"), db.get_setting("agent_contract_version"))
+db.set_setting("agent_contract_text", ""); db.set_setting("agent_contract_version", "")               # กลับเป็นร่างตั้งต้นของระบบ
+assert AG.contract()["draft"]
+oh = owner.get("/admin/sales-agents").text
+owner.post("/admin/sales-agents/contract", data={"text": AG.CONTRACT_DRAFT, "required": "0", "csrf_token": csrf_of(oh)})
+assert not AG.contract()["draft"] and AG.contract()["version"] == 3 and AG.contract()["text"] == AG.CONTRACT_DRAFT   # บันทึกร่างโดยไม่แก้ = ออกฉบับใหม่
+oh = owner.get("/admin/sales-agents").text
+owner.post("/admin/sales-agents/contract", data={"text": AG.CONTRACT_DRAFT, "required": "0", "csrf_token": csrf_of(oh)})
+assert AG.contract()["version"] == 3                                                        # บันทึกฉบับที่บันทึกไว้แล้วซ้ำ = ฉบับเดิม
+db.set_setting("agent_contract_text", _saved[0]); db.set_setting("agent_contract_version", _saved[1])
 print("agent contract: accepted at sign-up · versioned · evidence (version/sha/time/ip) · required gate closes page · re-accept on new version OK")
 
 # ---------- ผู้ดูแลเปิดหน้าโดยไม่ต้องรอบทบังคับ ----------

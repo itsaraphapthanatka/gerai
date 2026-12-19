@@ -167,7 +167,8 @@ def save_contract(text: str, required: bool, who: str, closing: bool = False) ->
     cur = contract(closing=True) if closing else contract()
     closing = closing or cur["closing"]                             # เปิดให้ทุกคน + มีฉบับปิดการขายเอง = ฉบับที่ใช้จริงคือฉบับนั้น
     msg = []
-    if text and (text != cur["text"] or (closing and not cur["closing"])):
+    # ร่างตั้งต้นที่ยังไม่เคยบันทึก: กดบันทึกโดยไม่แก้ข้อความก็ออกฉบับใหม่ (ไม่งั้นเจ้าของคิดว่าบันทึกแล้วแต่ตัวแทนยังเห็นร่างเลขเดิม)
+    if text and (text != cur["text"] or (closing and not cur["closing"]) or (not closing and cur["draft"])):
         if len(text) < 200:
             return "ข้อความสัญญาสั้นเกินไป"
         k, v = "agent_contract_closing" if closing else "agent_contract", _next_contract_version()
