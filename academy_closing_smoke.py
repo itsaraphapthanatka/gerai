@@ -27,7 +27,7 @@ by = lambda raw=False: {l["module"]: l for l in A.lessons(not raw)}
 def set_quiz(ep, qz):
     with db.get_conn() as c:
         c.execute(db.q("UPDATE academy_lessons SET quiz_json=? WHERE id=?"), (json.dumps(qz, ensure_ascii=False), by(True)[ep]["id"]))
-assert len(CF["repairs"]) == 19 and not {r["old"] for r in CF["repairs"]} & {t for e in A.episodes() for q in e["quiz"] for t in (q["q"], q["explain"], *q["options"])}
+assert len(CF["repairs"]) == 27 and not {r["old"] for r in CF["repairs"]} & {t for e in A.episodes() for q in e["quiz"] for t in (q["q"], q["explain"], *q["options"])}
 good = {ep: A.quiz_of(l) for ep, l in by(True).items()}
 for r in CF["repairs"]:
     qz = A.quiz_of(by(True)[r["ep"]])
