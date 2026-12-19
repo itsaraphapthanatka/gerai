@@ -25,4 +25,13 @@
 {% for c in chats %}<tr><td>{{ c.created_at[5:16]|replace('T', ' ') }}</td><td>{{ c.question }}</td><td style="white-space:pre-line">{{ c.answer }}</td><td>{{ c.reason or '' }}</td><td>{{ c.contact or '' }}</td></tr>{% else %}<tr><td colspan="5" class="muted">ยังไม่มี</td></tr>{% endfor %}</tbody></table>
 <h2>บันทึก</h2>
 <pre style="white-space:pre-wrap;font-size:12.5px">{{ p.notes or '' }}</pre>
+<details style="margin-top:24px;border:1px solid #e5c7bf;border-radius:10px;padding:12px 16px">
+  <summary style="cursor:pointer"><b>รีเซ็ตบัญชีทดลองเป็นค่าเริ่มต้น</b> <span class="muted">(เจ้าของเท่านั้น)</span></summary>
+  <p class="muted" style="font-size:13px">ใช้กับบัญชีที่ทีมใช้ลองระบบก่อนส่งลิงก์จริง · ลบ: การดูวิดีโอต้อนรับ การยอมรับสัญญา ความคืบหน้าอคาเดมี่และผลสอบ รูปและข้อความแนะนำตัว ข้อมูลรับเงิน การผูก LINE แชตบนหน้าขาย ลิงก์เข้าระบบที่ยังไม่ได้ใช้
+    · คงไว้: ชื่อ อีเมล เบอร์ ลิงก์หน้าขาย ทีม สถานะ และบันทึกด้านบน · ทำไม่ได้ถ้ามีลีดหรือค่าคอม · กู้คืนไม่ได้</p>
+  <form method="post" action="/admin/sales-agents/reset-test" onsubmit="return confirm('รีเซ็ต {{ name }} เป็นค่าเริ่มต้น? ข้อมูลที่ลบกู้คืนไม่ได้')">{{ csrf_input(request) }}
+    <input type="hidden" name="pid" value="{{ p.id }}">
+    <label style="font-size:13px">พิมพ์อีเมลของตัวแทนเพื่อยืนยัน <input name="confirm_email" autocomplete="off" placeholder="{{ p.email }}" style="min-width:260px"></label>
+    <button class="btn danger sm" type="submit">รีเซ็ตเป็นค่าเริ่มต้น</button></form>
+</details>
 {% endblock %}

@@ -231,6 +231,8 @@ def apply(name: str, company: str, email: str, phone: str, website: str, clients
         fields["lang"] = i18n.valid(lang)
     if p and p["status"] == "active":
         return "อีเมลนี้เป็นพันธมิตรอยู่แล้ว — ลิงก์แดชบอร์ดส่งไปในอีเมลต้อนรับ", p["id"]
+    if p and p["status"] == "paused":                     # บัญชีที่ทีมพักไว้: สมัครซ้ำไม่รีเซ็ตสถานะ/ทีม ต้องคุยกับทีมเจอ.AI
+        return "อีเมลนี้มีบัญชีอยู่แล้วแต่ถูกพักไว้ — ติดต่อทีมเจอ.AI", p["id"]
     if p:
         db.update_partner(p["id"], status="applied", applied_at=db.now(), **fields)
         pid = p["id"]
@@ -328,6 +330,15 @@ def attribute(lead_id: int, code: str, how: str = "ลิงก์") -> bool:
         return False
     if p["domain"] and lead["domain"] == p["domain"]:
         return False                                        # แนะนำตัวเองไม่นับ
+    if lead["domain"]:
+        from . import leads as L
+        if L.customer_brand(lead["domain"]):
+            return False                                    # ลูกค้าที่จ่ายเงินแล้วมาตรวจเว็บซ้ำ ไม่ใช่ลูกค้าที่ผู้แนะนำพามา
+        with db.get_conn() as c:                            # โดเมนเดียวกันมีผู้แนะนำคนอื่นแล้ว (เช่นตรวจซ้ำจากอีกเครื่อง) = ของคนแรก
+            taken = c.execute(db.q("SELECT 1 FROM leads WHERE domain=? AND id<>? AND partner_id IS NOT NULL AND partner_id<>? LIMIT 1"),
+                              (lead["domain"], lead_id, p["id"])).fetchone()
+        if taken:
+            return False
     db.update_lead(lead_id, partner_id=p["id"])
     db.add_lead_event(lead_id, "partner_ref", f"มาจากพันธมิตร {p['company'] or p['name']} ({how} · {p['code']})", "partner")
     return True
@@ -367,6 +378,22 @@ def submit_client(p, website: str, email: str, name: str, consent: bool, lang: s
 
 
 # ---------- ค่าแนะนำ ----------
+def in_window(receipt, lead_id: int) -> bool:
+    """ใบเสร็จนี้อยู่ใน N เดือนแรกของลูกค้ารายนี้ไหม (N = partner_commission_months)
+    นับเป็นเดือนของรอบบริการ (period_start) เทียบกับรอบแรก · ใบที่ไม่มีรอบใช้วันออกใบ
+    รายปี: ใบต่ออายุปีที่ 2 เริ่มเดือนที่ 13 = นอกช่วง · แบ่ง 2/4 งวด: ทุกงวดของปีแรกอยู่ในช่วง แม้ออกใบช้า"""
+    def when(r) -> dt.date:
+        v = (r["period_start"] if "period_start" in r.keys() else None) or r["created_at"]
+        return dt.date.fromisoformat(str(v)[:10])
+
+    def began(r) -> dt.date:                              # จุดเริ่มนับ = วันออกใบหรือวันเริ่มรอบ แล้วแต่อันไหนก่อน (ฝั่งเข้มกว่า)
+        return min(when(r), dt.date.fromisoformat(str(r["created_at"])[:10]))
+    first = [r for r in db.list_acct_docs("receipt", lead_id=lead_id, limit=500) if r["status"] != "void"]
+    start, this = min((began(r) for r in first), default=when(receipt)), when(receipt)
+    gone = (this.year - start.year) * 12 + (this.month - start.month) - (1 if this.day < start.day else 0)
+    return gone < months()
+
+
 def accrue(receipt) -> int | None:
     """เรียกจากฝ่ายบัญชีทุกครั้งที่ออกใบเสร็จ"""
     from . import execs
@@ -378,9 +405,7 @@ def accrue(receipt) -> int | None:
     p = db.get_partner(lead["partner_id"])
     if not p or p["status"] not in ("active", "paused"):
         return None
-    first = [r for r in db.list_acct_docs("receipt", lead_id=lead["id"], limit=500) if r["status"] != "void"]
-    start = min((r["created_at"] for r in first), default=receipt["created_at"])
-    if (dt.datetime.fromisoformat(receipt["created_at"][:19]) - dt.datetime.fromisoformat(start[:19])).days > months() * 31:
+    if not in_window(receipt, lead["id"]):
         return None                                       # พ้นช่วงได้ค่าแนะนำแล้ว
     base = float(receipt["subtotal"])
     amt = round(base * pct() / 100, 2)
@@ -389,6 +414,16 @@ def accrue(receipt) -> int | None:
                             amount=amt, status="pending", eligible_at=eligible, note=receipt["number"])
     _record(p["id"], f"ค่าแนะนำ {amt:,.2f} บาท จาก {lead['domain']} ({receipt['number']})")
     return cid
+
+
+def move_for_reissue(old, new) -> int:
+    """ใบเสร็จออกใหม่แทนใบเดิม (แก้ชื่อ/เลขภาษีผู้ซื้อ · ยอดเท่าเดิม) → ค่าคอมเดิมย้ายตามไปใบใหม่ สถานะเดิม (จ่ายแล้ว = ยังจ่ายแล้ว)
+    คืนจำนวนรายการที่ย้าย · 0 = ใบเดิมไม่มีค่าคอม (ให้คิดใหม่ตามปกติ)"""
+    n = 0
+    with db.get_conn() as c:
+        for table in ("commission_lines", "partner_commissions"):     # ตัวแทนขาย 2 ชั้น · พาร์ตเนอร์เดิม (สร้างใน init_db ทั้งคู่)
+            n += c.execute(db.q(f"UPDATE {table} SET receipt_id=? WHERE receipt_id=? AND status<>'void'"), (new["id"], old["id"])).rowcount or 0
+    return n
 
 
 def void_for_receipt(receipt) -> None:

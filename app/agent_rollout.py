@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 import datetime as dt
+import json
 import os
 
 from . import db
@@ -143,6 +144,19 @@ def _claim_day(day: str) -> bool:
         return (c.execute(db.q("UPDATE settings SET val=? WHERE key=? AND val<>?"), (day, "agent_daily_claim", day)).rowcount or 0) == 1
 
 
+def _acct_once(now: dt.datetime):
+    """ใบแจ้งหนี้งวดถัดไปของลูกค้าแบ่ง 2/4 งวด (PromptPay) — เครื่องที่ไม่มี cron --acct ก็ยังออกให้ · cron วิ่งไปแล้ววันนี้ = ข้าม
+    ออกซ้ำไม่ได้อยู่แล้ว (due_invoices เช็กใบที่มี)"""
+    from . import accounting
+    try:
+        last = json.loads(db.get_setting("acct_last") or "{}").get("at", "")
+    except ValueError:
+        last = ""
+    if last[:10] == now.date().isoformat():
+        return "วันนี้วิ่งแล้ว"
+    return accounting.run(now)
+
+
 def run_jobs(now: dt.datetime | None = None) -> dict:
     """ตัวเตือนของตัวแทนขาย เรียกได้ทุกนาที: เตือนนัดทุกรอบ · สรุปเช้า (ติดตาม ใบส่งต่อ นัดวันนี้) วันละครั้ง"""
     from . import agent_line, agent_meet, agents as A
@@ -156,6 +170,9 @@ def run_jobs(now: dt.datetime | None = None) -> dict:
         from . import agent_pool
         jobs.append(("pool_release", lambda: agent_pool.release_due(now)))     # รับลีดจากกองไปเกิน 7 วันยังไม่ติดต่อ → คืนกอง
         jobs.append(("daily", lambda: agent_line.daily(now)))
+        from . import partners
+        jobs.append(("commission_approve", lambda: partners.approve_due(now)))   # ค่าคอมพ้นช่วงรอ → ถึงกำหนดจ่าย (ไม่ต้องพึ่ง cron)
+        jobs.append(("acct", lambda: _acct_once(now)))
     for k, fn in jobs:                                               # ตัวหนึ่งล้มไม่ทำให้อีกตัวหยุด
         try:
             res[k] = fn()

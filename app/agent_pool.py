@@ -124,7 +124,7 @@ def can_claim(p) -> str:
         return "กองลีดยังไม่เปิด"
     if not A.is_agent(p) or p["status"] != "active":
         return "บัญชีตัวแทนยังไม่เปิดใช้งาน"
-    if not A.gate_passed(p["id"]):
+    if not A.gate_ok(p["id"]):
         return "ผ่านบทบังคับในอคาเดมี่ก่อน แล้วจึงรับลีดได้"
     if used_today(p) >= daily_cap():
         return f"วันนี้รับครบ {daily_cap()} รายแล้ว พรุ่งนี้รับต่อได้"

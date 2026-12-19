@@ -37,7 +37,9 @@ INDUSTRIES = {
 INDUSTRY_LINK = {"property": "/solutions/industrial-property"}
 LINE_STATUS_TH = {"pending": "รอถึงกำหนด", "approved": "ถึงกำหนดจ่าย", "paid": "จ่ายแล้ว", "void": "ยกเลิก"}
 WHT_PCT = 3.0
-PHOTO_MAX = 2 * 1024 * 1024
+PHOTO_MAX = 2 * 1024 * 1024            # ขนาดที่เก็บจริงหลังย่อ
+PHOTO_UPLOAD_MAX = 15 * 1024 * 1024    # รับจากมือถือได้ถึงเท่านี้ แล้วย่อให้เอง (รูปจากกล้องมือถือมัก 3–8 MB)
+PHOTO_EDGE = 1600
 PHOTO_TYPES = {b"\x89PNG\r\n\x1a\n": "png", b"\xff\xd8\xff": "jpg", b"RIFF": "webp"}
 DISCLOSURE = "ตัวแทนอิสระของเจอ.AI (ไม่ใช่พนักงาน) · ราคาและสัญญาออกโดยเจอ.AI เท่านั้น · ไม่มีการการันตีอันดับหรือผลลัพธ์"
 HOOKS = {"llm": None, "photo": None}                  # เทสต์ฉีดโมเดลปลอมได้ (ข้อความ · รูป)
@@ -319,7 +321,7 @@ def apply(name: str, email: str, phone: str, line_id: str = "", industries: list
         return err, None
     p = db.find_partner(email=(email or "").strip().lower())
     inds = [i for i in (industries or []) if i in INDUSTRIES][:3]
-    db.update_partner(p["id"], kind="agent", slug=_get(p, "slug") or _slugify(name if re.search(r"[A-Za-z0-9]", name or "") else (email or "").split("@")[0]), line_id=(line_id or "").strip()[:60] or None,
+    db.update_partner(p["id"], kind="agent", slug=_get(p, "slug") or _slugify(name if re.search(r"[A-Za-z0-9]", name or "") else f"jerai-{p['code'] or p['id']}"), line_id=(line_id or "").strip()[:60] or None,
                       display_name=(name or "").strip()[:80], template=_get(p, "template") or "clean", industries=",".join(inds) or None,
                       **({"team_lead_id": lead["id"]} if lead else {}))
     if did:
@@ -426,16 +428,40 @@ def update_profile(p, display_name: str = "", phone: str | None = None, line_id:
     return msg
 
 
+def _shrink_photo(data: bytes, ext: str) -> tuple[bytes, str]:
+    """รูปจากมือถือ: หมุนตาม EXIF · ย่อด้านยาวไม่เกิน PHOTO_EDGE · ตัดข้อมูลแฝง (EXIF/GPS) · มีพื้นโปร่ง = PNG อื่น ๆ = JPG
+    เปิดไม่ได้ = (b"", ext)"""
+    try:
+        from PIL import Image, ImageOps
+        im = Image.open(io.BytesIO(data))
+        im.load()
+        im = ImageOps.exif_transpose(im)
+        im.thumbnail((PHOTO_EDGE, PHOTO_EDGE))
+        out = io.BytesIO()
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            im.convert("RGBA").save(out, "PNG", optimize=True)
+            return out.getvalue(), "png"
+        im.convert("RGB").save(out, "JPEG", quality=88, optimize=True)
+        return out.getvalue(), "jpg"
+    except Exception:
+        return b"", ext
+
+
 def save_photo(p, data: bytes) -> str:
     if not data:
         return "ยังไม่ได้เลือกรูป"
-    if len(data) > PHOTO_MAX:
-        return "รูปใหญ่เกิน 2 MB"
+    if len(data) > PHOTO_UPLOAD_MAX:
+        return "รูปใหญ่เกิน 15 MB"
     ext = next((e for sig, e in PHOTO_TYPES.items() if data.startswith(sig)), None)
     if ext == "webp" and data[8:12] != b"WEBP":
         ext = None
     if not ext:
         return "รองรับเฉพาะ JPG PNG WEBP"
+    data, ext = _shrink_photo(data, ext)
+    if not data:
+        return "เปิดไฟล์รูปนี้ไม่ได้ ลองถ่ายใหม่หรือเลือกรูปอื่น"
+    if len(data) > PHOTO_MAX:
+        return "รูปใหญ่เกิน 2 MB หลังย่อแล้ว ลองเลือกรูปอื่น"
     from pathlib import Path
     d = Path(__file__).resolve().parent / "static" / "gen" / "agents"
     d.mkdir(parents=True, exist_ok=True)
@@ -611,6 +637,37 @@ def run_photo_ai(pid: int) -> str:
     return "AI แต่งชุดยูนิฟอร์มเสร็จแล้ว · เลือกได้ว่าจะใช้รูปไหนขึ้นหน้า sale page"
 
 
+RESET_FIELDS = dict(welcome_seen_at=None, gate_waived=0, line_uid=None, line_link_code=None, payout_enc=None, payout_at=None, meet_json=None,
+                    photo=None, photo_pending=None, photo_orig=None, photo_ai=None, photo_ai_status=None,
+                    bio=None, bio_pending=None, bio_status=None)
+RESET_TABLES = ("academy_progress", "academy_exams", "agent_contract_accepts", "agent_login_tokens", "agent_replies", "agent_ai_log",
+                "agent_help", "sales_chats")
+
+
+def reset_test(pid: int, confirm_email: str, who: str) -> str:
+    """บัญชีที่ใช้ทดลองระบบ → กลับเป็นเหมือนเพิ่งได้รับอนุมัติ: วิดีโอต้อนรับ สัญญา อคาเดมี่ สอบ หน้าขาย (รูป/แนะนำตัว) ข้อมูลรับเงิน LINE แชต
+    คงไว้: ชื่อ อีเมล เบอร์ ลิงก์หน้าขาย ทีม สถานะ กลุ่มนำร่อง · ไม่ลบเมื่อมีลีด/ใบเสนอราคา/ค่าคอม (เงินจริงห้ามหาย) · ต้องพิมพ์อีเมลยืนยัน"""
+    p = db.get_partner(pid)
+    if not is_agent(p):
+        return "ไม่พบตัวแทนนี้"
+    if (confirm_email or "").strip().lower() != (p["email"] or "").strip().lower():
+        return "พิมพ์อีเมลของตัวแทนให้ตรงก่อน จึงจะรีเซ็ตได้"
+    with db.get_conn() as c:
+        leads = c.execute(db.q("SELECT COUNT(*) AS n FROM leads WHERE partner_id=?"), (pid,)).fetchone()["n"]
+        money = (c.execute(db.q("SELECT COUNT(*) AS n FROM commission_lines WHERE partner_id=?"), (pid,)).fetchone()["n"]
+                 + c.execute(db.q("SELECT COUNT(*) AS n FROM partner_commissions WHERE partner_id=?"), (pid,)).fetchone()["n"])
+    if leads or money:
+        return f"รีเซ็ตไม่ได้: {name_of(p)} มีลีด {leads} รายการ · ค่าคอม {money} รายการ — โอนลีดให้คนอื่นหรือปิดงานก่อน (ข้อมูลเงินจริงไม่ลบ)"
+    n = 0
+    with db.get_conn() as c:
+        for t in RESET_TABLES:
+            n += c.execute(db.q(f"DELETE FROM {t} WHERE partner_id=?"), (pid,)).rowcount or 0
+    db.update_partner(pid, **RESET_FIELDS)
+    from . import partners
+    partners._record(pid, f"รีเซ็ตบัญชีทดลองเป็นค่าเริ่มต้น ({who}) · ลบข้อมูล {n} แถว")
+    return f"รีเซ็ต {name_of(p)} เป็นค่าเริ่มต้นแล้ว — เข้าระบบครั้งถัดไปจะเริ่มจากวิดีโอต้อนรับ"
+
+
 def reset_photo_quota(pid: int, who: str) -> str:
     """ผู้ดูแลล้างโควตาแต่งรูปของวันนี้ให้ตัวแทนคนนี้ (ใช้ตอนทดสอบหรือรูปไม่ผ่านหลายรอบ)"""
     p = db.get_partner(pid)
@@ -686,7 +743,7 @@ def first_ref(cookie_code: str):
 
 def page_ctx(p) -> dict:
     inds = [i for i in (_get(p, "industries") or "").split(",") if i in INDUSTRIES]
-    return {"agent": p, "name": name_of(p), "photo": _get(p, "photo"), "bio": _get(p, "bio") if _get(p, "bio_status") in ("approved", None) else None,
+    return {"agent": p, "name": name_of(p), "photo": _get(p, "photo"), "bio": _get(p, "bio"),
             "line_id": _get(p, "line_id"), "phone": _get(p, "phone"), "template": _get(p, "template") if _get(p, "template") in TEMPLATES else "clean",
             "industries": [{"key": i, "label": INDUSTRIES[i], "href": INDUSTRY_LINK.get(i)} for i in inds], "disclosure": DISCLOSURE,
             "code": p["code"]}
@@ -791,7 +848,7 @@ def lead_statuses(p=None) -> dict:
 def certified(pid: int) -> bool:
     """ได้ใบรับรอง = ผ่านตอนที่ 7 + สอบ Roleplay ผ่าน → ส่งใบเสนอราคาได้เองโดยไม่ต้องรออนุมัติ"""
     ex = exam_best(pid)
-    return gate_passed(pid) and bool(ex and ex["passed"])
+    return gate_ok(pid) and bool(ex and ex["passed"])
 
 
 def _quotes_of(lead_id: int) -> list:
@@ -1164,9 +1221,7 @@ def accrue(receipt) -> int | None:
     p = db.get_partner(lead["partner_id"])
     if not is_agent(p) or p["status"] not in ("active", "paused"):
         return None
-    first = [r for r in db.list_acct_docs("receipt", lead_id=lead["id"], limit=500) if r["status"] != "void"]
-    start = min((r["created_at"] for r in first), default=receipt["created_at"])
-    if (dt.datetime.fromisoformat(receipt["created_at"][:19]) - dt.datetime.fromisoformat(start[:19])).days > partners.months() * 31:
+    if not partners.in_window(receipt, lead["id"]):           # N เดือนแรกของบริการ · ต่ออายุปีที่ 2 ไม่นับอัตโนมัติ
         return None
     base = float(receipt["subtotal"])
     eligible = (dt.datetime.fromisoformat(receipt["created_at"][:19]) + dt.timedelta(days=int(execs.MANDATE["refund_days"]))).isoformat(timespec="seconds")
@@ -1344,7 +1399,7 @@ def agent_facts(p) -> list[str]:
          + ("" if (_get(p, "line_id") or _get(p, "phone")) else " ช่องทางบนหน้านี้")]
     if inds:
         f.append(f"{name_of(p)} ดูแลธุรกิจกลุ่ม: " + " · ".join(inds))
-    if _get(p, "bio") and _get(p, "bio_status") in ("approved", None):
+    if _get(p, "bio"):                                       # bio = ข้อความที่อนุมัติแล้วเสมอ (ฉบับรออนุมัติอยู่ bio_pending)
         f.append(f"แนะนำตัว: {p['bio'][:300]}")
     return f
 
@@ -1732,6 +1787,12 @@ def submit_lesson(pid: int, lid: int, answers: list[int] | None = None) -> tuple
     return ok, right, len(qz)
 
 
+def gate_ok(pid: int) -> bool:
+    """ผ่านบทบังคับ หรือผู้ดูแลยกเว้นให้ (gate_waived) — ใช้ทุกที่ที่ "ต้องผ่านบทบังคับก่อน" """
+    p = db.get_partner(pid)
+    return bool(p and _get(p, "gate_waived")) or gate_passed(pid)
+
+
 def gate_passed(pid: int) -> bool:
     req = [l["id"] for l in lessons() if l["required"]]
     pr = progress(pid)
@@ -1970,7 +2031,7 @@ def _exam_take(pid: int) -> bool:
 
 def exam_start(p) -> tuple[dict | None, str]:
     """สุ่ม 1 สถานการณ์ + ข้อโต้แย้ง 2 ข้อ · ต้องผ่านตอนที่ 7 ก่อน · สอบซ้ำได้ไม่จำกัด (ครั้งที่ค้างอยู่ถือว่ายกเลิก)"""
-    if not gate_passed(p["id"]):
+    if not gate_ok(p["id"]):
         return None, "ต้องผ่านแบบทดสอบบังคับตอนที่ 7 ก่อน จึงเข้าสอบ Roleplay ได้"
     sc = secrets.choice(sorted(EXAM_SCENARIOS))
     pool = list(EXAM_OBJECTIONS)
@@ -2333,7 +2394,7 @@ def _new_login(p, via: str, minutes: int) -> str:
         c.execute(db.q("INSERT INTO agent_login_tokens(partner_id,token_hash,via,created_at,expires_at) VALUES(?,?,?,?,?)"),
                   (p["id"], _hash(tok), via, db.now(), exp))
     from . import partners
-    return f"{partners._base()}/agent/login/{tok}"
+    return f"{partners._base()}/agent/login/{tok}?openExternalBrowser=1"     # กดจาก LINE = เปิดในเบราว์เซอร์หลัก ที่เดียวกับปุ่มแจ้งเตือน
 
 
 def clean_email(email: str) -> str:

@@ -95,6 +95,14 @@
   fs.addEventListener('click',function(){var s=v.parentNode;(s.requestFullscreen||s.webkitRequestFullscreen||function(){}).call(s);});
   v.addEventListener('ended',function(){ended=true;maxT=dur();draw();go.disabled=false;go.classList.add('agw-ready');
     msg.textContent='ดูจบแล้ว เริ่มขั้นแรกได้เลย';go.focus();});
+  // โหลดวิดีโอไม่ได้ (เน็ตช้า/เบราว์เซอร์เก่า): ไม่ให้ติดค้าง · ปุ่มเปิดเองเมื่อครบความยาววิดีโอ (เซิร์ฟเวอร์เช็กเวลาเดียวกันอยู่แล้ว)
+  var t0=Date.now(),failed=false;
+  v.addEventListener('error',function(){
+    if(failed||ended)return;failed=true;big.hidden=true;
+    (function tick(){var left=Math.ceil({{ welcome.secs }}-(Date.now()-t0)/1000);
+      if(left<=0){ended=true;go.disabled=false;go.classList.add('agw-ready');msg.textContent='เริ่มขั้นแรกได้เลย';return;}
+      msg.textContent='โหลดวิดีโอไม่ได้ ลองรีเฟรชหน้านี้ หรือรออีก '+left+' วินาทีแล้วปุ่มจะเปิดให้';setTimeout(tick,1000);})();
+  });
   go.addEventListener('click',function(){
     if(!ended)return;go.disabled=true;msg.textContent='กำลังบันทึก…';
     var tok=(document.querySelector('meta[name=csrf-token]')||{}).content||'';

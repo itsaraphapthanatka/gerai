@@ -120,7 +120,7 @@
           <label class="mk-small" style="flex:1">LINE ID<input class="ag-in" name="line_id" value="{{ p.line_id or '' }}"></label></div>
         <label class="mk-small">ข้อความแนะนำตัว (รอผู้ดูแลอนุมัติก่อนขึ้นหน้า){% if p.bio_pending %} · <b style="color:#f7d9a8">มีข้อความรออนุมัติ</b>{% elif p.bio_status == 'rejected' %} · <b style="color:#ffc2ba">ข้อความล่าสุดไม่ผ่าน แก้แล้วส่งใหม่</b>{% endif %}
           <textarea class="ag-ta" name="bio" maxlength="600">{{ p.bio_pending or p.bio or '' }}</textarea></label>
-        <label class="mk-small">รูปของคุณเอง (JPG PNG WEBP ไม่เกิน 2 MB · รออนุมัติ){% if photo_ai_on %} · AI จะแต่งชุดยูนิฟอร์ม เจอ.AI ให้อัตโนมัติ หน้าตาคงเดิม{% endif %}{% if p.photo_pending %} · <b style="color:#f7d9a8">มีรูปรออนุมัติ</b>{% endif %}<input class="ag-in" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+        <label class="mk-small">รูปของคุณเอง (JPG PNG WEBP ไม่เกิน 15 MB ระบบย่อให้เอง · รออนุมัติ){% if photo_ai_on %} · AI จะแต่งชุดยูนิฟอร์ม เจอ.AI ให้อัตโนมัติ หน้าตาคงเดิม{% endif %}{% if p.photo_pending %} · <b style="color:#f7d9a8">มีรูปรออนุมัติ</b>{% endif %}<input class="ag-in" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
         <fieldset style="border:0;padding:0;margin:0" class="mk-stack"><legend class="mk-small">แม่แบบหน้า</legend>
           <div class="ag-check">{% for k, v in templates.items() %}<label><input type="radio" name="template" value="{{ k }}" {% if (p.template or 'clean') == k %}checked{% endif %}> {{ v }}</label>{% endfor %}</div></fieldset>
         <fieldset style="border:0;padding:0;margin:0" class="mk-stack"><legend class="mk-small">กลุ่มธุรกิจที่โฟกัส (สูงสุด 3)</legend>

@@ -549,12 +549,12 @@ def reissue(doc, who: str = "admin") -> str:
     q = db.get_quote(doc["quote_id"])
     db.update_acct_doc(doc["id"], status="void", void_reason=f"ออกใบใหม่แทน · โดย {who} {db.now()[:16]}")
     from . import partners
-    partners.void_for_receipt(doc)
     inv = db.get_acct_doc(doc["invoice_id"]) if doc["invoice_id"] else None
     did = _create("receipt", q, db.get_lead(q["lead_id"]), json.loads(doc["items_json"] or "[]"), (doc["period_start"], doc["period_end"]),
                   doc["source"], "issued", stripe_ref=None, invoice_id=inv["id"] if inv else None, wht=doc["wht"], total=doc["total"])
     new = db.get_acct_doc(did)
-    partners.accrue(new)
+    if not partners.move_for_reissue(doc, new):            # ค่าคอมเดิมตามไปใบใหม่ (จ่ายแล้วไม่จ่ายซ้ำ) · ไม่มีค่าคอมเดิม = คิดตามปกติ
+        partners.accrue(new)
     from . import i18n
     res = send(new, intro=i18n.tr("แนบใบเสร็จฉบับแก้ไขแทนเลขที่ {number} ครับ", doc_lang(new), number=doc["number"]))
     _record(q["lead_id"], "acct_receipt", f"{new['number']} ออกแทน {doc['number']} · {res}")

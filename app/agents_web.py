@@ -259,7 +259,7 @@ def agent_logout(request: Request):
 def _dash_ctx(p) -> dict:
     is_lead = bool(A._get(p, "is_team_lead"))
     from . import leads as L, partners
-    return {"p": p, "name": A.name_of(p), "page_url": A.page_url(p) if p["slug"] else "", "live": A.live(p), "gate": A.gate_passed(p["id"]),
+    return {"p": p, "name": A.name_of(p), "page_url": A.page_url(p) if p["slug"] else "", "live": A.live(p), "gate": A.gate_ok(p["id"]),
             "leads": A.lead_rows(p), "lead_status": A.lead_statuses(p), "closing": A.closing_for(p),
             "qmenu": A.quote_menu() if A.closing_for(p) else None, "certified": A.certified(p["id"]), "lost_reasons": A.LOST_REASONS,
             "approvals": A.pending_approvals(p) if (is_lead and A.closing_for(p)) else [],
@@ -464,7 +464,7 @@ async def agent_profile(request: Request, token: str, bg: BackgroundTasks, displ
     p = _agent(request, token)
     msg = A.update_profile(p, display_name, phone, line_id, bio, template, industries)
     if photo is not None and photo.filename:
-        data = await photo.read(A.PHOTO_MAX + 1)
+        data = await photo.read(A.PHOTO_UPLOAD_MAX + 1)
         msg += " · " + A.save_photo(p, data)
         if (db.get_partner(p["id"])["photo_ai_status"] or "") == "queued":
             bg.add_task(A.run_photo_ai, p["id"])           # แต่งรูปหลังส่งหน้ากลับ (ใช้เวลาหลายวินาที)
@@ -859,7 +859,7 @@ def agent_lesson(request: Request, token: str, lid: int, notice: str = ""):
     return _render(request, "mk/agent_lesson.html", {"p": p, "l": l, "quiz": A.quiz_of(l), "embed": A.embed_url(l["video_url"]),
                                                      "video": bool(A.video_file(l)), "level": A.level_of(l["module"]), "wrong": wrong,
                                                      "done": bool(pr and pr["passed"]), "notice": notice, "next": nxt,
-                                                     "is_exam": l["module"] == A.EXAM_EP, "gate": A.gate_passed(p["id"])})
+                                                     "is_exam": l["module"] == A.EXAM_EP, "gate": A.gate_ok(p["id"])})
 
 
 @router.get("/agent/{token}/video/{lid}")
@@ -924,7 +924,7 @@ async def agent_lesson_submit(request: Request, token: str, lid: int):
 def agent_exam(request: Request, token: str, notice: str = ""):
     _need(request)
     p = _agent(request, token)
-    return _render(request, "mk/agent_exam.html", {"p": p, "gate": A.gate_passed(p["id"]), "cur": A.exam_current(p["id"]),
+    return _render(request, "mk/agent_exam.html", {"p": p, "gate": A.gate_ok(p["id"]), "cur": A.exam_current(p["id"]),
                                                    "history": A.exam_history(p["id"]), "course": A.course_view(p["id"]),
                                                    "rubric": A.exam_rubric(p=p), "rubric_of": A.exam_rubric, "closing": A.closing_for(p), "critical": A.EXAM_CRITICAL, "pass_mark": A.EXAM_PASS,
                                                    "scenarios": A.EXAM_SCENARIOS, "min_turns": A.EXAM_MIN_TURNS, "max_turns": A.EXAM_MAX_TURNS,
@@ -1133,7 +1133,8 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
                         label: str = Form(""), pct: str = Form(""), ends_on: str = Form(""), starts_on: str = Form(""),
                         cycles: list[str] = Form([]), promo_id: int = Form(0), brand_id: int = Form(0), case_id: str = Form(""),
                         consent: str = Form(""), consent_note: str = Form(""), claim: str = Form(""), claim_ok: str = Form(""),
-                        on_quote: str = Form(""), help_id: int = Form(0), answer: str = Form(""), mode: str = Form(""), force: str = Form(""), edition: str = Form("")):
+                        on_quote: str = Form(""), help_id: int = Form(0), answer: str = Form(""), mode: str = Form(""), force: str = Form(""), edition: str = Form(""),
+                        confirm_email: str = Form("")):
     _need(request)
     who = _admin(request)
     from . import partners
@@ -1152,6 +1153,12 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
     elif action in ("bio-ok", "bio-no", "photo-ok", "photo-no") and p:
         what, ok = action.split("-")
         note = A.review(p["id"], what, ok == "ok", who)
+    elif action == "reset-test" and p:                                 # ลบความคืบหน้าของบัญชีทดลอง = เจ้าของเท่านั้น
+        from . import staff
+        from .main import _staff_row
+        if not staff.is_owner(_staff_row(request)):
+            return _go(f"/admin/sales-agents/{p['id']}", "รีเซ็ตบัญชีได้เฉพาะเจ้าของ")
+        return _go(f"/admin/sales-agents/{p['id']}", A.reset_test(p["id"], confirm_email, who))
     elif action == "photo-reset" and p:
         note = A.reset_photo_quota(p["id"], who)
     elif action in ("lead-on", "lead-off") and p:

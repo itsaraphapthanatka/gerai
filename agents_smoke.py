@@ -424,7 +424,10 @@ pg = anon.get(f"/s/{A1['slug']}").text
 assert "ดูแลโรงแรมในเชียงใหม่" in pg and "ag-t-story" in pg
 assert "mk-hero" in pg and "ตรวจฟรีใน 3 ขั้น" in pg and 'id="agc-box"' in pg       # หน้าตาชุดหน้าแรก + แชตลอยของตัวแทน
 assert "hero-person" not in pg and "ag-art-mono" in pg                           # ไม่มีรูปที่อนุมัติ = วงตัวอักษร ไม่ใช้รูปคนในหน้าแรกassert AG.save_photo(A1, b"GIF89a....") == "รองรับเฉพาะ JPG PNG WEBP" and "ใหญ่เกิน" in AG.save_photo(A1, b"\x89PNG\r\n\x1a\n" + b"0" * AG.PHOTO_MAX)
-assert "อัปโหลดแล้ว" in AG.save_photo(A1, b"\x89PNG\r\n\x1a\n" + b"0" * 100)
+import io as _io
+from PIL import Image as _Im
+_b = _io.BytesIO(); _Im.new("RGB", (40, 50), (200, 150, 120)).save(_b, "PNG")
+assert "อัปโหลดแล้ว" in AG.save_photo(A1, _b.getvalue())                         # รูปจริง (ระบบเปิดแล้วย่อ/ตัด EXIF ก่อนเก็บ)
 assert db.get_partner(A1["id"])["photo_pending"] and not db.get_partner(A1["id"])["photo"]
 assert not AG.photo_ai_on() and db.get_partner(A1["id"])["photo_ai_status"] is None        # ไม่มีคีย์ Gemini = ไม่แต่ง ไม่มีปุ่ม
 assert "ให้ AI แต่ง" not in dash_all(ac, A1['token'])
@@ -449,9 +452,10 @@ assert _cut3.getpixel((2, 2))[3] == 0 and _cut3.getpixel((199, 2))[3] == 0 and _
 _im2 = Image.new("RGB", (200, 250), (255, 74, 28)); _buf2 = _io.BytesIO(); _im2.save(_buf2, "JPEG")
 assert AG.cutout(_buf2.getvalue()) is None
 assert (AG.uniform_ref() or b"").startswith(b"\xff\xd8\xff") and len(AG.uniform_ref()) < 200_000         # รูปอ้างอิงชุดมีจริง ไฟล์เล็ก
+_jpg = _io.BytesIO(); Image.new("RGB", (80, 100), (190, 140, 110)).save(_jpg, "JPEG")
 dh = dash_all(ac, A1['token'])
 r = ac.post(f"/agent/{A1['token']}/profile", data={"csrf_token": csrf_of(dh)},
-            files={"photo": ("me.jpg", b"\xff\xd8\xff" + b"1" * 200, "image/jpeg")}, follow_redirects=False)
+            files={"photo": ("me.jpg", _jpg.getvalue(), "image/jpeg")}, follow_redirects=False)
 a1 = db.get_partner(A1["id"])
 assert r.status_code == 303 and seen and seen[-1][1] == "image/jpeg"                          # แต่งหลังอัปโหลดอัตโนมัติ
 assert a1["photo_ai_status"] == "ready" and a1["photo_ai"] and a1["photo_pending"] == a1["photo_orig"] != a1["photo_ai"]
@@ -517,7 +521,7 @@ MAILER.config = lambda: {"smtp_host": "x", "smtp_from": "x"}; MAILER.is_delivera
 MAILER.send = lambda to, subj, html, text="", attachments=(): sent.append((to, text))
 AG.MAILS.clear()
 assert AG.request_login(A1["email"]) == "sent" and sent and sent[0][0] == A1["email"]
-url = AG.MAILS[-1][1]; tok = url.rsplit("/", 1)[1]
+url = AG.MAILS[-1][1]; tok = url.rsplit("/", 1)[1].split("?")[0]
 assert tok not in json.dumps([dict(r) for r in db.get_conn().__enter__().execute("SELECT token_hash FROM agent_login_tokens").fetchall()])   # เก็บเฉพาะ hash
 mc = TestClient(app)
 cp = mc.get(f"/agent/login/{tok}")
@@ -527,7 +531,7 @@ assert mc.get(f"/agent/{A1['token']}").status_code == 200
 assert "ใช้ไปแล้วหรือหมดอายุ" in TestClient(app).get(f"/agent/login/{tok}").text           # ใช้ซ้ำไม่ได้
 AG.request_login(A1["email"]); AG.request_login(A1["email"])
 assert AG.request_login(A1["email"]) == "limited"                                          # 3 ครั้ง/ชั่วโมง
-old_tok = AG.issue_login(A1["id"], "t").rsplit("/", 1)[1]; AG.issue_login(A1["id"], "t")
+old_tok = AG.issue_login(A1["id"], "t").rsplit("/", 1)[1].split("?")[0]; AG.issue_login(A1["id"], "t")
 assert not AG.login_valid(old_tok)                                                         # ออกใหม่ = ลิงก์เดิมใช้ไม่ได้
 with db.get_conn() as c:
     c.execute(db.q("UPDATE agent_login_tokens SET expires_at=? WHERE used_at IS NULL"), ("2000-01-01T00:00:00",))

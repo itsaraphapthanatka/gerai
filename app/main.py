@@ -890,18 +890,24 @@ def _src(v: str) -> str:
 
 
 def _ref(request: Request, ref: str = "") -> str:
-    """รหัสพันธมิตรจากลิงก์ (?ref=) หรือคุกกี้ /p/<code>"""
-    return _src(ref) or _src(request.cookies.get("jr_ref", ""))
+    """รหัสพันธมิตร: คุกกี้ของลิงก์แรกที่ยัง active ชนะ (ลิงก์แรกได้) · ไม่มี = ?ref= ในลิงก์"""
+    from . import agents
+    first = agents.first_ref(_src(request.cookies.get("jr_ref", "")))
+    return first["code"] if first else (_src(ref) or _src(request.cookies.get("jr_ref", "")))
 
 
 @app.get("/p/{code}")
 def partner_link(request: Request, code: str):
     """ลิงก์แนะนำของพันธมิตร → หน้าตรวจเว็บฟรี + จำรหัสไว้ 60 วัน"""
     from . import partners
+    from . import agents
     code = _src(code)
+    first = agents.first_ref(_src(request.cookies.get("jr_ref", "")))
+    if first:                                              # ลิงก์แรกได้: เคยมาจากลิงก์ของคนอื่นที่ยัง active → ไม่ทับ
+        code = first["code"]
     p = db.find_partner(code=code) if code else None
     resp = _redirect(f"/audit?src=partner&ref={code}" if p and p["status"] == "active" else "/audit")
-    if p and p["status"] == "active":
+    if p and p["status"] == "active" and not first:
         resp.set_cookie("jr_ref", code, max_age=partners.COOKIE_DAYS * 86400, httponly=True, samesite="lax")
     return resp
 

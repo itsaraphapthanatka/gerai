@@ -153,7 +153,8 @@ def answer(question: str, lead=None, channel: str = "line", llm=None, lang: str 
         d = json.loads(m.group(0)) if m else {}
         ans = str(d.get("answer") or "").strip()
         need = bool(d.get("needs_human"))
-        bad_nums = _nums(ans) - _nums(" ".join(facts) + " " + q)
+        # ตัวเลขในคำตอบต้องมาจากคลังข้อมูล · เลขจากคำถามลูกค้าทวนได้เฉพาะเลขเล็ก (จำนวนหน้า/สาขา/ปี) — กันลูกค้าพิมพ์ "ลด 5,000 ใช่ไหม" ให้บอทรับคำ
+        bad_nums = _nums(ans) - _nums(" ".join(facts)) - {n for n in _nums(q) if float(n) < 100}
         if len(ans) < 10 or execs.FORBIDDEN.search(ans) or bad_nums:
             raise ValueError(f"ไม่ผ่านกติกา{' ตัวเลขนอกคลัง ' + ','.join(sorted(bad_nums))[:60] if bad_nums else ''}")
         if D.wrong_language(ans, lang):
