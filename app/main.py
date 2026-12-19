@@ -1369,7 +1369,7 @@ def _cat_options(q) -> list:
 
 def _contract_ctx(q, lead, pdf: bool = False, lang: str = "th") -> dict:
     co = _company()
-    return {"q": dict(q), "lead": dict(lead), "company": co, "pdf": pdf, "base": _public_base(), "refund_days": quotes.refund_days(q), "lang": lang,
+    return {"q": dict(q), "lead": dict(lead), "company": co, "pdf": pdf, "base": _public_base(), "refund_days": quotes.refund_days(q), "lang": lang, "catalog": quotes.is_catalog(q),
             "sections": quotes.contract_sections(co, {"name": lead["name"], "domain": lead["domain"], "email": lead["email"]}, q, lang)}
 
 
