@@ -173,11 +173,13 @@ print("agent_crm_smoke round 3 OK")
 
 # ---------- /meet ในโหมดแนะนำลูกค้า: ไม่มีนัดของตัวเอง → กลับหน้าวันนี้ ไม่ใช่หน้าว่าง ----------
 assert U.get(base + "/meet", follow_redirects=False).status_code == 200                                      # โหมดปิดการขาย → เปิดได้
+assert "ดีลทั้งหมดของคุณ" in U.get(base + "/money").text                                                # หน้ารายได้โหมดปิดการขายเรียก "ดีล"
 F.set_enabled("agent_closing", False)
 assert not AG.closing_for(db.get_partner(B1["id"]))
 r = UB.get(bb + "/meet", follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"] == bb
 assert f'href="{bb}/meet"' not in UB.get(bb).text                                                             # เมนูไม่มีนัดคุย
+m = UB.get(bb + "/money").text; assert "ลีดของคุณ" in m and "ดีลทั้งหมดของคุณ" not in m                       # โหมดแนะนำลูกค้ายังเรียก "ลีด"
 F.set_enabled("agent_closing", True)
 print("meet page: referral-mode agents go back to today OK")
 

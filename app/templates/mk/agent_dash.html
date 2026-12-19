@@ -70,7 +70,7 @@
 {% endif %}
 {% if tab == 'money' %}
   <div class="ag-kpis">
-    <div class="ag-kpi"><b>{{ leads|length }}</b><span>ลีดของคุณ</span></div>
+    <div class="ag-kpi"><b>{{ leads|length }}</b><span>{{ "ดีลทั้งหมดของคุณ" if closing else "ลีดของคุณ" }}</span></div>
     <div class="ag-kpi"><b>{{ "{:,.0f}".format(tot.approved) }}</b><span>บาท ถึงกำหนดจ่าย (สุทธิหลังหัก ณ ที่จ่าย {{ "{:,.0f}".format(tot.due_net) }})</span></div>
     <div class="ag-kpi"><b>{{ "{:,.0f}".format(tot.pending) }}</b><span>บาท รอพ้นช่วงคืนเงิน</span></div>
     <div class="ag-kpi"><b>{{ "{:,.0f}".format(tot.paid) }}</b><span>บาท จ่ายแล้ว</span></div>
