@@ -88,6 +88,9 @@
   body.mk .jr-tabs .rf-tabs button:hover{color:#fff!important;background:transparent!important}
   body.mk .jr-tabs .rf-tabs button.on{color:#fff!important;background:transparent!important;box-shadow:inset 0 -2px 0 var(--mk-coral)!important}
   body.mk .jr-tabs .rf-tabs button.on::before{color:var(--mk-coral)}
+  /* แท็บไม่ดันความกว้างของทั้งส่วน (จอแคบ: เลื่อนแท็บในแถวได้ ตัวอักษรเล็กลง) */
+  .jr-tabs .mk-wrap>*{min-width:0}
+  @media (max-width:520px){body.mk .jr-tabs .rf-tabs{gap:14px}body.mk .jr-tabs .rf-tabs button{font-size:17px}body.mk .jr-tabs .rf-tabs button::before{margin-right:3px}}
   /* jr: สิ่งที่เจอ.AI ทำให้ บนกระดาษ */
   .jr-paper .mk-steps-line h3{color:#0a0a0a;font-weight:400}
   .jr-paper .mk-steps-line .mk-muted{color:#4a453f}
