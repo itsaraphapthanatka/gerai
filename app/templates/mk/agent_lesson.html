@@ -16,7 +16,14 @@
   <h1>{{ l.title }}</h1>
   {% if notice and not quiz %}<div class="ag-note" role="status">{{ notice }}</div>{% endif %}
 
-  {% if video %}<div class="ag-frame"><video controls preload="metadata" playsinline controlslist="nodownload" src="{{ base }}/video/{{ l.id }}" aria-label="วิดีโอ: {{ l.title }}"></video></div>
+  {% if video %}<div id="lv">
+    <div class="ag-frame"><video id="lv-v" controls preload="metadata" playsinline controlslist="nodownload" src="{{ base }}/video/{{ l.id }}" aria-label="วิดีโอ: {{ l.title }}"
+      data-key="jerai:vpos:{{ p.id }}:lesson:{{ l.id }}"></video>
+      <div class="lv-end" id="lv-end" hidden><p>ดูตอนนี้จบแล้ว</p><button type="button" id="lv-again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>ดูอีกรอบ</button></div></div>
+    <div class="lv-bar"><span id="lv-msg" aria-live="polite">ระบบจำจุดที่ดูไว้ให้ กลับมาเมื่อไรก็ดูต่อได้</span>
+      <button type="button" id="lv-restart" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg>เริ่มใหม่ตั้งแต่ต้น</button></div>
+  </div>
+  {% include "mk/_video_resume.html" %}
   {% elif embed %}<div class="ag-frame"><iframe src="{{ embed }}" title="วิดีโอ: {{ l.title }}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   {% elif l.video_url %}<div class="ag-warn">วิดีโอตอนนี้กำลังอัปโหลด อ่านสรุปและทำแบบทดสอบได้ก่อน</div>{% endif %}
 
