@@ -1,0 +1,162 @@
+{# jr = หน้ารายงานภาษาภาพ "จุดที่ถูกเจอ" (ต่อจาก docs/rebuild/CREATIVE_DIRECTION.md)
+   ยืมจาก awesome-frontend-prompts: VOID ชื่อขนาดโปสเตอร์ที่วัตถุบังบางส่วน · SYNAPSE/ORBITAL วัตถุหลักหนึ่งชิ้น (เรดาร์ 4 วง = 4 ด้าน วาดจากตัวเลขจริง)
+   · VELOCITY ตัวเลขยักษ์บนไม้บรรทัด · STRATA รางนำทางที่มีพิกัด · FORMA/BRUT. แถวดัชนีแทนการ์ด + สลับพื้นกระดาษ · ปิดท้ายจุดส้มขยายเต็มจอ
+   ข้อความ/ตัวเลขทั้งหมดมาจาก report.html เดิม · ไม่มีไลบรารีเพิ่ม · ปิด JS / ลดการเคลื่อนไหว = อ่านได้ครบ
+   ห้ามมีเลขตามด้วย % นอก <style> (snapshot_smoke) → สัดส่วนส่งเป็นตัวแปร --f (0–1) #}
+<style>
+  /* แถบความคืบหน้าการอ่านด้านบน (CSS ล้วน · ไม่รองรับ = ไม่แสดง) */
+  .jr-progress{position:fixed;inset:0 0 auto;height:3px;z-index:60;background:var(--mk-coral);transform-origin:0 50%;transform:scaleX(0);pointer-events:none;display:none}
+  @supports (animation-timeline:scroll()){.jr-progress{display:block;animation:jr-grow linear both;animation-timeline:scroll(root)}}
+  @keyframes jr-grow{to{transform:scaleX(1)}}
+
+  /* ---------- ฉากเปิด: โปสเตอร์ ---------- */
+  .jr-hero{position:relative;isolation:isolate;overflow:hidden;padding-block:clamp(18px,3vw,36px) clamp(36px,5vw,72px)!important}
+  .jr-hero::before{content:"";position:absolute;inset:0;z-index:-2;
+    background-image:radial-gradient(rgba(244,241,236,.16) 1px,transparent 1.4px);background-size:22px 22px;
+    -webkit-mask-image:radial-gradient(70% 80% at 72% 30%,#000 10%,transparent 75%);mask-image:radial-gradient(70% 80% at 72% 30%,#000 10%,transparent 75%)}
+  .jr-top{position:relative;display:grid;align-items:center;min-height:clamp(260px,40vw,520px)}
+  .jr-word{position:relative;z-index:0;font:300 clamp(64px,13.2vw,220px)/.86 var(--mk-serif);letter-spacing:-.045em;color:#f4f1ec;
+    white-space:nowrap;overflow:hidden;text-overflow:clip;margin:0;user-select:none;max-width:100%}
+  .jr-word .jr-tld{color:rgba(244,241,236,.28)}
+  .jr-word .jr-dot{display:inline-block;width:.2em;height:.2em;border-radius:50%;background:var(--mk-coral);margin:0 .04em;vertical-align:.05em;box-shadow:0 0 0 .06em rgba(255,85,48,.18)}
+  .jr-tag{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-bottom:clamp(10px,1.4vw,18px);font-size:13px;color:#bdb8b1;letter-spacing:.02em}
+  .jr-tag .mk-mono{color:#f4f1ec}
+
+  /* วัตถุหลัก: เรดาร์ 4 วง วางทับมุมขวาของชื่อโดเมน */
+  .jr-radar{position:absolute;right:max(-2vw,calc(50% - 640px));top:50%;width:min(46vw,560px);aspect-ratio:1;transform:translateY(-50%);z-index:1;
+    perspective:900px;pointer-events:auto}
+  .jr-radar svg{width:100%;height:100%;display:block;overflow:visible;transform:rotateX(var(--ry,0deg)) rotateY(var(--rx,0deg));transition:transform .6s var(--mk-ease)}
+  .jr-radar .bg{fill:#0a0a0a}
+  .jr-radar .trk{fill:none;stroke:rgba(244,241,236,.12);stroke-width:10}
+  .jr-radar .trk.none{stroke:rgba(244,241,236,.18);stroke-width:1.2;stroke-dasharray:3 7}
+  .jr-radar .arc{fill:none;stroke:var(--mk-coral);stroke-width:10;stroke-linecap:round;stroke-dasharray:0 1;transition:stroke-dasharray 1.6s var(--mk-ease)}
+  .jr-radar .arc.good{stroke:#f4f1ec}
+  .jr-radar.on .arc{stroke-dasharray:var(--f) 1}
+  .jr-radar .tick{stroke:rgba(244,241,236,.22);stroke-width:1}
+  .jr-radar text{font:500 11px var(--mk-sans);fill:#bdb8b1;letter-spacing:.02em}
+  .jr-radar text.v{font:400 15px var(--mk-serif);fill:#fff}
+  .jr-radar .core{fill:var(--mk-coral)}
+  .jr-radar .halo{fill:none;stroke:var(--mk-coral);stroke-width:1.2;opacity:.0;transform-origin:200px 200px;animation:jr-halo 3.2s var(--mk-ease) infinite}
+  .jr-radar .halo.b{animation-delay:1.6s}
+  @keyframes jr-halo{0%{opacity:.7;transform:scale(.4)}100%{opacity:0;transform:scale(2.6)}}
+  .jr-radar .sweep{transform-origin:200px 200px;animation:jr-spin 9s linear infinite}
+  @keyframes jr-spin{to{transform:rotate(360deg)}}
+  .jr-paused .jr-radar .sweep,.jr-paused .jr-radar .halo{animation-play-state:paused}
+  .jr-pause{position:absolute;right:0;bottom:-6px;z-index:2;background:transparent!important;color:#e6e1da;border:1px solid rgba(244,241,236,.3);border-radius:9999px;
+    padding:8px 14px;font:500 12.5px var(--mk-sans);cursor:pointer;min-height:38px;display:none;align-items:center;gap:8px}
+  .mk-js .jr-pause{display:inline-flex}
+  .jr-pause:hover{border-color:#fff;color:#fff}
+  .jr-pause i{width:8px;height:10px;border-inline:3px solid currentColor}
+  .jr-pause[aria-pressed=true] i{width:0;height:0;border:solid transparent;border-width:5px 0 5px 9px;border-left-color:currentColor}
+
+  /* แถวล่างของฉากเปิด: หัวเรื่อง + ไม้บรรทัด 4 ด้าน คั่นด้วยเส้นบาง */
+  .jr-poster{border-top:1px solid rgba(244,241,236,.22);padding-top:clamp(20px,2.6vw,34px);margin-top:clamp(10px,1.6vw,22px)}
+  .jr-hero .rp-hero-grid{align-items:start}
+  body.mk .jr-hero h1{font-weight:300;font-size:clamp(32px,4.4vw,64px);line-height:1.12}
+
+  /* ไม้บรรทัด 4 ด้าน (แทนแผงกระจก) */
+  .jr-hero .rp-board{background:none;border:0;border-radius:0;box-shadow:none;padding:0;gap:0}
+  .jr-hero .rp-board::before{display:none}
+  .jr-hero .rp-board-h{padding-bottom:12px;border-bottom:1px solid rgba(244,241,236,.22);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  .jr-hero .rp-board-h b{font-family:var(--mk-sans);text-transform:none;letter-spacing:0}
+  .jr-hero .rp-lane{grid-template-columns:auto 1fr auto;gap:6px 16px;padding:16px 0 14px;border-top:1px solid rgba(244,241,236,.1);position:relative}
+  .jr-hero .rp-lane:first-of-type{border-top:0}
+  .jr-n{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;color:#8e8880;letter-spacing:.06em;align-self:start;padding-top:4px}
+  .jr-hero .rp-lane-v{font-size:clamp(38px,3.6vw,54px);font-weight:300;letter-spacing:-.03em}
+  .jr-hero .rp-lane-v.none{font-size:13px}
+  .jr-hero .rp-lane > span:last-of-type{grid-column:2/4}
+  .jr-bar{grid-column:1/-1;height:2px;background:rgba(244,241,236,.1);position:relative;overflow:hidden;margin-top:4px}
+  .jr-bar::after{content:"";position:absolute;inset:0;background:var(--mk-coral);transform-origin:0 50%;transform:scaleX(var(--f,0));transition:transform 1.4s var(--mk-ease)}
+  .mk-js .jr-hero .rp-board:not(.mk-in) .jr-bar::after{transform:scaleX(0)}
+  .jr-bar.good::after{background:#f4f1ec}
+
+  /* ---------- รางนำทาง (จอกว้าง) ---------- */
+  .jr-rail{display:none}
+  @media (min-width:1320px){
+    .jr-rail{display:block;position:fixed;left:22px;top:50%;transform:translateY(-50%);z-index:40}
+    .jr-rail ol{list-style:none;margin:0;padding:0;display:grid;gap:4px;border-left:1px solid rgba(244,241,236,.18)}
+    .jr-rail a{display:flex;align-items:center;gap:10px;padding:6px 12px;font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;color:#8e8880;text-decoration:none;position:relative}
+    .jr-rail a span{font-family:var(--mk-sans);letter-spacing:0;max-width:0;overflow:hidden;white-space:nowrap;transition:max-width .4s var(--mk-ease);font-size:12.5px}
+    .jr-rail:hover a span,.jr-rail a.on span{max-width:160px}
+    .jr-rail a.on{color:#fff}
+    .jr-rail a.on::before{content:"";position:absolute;left:-4px;width:7px;height:7px;border-radius:50%;background:var(--mk-coral)}
+    .jr-rail.paper a{color:#6d665e} .jr-rail.paper a.on{color:#0a0a0a} .jr-rail.paper ol{border-color:rgba(10,10,10,.2)}
+  }
+
+  /* ---------- สิ่งที่เราเห็น: แถวดัชนี ---------- */
+  .jr-seen{display:grid;gap:0;border-top:1px solid rgba(244,241,236,.22)}
+  @media (min-width:900px){.jr-seen{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .jr-seen article{padding:clamp(22px,2.6vw,34px) clamp(0px,2vw,28px) clamp(22px,2.6vw,34px) 0;display:grid;gap:14px;align-content:start;border-bottom:1px solid rgba(244,241,236,.12)}
+  @media (min-width:900px){.jr-seen article{border-bottom:0;border-left:1px solid rgba(244,241,236,.12);padding-left:clamp(18px,2vw,28px)}.jr-seen article:first-child{border-left:0;padding-left:0}}
+  .jr-glyph{font:300 clamp(56px,6vw,88px)/.8 var(--mk-serif);color:transparent;-webkit-text-stroke:1px rgba(244,241,236,.5)}
+  .jr-seen .bad .jr-glyph{-webkit-text-stroke-color:var(--mk-coral)}
+  .jr-seen .good .jr-glyph{-webkit-text-stroke-color:#f4f1ec}
+  .jr-seen h3{font-size:clamp(18px,1.7vw,22px);line-height:1.45;color:#fff;font-weight:400}
+
+  /* ---------- โอกาส: สลับเป็นกระดาษ ---------- */
+  .jr-paper{background:#f1ede6!important;color:#0a0a0a}
+  .jr-paper .rp-h2,.jr-paper h2{color:#0a0a0a}
+  .jr-paper .mk-eyebrow{color:var(--mk-coral-deep)}
+  .jr-paper .rp-geo{color:#2c2925} .jr-paper .rp-geo b{color:#0a0a0a}
+  .jr-paper .rp-opp{gap:0;border-top:1px solid rgba(10,10,10,.85)}
+  .jr-paper .rp-opp li{background:none;border:0;border-bottom:1px solid rgba(10,10,10,.16);border-radius:0;color:#1d1b18;padding:22px 0;grid-template-columns:clamp(56px,7vw,96px) 1fr;font-size:clamp(15.5px,1.4vw,17.5px)}
+  .jr-paper .rp-opp li::before{width:auto;height:auto;border-radius:0;background:none;color:#0a0a0a;font:300 clamp(40px,4.6vw,64px)/.8 var(--mk-serif);content:counter(o,decimal-leading-zero);place-items:start}
+  .jr-paper .rp-fine{color:#6d665e}
+
+  /* ---------- สิ่งที่ควรทำ: แถวดัชนีเลขยักษ์ ---------- */
+  .jr-acts{border-top:1px solid rgba(244,241,236,.22)}
+  .jr-acts .rp-act{background:none!important;border:0!important;border-bottom:1px solid rgba(244,241,236,.12)!important;border-radius:0!important;padding:clamp(24px,3vw,40px) 0!important;
+    grid-template-columns:1fr;position:relative;box-shadow:none!important}
+  @media (min-width:900px){.jr-acts .rp-act{grid-template-columns:clamp(120px,13vw,190px) minmax(0,1fr);column-gap:clamp(16px,2vw,32px)}
+    .jr-acts .rp-act>*:not(.rp-act-h){grid-column:2}
+    .jr-acts .rp-act-h{display:contents}
+    .jr-acts .rp-act-h>.mk-stack{grid-column:2;grid-row:1}}
+  .jr-acts .rp-act-n{font:300 clamp(64px,9vw,140px)/.78 var(--mk-serif);-webkit-text-stroke:1px rgba(244,241,236,.55);grid-row:1/span 4;transition:color .5s var(--mk-ease),-webkit-text-stroke-color .5s}
+  .jr-acts .rp-act:hover .rp-act-n{color:var(--mk-coral);-webkit-text-stroke-color:var(--mk-coral)}
+  .jr-acts .rp-act::after{content:"";position:absolute;left:0;top:-4px;width:7px;height:7px;border-radius:50%;background:var(--mk-coral);transform:translateX(-24px);opacity:0;transition:transform .5s var(--mk-ease),opacity .3s}
+  .jr-acts .rp-act:hover::after{transform:none;opacity:1}
+  .jr-acts .rp-act h3{font-size:clamp(20px,2vw,28px);font-weight:400;line-height:1.35}
+  .jr-acts .rp-chip{border-radius:0;background:none;border:0;border-left:1px solid rgba(244,241,236,.2);padding:2px 12px}
+  .jr-acts .rp-chips{gap:8px 0}
+
+  /* ---------- ตัวเลข 4 ด้าน: บัญชีเส้นบาง ---------- */
+  .jr-ledger{gap:0!important;border-top:1px solid rgba(244,241,236,.22)}
+  @media (min-width:900px){.jr-ledger{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+  .jr-ledger>.mk-card{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:22px clamp(0px,1.4vw,20px) 22px 0!important;border-bottom:1px solid rgba(244,241,236,.12)!important}
+  @media (min-width:900px){.jr-ledger>.mk-card{border-bottom:0!important;border-left:1px solid rgba(244,241,236,.12)!important;padding-left:clamp(14px,1.4vw,20px)!important}.jr-ledger>.mk-card:first-child{border-left:0!important;padding-left:0!important}}
+  body.mk .jr-ledger .rp-num{font-family:var(--mk-serif);font-size:clamp(44px,4.4vw,64px)!important;font-weight:300!important;line-height:1;letter-spacing:-.03em;color:#fff}
+  .jr-scope{gap:0!important;border-top:1px solid rgba(244,241,236,.22)}
+  @media (min-width:900px){.jr-scope{grid-template-columns:1fr 1fr!important}}
+  .jr-scope>.mk-card{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:20px 20px 20px 0!important}
+  .jr-scope>.mk-card+.mk-card{border-left:1px solid rgba(244,241,236,.12)!important;padding-left:20px!important}
+
+  /* ---------- ปิดท้าย: จุดส้มขยายเต็มจอ ---------- */
+  .jr-close{background:var(--mk-coral)!important;color:#1a0600;position:relative;isolation:isolate}
+  @supports (animation-timeline:view()){
+    .jr-close{animation:jr-dot linear both;animation-timeline:view();animation-range:entry 0% entry 80%}
+    @keyframes jr-dot{from{clip-path:circle(3% at 50% 6%)}to{clip-path:circle(150% at 50% 6%)}}
+  }
+  .jr-close .rp-h2,.jr-close h2{color:#1a0600}
+  .jr-close .rp-sub,.jr-close .rp-get li{color:#2a0d02}
+  .jr-close .rp-get li::before{background:#1a0600;color:var(--mk-coral)}
+  .jr-close .mk-eyebrow-pill{background:#1a0600;color:#fff}
+  .jr-close>.mk-wrap>p,.jr-close>.mk-wrap>.mk-card{color:#1a0600}
+  .jr-close .rp-formcard{background:#0a0a0a;color:#f4f1ec;box-shadow:0 50px 90px -40px rgba(60,10,0,.8)}
+  .jr-close .jr-mark{position:absolute;inset:auto 0 -0.16em;z-index:-1;text-align:center;font:300 clamp(110px,24vw,380px)/.8 var(--mk-serif);letter-spacing:-.05em;color:rgba(26,6,0,.09);pointer-events:none;white-space:nowrap;overflow:hidden}
+
+  /* ---------- มือถือ ---------- */
+  @media (max-width:899px){
+    .jr-top{min-height:0;display:block}
+    .jr-radar{position:relative;right:auto;top:auto;transform:none;width:min(74vw,360px);margin:4px auto 0}
+    .jr-pause{bottom:0}
+  }
+
+  /* ลดการเคลื่อนไหว: ภาพนิ่ง ตัวเลขครบทันที */
+  @media (prefers-reduced-motion:reduce){
+    .jr-radar .sweep,.jr-radar .halo{animation:none}.jr-radar .halo{display:none}
+    .jr-radar .arc{transition:none;stroke-dasharray:var(--f) 1}
+    .jr-bar::after,.mk-js .jr-hero .rp-board:not(.mk-in) .jr-bar::after{transition:none;transform:scaleX(var(--f,0))}
+    .jr-close{animation:none!important}.jr-progress{display:none}.jr-pause{display:none!important}
+    .jr-radar svg{transform:none!important}
+  }
+</style>

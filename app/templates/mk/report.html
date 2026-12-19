@@ -4,7 +4,7 @@
    ตัวเลขทุกตัวมาจาก app/report_view.py · ช่องที่ไม่ได้ทดสอบ/ระบบไม่พร้อม ไม่มีตัวเลข (ไม่แสดง 0)
    ตารางละเอียดเดิมทั้งหมดอยู่ที่ ?view=full #}
 {% block title %}ผลตรวจ {{ lead["domain"] }} · เจอ.AI{% endblock %}
-{% block head %}{% include "mk/_report_styles.html" %}<style>
+{% block head %}{% include "mk/_report_styles.html" %}{% include "mk/_report_jx.html" %}<style>
   body.mk .rp-num{font-size:30px;font-weight:700;letter-spacing:-.5px;line-height:1.1;font-variant-numeric:tabular-nums}
   body.mk .rp-note{border-left:3px solid var(--mk-slate);padding:2px 0 2px 10px}
   body.mk .rp-note.down{border-color:var(--mk-down)}
@@ -36,13 +36,51 @@
   </div>
   {%- endfor %}
 {%- endmacro %}
+{% macro frac(v) -%}
+  {%- set p = (v or "").split("/") -%}
+  {%- if p|length == 2 and p[0].strip().isdigit() and p[1].strip().isdigit() and p[1]|int > 0 -%}{{ "%.3f"|format([p[0]|int / p[1]|int, 1]|min) }}{%- else -%}0{%- endif -%}
+{%- endmacro %}
 {% block content %}
 {% set st = vm.story %}
+{% set dparts = lead["domain"].rsplit(".", 1) %}
+<div class="jr-progress" aria-hidden="true"></div>
+<nav class="jr-rail" aria-label="ส่วนของรายงาน"><ol>
+  <li><a href="#h-rp">01 <span>ผลตรวจ</span></a></li>
+  {% if st.seen %}<li><a href="#summary">02 <span>สิ่งที่เราเห็น</span></a></li>{% endif %}
+  <li><a href="#opportunity">03 <span>โอกาส</span></a></li>
+  <li><a href="#actions">04 <span>สิ่งที่ควรทำก่อน</span></a></li>
+  <li><a href="#lanes">05 <span>ตัวเลข 4 ด้าน</span></a></li>
+  <li><a href="#plan">06 <span>ขอแผนแก้</span></a></li>
+</ol></nav>
 {# หัวรายงาน: บอกผลเป็นภาษาธุรกิจก่อน (อิงตัวเลขที่วัดได้รอบนี้เท่านั้น) · ตัวเลขดิบอยู่ด้านล่างและในรายงานฉบับเต็ม #}
-<section class="mk-hero rp-hero" aria-labelledby="h-rp">
-  <div class="mk-wrap rp-hero-grid">
+<section class="mk-hero rp-hero jr-hero" aria-labelledby="h-rp">
+  <div class="mk-wrap">
+    <div class="jr-top">
+      <div>
+        <div class="jr-tag"><span class="mk-eyebrow-pill">รายงานตรวจเว็บ · <span class="rp-dom">{{ lead["domain"] }}</span></span><span>ตรวจเมื่อ {{ vm.audit_at[:10] if vm.audit_at else "—" }}</span></div>
+        <p class="jr-word" aria-hidden="true">{{ dparts[0] }}{% if dparts|length > 1 %}<span class="jr-dot"></span><span class="jr-tld">{{ dparts[1] }}</span>{% endif %}</p>
+      </div>
+      {# วัตถุหลัก: เรดาร์ 4 วง วงนอก = ด้านแรก · ความยาวเส้นส้ม = สัดส่วนที่วัดได้จริง · เส้นประ = ยังไม่ได้ทดสอบ (ไม่ใช่ศูนย์) #}
+      <figure class="jr-radar" id="jr-radar" style="margin:0">
+        <svg viewBox="0 0 400 400" focusable="false" aria-hidden="true">
+          <defs><linearGradient id="jr-sw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff5530" stop-opacity="0"/><stop offset="1" stop-color="#ff5530" stop-opacity=".28"/></linearGradient></defs>
+          <circle class="bg" cx="200" cy="200" r="192"/>
+          {% for a in range(0, 360, 30) %}<line class="tick" x1="200" y1="14" x2="200" y2="24" transform="rotate({{ a }} 200 200)"/>{% endfor %}
+          <path class="sweep" d="M200 200 L200 16 A184 184 0 0 1 292 40 Z" fill="url(#jr-sw)"/>
+          {% for x in vm.lanes %}{% set r = 172 - loop.index0 * 34 %}
+          <circle class="trk{% if not x.value %} none{% endif %}" cx="200" cy="200" r="{{ r }}"/>
+          {% if x.value %}<circle class="arc{% if x.state == 'found' %} good{% endif %}" cx="200" cy="200" r="{{ r }}" pathLength="1" transform="rotate(-90 200 200)" style="--f:{{ frac(x.value) }}"/>{% endif %}
+          <text x="192" y="{{ 200 - r + 4 }}" text-anchor="end">{{ x.title }}</text>
+          {% endfor %}
+          <circle class="halo" cx="200" cy="200" r="22"/><circle class="halo b" cx="200" cy="200" r="22"/>
+          <circle class="core" cx="200" cy="200" r="13"/>
+        </svg>
+        <button type="button" class="jr-pause" id="jr-pause" aria-pressed="false"><i aria-hidden="true"></i><span>หยุดภาพเคลื่อนไหว</span></button>
+      </figure>
+    </div>
+  </div>
+  <div class="mk-wrap rp-hero-grid jr-poster">
     <div class="mk-stack" style="gap:20px">
-      <span class="mk-eyebrow-pill">รายงานตรวจเว็บ · <span class="rp-dom">{{ lead["domain"] }}</span></span>
       <h1 id="h-rp">{{ st.head }}</h1>
       <p class="rp-lede">{{ st.sub }}</p>
       <div class="rp-acts">
@@ -58,9 +96,11 @@
       <div>
       {% for x in vm.lanes %}
         <div class="rp-lane">
+          <span class="jr-n" aria-hidden="true">0{{ loop.index }}</span>
           <span class="rp-lane-t">{{ x.title }}</span>
           {% if x.value %}<span class="rp-lane-v">{{ x.value }}</span>{% else %}<span class="rp-lane-v none">—</span>{% endif %}
           <span>{{ ui.status(x.state, x.label) }}</span>
+          {% if x.value %}<i class="jr-bar{% if x.state == 'found' %} good{% endif %}" style="--f:{{ frac(x.value) }}" aria-hidden="true"></i>{% endif %}
         </div>
       {% endfor %}
       </div>
@@ -77,9 +117,10 @@
       <span class="mk-eyebrow">สรุปให้เข้าใจใน 1 นาที</span>
       <h2 class="rp-h2" id="h-seen">สิ่งที่เราเห็นจากการตรวจ</h2>
     </div>
-    <div class="rp-seen">
+    <div class="jr-seen">
       {% for x in st.seen %}
-      <article class="mk-card mk-gcard" data-reveal style="--d:{{ loop.index0 * 90 }}ms">
+      <article class="{{ x.tone }}" data-reveal style="--d:{{ loop.index0 * 90 }}ms">
+        <span class="jr-glyph" aria-hidden="true">0{{ loop.index }}</span>
         <span class="rp-tone {{ x.tone }}"><i aria-hidden="true">{{ "✓" if x.tone == "good" else ("!" if x.tone == "bad" else "?") }}</i>{{ x.k }} · {{ "ดีแล้ว" if x.tone == "good" else ("ต้องแก้" if x.tone == "bad" else "ยังไม่รู้") }}</span>
         <h3>{{ x.t }}</h3>
         <p class="mk-muted">{{ x.d }}</p>
@@ -100,7 +141,7 @@
 {% endif %}
 
 {# โอกาส: ทำไมเรื่องนี้สำคัญ + GEO คืออะไร (ภาษาง่าย ไม่มีตัวเลขสมมติ) #}
-<section class="mk-section mk-band" id="opportunity" aria-labelledby="h-opp">
+<section class="mk-section jr-paper" id="opportunity" aria-labelledby="h-opp">
   <div class="mk-wrap mk-split">
     <div class="mk-head mk-sticky mk-stack" style="gap:16px" data-reveal>
       <span class="mk-eyebrow">โอกาสของ {{ st.brand }}</span>
@@ -147,7 +188,7 @@
 </section>
 {% endif %}
 
-<section class="mk-section mk-glow-r" aria-labelledby="h-act">
+<section class="mk-section mk-glow-r" id="actions" aria-labelledby="h-act">
   <div class="mk-wrap mk-stack" style="gap:clamp(24px,3vw,36px)">
     <div class="mk-head mk-stack" style="gap:12px" data-reveal>
       <span class="mk-eyebrow">เริ่มตรงนี้</span>
@@ -155,7 +196,7 @@
       {% if vm.actions %}<p class="rp-sub">เรียงจากเรื่องที่กระทบการถูกค้นเจอมากที่สุด ทุกข้อมีหลักฐานจากเว็บจริง ส่งให้ทีมเว็บของคุณทำต่อได้ทันที หรือให้เจอ.AI ช่วย</p>{% endif %}
     </div>
   {% if vm.actions %}
-  <div class="mk-stack" style="gap:16px">
+  <div class="jr-acts">
     {% for a in vm.actions %}
     <article class="mk-card rp-act" data-reveal style="--d:{{ loop.index0 * 90 }}ms">
       <div class="rp-act-h"><span class="rp-act-n" aria-hidden="true">0{{ loop.index }}</span>
@@ -196,10 +237,10 @@
 </section>
 {% endif %}
 
-<section class="mk-wrap mk-stack" style="gap:14px;padding-bottom:clamp(32px,5vw,56px)" aria-labelledby="h-lanes">
+<section class="mk-wrap mk-stack" style="gap:14px;padding-block:clamp(40px,6vw,88px) clamp(32px,5vw,56px)" id="lanes" aria-labelledby="h-lanes">
   <span class="mk-eyebrow">สำหรับคนที่อยากดูละเอียด</span>
   <h2 class="rp-h2" id="h-lanes">ภาพรวม 4 ด้าน: ตัวเลขที่วัดได้และวิธีวัด</h2>
-  <div class="mk-grid">
+  <div class="mk-grid jr-ledger">
     {% for x in vm.lanes %}
     <div class="mk-card" id="lane-{{ x.key }}">
       <h3 style="font-size:16px">{{ x.title }}</h3>
@@ -274,7 +315,7 @@
 
 <section class="mk-wrap mk-stack" style="gap:14px" aria-labelledby="h-scope">
   <h2 id="h-scope" style="font-size:20px">ขอบเขตของรายงานนี้</h2>
-  <div class="mk-grid">
+  <div class="mk-grid jr-scope">
     <div class="mk-card"><h3 style="font-size:15px">ตรวจแล้ว</h3>
       {% if vm.scope.checked %}<ul class="rp-list mk-small">{% for t in vm.scope.checked %}<li>{{ t }}</li>{% endfor %}</ul>{% else %}<span class="mk-small mk-muted">ยังไม่มีส่วนที่ตรวจสำเร็จ</span>{% endif %}</div>
     <div class="mk-card"><h3 style="font-size:15px">ยังไม่ได้ตรวจ</h3>
@@ -289,7 +330,8 @@
   {% endif %}
 </section>
 
-<section class="mk-section mk-band" id="plan" aria-labelledby="h-plan">
+<section class="mk-section jr-close" id="plan" aria-labelledby="h-plan">
+<span class="jr-mark" aria-hidden="true">เจอ.AI</span>
 <div class="mk-wrap mk-stack" style="gap:16px">
   {% if plan_on and plan %}
     <h2 id="h-plan" style="font-size:22px">ได้รับคำขอแผนแล้ว</h2>
@@ -368,6 +410,25 @@
   {% endif %}
 </div>
 </section>
+<script>
+/* เรดาร์: วาดเส้นเมื่อเลื่อนถึง · เอียงตามเมาส์เบา ๆ · หยุดได้ · ลดการเคลื่อนไหว = ภาพนิ่ง (CSS) */
+(function(){var r=document.getElementById('jr-radar');if(!r)return;var rm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(!('IntersectionObserver' in window)||rm){r.classList.add('on');}else{new IntersectionObserver(function(es,o){if(es[0].isIntersecting){r.classList.add('on');o.disconnect();}},{threshold:.3}).observe(r);}
+var b=document.getElementById('jr-pause');if(b){b.addEventListener('click',function(){var p=document.body.classList.toggle('jr-paused');b.setAttribute('aria-pressed',p?'true':'false');b.querySelector('span').textContent=p?'เล่นภาพต่อ':'หยุดภาพเคลื่อนไหว';});}
+if(rm||!window.matchMedia('(pointer:fine)').matches)return;var h=document.querySelector('.jr-hero');
+h.addEventListener('pointermove',function(e){if(document.body.classList.contains('jr-paused'))return;var q=r.getBoundingClientRect(),x=(e.clientX-q.left-q.width/2)/q.width,y=(e.clientY-q.top-q.height/2)/q.height;
+r.style.setProperty('--rx',(x*14).toFixed(2)+'deg');r.style.setProperty('--ry',(-y*14).toFixed(2)+'deg');});
+h.addEventListener('pointerleave',function(){r.style.setProperty('--rx','0deg');r.style.setProperty('--ry','0deg');});})();
+/* รางนำทาง: ไฮไลต์ส่วนล่าสุดที่หัวส่วนพ้นกลางจอ · บนพื้นกระดาษ/ส้มเปลี่ยนสีราง */
+(function(){var rail=document.querySelector('.jr-rail');if(!rail)return;var links=[].slice.call(rail.querySelectorAll('a'));
+var secs=links.map(function(a){var t=document.querySelector(a.getAttribute('href'));return t&&(t.closest('section')||t);});
+var all=[].slice.call(document.querySelectorAll('main section')),tick=false;
+function upd(){tick=false;var mid=innerHeight*.5,cur=0;secs.forEach(function(s,i){if(s&&s.getBoundingClientRect().top<=mid)cur=i;});
+links.forEach(function(a,j){a.classList.toggle('on',j===cur);});var under=null,y=rail.getBoundingClientRect().top+rail.offsetHeight/2;
+all.forEach(function(s){var q=s.getBoundingClientRect();if(q.top<=y&&q.bottom>=y)under=s;});
+rail.classList.toggle('paper',!!under&&(under.classList.contains('jr-paper')||under.classList.contains('jr-close')));}
+addEventListener('scroll',function(){if(!tick){tick=true;requestAnimationFrame(upd);}},{passive:true});addEventListener('resize',upd);upd();})();
+</script>
 {% if an_on %}
 <script>
 /* stage 08B: นับ "เปิดดูหลักฐาน" ครั้งแรกต่อส่วน · ส่งกลับเว็บเราเอง (same-origin + CSRF) · ไม่มี tracker ภายนอก ไม่ส่งข้อความหลักฐาน/URL */
