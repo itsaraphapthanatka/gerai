@@ -2443,7 +2443,7 @@ def issue_login(pid: int, who: str) -> str | None:
     with db.get_conn() as c:
         # ยกเลิกลิงก์ที่ยังไม่เปิดด้วยการให้หมดอายุ (ไม่ใส่ used_at) — used_at = เจ้าตัวเปิดใช้จริงเท่านั้น (link_partner ใช้แยก)
         c.execute(db.q("UPDATE agent_login_tokens SET expires_at=? WHERE partner_id=? AND via='admin' AND used_at IS NULL AND expires_at>?"),
-                  (db.now(), pid, db.now()))
+                  ("2000-01-01T00:00:00", pid, db.now()))   # เวลาในอดีต = หมดอายุทันที (เท่ากับวินาทีนี้ยังผ่าน)
     from . import partners
     partners._record(pid, f"ออกลิงก์เข้าสู่ระบบ ({who})")
     return _new_login(p, "admin", ISSUED_TTL_HOURS * 60)
@@ -2507,6 +2507,97 @@ def email_login(p, email: str, via: str) -> str:
     left = email_fails_left(p)
     return (f"อีเมลไม่ตรงกับที่สมัครไว้ ลองอีกครั้ง (เหลือ {left} ครั้ง)" if left else
             "กรอกอีเมลผิดหลายครั้งเกินไป ลองใหม่ในอีก 1 ชั่วโมง หรือขอลิงก์จากผู้ดูแลทาง LINE")
+
+
+# ---------- รหัสผ่านตัวแทน (เข้าได้ทุกเครื่อง · ลืมรหัส = ลิงก์ทางอีเมล/ผู้ดูแล แล้วตั้งใหม่ในแดชบอร์ด) ----------
+PW_MIN, PW_MAX = 8, 128
+PW_BAD = "อีเมลหรือรหัสผ่านไม่ถูกต้อง · ยังไม่เคยตั้งรหัสผ่าน หรือลืมรหัส กดส่งลิงก์ทางอีเมลด้านล่าง"
+_DUMMY_HASH = None
+
+
+def has_password(p) -> bool:
+    return bool(_get(p, "password_hash"))
+
+
+def _bcrypt():
+    import bcrypt
+    return bcrypt
+
+
+def set_password(p, pw: str, pw2: str) -> str:
+    """"" = ตั้งแล้ว · อื่นๆ = ข้อความบอกตัวแทน"""
+    pw = pw or ""
+    if len(pw) < PW_MIN:
+        return f"รหัสผ่านต้องยาวอย่างน้อย {PW_MIN} ตัว"
+    if len(pw) > PW_MAX:
+        return f"รหัสผ่านยาวได้ไม่เกิน {PW_MAX} ตัว"
+    if pw != (pw2 or ""):
+        return "รหัสผ่านทั้งสองช่องไม่ตรงกัน"
+    _store_pw(p["id"], pw, temp=False)
+    from . import partners
+    partners._record(p["id"], "ตั้งรหัสผ่านเข้าสู่ระบบ" if not has_password(p) else "เปลี่ยนรหัสผ่านเข้าสู่ระบบ")
+    return ""
+
+
+def _store_pw(pid: int, pw: str, temp: bool) -> None:
+    b = _bcrypt()
+    h = b.hashpw(pw.encode("utf-8")[:72], b.gensalt()).decode("utf-8")
+    with db.get_conn() as c:
+        c.execute(db.q("UPDATE partners SET password_hash=?, password_temp=? WHERE id=?"), (h, 1 if temp else 0, pid))
+
+
+def pw_is_temp(p) -> bool:
+    return bool(_get(p, "password_temp")) and has_password(p)
+
+
+def issue_temp_password(pid: int, who: str) -> str | None:
+    """ผู้ดูแลตั้งรหัสชั่วคราวให้ตัวแทน (ส่งเองทาง LINE · ใช้แทนอีเมลตอนยังไม่มีเมลเซิร์ฟเวอร์) — ชื่อผู้ใช้ = อีเมลที่สมัคร
+    เข้าด้วยรหัสนี้แล้วต้องตั้งรหัสของตัวเองก่อน · แสดงครั้งเดียว ไม่เก็บตัวรหัส"""
+    import secrets
+    p = db.get_partner(pid)
+    if not _can_login(p) or "@" not in (p["email"] or ""):
+        return None
+    abc = "abcdefghjkmnpqrstuvwxyz23456789"                  # ไม่มี 0/o 1/l/i ที่อ่านสับสน
+    pw = "-".join("".join(secrets.choice(abc) for _ in range(4)) for _ in range(3))
+    _store_pw(pid, pw, temp=True)
+    with db.get_conn() as c:
+        c.execute(db.q("DELETE FROM agent_login_fails WHERE partner_id=?"), (pid,))   # เพิ่งตั้งให้ = ปลดล็อกการกรอกผิด
+    from . import partners
+    partners._record(pid, f"ตั้งรหัสผ่านชั่วคราว ({who})")
+    return pw
+
+
+def password_login(email: str, pw: str, ip: str):
+    """อีเมล + รหัสผ่าน → (ตัวแทน, "") หรือ (None, ข้อความ) · ข้อความเดียวกันไม่ว่าไม่มีอีเมลนี้/ยังไม่ตั้งรหัส/รหัสผิด
+    กันเดา: ต่อ IP (security) + ต่อตัวแทน (agent_login_fails ใช้ร่วมกับการกรอกอีเมลผิด)"""
+    global _DUMMY_HASH
+    from . import security
+    email = clean_email(email)
+    key = "agent:" + email
+    if security.login_wait(ip, key):
+        return None, "ลองผิดหลายครั้งเกินไป รอสักครู่แล้วลองใหม่"
+    p = db.find_partner(email=email) if "@" in email else None
+    if _can_login(p) and email_fails_left(p) <= 0:
+        return None, "กรอกผิดหลายครั้งเกินไป ลองใหม่ในอีก 1 ชั่วโมง หรือกดส่งลิงก์ทางอีเมลด้านล่าง"
+    b = _bcrypt()
+    h = _get(p, "password_hash") if _can_login(p) else None
+    if not h:
+        _DUMMY_HASH = _DUMMY_HASH or b.hashpw(b"x", b.gensalt()).decode()
+        h = _DUMMY_HASH                                      # ใช้เวลาเท่ากัน ไม่บอกว่ามีอีเมลนี้ไหม
+    try:
+        ok = b.checkpw((pw or "").encode("utf-8")[:72], h.encode("utf-8")) and h is not _DUMMY_HASH
+    except Exception:
+        ok = False
+    if not ok:
+        security.login_failed(ip, key)
+        if _can_login(p):
+            with db.get_conn() as c:
+                c.execute(db.q("INSERT INTO agent_login_fails(partner_id,created_at) VALUES(?,?)"), (p["id"], db.now()))
+        return None, PW_BAD
+    security.login_ok(ip, key)
+    from . import partners
+    partners._record(p["id"], "เข้าสู่ระบบด้วยรหัสผ่าน")
+    return p, ""
 
 
 def login_valid(tok: str) -> bool:

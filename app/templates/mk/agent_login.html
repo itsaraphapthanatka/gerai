@@ -1,7 +1,7 @@
 {% extends "mk/base.html" %}
 {% import "mk/_ui.html" as ui with context %}
 {# เข้าสู่ระบบตัวแทนขาย (flag sales_agents) — ไม่มีรหัสผ่าน: ลิงก์ใช้ครั้งเดียวทางอีเมล หรือที่ผู้ดูแลออกให้
-   state: form | sent | confirm (ต้องกดปุ่มเอง กันระบบสแกนอีเมลใช้ลิงก์แทน) | email (ลิงก์เดิม + อีเมลที่สมัคร) | invalid #}
+   state: form (อีเมล+รหัสผ่าน) | link (ขอลิงก์ทางอีเมล) | sent | confirm (ต้องกดปุ่มเอง กันระบบสแกนอีเมลใช้ลิงก์แทน) | email (ลิงก์เดิม + อีเมลที่สมัคร) | invalid #}
 {% set nav_dark = True %}
 {% block title %}เข้าสู่ระบบตัวแทน · เจอ.AI{% endblock %}
 {% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
@@ -12,30 +12,43 @@
       <span class="ag-badge">ตัวแทนอิสระของเจอ.AI</span>
       <h1>เข้าสู่ระบบตัวแทน</h1>
       {% if state == 'form' %}
-        <p class="mk-muted">กรอกอีเมลที่ใช้สมัคร เราจะส่งลิงก์เข้าสู่ระบบให้ (ไม่ต้องใช้รหัสผ่าน)</p>
+        <p class="mk-muted">กรอกอีเมลที่ใช้สมัครและรหัสผ่านของคุณ เข้าได้ทุกเครื่อง</p>
+        {% if error %}<div class="ag-err" role="alert">{{ error }}</div>{% endif %}
+        <form class="mk-stack" method="post" action="/agent/login/password" style="gap:14px">
+          {{ csrf_input(request) }}
+          {{ ui.field("al-email", "อีเมล", name="email", type="email", required=True, autocomplete="username", value=email or "") }}
+          {{ ui.field("al-pw", "รหัสผ่าน", name="password", type="password", required=True, autocomplete="current-password") }}
+          <div>{{ ui.button("เข้าสู่ระบบ", type="submit") }}</div>
+        </form>
+        <p class="mk-small mk-muted" style="margin:0">ยังไม่เคยตั้งรหัสผ่าน หรือลืมรหัส? <a class="link" style="color:#ff8a6c" href="/agent/login?link=1">ส่งลิงก์เข้าสู่ระบบทางอีเมล</a> แล้วตั้งรหัสใหม่ในหน้า "ตั้งค่า" · หรือทักผู้ดูแลทาง LINE ขอรหัสชั่วคราว/ลิงก์เข้าสู่ระบบ</p>
+      {% elif state == 'link' %}
+        <p class="mk-muted">กรอกอีเมลที่ใช้สมัคร เราจะส่งลิงก์เข้าสู่ระบบให้ (ใช้ได้ครั้งเดียว) เข้าแล้วตั้งรหัสผ่านได้ที่หน้า "ตั้งค่า"</p>
         <form class="mk-stack" method="post" action="/agent/login" style="gap:14px">
           {{ csrf_input(request) }}
           {{ ui.field("al-email", "อีเมล", name="email", type="email", required=True, autocomplete="email") }}
           <div>{{ ui.button("ส่งลิงก์เข้าสู่ระบบ", type="submit") }}</div>
         </form>
+        <p class="mk-small mk-muted" style="margin:0"><a class="link" style="color:#ff8a6c" href="/agent/login?other=1">มีรหัสผ่านแล้ว? เข้าด้วยรหัสผ่าน</a></p>
       {% elif state == 'sent' %}
         <div class="ag-note" role="status">{{ msg }}</div>
-        <p class="mk-small mk-muted"><a class="link" style="color:#ff8a6c" href="/agent/login">กรอกอีเมลอีกครั้ง</a></p>
+        <p class="mk-small mk-muted"><a class="link" style="color:#ff8a6c" href="/agent/login?link=1">กรอกอีเมลอีกครั้ง</a> · <a class="link" style="color:#ff8a6c" href="/agent/login?other=1">เข้าด้วยรหัสผ่าน</a></p>
       {% elif state == 'email' %}
-        <p class="mk-muted">กรอกอีเมลที่ใช้สมัครเป็นตัวแทน แล้วเข้าแดชบอร์ดต่อได้เลย ไม่ต้องขอลิงก์ใหม่</p>
+        {% if known_name %}<p class="mk-muted">เข้าต่อในชื่อ <b style="color:#f4f1ec">{{ known_name }}</b> — กรอกอีเมลที่ใช้สมัคร แล้วเข้าแดชบอร์ดได้เลย ไม่ต้องขอลิงก์ใหม่</p>
+        {% else %}<p class="mk-muted">กรอกอีเมลที่ใช้สมัครเป็นตัวแทน แล้วเข้าแดชบอร์ดต่อได้เลย ไม่ต้องขอลิงก์ใหม่</p>{% endif %}
         {% if error %}<div class="ag-err" role="alert">{{ error }}</div>{% endif %}
         <form class="mk-stack" method="post" action="{{ action }}" style="gap:14px">
           {{ csrf_input(request) }}
           {{ ui.field("al-email", "อีเมลที่ใช้สมัคร", name="email", type="email", required=True, autocomplete="email", value=email or "") }}
           <div>{{ ui.button("เข้าสู่ระบบ", type="submit") }}</div>
         </form>
-        <p class="mk-small mk-muted">จำอีเมลไม่ได้ ทักผู้ดูแลทาง LINE ได้เลย</p>
+        <p class="mk-small mk-muted">จำอีเมลไม่ได้ ทักผู้ดูแลทาง LINE ได้เลย{% if known_name %} · <a class="link" style="color:#ff8a6c" href="/agent/login?other=1">ไม่ใช่คุณ? ใช้อีเมลอื่น</a>{% endif %}</p>
       {% elif state == 'confirm' %}
         <p class="mk-muted">กดปุ่มด้านล่างเพื่อเข้าแดชบอร์ดของคุณ ลิงก์นี้ใช้ได้ครั้งเดียว</p>
         <form method="post" action="/agent/login/{{ tok }}">{{ csrf_input(request) }}<div>{{ ui.button("เข้าสู่ระบบ", type="submit") }}</div></form>
       {% else %}
         <div class="ag-err" role="alert">ลิงก์นี้ใช้ไปแล้วหรือหมดอายุ ขอลิงก์ใหม่ได้เลย</div>
-        <div>{{ ui.button("ขอลิงก์ใหม่", href="/agent/login") }}</div>
+        <div>{{ ui.button("เข้าด้วยอีเมล + รหัสผ่าน", href="/agent/login?other=1") }}</div>
+        <p class="mk-small mk-muted" style="margin:0">ยังไม่มีรหัสผ่าน? <a class="link" style="color:#ff8a6c" href="/agent/login?link=1">ขอลิงก์ใหม่ทางอีเมล</a></p>
       {% endif %}
     </div>
   </div>

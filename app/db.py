@@ -892,7 +892,7 @@ def init_db() -> None:
                          ("photo_orig", "TEXT"), ("photo_ai", "TEXT"), ("photo_ai_status", "TEXT"),
                          ("gate_waived", "INTEGER DEFAULT 0"), ("line_uid", "TEXT"), ("line_link_code", "TEXT"),
                          ("payout_enc", "TEXT"), ("payout_at", "TEXT"), ("meet_json", "TEXT"), ("closing_pilot", "INTEGER DEFAULT 0"),
-                         ("welcome_seen_at", "TEXT")):                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
+                         ("welcome_seen_at", "TEXT"), ("password_hash", "TEXT"), ("password_temp", "INTEGER DEFAULT 0")):   # password_hash = bcrypt ไม่อยู่ใน PARTNER_FIELDS (แก้ผ่าน agents.set_password เท่านั้น)                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
             _ensure_column(c, "partners", col, ddl)
         _ensure_column(c, "sales_chats", "partner_id", "INTEGER")
         for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT"), ("agent_call_json", "TEXT"), ("agent_follow_json", "TEXT"), ("agent_prep_json", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล

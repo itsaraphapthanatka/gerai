@@ -71,7 +71,7 @@ def _clock() -> float:
 
 # ระหว่างยังไม่ได้ดูวิดีโอต้อนรับจนจบ: GET หน้าแดชบอร์ดทุกแท็บ (แสดงหน้าต่างวิดีโอ) · ไฟล์วิดีโอ · ปุ่ม "ดูจบแล้ว"
 _WELCOME_OK = re.compile(r"(?:(?:GET|HEAD) /agent/[^/]+(?:/(?:find|deals|meet|money|page|team|settings|academy|lead/\d+|welcome-video))?"
-                         r"|POST /agent/[^/]+/welcome-done)")
+                         r"|POST /agent/[^/]+/(?:welcome-done|password))")   # ตั้งรหัสผ่านได้ก่อนดูวิดีโอจบ (เรื่องบัญชี)
 
 
 def _admin(request: Request) -> str:
@@ -211,10 +211,44 @@ def join_submit(request: Request, code: str, name: str = Form(""), email: str = 
 LOGIN_SENT = "ถ้าอีเมลนี้เป็นตัวแทนที่ใช้งานอยู่ เราส่งลิงก์เข้าสู่ระบบให้แล้ว (ใช้ได้ครั้งเดียว ภายใน 15 นาที) · ไม่ได้รับ ขอลิงก์จากผู้ดูแลทาง LINE ได้"
 
 
+KNOWN_KEY = "ag_known"     # เบราว์เซอร์นี้เคยเข้าสู่ระบบเป็นตัวแทนคนไหน (อยู่ต่อหลังออกจากระบบ) → กลับมากรอกอีเมลเข้าได้เลย ไม่ต้องขอลิงก์
+
+
+def _known(request: Request):
+    p = db.get_partner(request.session.get(KNOWN_KEY) or 0)
+    return p if A._can_login(p) else None
+
+
+def _sign_in(request: Request, p):
+    request.session[A.SESSION_KEY] = p["id"]
+    request.session[KNOWN_KEY] = p["id"]
+
+
 @router.get("/agent/login")
-def agent_login_page(request: Request):
+def agent_login_page(request: Request, other: str = "", link: str = ""):
+    """หน้าเข้าสู่ระบบ: อีเมล + รหัสผ่าน (เข้าได้ทุกเครื่อง) · ?link=1 = ขอลิงก์ทางอีเมล (ลืม/ยังไม่ตั้งรหัส)
+    เบราว์เซอร์ที่เคยเข้าแล้วออกจากระบบ = กรอกแค่อีเมลก็เข้าได้"""
     _need(request)
+    if other:
+        request.session.pop(KNOWN_KEY, None)
+    if link:
+        return _render(request, "mk/agent_login.html", {"state": "link"})
+    p = _known(request)
+    if p and not other:
+        return _render(request, "mk/agent_login.html", {"state": "email", "action": "/agent/login/known", "known_name": p["name"]})
     return _render(request, "mk/agent_login.html", {"state": "form"})
+
+
+@router.post("/agent/login/password", dependencies=CSRF)
+def agent_login_password(request: Request, email: str = Form(""), password: str = Form("")):
+    _need(request)
+    p, err = A.password_login(email, password, _ip(request))
+    if not p:
+        return _render(request, "mk/agent_login.html", {"state": "form", "error": err, "email": email})
+    _sign_in(request, p)
+    if A.pw_is_temp(p):                                   # รหัสชั่วคราวจากผู้ดูแล → ตั้งรหัสของตัวเองก่อน
+        return _go(f"/agent/{p['token']}/settings#password", "คุณเข้าด้วยรหัสชั่วคราว ตั้งรหัสผ่านของคุณเองด้านล่างก่อน")
+    return _go(f"/agent/{p['token']}")
 
 
 @router.post("/agent/login", dependencies=CSRF)
@@ -239,8 +273,18 @@ def _email_signin(request: Request, p, email: str, via: str, action: str):
     err = A.email_login(p, email, via)
     if err:
         return _render(request, "mk/agent_login.html", {"state": "email", "action": action, "error": err, "email": email})
-    request.session[A.SESSION_KEY] = p["id"]
+    _sign_in(request, p)
     return _go(f"/agent/{p['token']}")
+
+
+@router.post("/agent/login/known", dependencies=CSRF)
+def agent_login_known(request: Request, email: str = Form("")):
+    """เคยเข้าสู่ระบบในเบราว์เซอร์นี้ แล้วออกจากระบบ → กรอกอีเมลที่สมัครเข้าใหม่ได้เลย"""
+    _need(request)
+    p = _known(request)
+    if not p:
+        return _go("/agent/login")
+    return _email_signin(request, p, email, "เบราว์เซอร์ที่เคยเข้าสู่ระบบ", "/agent/login/known")
 
 
 @router.post("/agent/login/{tok}/email", dependencies=CSRF)
@@ -258,7 +302,7 @@ def agent_login_use(request: Request, tok: str):
     p = A.consume_login(tok)
     if not p:
         return _render(request, "mk/agent_login.html", {"state": "invalid"})
-    request.session[A.SESSION_KEY] = p["id"]
+    _sign_in(request, p)
     return _go(f"/agent/{p['token']}")
 
 
@@ -296,7 +340,9 @@ def agent_me(request: Request):
 @router.post("/agent/logout", dependencies=CSRF)
 def agent_logout(request: Request):
     _need(request)
-    request.session.pop(A.SESSION_KEY, None)
+    pid = request.session.pop(A.SESSION_KEY, None)
+    if pid:
+        request.session[KNOWN_KEY] = pid                  # จำไว้ กลับมากรอกอีเมลเข้าได้เลย (ใช้เครื่องคนอื่น = กด "ไม่ใช่คุณ" ลบได้)
     return _go("/agent/login")
 
 
@@ -304,7 +350,7 @@ def agent_logout(request: Request):
 def _dash_ctx(p) -> dict:
     is_lead = bool(A._get(p, "is_team_lead"))
     from . import leads as L, partners
-    return {"p": p, "name": A.name_of(p), "page_url": A.page_url(p) if p["slug"] else "", "live": A.live(p), "gate": A.gate_ok(p["id"]),
+    return {"p": p, "has_pw": A.has_password(p), "pw_temp": A.pw_is_temp(p), "name": A.name_of(p), "page_url": A.page_url(p) if p["slug"] else "", "live": A.live(p), "gate": A.gate_ok(p["id"]),
             "leads": A.lead_rows(p), "lead_status": A.lead_statuses(p), "closing": A.closing_for(p),
             "qmenu": A.quote_menu() if A.closing_for(p) else None, "certified": A.certified(p["id"]), "lost_reasons": A.LOST_REASONS,
             "approvals": A.pending_approvals(p) if (is_lead and A.closing_for(p)) else [],
@@ -480,6 +526,15 @@ def agent_team(request: Request, token: str, notice: str = ""):
 @router.get("/agent/{token}/settings")
 def agent_settings(request: Request, token: str, notice: str = ""):
     return _show(request, token, "settings", notice)
+
+
+@router.post("/agent/{token}/password", dependencies=CSRF)
+def agent_set_password(request: Request, token: str, password: str = Form(""), password2: str = Form("")):
+    """ตั้ง/เปลี่ยนรหัสผ่าน (เข้าสู่ระบบอยู่แล้ว · ลืมรหัส = เข้าด้วยลิงก์ทางอีเมลแล้วตั้งใหม่ที่นี่)"""
+    _need(request)
+    p = _agent(request, token)
+    err = A.set_password(p, password, password2)
+    return _go(f"/agent/{token}/settings#account", err or "ตั้งรหัสผ่านแล้ว · ครั้งหน้าเข้าสู่ระบบด้วยอีเมล + รหัสผ่านได้ทุกเครื่อง")
 
 
 @router.get("/agent/{token}/lead/{lead_id}")
@@ -1060,7 +1115,7 @@ def _is_error(note: str) -> bool:
         ("ไม่พบ", "ไม่ใช่", "ไม่รู้จัก", "ใส่", "กรอก", "เลือก", "ต้อง", "ตั้งชื่อ", "ส่วนลดต้อง", "วันหมดเขตต้อง", "วันเริ่มต้อง"))
 
 
-def _agents_page(request: Request, notice: str = "", login_link: dict | None = None):
+def _agents_page(request: Request, notice: str = "", login_link: dict | None = None, temp_pw: dict | None = None):
     rows = []
     names = {}
     ags = A.list_agents()
@@ -1075,7 +1130,7 @@ def _agents_page(request: Request, notice: str = "", login_link: dict | None = N
     return _render(request, "admin_sales_agents.html", {"rows": rows, "reviews": A.pending_reviews(), "s": A.settings(), "notice": notice, "notice_bad": _is_error(notice),
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
                                                         "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
-                                                        "login_link": login_link, "contract": A.contract(), "contract_closing": A.contract(closing=True), "closing": A.closing_on(), "rollout": _rollout(request),
+                                                        "login_link": login_link, "temp_pw": temp_pw, "contract": A.contract(), "contract_closing": A.contract(closing=True), "closing": A.closing_on(), "rollout": _rollout(request),
                                                         "promos": _promos(), "cat_cycles": _cat_cycles(), **_case_ctx(request), "help_rows": _help_rows(request),
                                                         "contract_count": sum(1 for r in rows if r["contract"])})
 
@@ -1217,6 +1272,12 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
                         agent_lock_days=agent_lock_days, agent_chat_daily=agent_chat_daily, agent_ai_daily=agent_ai_daily,
                         agent_welcome="1" if agent_welcome == "1" else "0")
         note = "บันทึกการตั้งค่าแล้ว"
+    elif action == "temp-password" and p:
+        pw = A.issue_temp_password(p["id"], who)
+        if not pw:
+            return _go("/admin/sales-agents", "ตั้งรหัสชั่วคราวไม่ได้: ตัวแทนยังไม่ได้อนุมัติ ถูกพัก หรือไม่มีอีเมล")
+        return _agents_page(request, "", temp_pw={"name": A.name_of(p), "email": p["email"], "pw": pw,
+                                                    "url": f"{partners._base()}/agent/login"})   # แสดงครั้งเดียวในหน้า ไม่ใส่ใน URL
     elif action == "login-link" and p:
         url = A.issue_login(p["id"], who)
         if not url:

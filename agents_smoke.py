@@ -585,6 +585,68 @@ assert mc.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 30
 assert cA.post(f"/agent/{B['token']}/draft", json={}, headers={"X-CSRF-Token": "x"}).status_code in (401, 403)
 print("magic link: same message for unknown email · hash only · GET confirm then POST · one-time · rate limit · expiry · admin-issued link · logout OK")
 
+# ---------- ออกจากระบบแล้วเบราว์เซอร์เดิมกรอกอีเมลเข้าใหม่ได้ · รหัสผ่าน (เข้าได้ทุกเครื่อง) ----------
+with db.get_conn() as c:
+    c.execute(db.q("DELETE FROM agent_login_fails WHERE partner_id=?"), (A1["id"],))
+pg = mc.get("/agent/login").text                                                             # mc เพิ่งออกจากระบบ
+assert "เข้าต่อในชื่อ" in pg and 'action="/agent/login/known"' in pg and "ไม่ใช่คุณ" in pg
+r = mc.post("/agent/login/known", data={"email": "no@agents.test", "csrf_token": csrf_of(pg)})
+assert "อีเมลไม่ตรง" in r.text
+r = mc.post("/agent/login/known", data={"email": A1["email"].upper(), "csrf_token": csrf_of(pg)}, follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == f"/agent/{A1['token']}"
+pg = mc.get("/agent/login?other=1").text
+assert "เข้าต่อในชื่อ" not in pg and 'name="password"' in pg and "/agent/login?link=1" in pg
+assert "เข้าต่อในชื่อ" not in mc.get("/agent/login").text                                    # กด "ไม่ใช่คุณ" แล้ว = ลืม
+assert 'action="/agent/login"' in anon.get("/agent/login?link=1").text                     # ลืมรหัส = ขอลิงก์ทางอีเมลแบบเดิม
+assert TestClient(app).post("/agent/login/known", data={"email": A1["email"]}, follow_redirects=False).status_code in (303, 403)
+# รหัสผ่าน
+pA = db.get_partner(A1["id"]); assert not AG.has_password(pA)
+assert 'id="set-password"' in dash_all(mc, A1["token"])                                     # ยังไม่ตั้ง = ชวนตั้ง (หน้า "วันนี้")
+assert AG.set_password(pA, "short", "short").startswith("รหัสผ่านต้องยาว")
+assert AG.set_password(pA, "longenough1", "longenough2") == "รหัสผ่านทั้งสองช่องไม่ตรงกัน"
+sp = mc.get(f"/agent/{A1['token']}/settings").text
+assert 'action="/agent/' + A1["token"] + '/password"' in sp and "ตั้งรหัสผ่าน" in sp
+r = mc.post(f"/agent/{A1['token']}/password", data={"password": "Pw-agent-123", "password2": "Pw-agent-123", "csrf_token": csrf_of(sp)}, follow_redirects=False)
+assert r.status_code == 303 and "settings" in r.headers["location"]
+pA = db.get_partner(A1["id"]); assert AG.has_password(pA) and pA["password_hash"].startswith("$2") and "Pw-agent" not in pA["password_hash"]
+assert "ตั้งรหัสผ่านไว้แล้ว" in mc.get(f"/agent/{A1['token']}/settings").text and 'id="set-password"' not in dash_all(mc, A1["token"])
+assert "รหัสผ่าน" in pA["notes"].split("\n")[0]                                               # บันทึกในประวัติ (ไม่เก็บตัวรหัส)
+assert "password_hash" not in db.PARTNER_FIELDS
+pc = TestClient(app); lp = pc.get("/agent/login").text                                      # เครื่องใหม่ ไม่เคยเข้า
+assert 'name="password"' in lp and "เข้าต่อในชื่อ" not in lp
+bad = pc.post("/agent/login/password", data={"email": A1["email"], "password": "wrong-pass", "csrf_token": csrf_of(lp)}).text
+unk = pc.post("/agent/login/password", data={"email": "nobody@agents.test", "password": "wrong-pass", "csrf_token": csrf_of(lp)}).text
+nopw = pc.post("/agent/login/password", data={"email": B["email"], "password": "wrong-pass", "csrf_token": csrf_of(lp)}).text
+assert AG.PW_BAD in bad and AG.PW_BAD in unk and AG.PW_BAD in nopw                         # ข้อความเดียวกัน ไม่บอกว่ามีอีเมลนี้ไหม
+assert A1["email"] in bad                                                                    # อีเมลที่กรอกยังอยู่ในช่อง
+r = pc.post("/agent/login/password", data={"email": " " + A1["email"].upper(), "password": "Pw-agent-123", "csrf_token": csrf_of(lp)}, follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == f"/agent/{A1['token']}" and pc.get(f"/agent/{A1['token']}").status_code == 200
+for _ in range(5):
+    AG.password_login(A1["email"], "nope-nope", "10.9.9.%d" % _)
+assert AG.password_login(A1["email"], "Pw-agent-123", "10.9.9.200")[0] is None               # ผิด 5 ครั้ง/ชม. = ล็อกแม้รหัสถูก
+with db.get_conn() as c:
+    c.execute(db.q("DELETE FROM agent_login_fails WHERE partner_id=?"), (A1["id"],))
+assert AG.password_login(A1["email"], "Pw-agent-123", "10.9.9.201")[0]["id"] == A1["id"]
+# รหัสชั่วคราวจากผู้ดูแล (ยังไม่มีเมลเซิร์ฟเวอร์) — ชื่อผู้ใช้ = อีเมล · เข้าแล้วต้องตั้งรหัสของตัวเอง
+html = owner.get("/admin/sales-agents").text
+assert "/admin/sales-agents/temp-password" in html
+r = owner.post("/admin/sales-agents/temp-password", data={"pid": A1["id"], "csrf_token": csrf_of(html)}, follow_redirects=False)
+assert r.status_code == 200 and "รหัสผ่านชั่วคราวของ" in r.text and A1["email"] in r.text
+tpw = re.search(r"รหัสผ่านชั่วคราว: ([a-z0-9-]{14})", r.text).group(1)
+assert tpw not in (db.get_partner(A1["id"])["notes"] or "") and tpw not in db.get_partner(A1["id"])["password_hash"]
+assert AG.pw_is_temp(db.get_partner(A1["id"]))
+assert sales.post("/admin/sales-agents/temp-password", data={"pid": A1["id"]}, follow_redirects=False).status_code == 403
+assert AG.password_login(A1["email"], "Pw-agent-123", "10.9.8.1")[0] is None                 # รหัสเดิมใช้ไม่ได้แล้ว
+tc = TestClient(app); lp = tc.get("/agent/login").text
+r = tc.post("/agent/login/password", data={"email": A1["email"], "password": tpw, "csrf_token": csrf_of(lp)}, follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"].startswith(f"/agent/{A1['token']}/settings") and "notice=" in r.headers["location"]
+sp = tc.get(r.headers["location"]).text
+assert "รหัสชั่วคราว" in sp and 'id="set-password"' in dash_all(tc, A1["token"])
+r = tc.post(f"/agent/{A1['token']}/password", data={"password": "Pw-agent-456", "password2": "Pw-agent-456", "csrf_token": csrf_of(sp)}, follow_redirects=False)
+assert r.status_code == 303 and not AG.pw_is_temp(db.get_partner(A1["id"]))
+assert AG.password_login(A1["email"], tpw, "10.9.8.2")[0] is None and AG.password_login(A1["email"], "Pw-agent-456", "10.9.8.3")[0]
+print("logout → same browser signs in with email · password: set/change · any device · same error for unknown/no-password · lockout OK")
+
 # ---------- อีเมลมีตัวอักษรไทยติดมา ----------
 assert AG.clean_email(" A่@Agents.testั​ ") == "a@agents.test"
 assert AG.request_login("a่@agents.test") != "unknown"                                   # ตัดแล้วหาเจอ

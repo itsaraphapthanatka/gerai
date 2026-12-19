@@ -48,6 +48,8 @@
 
 {% if tab == 'today' %}
   {% set td = today %}
+  {% if pw_temp %}<div class="ag-warn" id="set-password">คุณยังใช้รหัสผ่านชั่วคราวจากผู้ดูแล ตั้งรหัสของคุณเองก่อน · <a class="link" style="color:#ff8a6c" href="{{ base }}/settings#password">ตั้งรหัสผ่าน</a></div>
+  {% elif not has_pw %}<div class="ag-note" id="set-password">ตั้งรหัสผ่านไว้ ครั้งหน้าเข้าสู่ระบบด้วยอีเมล + รหัสผ่านได้ทุกเครื่อง ไม่ต้องขอลิงก์ · <a class="link" style="color:#ff8a6c" href="{{ base }}/settings#password">ตั้งรหัสผ่าน</a></div>{% endif %}
   {% if td.next %}<div class="ag-box ag-next" id="next">
     <h2>ขั้นต่อไปของคุณ ({{ td.n_done }}/{{ td.steps|length }})</h2>
     <p class="ag-next-step">{{ td.next.label }}</p>
@@ -409,6 +411,15 @@
   <div class="ag-box" id="account">
     <h2>บัญชีของคุณ</h2>
     <p style="margin:0;color:#e6e1da">รหัสตัวแทน {{ p.code }}{% if p.email %} · {{ p.email }}{% endif %}</p>
+    <form class="mk-stack" method="post" action="{{ base }}/password" style="gap:10px;max-width:420px" id="password">
+      {{ csrf_input(request) }}
+      <h3 style="margin:6px 0 0;font-size:18px">{{ 'เปลี่ยนรหัสผ่าน' if has_pw and not pw_temp else 'ตั้งรหัสผ่าน' }}</h3>
+      <p class="mk-small mk-muted" style="margin:0">{% if pw_temp %}ตอนนี้ใช้รหัสชั่วคราวจากผู้ดูแลอยู่ ตั้งรหัสของคุณเองที่จำได้{% elif has_pw %}ตั้งรหัสผ่านไว้แล้ว ✓ เข้าสู่ระบบด้วยอีเมล + รหัสผ่านได้ทุกเครื่อง{% else %}ตั้งไว้ ครั้งหน้าเข้าสู่ระบบด้วยอีเมล + รหัสผ่านได้ทุกเครื่อง ไม่ต้องขอลิงก์{% endif %}</p>
+      <input type="email" name="username" value="{{ p.email or '' }}" autocomplete="username" hidden aria-hidden="true" tabindex="-1">
+      {{ ui.field("pw-new", "รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)", name="password", type="password", required=True, autocomplete="new-password") }}
+      {{ ui.field("pw-new2", "พิมพ์รหัสผ่านใหม่อีกครั้ง", name="password2", type="password", required=True, autocomplete="new-password") }}
+      <div><button class="mk-btn mk-btn-primary" type="submit">บันทึกรหัสผ่าน</button></div>
+    </form>
     {% if contract_ok %}<details><summary class="mk-small" style="cursor:pointer;color:#ff8a6c">อ่านสัญญาที่คุณยอมรับแล้ว (ฉบับที่ {{ contract.version }})</summary>
       <div style="white-space:pre-line;max-height:260px;overflow:auto;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);color:#d9d4cd;font-size:14px;line-height:1.7;margin-top:8px" tabindex="0">{{ contract.text }}</div></details>{% endif %}
     <p class="mk-small mk-muted" style="margin:0">รูป ข้อความแนะนำตัว และกลุ่มธุรกิจที่ถนัด แก้ได้ที่ <a class="link" style="color:#ff8a6c" href="{{ base }}/page">หน้าขายของฉัน</a> · ข้อมูลรับเงินแก้ได้ที่ <a class="link" style="color:#ff8a6c" href="{{ base }}/money#payout">รายได้</a></p>

@@ -107,6 +107,11 @@
 <h1>ตัวแทนขาย (ฟรีแลนซ์)</h1>
 <p class="sa-lead">ดูแลตัวแทน ตอบคำขอ ตั้งโปร สัญญา และค่าคอม · <a class="link" href="/admin/academy">จัดการอคาเดมี่และคลังสื่อ</a></p>
 {% if notice %}<div class="{{ 'err' if notice_bad else 'ok-banner' }}" id="notice" role="status" style="margin:0 0 14px">{{ notice }}</div>{% endif %}
+{% if temp_pw %}<div class="card" style="margin:0 0 16px;border:2px solid var(--coral,#ff5530)">
+  <b>รหัสผ่านชั่วคราวของ {{ temp_pw.name }}</b> — ส่งให้เจ้าตัวทาง LINE เท่านั้น · หน้านี้แสดงครั้งเดียว ระบบไม่เก็บตัวรหัส · เข้าแล้วระบบจะให้ตั้งรหัสของตัวเองก่อน
+  {% set tmsg = "เข้าสู่ระบบตัวแทนเจอ.AI: " ~ temp_pw.url ~ "\nชื่อผู้ใช้: " ~ temp_pw.email ~ "\nรหัสผ่านชั่วคราว: " ~ temp_pw.pw ~ "\nเข้าแล้วตั้งรหัสผ่านของคุณเองได้เลย" %}
+  <textarea id="tpw" readonly rows="4" aria-label="ข้อความรหัสชั่วคราว" style="width:100%;margin-top:8px" onclick="this.select()">{{ tmsg }}</textarea>
+  <div style="margin-top:6px"><button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('tpw').value);this.textContent='คัดลอกแล้ว'">คัดลอกข้อความ</button></div></div>{% endif %}
 {% if login_link %}<div class="card" style="margin:0 0 16px;border:2px solid var(--coral,#ff5530)">
   <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ลิงก์เดิมของเจ้าตัวยังเข้าด้วยอีเมลได้ จนกว่าจะเปิดลิงก์ใหม่นี้)
   <div style="display:flex;gap:6px;margin-top:8px"><input id="ll" readonly value="{{ login_link.url }}" aria-label="ลิงก์เข้าสู่ระบบ" style="flex:1;min-width:0" onclick="this.select()">
@@ -168,7 +173,7 @@
     {% if a.status == 'applied' or r.tot.approved %}<div class="sa-act">{% if a.status == 'applied' %}{{ post('activate', a.id, 'อนุมัติตัวแทน', '', request) }}{% endif %}
       {% if r.tot.approved %}{{ post('paid', a.id, 'บันทึกว่าจ่ายแล้ว ' ~ "{:,.0f}".format(r.tot.due_net) ~ ' บาท', '', request, 'บันทึกว่าโอนค่าคอม ' ~ "{:,.2f}".format(r.tot.due_net) ~ ' บาท (หลังหัก ณ ที่จ่าย) แล้ว?') }}{% endif %}</div>{% endif %}
     <details class="quiet"><summary aria-label="จัดการ {{ r.name }}">จัดการ</summary><div class="sa-box">
-      {% if a.status in ('active', 'paused') %}{{ post('login-link', a.id, 'ออกลิงก์เข้าสู่ระบบ', 'ghost', request) }}{{ post('pause', a.id, 'พักตัวแทน' if a.status == 'active' else 'เปิดใช้งานอีกครั้ง', 'ghost', request) }}{% endif %}
+      {% if a.status in ('active', 'paused') %}{{ post('login-link', a.id, 'ออกลิงก์เข้าสู่ระบบ', 'ghost', request) }}{{ post('temp-password', a.id, 'ตั้งรหัสชั่วคราว', 'ghost', request, 'ตั้งรหัสผ่านชั่วคราวให้ตัวแทนนี้? รหัสเดิม (ถ้ามี) จะใช้ไม่ได้') }}{{ post('pause', a.id, 'พักตัวแทน' if a.status == 'active' else 'เปิดใช้งานอีกครั้ง', 'ghost', request) }}{% endif %}
       {% if not a.team_lead_id %}{{ post('lead-off' if a.is_team_lead else 'lead-on', a.id, 'เลิกเป็นหัวหน้าทีม' if a.is_team_lead else 'ตั้งเป็นหัวหน้าทีม', 'ghost', request) }}{% endif %}
       {% if a.gate_waived %}{{ post('gate-require', a.id, 'ยกเลิกการยกเว้นบทบังคับ', 'ghost', request) }}{% endif %}
       {% if a.photo_orig %}{{ post('photo-reset', a.id, 'ล้างโควตาแต่งรูปวันนี้', 'ghost', request) }}{% endif %}
