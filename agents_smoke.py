@@ -557,13 +557,15 @@ AG.request_login(A1["email"]); AG.request_login(A1["email"])
 assert AG.request_login(A1["email"]) == "limited"                                          # 3 ครั้ง/ชั่วโมง
 old_tok = AG.issue_login(A1["id"], "t").rsplit("/", 1)[1].split("?")[0]; AG.issue_login(A1["id"], "t")
 assert not AG.login_valid(old_tok)                                                         # ออกใหม่ = ลิงก์เดิมใช้ไม่ได้
-assert AG.link_partner(old_tok) is None and AG.link_partner(tok) is None                   # มีลิงก์ใหม่กว่า = ลิงก์เดิมกรอกอีเมลเข้าไม่ได้แล้ว
-assert "ใช้ไปแล้วหรือหมดอายุ" in TestClient(app).get(f"/agent/login/{tok}").text
+assert AG.login_valid(AG.issue_login(A1["id"], "t").rsplit("/", 1)[1].split("?")[0])          # ลิงก์ที่ถูกยกเลิกไม่ใส่ used_at (ไม่นับว่าเปิดแล้ว)
+# ผู้ดูแลเผลอออกลิงก์ใหม่ แต่เจ้าตัวยังไม่เปิด → ลิงก์เดิม (ใช้ไปแล้ว) ยังกรอกอีเมลเข้าได้
+assert AG.link_partner(tok)["id"] == A1["id"] and f"/agent/login/{tok}/email" in TestClient(app).get(f"/agent/login/{tok}").text
 last_tok = AG.issue_login(A1["id"], "t").rsplit("/", 1)[1].split("?")[0]
 assert AG.login_valid(last_tok) and "/agent/login/" + last_tok + "/email" not in TestClient(app).get(f"/agent/login/{last_tok}").text   # ยังไม่ใช้ = กดปุ่มแบบเดิม
-with db.get_conn() as c:
-    c.execute(db.q("UPDATE agent_login_tokens SET used_at=? WHERE token_hash=?"), (db.now(), AG._hash(last_tok)))
-assert AG.link_partner(last_tok)["id"] == A1["id"]
+assert AG.consume_login(last_tok)["id"] == A1["id"]                                         # เจ้าตัวเปิดลิงก์ใหม่แล้ว
+assert AG.link_partner(tok) is None and AG.link_partner(old_tok) is None                    # = ลิงก์ก่อนหน้าทั้งหมดใช้ไม่ได้แล้ว
+assert "ใช้ไปแล้วหรือหมดอายุ" in TestClient(app).get(f"/agent/login/{tok}").text
+assert AG.link_partner(last_tok)["id"] == A1["id"]                                          # ลิงก์ใหม่กลายเป็น "ลิงก์เดิม"
 with db.get_conn() as c:
     c.execute(db.q("UPDATE agent_login_tokens SET created_at=? WHERE token_hash=?"), ("2000-01-01T00:00:00", AG._hash(last_tok)))
 assert AG.link_partner(last_tok) is None                                                    # เกิน 30 วัน

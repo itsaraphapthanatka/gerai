@@ -2441,7 +2441,9 @@ def issue_login(pid: int, who: str) -> str | None:
     if not _can_login(p):
         return None
     with db.get_conn() as c:
-        c.execute(db.q("UPDATE agent_login_tokens SET used_at=? WHERE partner_id=? AND via='admin' AND used_at IS NULL"), (db.now(), pid))
+        # ยกเลิกลิงก์ที่ยังไม่เปิดด้วยการให้หมดอายุ (ไม่ใส่ used_at) — used_at = เจ้าตัวเปิดใช้จริงเท่านั้น (link_partner ใช้แยก)
+        c.execute(db.q("UPDATE agent_login_tokens SET expires_at=? WHERE partner_id=? AND via='admin' AND used_at IS NULL AND expires_at>?"),
+                  (db.now(), pid, db.now()))
     from . import partners
     partners._record(pid, f"ออกลิงก์เข้าสู่ระบบ ({who})")
     return _new_login(p, "admin", ISSUED_TTL_HOURS * 60)
@@ -2463,15 +2465,16 @@ EMAIL_FAIL_MAX = 5                 # กรอกอีเมลผิดได�
 
 
 def link_partner(tok: str):
-    """ลิงก์เข้าสู่ระบบที่ใช้ไปแล้วหรือหมดอายุ → ตัวแทนเจ้าของลิงก์ (ให้กรอกอีเมลเข้าต่อ) · ต้องเป็นลิงก์ล่าสุดของคนนั้น
-    (ผู้ดูแลออกลิงก์ใหม่ = ลิงก์เก่าใช้ไม่ได้อีก) และออกไม่เกิน REUSE_DAYS วัน"""
+    """ลิงก์เข้าสู่ระบบที่ใช้ไปแล้วหรือหมดอายุ → ตัวแทนเจ้าของลิงก์ (ให้กรอกอีเมลเข้าต่อ) · ต้องไม่มีลิงก์ที่ใหม่กว่าซึ่งเจ้าตัวเปิดใช้แล้ว
+    (ผู้ดูแลเผลอออกลิงก์ใหม่แต่ยังไม่มีใครเปิด = ลิงก์เดิมยังใช้คู่อีเมลได้ · เปิดลิงก์ใหม่แล้ว = ลิงก์ใหม่กลายเป็นลิงก์เดิม)
+    และออกไม่เกิน REUSE_DAYS วัน"""
     if not tok or len(tok) < 20:
         return None
     with db.get_conn() as c:
         r = c.execute(db.q("SELECT * FROM agent_login_tokens WHERE token_hash=?"), (_hash(tok),)).fetchone()
         if not r:
             return None
-        newer = c.execute(db.q("SELECT COUNT(*) AS n FROM agent_login_tokens WHERE partner_id=? AND id>?"),
+        newer = c.execute(db.q("SELECT COUNT(*) AS n FROM agent_login_tokens WHERE partner_id=? AND id>? AND used_at IS NOT NULL"),
                           (r["partner_id"], r["id"])).fetchone()["n"]
     since = (dt.datetime.now() - dt.timedelta(days=REUSE_DAYS)).isoformat(timespec="seconds")
     if newer or r["created_at"] < since:

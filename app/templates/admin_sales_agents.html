@@ -108,7 +108,7 @@
 <p class="sa-lead">ดูแลตัวแทน ตอบคำขอ ตั้งโปร สัญญา และค่าคอม · <a class="link" href="/admin/academy">จัดการอคาเดมี่และคลังสื่อ</a></p>
 {% if notice %}<div class="{{ 'err' if notice_bad else 'ok-banner' }}" id="notice" role="status" style="margin:0 0 14px">{{ notice }}</div>{% endif %}
 {% if login_link %}<div class="card" style="margin:0 0 16px;border:2px solid var(--coral,#ff5530)">
-  <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ออกใหม่ = ลิงก์เก่าที่ยังไม่ใช้ใช้ไม่ได้)
+  <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ลิงก์เดิมของเจ้าตัวยังเข้าด้วยอีเมลได้ จนกว่าจะเปิดลิงก์ใหม่นี้)
   <div style="display:flex;gap:6px;margin-top:8px"><input id="ll" readonly value="{{ login_link.url }}" aria-label="ลิงก์เข้าสู่ระบบ" style="flex:1;min-width:0" onclick="this.select()">
   <button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('ll').value);this.textContent='คัดลอกแล้ว'">คัดลอก</button></div></div>{% endif %}
 
