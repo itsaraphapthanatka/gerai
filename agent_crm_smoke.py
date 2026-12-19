@@ -184,7 +184,7 @@ m = UB.get(bb + "/money").text; assert "ลีดของคุณ" in m and "�
 F.set_enabled("agent_closing", True)
 print("meet page: referral-mode agents go back to today OK")
 
-# ---------- หน้าหลังล็อกอินตัวแทน: ไม่มีเมนูการตลาดทั้งด้านบนและท้ายหน้า (เหลือโลโก้ + ภาษา + ข้อความไม่การันตี) ----------
+# ---------- หน้าหลังล็อกอินตัวแทน: ไม่มีเมนูการตลาดทั้งด้านบนและท้ายหน้า (เหลือโลโก้ + ข้อความไม่การันตี) ----------
 def chrome(html):
     return re.search(r'<nav class="mk-nav.*?</nav>', html, re.S).group(0) + re.search(r'<footer class="mk-foot.*?</footer>', html, re.S).group(0)
 for path in ("", "/deals", f"/lesson/{req['id']}"):
@@ -192,9 +192,10 @@ for path in ("", "/deals", f"/lesson/{req['id']}"):
     ch = chrome(r.text)
     for href in ('href="/partners"', 'href="/login"', 'href="/audit"', 'href="/how-it-works"'):
         assert href not in ch, (path, href)
-    assert "เปลี่ยนภาษา" in ch and "ไม่การันตีอันดับ" in ch
+    assert "เปลี่ยนภาษา" not in ch and "ไม่การันตีอันดับ" in ch                     # หน้าตัวแทนเป็นไทยอย่างเดียว = ไม่มีตัวเลือกภาษา
 pub = chrome(TestClient(app).get("/agent/login").text)
 assert pub.count('href="/partners"') == 2 and pub.count('href="/login"') == 2                                 # หน้าสาธารณะ (หน้าเข้าสู่ระบบตัวแทน) ยังครบทั้งบนและล่าง
+assert "เปลี่ยนภาษา" not in pub and "เปลี่ยนภาษา" in TestClient(app).get("/partners").text      # ไม่มีตัวเลือกภาษาในหน้าตัวแทน · หน้าอื่นยังมี
 print("agent pages: no marketing links in top bar or footer · public pages unchanged OK")
 
 # ---------- กองลีดเปิด แต่ยังไม่ผ่านบทบังคับ: บอกว่าต้องผ่านก่อน · ไม่โชว์โควตาที่รับไม่ได้ · สะกด "อคาเดมี่" ----------

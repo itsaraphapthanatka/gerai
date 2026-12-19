@@ -33,7 +33,7 @@ def _need(request: Request) -> None:
 
 def _render(request: Request, name: str, ctx: dict, status: int = 200):
     from .main import templates
-    resp = templates.TemplateResponse(request, name, {"preview": True, "lang": "th", **ctx}, status_code=status)
+    resp = templates.TemplateResponse(request, name, {"preview": True, "lang": "th", "no_lang": True, **ctx}, status_code=status)
     resp.headers.update(NOINDEX)
     return resp
 
