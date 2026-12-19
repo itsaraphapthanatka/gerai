@@ -459,7 +459,8 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
     _need(request)
     p = _agent(request, token)
     ctx = {**_dash_ctx(p), "tab": tab, "notice": notice}
-    if A.welcome_due(p):                                # ครั้งแรกหลังเข้าสู่ระบบ: หน้าต่างวิดีโอต้อนรับกลางจอ ปิดไม่ได้จนกว่าจะดูจบ
+    if A.welcome_due(p) and not (tab == "settings" and A.pw_is_temp(p)):   # ครั้งแรกหลังเข้าสู่ระบบ: หน้าต่างวิดีโอต้อนรับกลางจอ ปิดไม่ได้จนกว่าจะดูจบ
+        # (ยกเว้นหน้าตั้งค่าตอนยังใช้รหัสชั่วคราว — ให้ตั้งรหัสของตัวเองได้ก่อน แล้วค่อยดูวิดีโอ)
         A.welcome_start(request.session, p["id"], _clock())
         ctx["welcome"] = {"secs": int(A.welcome_seconds() + 0.5)}
     if tab == "today":

@@ -641,7 +641,16 @@ tc = TestClient(app); lp = tc.get("/agent/login").text
 r = tc.post("/agent/login/password", data={"email": A1["email"], "password": tpw, "csrf_token": csrf_of(lp)}, follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"].startswith(f"/agent/{A1['token']}/settings") and "notice=" in r.headers["location"]
 sp = tc.get(r.headers["location"]).text
-assert "รหัสชั่วคราว" in sp and 'id="set-password"' in dash_all(tc, A1["token"])
+assert "รหัสชั่วคราว" in sp
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE partners SET welcome_seen_at=NULL WHERE id=?"), (A1["id"],))
+_wel = AG.welcome_due(db.get_partner(A1["id"]))
+sp2 = tc.get(f"/agent/{A1['token']}/settings").text
+assert 'id="password"' in sp2 and (not _wel or "ยินดีต้อนรับสู่ทีม" not in sp2)            # ยังไม่ดูวิดีโอ + รหัสชั่วคราว = หน้าตั้งค่าไม่มีหน้าต่างวิดีโอบัง
+if _wel:
+    assert "ยินดีต้อนรับสู่ทีม" in tc.get(f"/agent/{A1['token']}").text                     # หน้าอื่นยังต้องดูวิดีโอ
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE partners SET welcome_seen_at=? WHERE id=?"), (db.now(), A1["id"])) and 'id="set-password"' in dash_all(tc, A1["token"])
 r = tc.post(f"/agent/{A1['token']}/password", data={"password": "Pw-agent-456", "password2": "Pw-agent-456", "csrf_token": csrf_of(sp)}, follow_redirects=False)
 assert r.status_code == 303 and not AG.pw_is_temp(db.get_partner(A1["id"]))
 assert AG.password_login(A1["email"], tpw, "10.9.8.2")[0] is None and AG.password_login(A1["email"], "Pw-agent-456", "10.9.8.3")[0]
