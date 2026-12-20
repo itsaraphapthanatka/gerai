@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 import bcrypt
 
-from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security
+from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types
 
 # ลิงก์ในอีเมล/งานเบื้องหลังที่ไม่มี request ให้อ่าน base_url
 BASE_URL = os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
@@ -2634,6 +2634,84 @@ def brand_ai_serp(request: Request, brand_id: int):
     })
 
 
+# ---------- แหล่งอ้างอิงของ AI: ประเภท + สัดส่วน (app/citation_types.py) ----------
+def _citation_profile(brand, rows) -> dict:
+    """ข้อมูลที่ใช้จัดประเภทของแบรนด์นี้: โดเมน · เพจโซเชียล · คู่แข่ง (ที่ลูกค้าตั้ง หรือที่ระบบเดาถ้ายังไม่เคยตั้ง)"""
+    apex = site_health.host_of(geo_content._site_url(brand))
+    own = ai_visibility.brand_social_urls(brand)
+    ht = db.host_types()
+    saved = brand["competitors"] if "competitors" in brand.keys() else None
+    if saved is None:
+        comps, guessed = citation_types.suggest_competitors(rows, apex, own, ht), True
+    else:
+        comps, guessed = citation_types.parse_domains(saved), False
+    return {"apex": apex, "own": own, "competitors": comps, "competitors_guessed": guessed, "host_types": ht}
+
+
+def citation_summary(brand_id: int, days: int = citation_types.WINDOW_DAYS) -> dict:
+    """สัดส่วนประเภทแหล่งอ้างอิงในช่วง N วันล่าสุด — ดึงรายงานเก่าเข้าตารางก่อน (ไม่เสียค่า API)"""
+    brand = db.get_brand(brand_id)
+    db.backfill_citations(brand_id)
+    since = (_dt.datetime.now() - _dt.timedelta(days=days)).isoformat(timespec="seconds")
+    rows = [dict(r) for r in db.list_citations(brand_id, since)]
+    prof = _citation_profile(brand, rows)
+    s = citation_types.summarize(rows, prof["apex"], prof["own"], prof["competitors"], prof["host_types"])
+    return {**s, "days": days, "since": since, "profile": prof}
+
+
+def refresh_citations(brand_id: int) -> dict:
+    """ขั้น citations ของ Autopilot: ดึงรายงานเก่า + ให้ LLM จัดประเภทโดเมนที่ยังเดาอยู่ (ครั้งเดียวต่อโดเมน)"""
+    s = citation_summary(brand_id)
+    got = citation_types.llm_classify(s["guessed"]) if s["guessed"] else {}
+    for host, t in got.items():
+        db.set_host_type(host, t, "llm")
+    if got:
+        s = citation_summary(brand_id)
+    s["classified"] = len(got)
+    return s
+
+
+@app.get("/brands/{brand_id}/citations")
+def brand_citations(request: Request, brand_id: int):
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    s = citation_summary(brand_id)
+    prof = s["profile"]
+    return templates.TemplateResponse(request, "citations.html", {
+        "brand": brand, "s": s, "types": [t for t in s["types"] if t["links"]],
+        "all_types": citation_types.TYPES, "global_types": citation_types.GLOBAL_TYPES,
+        "competitors": prof["competitors"], "competitors_guessed": prof["competitors_guessed"],
+        "social_urls": brand["social_urls"] if "social_urls" in brand.keys() else "",
+        "is_admin": _is_admin(request), "saved": request.query_params.get("saved"),
+    })
+
+
+@app.post("/brands/{brand_id}/citations/profile")
+def save_citation_profile(request: Request, brand_id: int, social_urls: str = Form(""),
+                          competitors: str = Form(""), auto_competitors: str = Form("")):
+    """เพจโซเชียลของแบรนด์ + คู่แข่ง · ติ๊ก "ให้ระบบเดา" = ล้างรายชื่อที่ตั้งไว้"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/citations"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    social = "\n".join(citation_types.parse_urls(social_urls))[:2000]
+    comps = None if auto_competitors else "\n".join(citation_types.parse_domains(competitors))[:2000]
+    db.set_brand_citation_profile(brand_id, social, comps)
+    return _redirect(f"/brands/{brand_id}/citations?saved=1")
+
+
+@app.post("/brands/{brand_id}/citations/host-type")
+def save_host_type(request: Request, brand_id: int, host: str = Form(...), type: str = Form(...)):
+    """แอดมินแก้ประเภทของโดเมน — มีผลกับทุกแบรนด์ และ LLM เขียนทับไม่ได้"""
+    if not _is_admin(request) or not _brand_for(request, brand_id):
+        return _redirect("/login")
+    h = site_health.host_of(host)
+    if h and type in citation_types.GLOBAL_TYPES:
+        db.set_host_type(h, type, "admin")
+    return _redirect(f"/brands/{brand_id}/citations?saved=1")
+
+
 # ---------- รายงานสรุป + ส่งออกไฟล์ ----------
 @app.get("/brands/{brand_id}/report")
 def brand_report(request: Request, brand_id: int):
@@ -2803,7 +2881,7 @@ def run_autopilot(brand_id: int) -> dict:
     actions = {
         "sov": geo_worker.run_for_brand, "rank": geo_worker.check_rank_for_brand, "gsc": run_gsc_sync,
         "health": lambda bid: run_health_check(bid, notify_tenant=None), "speed": run_pagespeed,
-        "ai": run_ai_visibility, "aiserp": run_ai_serp,
+        "ai": run_ai_visibility, "aiserp": run_ai_serp, "citations": refresh_citations,
         "content": _autopilot_content, "report": _autopilot_report, "notify": _autopilot_notify,
     }
     n = brand.get("autopilot_content") if brand.get("autopilot_content") is not None else 1

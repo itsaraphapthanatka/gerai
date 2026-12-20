@@ -14,7 +14,7 @@ import datetime
 
 STEPS = [("sov", "มอนิเตอร์ SoV"), ("rank", "อันดับ Google"), ("gsc", "Search Console"), ("health", "สุขภาพเว็บ"),
          ("speed", "ความเร็วเว็บ"), ("ai", "ผู้ช่วย AI"), ("aiserp", "Google AI Overview / AI Mode"),
-         ("content", "เขียนคอนเทนต์ปิดช่องว่าง"), ("report", "รายงาน + อีเมล"), ("notify", "แจ้งเตือน")]
+         ("citations", "จัดประเภทแหล่งอ้างอิง"), ("content", "เขียนคอนเทนต์ปิดช่องว่าง"), ("report", "รายงาน + อีเมล"), ("notify", "แจ้งเตือน")]
 LABEL = dict(STEPS)
 MODES = {"draft": "สร้างเป็นร่าง — คนตรวจก่อนเผยแพร่", "publish": "สร้างแล้วเผยแพร่เลย"}
 FRESH_COSTLY_DAYS = 3        # ai, aiserp
@@ -76,6 +76,12 @@ def summarize_step(step: str, res) -> str:
                 return r["skip"][:80]
             ov, md = r["by_kind"]["overview"], r["by_kind"]["mode"]
             return f"AI Overview {ov['cited'] + ov['named']}/{ov['shown']} · AI Mode {md['cited'] + md['named']}/{md['shown']}"
+        if step == "citations":
+            # รูปแบบตายตัวให้หน้าภาษาอื่นแปลด้วยแบบจับใน tools.json ได้ ({label} แปลต่อเป็นชื่อประเภท)
+            top = max((t for t in r.get("types") or [] if t.get("links")), key=lambda t: t["links"], default=None)
+            if not top:
+                return "ยังไม่มีลิงก์ที่ AI อ้าง"
+            return f"{r.get('answers', 0)} คำตอบ · มากสุด {top['label']} {top['share']}%" + ("" if r.get("enough") else " · ข้อมูลยังน้อย")
         if step == "content":
             made = [x for x in r if x.get("id")]
             quota = [x for x in r if x.get("status") == "quota"]

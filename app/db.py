@@ -114,6 +114,26 @@ def _tables() -> list[str]:
             searches INTEGER NOT NULL DEFAULT 0,
             report TEXT
         )""",
+        # ลิงก์ที่ AI อ้างอิง 1 แถวต่อ 1 ลิงก์ (app/citation_types.py) — ประเภทจัดตอนอ่าน ไม่เก็บ
+        # เพื่อให้แก้คู่แข่ง/เพจโซเชียล/ประเภทโดเมนแล้วรายงานย้อนหลังเปลี่ยนตาม
+        f"""CREATE TABLE IF NOT EXISTS citations (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            source TEXT NOT NULL,
+            engine TEXT NOT NULL,
+            question_id INTEGER,
+            question TEXT,
+            checked_at TEXT NOT NULL,
+            url TEXT NOT NULL,
+            host TEXT NOT NULL
+        )""",
+        # ประเภทของโดเมน ใช้ร่วมทุกแบรนด์ · source = llm | admin
+        """CREATE TABLE IF NOT EXISTS host_types (
+            host TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            source TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
         f"""CREATE TABLE IF NOT EXISTS chat_messages (
             id {_PK},
             brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
@@ -557,6 +577,10 @@ def init_db() -> None:
         _ensure_column(c, "leads", "audit_by", "INTEGER")             # บัญชีที่ล็อกอินกดตรวจเว็บฟรีครั้งล่าสุด (นับเพดานต่อบัญชี) · NULL = คนทั่วไป นับต่อ IP
         # ค้นเว็บไม่สำเร็จ ≠ ไม่โผล่: แถวที่ค้นพลาดติด error=1 และไม่นับใน SoV · questions_total = ข้อที่วัดได้จริง
         _ensure_column(c, "run_results", "error", "INTEGER DEFAULT 0")
+        # แหล่งอ้างอิงของ AI (app/citation_types.py): เพจโซเชียลของแบรนด์ (นับเป็น "เรา") · คู่แข่ง (NULL = ให้ระบบเดา)
+        _ensure_column(c, "brands", "social_urls", "TEXT")
+        _ensure_column(c, "brands", "competitors", "TEXT")
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_citations_brand ON citations(brand_id, checked_at)"))
         _ensure_column(c, "monitoring_runs", "questions_failed", "INTEGER DEFAULT 0")
         c.execute(f"""CREATE TABLE IF NOT EXISTS lead_contacts (
             id {_PK}, lead_id INTEGER NOT NULL, name TEXT, role TEXT, phone TEXT, email TEXT, line_id TEXT, note TEXT, created_at TEXT NOT NULL)""")
@@ -1078,6 +1102,7 @@ def add_ai_visibility(brand_id: int, res: dict) -> None:
             (brand_id, res["checked_at"], res["asked"], res["cited"], res["named"],
              res["rate"], res.get("cost_usd") or 0.0, _j.dumps(res, ensure_ascii=False)),
         )
+    record_citations(brand_id, "ai", res)
 
 
 def ai_cost_30d(brand_id: int) -> float:
@@ -1281,6 +1306,81 @@ def add_ai_serp(brand_id: int, res: dict) -> None:
              (ov.get("cited") or 0) + (ov.get("named") or 0), (md.get("cited") or 0) + (md.get("named") or 0),
              res.get("searches") or 0, _j.dumps(res, ensure_ascii=False)),
         )
+    record_citations(brand_id, "aiserp", res)
+
+
+# ---- แหล่งอ้างอิงของ AI (app/citation_types.py) ----
+def record_citations(brand_id: int, source: str, report: dict) -> int:
+    """บันทึกลิงก์ที่ AI อ้างจากรายงาน 1 รอบ — ลบของรอบเดียวกัน (brand+source+checked_at) ก่อน จึงเรียกซ้ำได้
+    ล้มแล้วไม่ทำให้การบันทึกรายงานหลักพัง (รายงานยังอยู่ ดึงย้อนหลังได้)"""
+    from . import citation_types as ct
+    try:
+        rows = ct.rows_from_report(source, report)
+        at = (report or {}).get("checked_at")
+        with get_conn() as c:
+            if at:
+                c.execute(q("DELETE FROM citations WHERE brand_id=? AND source=? AND checked_at=?"), (brand_id, source, at))
+            for r in rows:
+                c.execute(q("INSERT INTO citations(brand_id,source,engine,question_id,question,checked_at,url,host)"
+                            " VALUES(?,?,?,?,?,?,?,?)"),
+                          (brand_id, source, r["engine"], r["question_id"], r["question"], r["checked_at"], r["url"], r["host"]))
+        return len(rows)
+    except Exception:
+        return 0
+
+
+def backfill_citations(brand_id: int) -> int:
+    """ดึงลิงก์จากรายงานเก่าที่ยังไม่อยู่ในตาราง citations (รายงานก่อนมีฟีเจอร์นี้) — ไม่ถาม AI ใหม่ ไม่เสียเงิน"""
+    import json as _j
+    with get_conn() as c:
+        have = {(r["source"], r["checked_at"]) for r in c.execute(
+            q("SELECT DISTINCT source, checked_at FROM citations WHERE brand_id=?"), (brand_id,)).fetchall()}
+        reports = [("ai", r) for r in c.execute(q("SELECT checked_at, report FROM ai_visibility WHERE brand_id=?"), (brand_id,)).fetchall()]
+        reports += [("aiserp", r) for r in c.execute(q("SELECT checked_at, report FROM ai_serp_checks WHERE brand_id=?"), (brand_id,)).fetchall()]
+    n = 0
+    for source, r in reports:
+        if (source, r["checked_at"]) in have or not r["report"]:
+            continue
+        try:
+            n += record_citations(brand_id, source, _j.loads(r["report"]))
+        except Exception:
+            continue
+    return n
+
+
+def list_citations(brand_id: int, since: str | None = None) -> list:
+    with get_conn() as c:
+        if since:
+            return c.execute(q("SELECT source, engine, question_id, question, checked_at, url, host FROM citations"
+                               " WHERE brand_id=? AND checked_at>=? ORDER BY checked_at"), (brand_id, since)).fetchall()
+        return c.execute(q("SELECT source, engine, question_id, question, checked_at, url, host FROM citations"
+                           " WHERE brand_id=? ORDER BY checked_at"), (brand_id,)).fetchall()
+
+
+def host_types() -> dict:
+    with get_conn() as c:
+        return {r["host"]: r["type"] for r in c.execute("SELECT host, type FROM host_types").fetchall()}
+
+
+def set_host_type(host: str, type_: str, source: str = "admin") -> None:
+    """ตั้งประเภทของโดเมน (ใช้ทุกแบรนด์) — ค่าที่แอดมินตั้งไม่ถูก LLM เขียนทับ"""
+    host = (host or "").strip().lower()
+    if not host:
+        return
+    with get_conn() as c:
+        cur = c.execute(q("SELECT source FROM host_types WHERE host=?"), (host,)).fetchone()
+        if cur and cur["source"] == "admin" and source != "admin":
+            return
+        if cur:
+            c.execute(q("UPDATE host_types SET type=?, source=?, updated_at=? WHERE host=?"), (type_, source, now(), host))
+        else:
+            c.execute(q("INSERT INTO host_types(host,type,source,updated_at) VALUES(?,?,?,?)"), (host, type_, source, now()))
+
+
+def set_brand_citation_profile(brand_id: int, social_urls: str, competitors: str | None) -> None:
+    """เพจโซเชียลของแบรนด์ + รายชื่อคู่แข่ง · competitors None = กลับไปให้ระบบเดา"""
+    with get_conn() as c:
+        c.execute(q("UPDATE brands SET social_urls=?, competitors=? WHERE id=?"), (social_urls or None, competitors, brand_id))
 
 
 def last_ai_serp(brand_id: int):

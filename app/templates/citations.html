@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ _("แหล่งที่ AI อ้างอิง") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+{% from "_managed.html" import note with context %}
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a></p>
+<h1>{{ _("แหล่งที่ AI อ้างอิง") }}</h1>
+<p class="muted">{{ brand['name'] }} · {{ brand['domain'] }} — {{ _("ตอนที่ AI ตอบคำถามเป้าหมายของเรา มันหยิบข้อมูลมาจากเว็บแบบไหน แต่ละแบบต้องแก้ด้วยงานคนละอย่าง") }}</p>
+
+{% if saved %}<div class="ok-banner">{{ _("บันทึกแล้ว") }}</div>{% endif %}
+
+{% if not s.answers %}
+<div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีลิงก์ที่ AI อ้าง ใน {d} วันล่าสุด — ถาม AI ก่อนที่หน้า", d=s.days) }}
+  <a class="link" href="/brands/{{ brand['id'] }}/ai">{{ _("การมองเห็นบน AI") }}</a> {{ _("หรือ") }}
+  <a class="link" href="/brands/{{ brand['id'] }}/ai-serp">Google AI Overview / AI Mode</a></p></div>
+{% else %}
+
+{% if not s.enough %}
+<div class="card" style="border-color:var(--amber,#e0a800)">
+  <b>⚠️ {{ _("ข้อมูลยังน้อย") }}</b>
+  <p class="muted" style="margin:6px 0 0">{{ _("มี {n} คำตอบ จากที่ควรมีอย่างน้อย {m} คำตอบ — สัดส่วนยังแกว่งได้มาก ใช้ดูแนวโน้มได้ แต่ยังไม่ควรใช้ตัดสินใจว่าจะทำช่องทางไหน ระบบจะรวมผลทุกรอบใน {d} วันให้เอง", n=s.answers, m=s.min_answers, d=s.days) }}</p>
+</div>
+{% endif %}
+
+{# โดนัท: conic-gradient ไล่ตามสัดส่วนลิงก์ ไม่ต้องใช้ไลบรารีกราฟ #}
+{% set ns = namespace(at=0, stops=[]) %}
+{% for t in types %}{% set end = ns.at + (100 * t.links / s.links) %}{% set ns.stops = ns.stops + [t.color ~ ' ' ~ ('%.2f' % ns.at) ~ '% ' ~ ('%.2f' % end) ~ '%'] %}{% set ns.at = end %}{% endfor %}
+<div class="card" style="display:flex;gap:28px;flex-wrap:wrap;align-items:center">
+  <div style="position:relative;width:190px;height:190px;flex:none">
+    <div style="width:190px;height:190px;border-radius:50%;background:conic-gradient({{ ns.stops|join(', ') }})"></div>
+    <div style="position:absolute;inset:38px;border-radius:50%;background:var(--card,#fff);display:flex;flex-direction:column;align-items:center;justify-content:center">
+      <div style="font-size:30px;font-weight:700">{{ "{:,}".format(s.links) }}</div>
+      <div class="muted" style="font-size:12px">{{ _("ลิงก์ที่ถูกอ้าง") }}</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:260px">
+    {% for t in types %}
+    <div style="display:flex;align-items:center;gap:8px;margin:4px 0">
+      <span style="width:12px;height:12px;border-radius:3px;background:{{ t.color }};flex:none"></span>
+      <span style="flex:1">{{ _(t.label) }}</span>
+      <b>{{ t.share }}%</b><span class="muted" style="width:70px;text-align:right">{{ "{:,}".format(t.links) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div style="text-align:right;min-width:170px">
+    <div class="muted">{{ _("ช่วงข้อมูล") }}</div>
+    <div>{{ _("{d} วันล่าสุด", d=s.days) }}</div>
+    <div class="muted" style="font-size:12px">{{ _("{n} คำตอบ · อ้างเรา {y} คำตอบ", n=s.answers, y=s.you_answers) }}</div>
+  </div>
+</div>
+
+<h2>{{ _("แยกตามประเภท") }}</h2>
+<div class="card" style="overflow-x:auto">
+  <table>
+    <tr><th>{{ _("ประเภท") }}</th><th style="text-align:right">{{ _("ลิงก์") }}</th><th style="text-align:right">{{ _("โผล่ในคำตอบ") }}</th>
+        <th style="text-align:right" title="{{ _("นับเฉพาะคำตอบที่ไม่ได้อ้างเรา") }}">{{ _("ตอนที่ไม่มีเรา") }}</th><th>{{ _("ควรแก้ด้วย") }}</th><th>{{ _("โดเมนที่ถูกอ้างมากสุด") }}</th></tr>
+    {% for t in types %}
+    <tr>
+      <td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:{{ t.color }}"></span> <b>{{ _(t.label) }}</b></td>
+      <td style="text-align:right">{{ t.links }} <span class="muted">({{ t.share }}%)</span></td>
+      <td style="text-align:right">{{ t.answers }}</td>
+      <td style="text-align:right">{% if t.type == 'you' %}<span class="muted">–</span>{% else %}{{ t.gap }} <span class="muted">({{ t.gap_share }}%)</span>{% endif %}</td>
+      <td class="muted" style="font-size:12.5px">{{ _(t.fix) }}</td>
+      <td style="font-size:12.5px">{% for h in t.hosts[:4] %}{{ h.host }} <span class="muted">×{{ h.n }}</span>{{ ' · ' if not loop.last }}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">{{ _('"ตอนที่ไม่มีเรา" = จาก {n} คำตอบที่ AI ไม่ได้อ้างเรา มีแหล่งประเภทนี้กี่คำตอบ — ประเภทที่สูงคือช่องทางที่ควรไปมีตัวตน', n=s.gap_answers) }}</p>
+</div>
+
+<h2>{{ _("หน้าที่ AI อ้างบ่อย") }}</h2>
+{% for t in types if t.urls %}
+<details class="card" style="padding:12px 16px"{% if loop.first %} open{% endif %}>
+  <summary style="cursor:pointer"><b>{{ _(t.label) }}</b> <span class="muted">— {{ _("{n} ลิงก์", n=t.links) }}</span></summary>
+  <div style="font-size:12.5px;margin-top:8px;line-height:1.8">
+    {% for u in t.urls %}
+    {% set h = u.url.replace('https://','').replace('http://','').replace('www.','') %}
+    <div style="word-break:break-all"><span class="muted">×{{ u.n }}</span> <a class="link" href="{{ u.url }}" target="_blank" rel="noopener nofollow">{{ h[:120] }}{{ '…' if h|length > 120 else '' }}</a></div>
+    {% endfor %}
+  </div>
+</details>
+{% endfor %}
+{% endif %}
+
+<h2>{{ _("ตั้งค่าการนับ") }}</h2>
+{% if managed() %}{{ note() }}{% else %}
+<form class="card" method="post" action="/brands/{{ brand['id'] }}/citations/profile">
+  <label><b>{{ _("เพจโซเชียลของแบรนด์") }}</b> <span class="muted">— {{ _("บรรทัดละ 1 ลิงก์ เช่น facebook.com/ชื่อเพจ · AI อ้างโพสต์ใต้เพจเหล่านี้ = นับว่าอ้างเรา") }}</span></label>
+  <textarea name="social_urls" rows="3" placeholder="https://www.facebook.com/yourpage">{{ social_urls or '' }}</textarea>
+  <label style="margin-top:12px"><b>{{ _("คู่แข่ง") }}</b> <span class="muted">— {{ _("บรรทัดละ 1 โดเมน") }}</span></label>
+  <textarea name="competitors" rows="4" placeholder="competitor.com">{{ competitors|join('\n') }}</textarea>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px">
+    <input type="checkbox" name="auto_competitors" value="1" style="width:auto" {% if competitors_guessed %}checked{% endif %}>
+    {{ _("ให้ระบบเดาคู่แข่งจากเว็บธุรกิจที่ AI อ้างแทนเราบ่อยที่สุด") }}</label>
+  {% if competitors_guessed %}<p class="muted" style="font-size:12px;margin:4px 0 0">{{ _("ตอนนี้เป็นรายชื่อที่ระบบเดา — เอาติ๊กออกแล้วแก้รายชื่อ เพื่อใช้รายชื่อของคุณแทน") }}</p>{% endif %}
+  <button class="btn" type="submit" style="margin-top:12px">{{ _("บันทึก") }}</button>
+</form>
+{% endif %}
+
+{% if is_admin and s.guessed %}
+<h2>{{ _("โดเมนที่ระบบยังเดาประเภท") }}</h2>
+<div class="card">
+  <p class="muted" style="font-size:12.5px;margin:0 0 10px">{{ _('ตอนนี้นับเป็น "เว็บธุรกิจอื่น" ไว้ก่อน · Autopilot ให้ AI จัดประเภทให้ทุกรอบ · ค่าที่แอดมินตั้งใช้กับทุกแบรนด์และ AI เขียนทับไม่ได้') }}</p>
+  {% for h in s.guessed[:30] %}
+  <form method="post" action="/brands/{{ brand['id'] }}/citations/host-type" style="display:flex;gap:8px;align-items:center;margin:4px 0">
+    <input type="hidden" name="host" value="{{ h }}">
+    <span style="flex:1;font-size:13px">{{ h }}</span>
+    <select name="type" style="width:auto">{% for t in global_types %}<option value="{{ t }}" {{ 'selected' if t == 'corporate' }}>{{ _(all_types[t].label) }}</option>{% endfor %}</select>
+    <button class="btn" type="submit" style="padding:4px 10px">{{ _("ตั้ง") }}</button>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
+
+<p class="muted" style="font-size:12px">
+  {{ _("รวมลิงก์จากผู้ช่วย AI (ChatGPT, Claude, Perplexity, Gemini) และ AI ของ Google (AI Overview, AI Mode) ทุกรอบใน {d} วันล่าสุด", d=s.days) }} ·
+  {{ _("จัดประเภทจากโดเมน: เว็บและเพจของเรา → คู่แข่ง → ประเภทที่ตั้งไว้ → รายชื่อโดเมนที่รู้จัก → ไม่รู้จัก = เว็บธุรกิจอื่น") }} ·
+  {{ _("แก้คู่แข่งหรือเพจแล้ว ตัวเลขย้อนหลังเปลี่ยนตามทันที ไม่ต้องถาม AI ใหม่") }}
+</p>
+{% endblock %}
