@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>เจอ.AI — ถาม AI แล้ว เจอคุณไหม?</title>
+<title>เจอ.AI — ลูกค้าเริ่มถาม AI ก่อนโทรหาคุณ</title>
 <style>
 /* ฟอนต์ Taviraj + Anuphan (SIL Open Font License) ฝังในไฟล์ ใช้ได้โดยไม่ต้องมีเน็ต */
 @font-face {
@@ -109,34 +109,44 @@ body.idle{cursor:none}
 .ink{position:relative;display:grid;grid-template-rows:auto 1fr auto;
   padding:calc(var(--u)*5) calc(var(--u)*6);min-width:0}
 #pts{position:absolute;inset:0;width:100%;height:100%;display:block}
-.stage{position:absolute;right:calc(var(--u)*8);top:50%;
-  width:calc(var(--u)*41);height:calc(var(--u)*41);transform:translateY(-50%);pointer-events:none}
+.stage{position:absolute;right:calc(var(--u)*6);top:50%;
+  width:calc(var(--u)*36);height:calc(var(--u)*36);transform:translateY(-50%);pointer-events:none}
 .top,.mid,.bot{position:relative;z-index:1}
 .top{display:flex;justify-content:space-between;align-items:center}
 .logo{height:calc(var(--u)*10.5);width:auto;display:block}
 .meta{font:500 calc(var(--u)*2.7)/1 var(--mono);letter-spacing:.1em;opacity:.8;text-transform:uppercase}
 .meta b{color:var(--coral);font-weight:500}
 
-.mid{align-self:center;max-width:calc(var(--u)*56);pointer-events:none}
-h1{margin:0;font:300 calc(var(--u)*10.4)/1.16 var(--serif);letter-spacing:-.01em;text-wrap:balance}
+.mid{align-self:center;max-width:calc(var(--u)*60);pointer-events:none}
+h1{margin:0;font:300 calc(var(--u)*8)/1.2 var(--serif);letter-spacing:-.01em;text-wrap:balance}
 h1 em{font-style:normal;position:relative;white-space:nowrap}
 h1 .dot{display:inline-block;width:.17em;height:.17em;border-radius:50%;background:var(--coral);
   margin-right:.1em;vertical-align:.16em}
-.rule{height:1px;background:rgba(241,237,230,.28);margin:calc(var(--u)*3.6) 0 calc(var(--u)*3)}
+.sub{margin:calc(var(--u)*1.8) 0 0;font:500 calc(var(--u)*3.5)/1.35 var(--sans);white-space:nowrap}
+.sub b{color:var(--coral);font-weight:700}
+.rule{height:1px;background:rgba(241,237,230,.28);margin:calc(var(--u)*3) 0 calc(var(--u)*2.8)}
 .scene{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*3);align-items:start}
-.num{font:300 calc(var(--u)*9)/.9 var(--serif);color:var(--coral);font-variant-numeric:tabular-nums;
+.num{font:300 calc(var(--u)*8.4)/.9 var(--serif);color:var(--coral);font-variant-numeric:tabular-nums;
   min-width:calc(var(--u)*11.5)}
-.caps{position:relative;height:calc(var(--u)*12)}
-.cap{position:absolute;inset:0;margin:0;font:500 calc(var(--u)*3.8)/1.38 var(--sans);white-space:nowrap;
+.caps{position:relative;height:calc(var(--u)*20)}
+.cap{position:absolute;inset:0;margin:0;font:500 calc(var(--u)*3)/1.5 var(--sans);white-space:nowrap;
   opacity:0;transform:translateY(calc(var(--u)*1.6));clip-path:inset(0 0 100% 0);
   transition:opacity .7s ease,transform .9s cubic-bezier(.2,.7,.2,1),clip-path .9s cubic-bezier(.2,.7,.2,1)}
 .cap.on{opacity:1;transform:none;clip-path:inset(-10% -60% -10% 0)}
 .cap b{color:var(--coral);font-weight:700}
+.cap h3{margin:0 0 calc(var(--u)*1);font:700 calc(var(--u)*3.7)/1.3 var(--sans);color:var(--coral)}
+.cap ul,.cap ol{margin:0;padding:0;list-style:none}
+.cap li{display:flex;align-items:center;gap:calc(var(--u)*1.5)}
+.cap ul li::before{content:"";flex:none;width:calc(var(--u)*.9);height:calc(var(--u)*.9);border-radius:50%;background:var(--paper)}
+.cap ol{counter-reset:s}
+.cap ol li{counter-increment:s;margin-bottom:calc(var(--u)*.5)}
+.cap ol li::before{content:counter(s);flex:none;display:grid;place-items:center;width:calc(var(--u)*4);height:calc(var(--u)*4);border:calc(var(--u)*.25) solid var(--paper);border-radius:50%;font:700 calc(var(--u)*2.2)/1 var(--sans)}
+.cap .big{font:500 calc(var(--u)*4)/1.38 var(--sans)}
 
 .bot{display:flex;align-items:flex-end;justify-content:space-between;gap:calc(var(--u)*4)}
 .ruler{display:flex;gap:calc(var(--u)*1.6);flex:0 0 calc(var(--u)*66)}
 .seg{flex:1;border:0;background:none;padding:0;color:inherit;cursor:pointer;text-align:left;
-  font:500 calc(var(--u)*2.6)/1 var(--mono);letter-spacing:.06em;opacity:.6;transition:opacity .4s}
+  font:500 calc(var(--u)*2.3)/1 var(--mono);letter-spacing:.02em;white-space:nowrap;opacity:.6;transition:opacity .4s}
 .seg.on{opacity:1}
 .seg i{display:block;height:calc(var(--u)*.6);background:rgba(241,237,230,.25);margin-bottom:calc(var(--u)*1.5);position:relative;overflow:hidden}
 .seg i::after{content:"";position:absolute;inset:0;background:var(--coral);transform-origin:left;transform:scaleX(var(--p,0))}
@@ -196,25 +206,35 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
   </header>
 
   <div class="mid">
-    <h1>ถาม AI แล้ว<br><em><span class="dot"></span>เจอ</em>คุณไหม?</h1>
+    <h1>ลูกค้าเริ่มถาม AI<br>ก่อนโทรหาคุณ</h1>
+    <p class="sub">AI <b>รู้จักคุณ</b> หรือโครงการของคุณ หรือยัง?</p>
     <div class="rule"></div>
     <div class="scene">
       <div class="num" id="num" aria-hidden="true">01</div>
       <div class="caps" aria-live="off">
-        <p class="cap on">ท่ามกลางธุรกิจนับพัน<br>AI เลือกแนะนำแค่ไม่กี่เจ้า</p>
-        <p class="cap">AI รู้จักคุณ<br><b>เท่าที่เว็บไซต์ของคุณบอก</b></p>
-        <p class="cap">เราชี้จุดที่ต้องแก้ให้ดู<br><b>พร้อมหลักฐาน</b></p>
-        <p class="cap">ยกมือถือขึ้นมา<br><b>สแกนเพื่อตรวจฟรี&nbsp;→</b></p>
+        <div class="cap on">
+          <h3>สำหรับนายหน้าอสังหาริมทรัพย์</h3>
+          <ul><li>จัดข้อมูลตัวตน ย่าน และประเภททรัพย์</li><li>ทำหน้าเว็บให้ AI อ่านเข้าใจง่าย</li><li>ดูแลและอัปเดต Google Profile</li></ul>
+        </div>
+        <div class="cap">
+          <h3>สำหรับผู้พัฒนาโครงการ</h3>
+          <ul><li>จัดข้อมูลโครงการให้ AI อ่านถูกต้อง</li><li>ทำหน้า FAQ ตอบคำถามผู้ซื้อ</li><li>ติดตามการกล่าวถึงของ AI</li></ul>
+        </div>
+        <div class="cap">
+          <h3>ไทม์ไลน์ 3 ขั้นตอน</h3>
+          <ol><li>ตรวจเว็บฟรี</li><li>ส่งผลงานแรกวันที่ 7</li><li>รายงานผลทุกสัปดาห์</li></ol>
+        </div>
+        <div class="cap"><div class="big">ยกมือถือขึ้นมา<br><b>สแกนเพื่อตรวจฟรี&nbsp;→</b></div></div>
       </div>
     </div>
   </div>
 
   <footer class="bot">
     <div class="ruler" id="ruler">
-      <button class="seg on" type="button" aria-label="ฉาก 1"><i></i>01 หาย</button>
-      <button class="seg" type="button" aria-label="ฉาก 2"><i></i>02 เว็บ</button>
-      <button class="seg" type="button" aria-label="ฉาก 3"><i></i>03 ชี้จุด</button>
-      <button class="seg" type="button" aria-label="ฉาก 4"><i></i>04 เจอ</button>
+      <button class="seg on" type="button" aria-label="ฉาก 1"><i></i>01 นายหน้า</button>
+      <button class="seg" type="button" aria-label="ฉาก 2"><i></i>02 โครงการ</button>
+      <button class="seg" type="button" aria-label="ฉาก 3"><i></i>03 ขั้นตอน</button>
+      <button class="seg" type="button" aria-label="ฉาก 4"><i></i>04 สแกน</button>
     </div>
     <div class="ctl">
       <button type="button" id="pause" aria-pressed="false">หยุด · SPACE</button>
@@ -236,7 +256,7 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
 <script>
 (() => {
   const CORAL = [255, 85, 48], PAPER = [241, 237, 230];
-  const DUR = [6500, 6500, 6500, 9000];            // เวลาต่อฉาก (ms) — ฉากชวนสแกนนานสุด
+  const DUR = [9000, 9000, 8000, 9000];            // เวลาต่อฉาก (ms)
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = s => document.querySelector(s);
   const cv = $('#pts'), ctx = cv.getContext('2d'), inkEl = $('.ink'), stageEl = $('#stage');
@@ -250,7 +270,7 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
   const ph = new Float32Array(MAX), kk = new Float32Array(MAX);
   const dotT = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];   // x, y, รัศมี ของจุดส้มใหญ่ในแต่ละฉาก
   const dot = { x: 0, y: 0, r: 0 };
-  const OMIX = [0, 1, 1, 1];                        // ฉากแรก จุดส้มกลืนหายไปในฝูง
+  const OMIX = [1, 1, 1, 1];
   let oMix = 0, scene = 0, sceneT = 0, paused = false, built = false;
   const ptr = { x: -1e4, y: -1e4 }, waves = [];
   let rnd = mulberry(7);
@@ -263,62 +283,55 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
     const set = (a, i, x, y) => { a[i * 2] = cx + x * u; a[i * 2 + 1] = cy + y * u; };
     const j = s => (rnd() - 0.5) * s;
 
-    // 0 — ฝูงจุด: ธุรกิจนับพัน จุดส้มหายอยู่ในนั้น
-    for (let i = 0; i < MAX; i++) {
-      const r = 0.56 * Math.pow(rnd(), 0.62), a = rnd() * 6.283;
-      set(T[0], i, Math.cos(a) * r * 1.08, Math.sin(a) * r * 0.92);
-    }
-    dotT[0] = [cx + 0.17 * u, cy - 0.11 * u, 0.006 * u];
+    // ตัวช่วยวาดรูปทรงด้วยจุด: เส้น วง และพื้นที่ทึบ — แจกจุดตามน้ำหนัก (ความยาว/พื้นที่) ของแต่ละชิ้น
+    const seg = (x1, y1, x2, y2, w = 1, jt = 0.011) => ({ w: w * Math.hypot(x2 - x1, y2 - y1),
+      f: () => { const k = rnd(); return [x1 + (x2 - x1) * k + j(jt), y1 + (y2 - y1) * k + j(jt)]; } });
+    const ring = (x, y, r, w = 1) => ({ w: w * 6.283 * r,
+      f: () => { const a = rnd() * 6.283, rr = r + j(0.014); return [x + Math.cos(a) * rr, y + Math.sin(a) * rr]; } });
+    const box = (x, y, w_, h_, w = 1) => ({ w: w * (w_ + h_) * 1.4, f: () => [x + rnd() * w_, y + rnd() * h_] });
+    const frame = (x, y, w_, h_, w = 1) => [seg(x, y, x + w_, y, w), seg(x, y + h_, x + w_, y + h_, w), seg(x, y, x, y + h_, w), seg(x + w_, y, x + w_, y + h_, w)];
+    const scatter = (a, from, to, shapes) => {
+      const tot = shapes.reduce((s, o) => s + o.w, 0);
+      for (let i = from; i < to; i++) {
+        let p = rnd() * tot, o = shapes[0];
+        for (const s of shapes) { if ((p -= s.w) <= 0) { o = s; break; } }
+        const [x, y] = o.f(); set(a, i, x, y);
+      }
+    };
 
-    // 1 — หน้าเว็บ: บรรทัดสีส้ม = ข้อมูลที่ AI ยังอ่านไม่เจอ
+    // 0 — บ้าน: นายหน้าอสังหาริมทรัพย์ · ประตูส้ม = ทางที่ลูกค้าเข้ามาเจอ · จุดส้ม = หมุดที่ AI ปักให้
+    scatter(T[0], KO, MAX, [
+      seg(-0.5, -0.02, 0, -0.44, 1.5), seg(0.5, -0.02, 0, -0.44, 1.5),            // หลังคา
+      ...frame(-0.36, -0.02, 0.72, 0.5, 1.2),                                        // ผนัง
+      ...frame(-0.28, 0.1, 0.15, 0.15), seg(-0.205, 0.1, -0.205, 0.25, 0.6), seg(-0.28, 0.175, -0.13, 0.175, 0.6),
+      ...frame(0.13, 0.1, 0.15, 0.15), seg(0.205, 0.1, 0.205, 0.25, 0.6), seg(0.13, 0.175, 0.28, 0.175, 0.6),
+      seg(-0.52, 0.48, 0.52, 0.48, 0.8),                                             // พื้น
+    ]);
+    scatter(T[0], 0, KO, [...frame(-0.075, 0.16, 0.15, 0.32, 1.3), box(-0.075, 0.16, 0.15, 0.32, 0.5)]);
+    dotT[0] = [cx, cy - 0.58 * u, 0.038 * u];
+
+    // 1 — อาคาร: ผู้พัฒนาโครงการ · หน้าต่างส้ม = ข้อมูลโครงการที่ AI อ่านเจอ
     {
-      const w = 0.80, h = 0.98, L = -w / 2, Tp = -h / 2;
-      const rows = [0.86, 0.72, 0.8, 0.55, null, 0.84, 0.66, 0.78, 0.4];
-      const y0 = Tp + 0.47, dy = 0.055, x0 = L + 0.07;
-      for (let i = 0; i < KO; i++) set(T[1], i, x0 + rnd() * 0.60 * (w - 0.14) / 0.66 * 0.66, y0 + 4 * dy + j(0.012));
-      const rest = MAX - KO, nb = rest * 0.20 | 0, nbar = rest * 0.05 | 0, nimg = rest * 0.25 | 0;
-      let i = KO;
-      for (let c = 0; c < nb; c++, i++) {              // กรอบหน้าต่าง
-        const p = rnd() * (2 * w + 2 * h);
-        if (p < w) set(T[1], i, L + p, Tp + j(0.006));
-        else if (p < 2 * w) set(T[1], i, L + p - w, Tp + h + j(0.006));
-        else if (p < 2 * w + h) set(T[1], i, L + j(0.006), Tp + p - 2 * w);
-        else set(T[1], i, L + w + j(0.006), Tp + p - 2 * w - h);
-      }
-      for (let c = 0; c < nbar; c++, i++) {            // แถบบน + ปุ่มสามจุด
-        if (c % 4 === 0) { const d = c / 4 % 3 | 0, a = rnd() * 6.283, r = rnd() * 0.012;
-          set(T[1], i, L + 0.05 + d * 0.04 + Math.cos(a) * r, Tp + 0.045 + Math.sin(a) * r); }
-        else set(T[1], i, L + rnd() * w, Tp + 0.09 + j(0.005));
-      }
-      for (let c = 0; c < nimg; c++, i++) {            // ภาพหัวเว็บ
-        const edge = rnd() < 0.35, x = rnd(), y = rnd();
-        if (edge) { const s = rnd() * 4 | 0;
-          set(T[1], i, x0 + (s === 0 ? 0 : s === 1 ? 1 : x) * (w - 0.14), Tp + 0.14 + (s === 2 ? 0 : s === 3 ? 1 : y) * 0.26); }
-        else set(T[1], i, x0 + x * (w - 0.14), Tp + 0.14 + y * 0.26);
-      }
-      const lines = rows.map((r, k) => [r, k]).filter(r => r[0] !== null);
-      for (let c = 0; i < MAX; c++, i++) {             // บรรทัดข้อความ
-        const [len, k] = lines[c % lines.length];
-        set(T[1], i, x0 + rnd() * len * (w - 0.14), y0 + k * dy + j(0.011));
-      }
-      dotT[1] = [cx + (x0 - 0.035) * u, cy + (y0 + 4 * dy) * u, 0.016 * u];
+      const win = (x0, y0, cols, rows, dx, dy, s) => { const o = [];
+        for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) o.push(box(x0 + c * dx, y0 + r * dy, s, s)); return o; };
+      scatter(T[1], KO, MAX, [
+        ...frame(-0.52, 0, 0.3, 0.48, 1.3), ...win(-0.46, 0.06, 2, 4, 0.12, 0.1, 0.055),
+        ...frame(-0.16, -0.46, 0.36, 0.94, 1.3),
+        ...frame(0.26, 0.14, 0.26, 0.34, 1.3), ...win(0.31, 0.2, 2, 3, 0.1, 0.09, 0.05),
+        seg(-0.56, 0.48, 0.56, 0.48, 0.8),
+      ]);
+      scatter(T[1], 0, KO, win(-0.1, -0.39, 3, 8, 0.095, 0.1, 0.055));
+      dotT[1] = [cx + 0.02 * u, cy - 0.6 * u, 0.038 * u];
     }
 
-    // 2 — เป้า: จุดส้มอยู่ตรงกลาง
+    // 2 — ไทม์ไลน์ 3 ขั้น: วงแรก (ตรวจเว็บฟรี) เป็นสีส้ม
     {
-      const rings = [0.5, 0.37, 0.24];
-      for (let i = 0; i < KO; i++) { const a = rnd() * 6.283, r = 0.105 + j(0.008); set(T[2], i, Math.cos(a) * r, Math.sin(a) * r); }
-      for (let i = KO; i < MAX; i++) {
-        const p = rnd();
-        if (p < 0.16) {                                 // กากบาทเล็ง
-          const s = rnd() * 4 | 0, d = 0.14 + rnd() * 0.46, o = j(0.005);
-          set(T[2], i, s === 0 ? d : s === 1 ? -d : o, s === 2 ? d : s === 3 ? -d : o);
-        } else {
-          const r = rings[p < 0.52 ? 0 : p < 0.8 ? 1 : 2] + j(0.012), a = rnd() * 6.283;
-          set(T[2], i, Math.cos(a) * r, Math.sin(a) * r);
-        }
-      }
-      dotT[2] = [cx, cy, 0.05 * u];
+      const x0 = -0.3, ys = [-0.36, 0, 0.36], sh = [seg(x0, -0.25, x0, -0.11), seg(x0, 0.11, x0, 0.25)];
+      ys.forEach((y, k) => { if (k) sh.push(ring(x0, y, 0.1, 1.4));
+        sh.push(seg(-0.1, y - 0.035, [0.34, 0.56, 0.5][k], y - 0.035, 1, 0.016), seg(-0.1, y + 0.045, [0.14, 0.3, 0.22][k], y + 0.045, 0.6, 0.01)); });
+      scatter(T[2], KO, MAX, sh);
+      scatter(T[2], 0, KO, [ring(x0, ys[0], 0.1)]);
+      dotT[2] = [cx + x0 * u, cy + ys[0] * u, 0.045 * u];
     }
 
     // 3 — คำว่า "เจอ" ขนาดโปสเตอร์ + ลูกศรส้มชี้ไปที่ QR
@@ -363,7 +376,7 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
   }
 
   function step(f, now) {
-    const tg = T[scene], damp = Math.pow(0.86, f), amp = (scene === 0 ? 0.012 : 0.0028) * u, t = now * 0.0006;
+    const tg = T[scene], damp = Math.pow(0.86, f), amp = 0.0032 * u, t = now * 0.0006;
     const R = u * 0.16, R2 = R * R;
     for (let w = waves.length - 1; w >= 0; w--) if (now - waves[w].t > 2600) waves.splice(w, 1);
     for (let i = 0; i < n; i++) {
@@ -401,7 +414,7 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
 
     ctx.fillStyle = `rgb(${CORAL})`;
     ctx.beginPath(); ctx.arc(dot.x, dot.y, Math.max(dot.r, 1), 0, 6.2832); ctx.fill();
-    if (scene >= 2 && !reduce) {                       // วงคลื่นช้า ๆ รอบจุดที่ถูกเจอ (ไม่กะพริบ)
+    if (!reduce) {                       // วงคลื่นช้า ๆ รอบจุดที่ถูกเจอ (ไม่กะพริบ)
       const q = (now % 3200) / 3200;
       ctx.strokeStyle = `rgba(${CORAL},${(1 - q) * 0.55})`; ctx.lineWidth = Math.max(1, u / 400);
       ctx.beginPath(); ctx.arc(dot.x, dot.y, dot.r * (1 + q * 2.4), 0, 6.2832); ctx.stroke();
