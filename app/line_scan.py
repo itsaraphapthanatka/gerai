@@ -82,7 +82,8 @@ def _issue(i: int, label: str, why: str) -> dict:
     return L._box("horizontal", [
         L._box("vertical", [L._t(str(i), "xs", L.WHITE, True, align="center", wrap=False)], width="24px", height="24px", cornerRadius="12px",
                justifyContent="center", backgroundColor=L.ORANGE if i == 1 else "#8C7B6E", flex=0),
-        L._box("vertical", [L._t(label, "sm", L.TEXT, True), *([L._t(why, "xs", L.SOFT)] if why else [])], flex=1, spacing="xs"),
+        # ชื่อข้อตรวจเขียนเป็นสถานะที่ "ผ่าน" (เช่น "เปิดทางบอท AI") → ตัวหนาใช้คำอธิบายปัญหา ชื่อข้อเป็นป้ายเล็กใต้
+        L._box("vertical", [L._t(why or label, "sm", L.TEXT, True), *([L._t(f"ข้อตรวจ: {label}", "xxs", L.SOFT)] if why and label else [])], flex=1, spacing="xs"),
     ], spacing="md")
 
 
@@ -97,7 +98,7 @@ def report_data(lead) -> dict:
 
 def report_card(d: dict, sample: bool = False) -> dict:
     total = d["ok"] + d["fail"]
-    head = [L._brand("ผลตรวจเว็บ"), L._t(d["domain"], "md", L.FAINT, margin="xl", wrap=False, adjustMode="shrink-to-fit")]
+    head = [L._brand("ผลตรวจเว็บ"), L._t(d["domain"], "md", L.FAINT, margin="xl", maxLines=2)]
     if d["down"]:
         head += [L._t("เปิดเว็บไม่ได้", "3xl", L.WHITE, True, margin="sm"), _bar("44px", HOT),
                  L._t("ตอนตรวจ เราเข้าหน้าแรกของเว็บนี้ไม่ได้ AI และ Google ก็จะอ่านไม่ได้เช่นกัน", "sm", L.FAINT, margin="lg")]
@@ -166,12 +167,11 @@ def postback(user_id: str, data: str, reply_token: str | None) -> str:
 # ---------------------------------------------------------------- ตัวอย่างให้เจ้าของ
 def samples() -> list[dict]:
     """3 การ์ดหน้าตาเหมือนจริง · ปุ่มไม่แตะลีดจริง"""
-    from . import success
+    from . import leads, success
     u = f"{success._base()}/admin/settings"
     rep = report_card({"lead_id": 0, "domain": "clinic-example.com", "ok": 11, "fail": 5, "down": False, "url": u,
-                       "issues": [("ยังไม่มีข้อมูลธุรกิจแบบที่ AI อ่านได้", "AI ไม่รู้ว่าคุณคือใคร อยู่ที่ไหน ให้บริการอะไร"),
-                                  ("หน้าแรกไม่มีคำอธิบายสั้น", "ผลค้นหาและ AI ต้องเดาเองว่าเว็บนี้เกี่ยวกับอะไร"),
-                                  ("ไม่มีแผนผังเว็บ", "ระบบค้นหาเก็บหน้าในเว็บได้ไม่ครบ")]}, sample=True)
+                       "issues": [(lb, leads.EXPLAIN[k]) for k, lb in (("ai_bots", "เปิดทางบอท AI"), ("canonical", "canonical ชี้ที่ตัวเอง"),
+                                                                       ("robots_sitemap", "robots.txt ชี้ sitemap"))]}, sample=True)
     return [welcome_card(), rep, got_it_card("clinic-example.com")]
 
 
