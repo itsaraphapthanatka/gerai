@@ -109,6 +109,9 @@ P.RUN_INLINE = True
 replies, pushes = [], []
 LO.reply = lambda token, texts: replies.append(texts) or True
 LO.push = lambda uid, texts: pushes.append((uid, texts)) or True
+import json as _json
+LO.reply_messages = lambda token, msgs: replies.append([_json.dumps(m, ensure_ascii=False) for m in msgs]) or True        # การ์ด Flex → ข้อความเพื่อค้นหา token
+LO.push_messages = lambda uid, msgs: pushes.append((uid, [_json.dumps(m, ensure_ascii=False) for m in msgs])) or True
 P.alert_admins = lambda *a, **k: None
 
 from app.main import app

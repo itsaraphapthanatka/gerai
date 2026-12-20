@@ -4541,6 +4541,19 @@ def admin_settings_line_staff(request: Request, tid: int = Form(...), act: str =
     return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=not err, error=err or None))
 
 
+@app.post("/admin/settings/line-scan-sample", dependencies=[Depends(_csrf.require_csrf)])
+def admin_settings_line_scan_sample(request: Request):
+    """ส่งการ์ดตัวอย่าง 3 ใบ (ต้อนรับ · รายงาน · รับเรื่อง) เข้า LINE เจ้าของ ให้เห็นหน้าตาจริงในแชต"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import line_scan
+    msg = line_scan.send_samples()
+    ok = msg.startswith("ส่งการ์ดตัวอย่าง")
+    ctx = _settings_ctx(request, saved=False, error=None if ok else msg)
+    ctx["scan_msg"] = msg
+    return templates.TemplateResponse(request, "admin_settings.html", ctx)
+
+
 @app.post("/admin/settings/prospect")
 def admin_settings_prospect(request: Request, segments: str = Form(""), daily: str = Form("10"), enabled: str = Form(""), followup_on: str = Form(""), cs_on: str = Form(""),
                             maps: str = Form(""), pool_on: str = Form(""), pool_daily: str = Form("")):

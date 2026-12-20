@@ -847,7 +847,8 @@ def line_site_request(user_id: str, url: str, reply_token: str | None = None) ->
         # ไม่มีของตัวเอง → ห้ามผูก LINE นี้เข้าลีดคนอื่นและห้ามส่งลิงก์รายงานของเขา · ตรวจใหม่ในลีดของคนนี้เอง
     if recent and recent["audit_json"] and recent["token"] and (recent["audit_at"] or "") >= since:
         record(recent["id"], "line", f"ขอผลตรวจซ้ำ (ใช้ผลเดิมใน {leads.REUSE_AUDIT_HOURS} ชม.)", "customer")
-        line_oa.reply(reply_token, [line_result_message(db.get_lead(recent["id"]))])
+        from . import line_scan
+        line_oa.reply_messages(reply_token, line_scan.report_messages(db.get_lead(recent["id"])))
         return "cached"
     if recent:
         lid = recent["id"]
@@ -860,7 +861,8 @@ def line_site_request(user_id: str, url: str, reply_token: str | None = None) ->
     def work():
         try:
             run_lead_audit(lid, site)
-            line_oa.push(user_id, [line_result_message(db.get_lead(lid))])
+            from . import line_scan
+            line_oa.push_messages(user_id, line_scan.report_messages(db.get_lead(lid)))   # การ์ดรายงาน + ปุ่มขอให้ทีมงานช่วยอธิบาย
         except Exception as e:
             line_oa.push(user_id, [f"ตรวจ {dom} ไม่สำเร็จ ({type(e).__name__}) ลองใหม่อีกครั้ง หรือเช็กว่าเว็บเปิดได้"])
     _spawn(work)
@@ -875,13 +877,16 @@ def handle_line_webhook(body: dict) -> list[str]:
             out.append("duplicate")                       # LINE ส่งซ้ำ (redelivery/retry) → ทำไปแล้ว ไม่ตอบ/ไม่ตรวจซ้ำ
             continue
         if ev["type"] == "follow":
-            line_oa.reply(ev["reply_token"], [f"สวัสดีครับ นี่คือ {line_oa.bot_name()} 👋 พิมพ์ที่อยู่เว็บของคุณมาได้เลย เราจะตรวจฟรีว่าเว็บโผล่ใน Google และคำตอบของ AI หรือยัง"])
+            from . import line_scan
+            line_oa.reply_messages(ev["reply_token"], line_scan.welcome_messages())     # ข้อความทักทาย + การ์ดช่องกรอกเว็บไซต์
             out.append("follow")
         elif ev["type"] == "message" and ev["text"]:
             out.append(line_text(ev["user_id"], ev["text"], ev["reply_token"]))
         elif ev["type"] == "postback":
             from . import agent_line, line_plan
-            mod = agent_line if (ev.get("data") or "").startswith("ag:") else line_plan      # ag: = ปุ่มในการ์ดของตัวแทน
+            from . import line_scan
+            d = ev.get("data") or ""
+            mod = agent_line if d.startswith("ag:") else line_scan if d.startswith("sc:") else line_plan   # ag: = การ์ดตัวแทน · sc: = การ์ดตรวจเว็บ
             out.append(mod.postback(ev["user_id"], ev.get("data") or "", ev["reply_token"]))
         else:
             out.append(ev["type"] or "ignored")

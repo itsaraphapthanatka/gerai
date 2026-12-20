@@ -6,7 +6,7 @@
 <h1>ตั้งค่า</h1>
 <p class="ui-lead">เลือกหมวด แล้วกดหัวข้อที่ต้องการแก้ ป้ายด้านขวาบอกว่าตั้งแล้วหรือยัง</p>
 
-{% if request.url.path != "/admin/settings/line-staff" %}{% if saved %}<div class="ok-banner" role="status" data-notice>บันทึกแล้ว ✓</div>{% endif %}
+{% if request.url.path not in ("/admin/settings/line-staff", "/admin/settings/line-scan-sample") %}{% if saved %}<div class="ok-banner" role="status" data-notice>บันทึกแล้ว ✓</div>{% endif %}
 {% if error %}<div class="err" role="alert" data-notice>{{ error }}</div>{% endif %}{% endif %}
 
 <div class="ui" id="ui">
@@ -166,6 +166,12 @@
       {% if line.send_only %}<p class="muted" style="font-size:12.5px;margin:8px 0 0;line-height:1.7">ให้คนนั้นล็อกอิน LINE Developers ด้วย LINE ของตัวเอง แล้วคัดลอก Basic settings → Your user ID มาให้ และต้องเป็นเพื่อนกับ OA แล้ว</p>{% endif %}
     {% elif not line_staff.choices and not line_staff.rows %}<p class="muted" style="font-size:12.5px;margin:0">ยังไม่มีบัญชีทีมงานคนอื่น เพิ่มที่หน้า <a class="link" href="/admin/staff">ทีมงาน</a> ก่อน</p>{% endif %}
   </div>{% endif %}
+  <div id="line-scan" style="scroll-margin-top:80px;border-top:1px solid var(--border);margin-top:18px;padding-top:16px">
+    <h3 style="margin:0 0 4px;font-size:15px">การ์ดตรวจเว็บใน LINE</h3>
+    <p class="muted" style="margin:0 0 12px;font-size:12.5px;line-height:1.7">คนสแกนเพิ่มเพื่อน → การ์ดต้อนรับมีช่องกรอกเว็บไซต์ + ปุ่มส่ง · ตรวจเสร็จ → การ์ดรายงาน + ปุ่ม "ขอให้ทีมงานช่วยอธิบาย" · กดแล้วแจ้งผู้ดูแลทุกช่องทาง</p>
+    {% if request.url.path == "/admin/settings/line-scan-sample" %}<div class="{{ 'err' if error else 'ok-banner' }}" role="status">{{ error or scan_msg }}</div>{% endif %}
+    <form method="post" action="/admin/settings/line-scan-sample#line-scan" style="margin:0">{{ csrf_input(request) }}<button type="submit" class="btn ghost">ส่งการ์ดตัวอย่างเข้า LINE เจ้าของ</button></form>
+  </div>
 {% endcall %}
 
 {% call ui.fold("sms", "SMS (ThaiBulkSMS)", "ช่องทางสำรองเมื่อไม่มีอีเมลหรือ LINE", "พร้อมส่ง" if sms.ready else "ยังไม่ตั้ง", sms.ready, sms_test|default("")|length > 0) %}
