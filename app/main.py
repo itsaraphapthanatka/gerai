@@ -209,6 +209,13 @@ async def _request_shield(request: Request, call_next):
     return resp
 
 
+@app.get("/seminar", include_in_schema=False)
+def seminar_stage():
+    """หน้าจอเวทีงานสัมมนา (ชวนสแกน QR LINE OA) — ไฟล์เดียวจบ ไม่แตะฐานข้อมูล · ไฟล์อยู่ที่ app/static/seminar/index.html"""
+    return Response((BASE / "static" / "seminar" / "index.html").read_bytes(), media_type="text/html; charset=utf-8",
+                    headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "public, max-age=300"})
+
+
 @app.get("/healthz", include_in_schema=False)
 def healthz():
     """ให้ Docker / ตัวเฝ้าเซิร์ฟเวอร์ถาม: โปรเซสตอบได้ *และ* ฐานข้อมูลตอบได้ — ฐานล่ม = 503 (หน้า /login เปิดได้ทั้งที่ฐานล่ม)"""
