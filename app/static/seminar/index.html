@@ -181,13 +181,38 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
 .side{position:absolute;right:calc(var(--u)*1.6);top:50%;writing-mode:vertical-rl;transform:translateY(-50%);
   font:500 calc(var(--u)*1.4)/1 var(--mono);letter-spacing:.3em;opacity:.5}
 
-/* จอแนวตั้ง / มือถือ: เรียงบนลงล่าง */
+/* จอแนวตั้ง / มือถือ: เลื่อนอ่านบนลงล่าง ทุกส่วนมีที่ของตัวเอง ไม่ซ้อนกัน (หน่วย u = 1% ของความกว้างจอ) */
+.tap{display:none}
 @media (max-aspect-ratio:1/1){
-  :root{--u:min(.56vh,1vw)}
-  body{grid-template-columns:1fr;grid-template-rows:1fr auto}
-  .stage{right:50%;top:auto;bottom:calc(var(--u)*2);transform:translateX(50%);width:calc(var(--u)*40);height:calc(var(--u)*40);opacity:.5}
-  .ctl,.side{display:none}.ruler{flex:1}
-  .panel{padding:calc(var(--u)*4);gap:calc(var(--u)*2.4)}
+  :root{--u:1vw}
+  html,body{height:auto;min-height:100%}
+  body{display:block;overflow:visible}
+  .ink{display:flex;flex-direction:column;padding:calc(var(--u)*6) calc(var(--u)*6) calc(var(--u)*7)}
+  .top{order:0;margin-bottom:calc(var(--u)*7)}
+  .mid{order:1;align-self:stretch;max-width:none}
+  .stage{order:2;position:relative;right:auto;top:auto;transform:none;flex:none;align-self:center;
+    width:calc(var(--u)*56);height:calc(var(--u)*56);margin:calc(var(--u)*13) 0 calc(var(--u)*6)}
+  .bot{order:3}
+  .logo{height:calc(var(--u)*11)}
+  .meta{font-size:calc(var(--u)*3);white-space:nowrap}
+  .clk{display:none}
+  h1{font-size:calc(var(--u)*10.6)}
+  .sub{font-size:calc(var(--u)*4.4)}
+  .rule{margin:calc(var(--u)*4) 0}
+  .caps{height:calc(var(--u)*31)}
+  .cap{font-size:calc(var(--u)*4.4)}
+  .cap h3{font-size:calc(var(--u)*5.3)}
+  .cap .big{font-size:calc(var(--u)*6.6)}
+  .ruler{flex:1 1 auto;gap:calc(var(--u)*2)}
+  .seg{font-size:calc(var(--u)*3);letter-spacing:0}
+  .ctl,.side{display:none}
+  .panel{padding:calc(var(--u)*9) calc(var(--u)*6) calc(var(--u)*12);gap:calc(var(--u)*6)}
+  .panel h2{font-size:calc(var(--u)*8)}
+  .qr{width:calc(var(--u)*68)}
+  .line strong{font-size:calc(var(--u)*4.6)}
+  .line span{font-size:calc(var(--u)*3.2);margin-top:calc(var(--u)*1.6)}
+  .tap{display:block;font:700 calc(var(--u)*4.8)/1 var(--sans);color:var(--paper);background:var(--ink);text-decoration:none;
+    padding:calc(var(--u)*4.4) calc(var(--u)*9);border-radius:9999px}
 }
 @media (prefers-reduced-motion:reduce){
   .cap,.panel,.qr s{transition:none}
@@ -202,7 +227,7 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
 
   <header class="top">
     <img class="logo" src="data:image/png;base64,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" alt="เจอ.AI">
-    <div class="meta"><b>●</b> ตรวจเว็บฟรี · LINE OA · <span id="clock"></span></div>
+    <div class="meta"><b>●</b> ตรวจเว็บฟรี · LINE OA<span class="clk"> · <span id="clock"></span></span></div>
   </header>
 
   <div class="mid">
@@ -250,6 +275,7 @@ body.cta .qr s:nth-of-type(4){transform:translate(18%,18%)}
     <strong>LINE Official Account · เจอ.AI</strong>
     <span>qrfy.io/h4EBDSG9_7</span>
   </div>
+  <a class="tap" href="https://qrfy.io/h4EBDSG9_7" rel="noopener">แตะเพื่อเปิด LINE</a>
   <div class="side" aria-hidden="true">SCAN · LINE OA · เจอ.AI</div>
 </aside>
 
