@@ -200,5 +200,9 @@
   "คอนเทนต์เพิ่ม 20 ชิ้น": {"en": "20 extra content pieces", "zh": "额外 20 篇内容", "ja": "コンテンツ追加20本", "ko": "콘텐츠 20개 추가"},
   "เติมโควตาสร้างคอนเทนต์ + รูปประกอบ": {"en": "Tops up your content creation quota + images", "zh": "补充内容生成额度 + 配图", "ja": "コンテンツ作成枠 + 画像を追加", "ko": "콘텐츠 생성 한도 + 이미지 충전"},
   "แบรนด์เพิ่ม": {"en": "Extra brand", "zh": "额外品牌", "ja": "ブランド追加", "ko": "브랜드 추가"},
-  "เพิ่มจำนวนแบรนด์ที่ดูแลเกินแผน": {"en": "Manage more brands than your plan includes", "zh": "管理超出套餐数量的品牌", "ja": "プランの上限を超えてブランドを追加", "ko": "플랜 한도를 넘어 브랜드 추가"}
+  "เพิ่มจำนวนแบรนด์ที่ดูแลเกินแผน": {"en": "Manage more brands than your plan includes", "zh": "管理超出套餐数量的品牌", "ja": "プランの上限を超えてブランドを追加", "ko": "플랜 한도를 넘어 브랜드 추가"},
+  "เลิกรับข้อความ": {"en": "Unsubscribe", "zh": "退订", "ja": "配信停止", "ko": "수신 거부"},
+  "{brand} จะไม่ส่งคำขอรีวิวถึงคุณอีก": {"en": "{brand} won't send you review requests again", "zh": "{brand} 不会再向您发送评价邀请", "ja": "{brand}から今後レビュー依頼は届きません", "ko": "{brand}에서 더 이상 리뷰 요청을 보내지 않습니다"},
+  "กดปุ่มด้านล่าง {brand} จะหยุดส่งคำขอรีวิวถึงอีเมลนี้ทันที": {"en": "Press the button below and {brand} will stop sending review requests to this email right away", "zh": "点击下方按钮，{brand} 将立即停止向此邮箱发送评价邀请", "ja": "下のボタンを押すと、{brand}はこのメールへのレビュー依頼をすぐに停止します", "ko": "아래 버튼을 누르면 {brand}이(가) 이 이메일로 리뷰 요청 보내기를 즉시 중단합니다"},
+  "ยืนยัน เลิกรับ": {"en": "Confirm unsubscribe", "zh": "确认退订", "ja": "配信停止を確定", "ko": "수신 거부 확인"}
 }

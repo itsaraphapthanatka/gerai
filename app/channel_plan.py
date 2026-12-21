@@ -24,13 +24,14 @@ CHANNELS = {
                    "how": "Autopilot เขียนเป็นหน้าเปรียบเทียบ (ไม่เอ่ยชื่อคู่แข่ง)"},
     "social":     {"label": "โพสต์โซเชียล",            "types": (ct.SOCIAL,),                      "who": SOON,
                    "how": "ระบบเขียนโพสต์ให้ · ตอนนี้คัดลอกไปโพสต์เอง · ระบบจะโพสต์ให้เมื่อได้สิทธิ์จาก Meta"},
-    "review":     {"label": "ขอรีวิวจากลูกค้าจริง",     "types": (ct.UGC,),                         "who": SOON,
-                   "how": "ตอนนี้ส่งขอรีวิวเอง · ระบบจะส่งให้อัตโนมัติในระยะถัดไป · ห้ามโพสต์รีวิวแทนลูกค้า"},
+    "review":     {"label": "ขอรีวิวจากลูกค้าจริง",     "types": (ct.UGC,),                         "who": AUTO,
+                   "how": "ระบบส่งอีเมลชวนลูกค้าตัวจริงที่ยินยอมแล้วไปรีวิว · ห้ามโพสต์รีวิวแทนลูกค้า"},
     "press":      {"label": "ข่าวประชาสัมพันธ์",        "types": (ct.EDITORIAL,),                   "who": MANUAL,
                    "how": "ส่งข่าวให้สื่อที่ AI อ้าง (คนทำ · บางสื่อคิดเงิน)"},
     "directory":  {"label": "ไดเรกทอรี/หน่วยงาน",      "types": (ct.REFERENCE, ct.INSTITUTIONAL),  "who": MANUAL,
                    "how": "ลงข้อมูลแบรนด์ในไดเรกทอรี/สมาคมที่ AI อ้าง (ครั้งเดียวต่อแห่ง)"},
 }
+ARTICLES = ("article", "comparison")   # ช่องทางที่ Autopilot เขียนเป็นบทความบนเว็บ (นับจำนวนบทความต่อรอบจากตรงนี้)
 WEEKS = 4                 # Autopilot รันสัปดาห์ละครั้ง → งานอัตโนมัติต่อรอบ = งานของเดือน ÷ 4
 MIN_SHARE = 10            # น้ำหนักต่ำกว่านี้ (%) ไม่ทำเดือนนี้
 DEFAULT_BUDGET = 12       # ชิ้นงานต่อเดือนต่อแบรนด์ (ทุกช่องทางรวมกัน) — ไม่เกินโควตาคอนเทนต์ของแพ็กเกจ
@@ -95,7 +96,7 @@ def make(summary: dict, budget: int = DEFAULT_BUDGET, min_share: int = MIN_SHARE
             "weight": weights[k], "share": round(100 * weights[k] / total), "pieces": alloc.get(k, 0),
             "questions": qs[:TOP_QUESTIONS], "hosts": hosts[:5],
         })
-    auto_month = sum(c["pieces"] for c in channels if c["who"] == AUTO)
+    auto_month = sum(c["pieces"] for c in channels if c["key"] in ARTICLES)
     return {"ready": True, "basis": basis, "budget": budget, "channels": channels,
             "auto_month": auto_month, "auto_round": per_round(auto_month),
             "comparison_questions": [q["question"] for c in channels if c["key"] == "comparison" and c["pieces"]
@@ -125,7 +126,7 @@ def order_gaps(gaps: list, plan: dict) -> list:
         return list(gaps)
     score = {}
     for c in plan["channels"]:
-        if c["who"] == AUTO and c["pieces"]:
+        if c["key"] in ARTICLES and c["pieces"]:
             for q in c["questions"]:
                 score[q["question"]] = score.get(q["question"], 0) + q["n"]
     return sorted(gaps, key=lambda g: -score.get(g.get("question"), 0))      # sorted คงลำดับเดิมเมื่อคะแนนเท่ากัน

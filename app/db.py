@@ -156,6 +156,20 @@ def _tables() -> list[str]:
             posted_at TEXT,
             post_url TEXT
         )""",
+        # รายชื่อลูกค้าของแบรนด์ที่ยินยอมรับข้อความ (ระยะ 5 ขอรีวิว) · status pending → sent / unsubscribed
+        f"""CREATE TABLE IF NOT EXISTS review_contacts (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            name TEXT,
+            email TEXT NOT NULL,
+            consent_source TEXT NOT NULL,
+            consent_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            token TEXT NOT NULL UNIQUE,
+            sent_at TEXT,
+            error TEXT,
+            created_at TEXT NOT NULL
+        )""",
         f"""CREATE TABLE IF NOT EXISTS chat_messages (
             id {_PK},
             brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
@@ -602,9 +616,12 @@ def init_db() -> None:
         # แหล่งอ้างอิงของ AI (app/citation_types.py): เพจโซเชียลของแบรนด์ (นับเป็น "เรา") · คู่แข่ง (NULL = ให้ระบบเดา)
         _ensure_column(c, "brands", "social_urls", "TEXT")
         _ensure_column(c, "brands", "competitors", "TEXT")
+        _ensure_column(c, "brands", "review_url", "TEXT")
+        _ensure_column(c, "brands", "review_auto", "INTEGER DEFAULT 0")
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_citations_brand ON citations(brand_id, checked_at)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_pattern_cards_brand ON pattern_cards(brand_id, created_at)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_offsite_posts_brand ON offsite_posts(brand_id, status, due_at)"))
+        c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_review_contacts_email ON review_contacts(brand_id, email)"))
         _ensure_column(c, "monitoring_runs", "questions_failed", "INTEGER DEFAULT 0")
         c.execute(f"""CREATE TABLE IF NOT EXISTS lead_contacts (
             id {_PK}, lead_id INTEGER NOT NULL, name TEXT, role TEXT, phone TEXT, email TEXT, line_id TEXT, note TEXT, created_at TEXT NOT NULL)""")
@@ -1468,6 +1485,73 @@ def offsite_post_urls(brand_id: int) -> list[str]:
         return [r["post_url"] for r in c.execute(
             q("SELECT post_url FROM offsite_posts WHERE brand_id=? AND status='posted' AND post_url IS NOT NULL"),
             (brand_id,)).fetchall()]
+
+
+def add_review_contacts(brand_id: int, rows: list, consent_source: str) -> int:
+    """เพิ่มรายชื่อที่ยินยอมแล้ว · อีเมลที่มีอยู่แล้ว (รวมคนที่เลิกรับ) ไม่เพิ่มซ้ำ ไม่ปลุกคนที่เลิกรับ · คืนจำนวนที่เพิ่ม"""
+    import secrets as _sec
+    added = 0
+    with get_conn() as c:
+        have = {r["email"] for r in c.execute(q("SELECT email FROM review_contacts WHERE brand_id=?"), (brand_id,)).fetchall()}
+        for r in rows:
+            if r["email"] in have:
+                continue
+            c.execute(q("INSERT INTO review_contacts(brand_id,name,email,consent_source,consent_at,status,token,created_at) "
+                        "VALUES(?,?,?,?,?,'pending',?,?)"),
+                      (brand_id, r.get("name") or None, r["email"], consent_source[:300], now(), _sec.token_urlsafe(18), now()))
+            have.add(r["email"])
+            added += 1
+    return added
+
+
+def review_contact_counts(brand_id: int) -> dict:
+    with get_conn() as c:
+        rows = c.execute(q("SELECT status, COUNT(*) n FROM review_contacts WHERE brand_id=? GROUP BY status"), (brand_id,)).fetchall()
+    out = {"pending": 0, "sent": 0, "unsubscribed": 0, "failed": 0}
+    out.update({r["status"]: r["n"] for r in rows})
+    return out
+
+
+def list_review_contacts(brand_id: int, status: str | None = None, limit: int = 200):
+    sql, args = "SELECT * FROM review_contacts WHERE brand_id=?", [brand_id]
+    if status:
+        sql, args = sql + " AND status=?", args + [status]
+    with get_conn() as c:
+        return c.execute(q(sql + " ORDER BY id LIMIT ?"), tuple(args + [limit])).fetchall()
+
+
+def review_sent_since(brand_id: int, since: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("SELECT COUNT(*) n FROM review_contacts WHERE brand_id=? AND sent_at>=?"), (brand_id, since)).fetchone()["n"]
+
+
+def set_review_contact(contact_id: int, status: str, error: str | None = None) -> None:
+    with get_conn() as c:
+        if status == "sent":
+            c.execute(q("UPDATE review_contacts SET status=?, error=?, sent_at=? WHERE id=?"), (status, error, now(), contact_id))
+        else:
+            c.execute(q("UPDATE review_contacts SET status=?, error=? WHERE id=?"), (status, error, contact_id))
+
+
+def review_contact_by_token(token: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM review_contacts WHERE token=?"), (token,)).fetchone()
+
+
+def unsubscribe_review_contact(token: str) -> bool:
+    with get_conn() as c:
+        r = c.execute(q("UPDATE review_contacts SET status='unsubscribed' WHERE token=?"), (token,))
+        return (r.rowcount or 0) > 0
+
+
+def delete_review_contact(brand_id: int, contact_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM review_contacts WHERE id=? AND brand_id=?"), (contact_id, brand_id))
+
+
+def set_brand_reviews(brand_id: int, review_url: str | None, auto: bool) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brands SET review_url=?, review_auto=? WHERE id=?"), (review_url or None, 1 if auto else 0, brand_id))
 
 
 def last_ai_serp(brand_id: int):

@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 import bcrypt
 
-from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan, cited_patterns, offsite_content
+from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan, cited_patterns, offsite_content, review_requests
 
 # ลิงก์ในอีเมล/งานเบื้องหลังที่ไม่มี request ให้อ่าน base_url
 BASE_URL = os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
@@ -2738,6 +2738,46 @@ def run_offsite(brand_id: int, llm=None, now: _dt.datetime | None = None) -> dic
     return {"made": len(made), "llm": made.count("llm")}
 
 
+def send_review_requests(brand_id: int, limit: int | None = None, send=None, now: _dt.datetime | None = None) -> dict:
+    """ส่งอีเมลชวนรีวิวให้รายชื่อที่ยินยอมและยังไม่เคยขอ · ต่อรอบ/ต่อวันมีเพดาน · ต้องมีลิงก์รีวิวและ SMTP
+    send(to, subject, text, unsub_url, from_name) สำหรับเทสต์ — ปกติใช้ mailer.send_plain"""
+    now = now or _dt.datetime.now()
+    brand = db.get_brand(brand_id)
+    url = brand["review_url"] if "review_url" in brand.keys() else None
+    if not url or not review_requests.valid_review_url(url):
+        return {"skip": "ยังไม่ได้ใส่ลิงก์หน้ารีวิว"}
+    if send is None:
+        if not mailer.config():
+            return {"skip": "ยังไม่ได้ตั้งค่าอีเมลของระบบ"}
+        send = lambda to, subj, text, unsub, name: mailer.send_plain(to, subj, text, unsub_url=unsub, from_name=name)
+    counts = db.review_contact_counts(brand_id)
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+    n = review_requests.batch_size(db.review_sent_since(brand_id, day), counts["pending"],
+                                   per_run=limit or review_requests.PER_RUN)
+    if n <= 0:
+        return {"skip": "ไม่มีรายชื่อที่ยังไม่ได้ขอรีวิว" if not counts["pending"] else "ครบเพดานของวันนี้แล้ว"}
+    sent = failed = 0
+    for ct_ in db.list_review_contacts(brand_id, "pending", n):
+        unsub = f"{mailer._base_url()}/ru/{ct_['token']}"
+        subject, text = review_requests.message(brand["name"], ct_["name"] or "", url, unsub)
+        try:
+            send(ct_["email"], subject, text, unsub, brand["name"])
+            db.set_review_contact(ct_["id"], "sent")
+            sent += 1
+        except Exception as e:
+            db.set_review_contact(ct_["id"], "failed", redact(e)[:200])
+            failed += 1
+    return {"sent": sent, "failed": failed}
+
+
+def run_reviews(brand_id: int) -> dict:
+    """ขั้น reviews ของ Autopilot: ส่งเฉพาะเมื่อเจ้าของเปิด "ส่งอัตโนมัติ" ไว้"""
+    brand = db.get_brand(brand_id)
+    if not ("review_auto" in brand.keys() and brand["review_auto"]):
+        return {"skip": "ปิดการส่งอัตโนมัติไว้"}
+    return send_review_requests(brand_id)
+
+
 def brand_channel_plan(brand_id: int) -> tuple[dict, dict]:
     """(ผลสรุปแหล่งอ้างอิง, แผนช่องทางของเดือน) — งบชิ้นงานไม่เกินโควตาคอนเทนต์ของแพ็กเกจเจ้าของแบรนด์"""
     s = citation_summary(brand_id)
@@ -2849,6 +2889,98 @@ def offsite_skip(request: Request, brand_id: int, post_id: int):
         return _redirect("/login")
     db.set_offsite_post(post_id, "skipped")
     return _redirect(f"/brands/{brand_id}/offsite?msg=skipped")
+
+
+@app.get("/brands/{brand_id}/reviews")
+def brand_reviews(request: Request, brand_id: int):
+    """ขอรีวิวจากลูกค้าตัวจริง: ลิงก์หน้ารีวิว · รายชื่อที่ยินยอม · ส่งอีเมลชวนรีวิว"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    url = (brand["review_url"] if "review_url" in brand.keys() else None) or ""
+    subject, text = review_requests.message(brand["name"], "", url or "https://g.page/r/…/review", f"{mailer._base_url()}/ru/…")
+    return templates.TemplateResponse(request, "reviews.html", {
+        "brand": brand, "review_url": url, "auto": bool(brand["review_auto"]) if "review_auto" in brand.keys() else False,
+        "counts": db.review_contact_counts(brand_id), "contacts": list(reversed(db.list_review_contacts(brand_id, limit=500)))[:100],
+        "mask": review_requests.mask, "preview_subject": subject, "preview_text": text,
+        "smtp": bool(mailer.config()), "per_run": review_requests.PER_RUN, "daily": review_requests.DAILY,
+        "msg": request.query_params.get("msg"), "n": request.query_params.get("n"),
+        "skip_texts": ("ยังไม่ได้ใส่ลิงก์หน้ารีวิว", "ยังไม่ได้ตั้งค่าอีเมลของระบบ", "ไม่มีรายชื่อที่ยังไม่ได้ขอรีวิว", "ครบเพดานของวันนี้แล้ว"),
+    })
+
+
+@app.post("/brands/{brand_id}/reviews/settings")
+def save_review_settings(request: Request, brand_id: int, review_url: str = Form(""), auto: str = Form("")):
+    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    url = review_url.strip()
+    if url and not review_requests.valid_review_url(url):
+        return _redirect(f"/brands/{brand_id}/reviews?msg=badurl")
+    db.set_brand_reviews(brand_id, url, bool(auto) and bool(url))
+    return _redirect(f"/brands/{brand_id}/reviews?msg=saved")
+
+
+@app.post("/brands/{brand_id}/reviews/contacts")
+def add_review_contacts(request: Request, brand_id: int, contacts: str = Form(""), consent_source: str = Form(""),
+                        consent_ok: str = Form("")):
+    """เพิ่มรายชื่อ — ต้องติ๊กยืนยันความยินยอม และบอกว่าได้ความยินยอมมาจากไหน (PDPA)"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    src = consent_source.strip()
+    if not consent_ok or len(src) < 5:
+        return _redirect(f"/brands/{brand_id}/reviews?msg=consent")
+    rows, _bad = review_requests.parse_contacts(contacts)
+    added = db.add_review_contacts(brand_id, rows, src)
+    return _redirect(f"/brands/{brand_id}/reviews?msg=added&n={added}")
+
+
+@app.post("/brands/{brand_id}/reviews/send")
+def send_reviews_now(request: Request, brand_id: int):
+    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    res = send_review_requests(brand_id)
+    if res.get("skip"):
+        return _redirect(f"/brands/{brand_id}/reviews?msg=skip&n={quote(res['skip'])}")
+    return _redirect(f"/brands/{brand_id}/reviews?msg=sent&n={res['sent']}")
+
+
+@app.post("/brands/{brand_id}/reviews/contacts/{contact_id}/delete")
+def delete_review_contact(request: Request, brand_id: int, contact_id: int):
+    """ลบรายชื่อออกถาวร (สิทธิ์ขอลบข้อมูลตาม PDPA)"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    db.delete_review_contact(brand_id, contact_id)
+    return _redirect(f"/brands/{brand_id}/reviews?msg=deleted")
+
+
+@app.get("/ru/{token}")
+def review_unsub_page(request: Request, token: str):
+    c = db.review_contact_by_token(token)
+    if not c:
+        return _redirect("/")
+    brand = db.get_brand(c["brand_id"])
+    return templates.TemplateResponse(request, "review_unsub.html", {"brand_name": brand["name"] if brand else "",
+                                                                     "token": token, "done": c["status"] == "unsubscribed"})
+
+
+@app.post("/ru/{token}")
+def review_unsub_do(request: Request, token: str):
+    """เลิกรับ — คลิกเดียวจากกล่องจดหมาย (RFC 8058) หรือปุ่มในหน้า"""
+    c = db.review_contact_by_token(token)
+    if not c:
+        return _redirect("/")
+    db.unsubscribe_review_contact(token)
+    brand = db.get_brand(c["brand_id"])
+    return templates.TemplateResponse(request, "review_unsub.html", {"brand_name": brand["name"] if brand else "",
+                                                                     "token": token, "done": True})
 
 
 @app.post("/brands/{brand_id}/citations/profile")
@@ -3059,7 +3191,7 @@ def run_autopilot(brand_id: int) -> dict:
         "ai": run_ai_visibility, "aiserp": run_ai_serp, "citations": refresh_citations,
         "plan": lambda bid: brand_channel_plan(bid)[1],
         "patterns": refresh_patterns,
-        "content": _autopilot_content, "offsite": run_offsite, "report": _autopilot_report, "notify": _autopilot_notify,
+        "content": _autopilot_content, "offsite": run_offsite, "reviews": run_reviews, "report": _autopilot_report, "notify": _autopilot_notify,
     }
     # มีแผนช่องทาง (ข้อมูลพอ) = จำนวนบทความต่อรอบตามแผน · ลูกค้าตั้ง 0 = วัดอย่างเดียวเสมอ
     try:
@@ -3716,7 +3848,7 @@ def self_geo_article(request: Request, cid: int):
 
 # หน้าในโดเมนของเจอ.AI ที่ไม่ควรถูกค้นเจอ (หลังบ้าน · แอปลูกค้า · ลิงก์ลับที่มี token)
 SELF_DISALLOW = ("/admin", "/app$", "/app/", "/brands", "/account", "/upgrade", "/notifications", "/q/", "/contract", "/bill/",
-                 "/doc/", "/audit/", "/u/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/")
+                 "/doc/", "/audit/", "/u/", "/ru/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/")
 
 
 def _self_summary() -> str:
