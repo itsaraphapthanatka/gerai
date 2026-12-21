@@ -233,7 +233,8 @@ def render_png(html: str) -> bytes:
     import httpx
     r = httpx.post(f"{PDF_URL.rstrip('/')}/forms/chromium/screenshot/html",
                    files={"files": ("index.html", html.encode("utf-8"), "text/html")},
-                   data={"width": "1080", "height": "1080", "format": "png", "clip": "true"}, timeout=60)
+                   data={"width": "1080", "height": "1080", "format": "png", "clip": "true",
+                         **({"waitDelay": "1s"} if "fonts.googleapis.com" in html else {})}, timeout=60)   # รอฟอนต์เว็บโหลด
     r.raise_for_status()
     return r.content
 

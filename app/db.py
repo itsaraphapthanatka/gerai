@@ -974,6 +974,7 @@ def init_db() -> None:
         _ensure_column(c, "brands", "competitors", "TEXT")
         _ensure_column(c, "brands", "review_url", "TEXT")
         _ensure_column(c, "brands", "review_auto", "INTEGER DEFAULT 0")
+        _ensure_column(c, "brands", "brand_kit", "TEXT")            # ชุดแบรนด์ (JSON: โลโก้ สี ฟอนต์) สำหรับการ์ดโพสต์
         # โพสต์อัตโนมัติ: approved = เจ้าของ/ตัวแทนอนุมัติแล้ว รอถึงเวลา · error = โพสต์ไม่สำเร็จครั้งล่าสุด (กลับเป็น ready)
         _ensure_column(c, "offsite_posts", "approved_at", "TEXT")
         _ensure_column(c, "offsite_posts", "approved_by", "TEXT")
@@ -1958,6 +1959,17 @@ def due_approved_posts(before: str, limit: int = 10):
     with get_conn() as c:
         return c.execute(q("SELECT * FROM offsite_posts WHERE status='approved' AND (due_at IS NULL OR due_at<=?) "
                            "ORDER BY due_at, id LIMIT ?"), (before, limit)).fetchall()
+
+
+def set_brand_kit(brand_id: int, kit_json: str | None) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brands SET brand_kit=? WHERE id=?"), (kit_json, brand_id))
+
+
+def clear_offsite_images(brand_id: int) -> None:
+    """ชุดแบรนด์เปลี่ยน → ทิ้งการ์ดที่ทำไว้ของโพสต์ที่ยังไม่ได้โพสต์ ให้ทำใหม่ด้วยค่าใหม่"""
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET image_url=NULL WHERE brand_id=? AND status IN ('ready','approved')"), (brand_id,))
 
 
 def set_offsite_image(post_id: int, url: str) -> None:

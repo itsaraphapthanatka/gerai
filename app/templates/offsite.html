@@ -34,6 +34,7 @@
   <pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6;background:#f8fafc;border-radius:10px;padding:12px;margin:10px 0">{{ p['text'] }}</pre>
   {% if p['error'] %}<div style="color:#b42318;font-size:13px;margin-bottom:8px">{{ p['error'] }}</div>{% endif %}
   {% if auto %}
+  <p style="margin:0 0 8px;font-size:13px"><a class="link" href="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/card" target="_blank" rel="noopener">{{ _("ดูรูปที่จะโพสต์คู่กัน") }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/brand-kit">{{ _("แก้ชุดแบรนด์") }}</a></p>
   <form method="post" action="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/approve" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">{{ csrf_input(request) }}
     <select name="channel" style="max-width:200px">{% for ch in auto %}<option value="{{ ch }}"{% if ch == p['channel'] %} selected{% endif %}>{{ channels.get(ch, ch) }}</option>{% endfor %}</select>
     <button class="btn sm" type="submit">{{ _("อนุมัติให้โพสต์อัตโนมัติ") }}</button>
