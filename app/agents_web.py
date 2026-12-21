@@ -70,7 +70,7 @@ def _clock() -> float:
     return time.time()
 
 # ระหว่างยังไม่ได้ดูวิดีโอต้อนรับจนจบ: GET หน้าแดชบอร์ดทุกแท็บ (แสดงหน้าต่างวิดีโอ) · ไฟล์วิดีโอ · ปุ่ม "ดูจบแล้ว"
-_WELCOME_OK = re.compile(r"(?:(?:GET|HEAD) /agent/[^/]+(?:/(?:find|deals|meet|money|page|team|settings|academy|lead/\d+|welcome-video))?"
+_WELCOME_OK = re.compile(r"(?:(?:GET|HEAD) /agent/[^/]+(?:/(?:find|deals|meet|money|page|team|settings|academy|care(?:/\d+)?|lead/\d+|welcome-video))?"
                          r"|POST /agent/[^/]+/(?:welcome-done|password))")   # ตั้งรหัสผ่านได้ก่อนดูวิดีโอจบ (เรื่องบัญชี)
 
 
@@ -480,12 +480,102 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
             return _go(f"/agent/{token}", notice)
         ctx["meetings"] = sorted((l for l in ctx["leads"] if l.get("meet") and l["meet"]["status"] in ("offered", "confirmed") and not l["meet"]["past"]),
                                  key=lambda l: l["meet"].get("start") or "9")
+    elif tab == "care":                                 # แบรนด์ลูกค้าที่เจ้าของให้สิทธิ์ดูแล (ระยะ 6)
+        ctx.update(care=[dict(b) for b in db.brands_of_partner(p["id"])], care_labels=CARE_LABELS)
+        if lead_id is not None:                         # lead_id = brand id ของหน้าแบรนด์เดียว
+            b = _care_brand(p, lead_id)
+            ctx["cb"] = _care_view(b)
     elif tab == "lead":
         one = [l for l in ctx["leads"] if l["id"] == lead_id]
         if not one:
             _404()
         ctx.update(leads=one, lead=one[0])
     return _render(request, "mk/agent_dash.html", ctx)
+
+
+# ---------- แบรนด์ลูกค้าที่ตัวแทนดูแล (ระยะ 6) ----------
+# เจ้าของแบรนด์ให้สิทธิ์เอง (หน้าแบรนด์ → ตัวแทนดูแลแบรนด์) · ถอนได้ทุกเมื่อ · ทุกการกระทำบันทึกให้เจ้าของเห็น
+# ตัวแทนทำได้: บันทึก/ข้ามโพสต์นอกเว็บ · แก้ข้อมูลธุรกิจ · ตั้งลิงก์หน้ารีวิว
+# ทำไม่ได้: เห็นรายชื่อลูกค้า/ส่งคำขอรีวิว (ความยินยอม PDPA เป็นของเจ้าของ) · การชำระเงิน · แบรนด์ที่ไม่ได้รับสิทธิ์
+def _care_brand(p, brand_id: int):
+    if not db.brand_partner_ok(brand_id, p["id"]):
+        _404()
+    b = db.get_brand(brand_id)
+    if not b:
+        _404()
+    return b
+
+
+def _care_view(b) -> dict:
+    from .offsite_content import CHANNELS
+    bid = b["id"]
+    return {"id": bid, "name": b["name"], "domain": b["domain"], "facts": b["facts"] or "",
+            "review_url": (b["review_url"] if "review_url" in b.keys() else None) or "",
+            "posts": [dict(x) | {"channel_label": CHANNELS.get(x["channel"], x["channel"])} for x in db.list_offsite_posts(bid, "ready")][:20],
+            "posted": len(db.list_offsite_posts(bid, "posted")), "reviews_sent": db.review_contact_counts(bid)["sent"],
+            "log": [dict(a) for a in db.partner_actions(bid, 20)]}
+
+
+CARE_LABELS = {"facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว"}
+
+
+def _care_write(request: Request, token: str, brand_id: int):
+    """ตัวแทนที่ active เท่านั้นที่แก้ได้ (พักไว้ = ดูอย่างเดียว)"""
+    _need(request)
+    p = _agent(request, token)
+    if p["status"] != "active":
+        raise HTTPException(status_code=303, headers={"Location": f"/agent/{token}/care/{brand_id}"})
+    return p, _care_brand(p, brand_id)
+
+
+@router.get("/agent/{token}/care")
+def agent_care(request: Request, token: str, notice: str = ""):
+    return _show(request, token, "care", notice)
+
+
+@router.get("/agent/{token}/care/{brand_id}")
+def agent_care_brand(request: Request, token: str, brand_id: int, notice: str = ""):
+    return _show(request, token, "care", notice, lead_id=brand_id)
+
+
+@router.post("/agent/{token}/care/{brand_id}/facts", dependencies=CSRF)
+def agent_care_facts(request: Request, token: str, brand_id: int, facts: str = Form("")):
+    p, b = _care_write(request, token, brand_id)
+    new = facts.strip()[:4000]
+    db.set_brand_facts(brand_id, new)
+    db.log_partner_action(brand_id, p["id"], "facts", new[:120] + ("…" if len(new) > 120 else ""))
+    return _go(f"/agent/{token}/care/{brand_id}", "บันทึกข้อมูลธุรกิจแล้ว")
+
+
+@router.post("/agent/{token}/care/{brand_id}/offsite/{post_id}/{act}", dependencies=CSRF)
+def agent_care_offsite(request: Request, token: str, brand_id: int, post_id: int, act: str, post_url: str = Form("")):
+    from . import offsite_content
+    p, b = _care_write(request, token, brand_id)
+    post = db.get_offsite_post(post_id)
+    if not post or post["brand_id"] != brand_id or act not in ("posted", "skip"):
+        _404()
+    if act == "skip":
+        db.set_offsite_post(post_id, "skipped")
+        db.log_partner_action(brand_id, p["id"], "skip", f"#{post_id}")
+        return _go(f"/agent/{token}/care/{brand_id}", "ข้ามโพสต์แล้ว")
+    url = (post_url or "").strip()[:1000]
+    if not offsite_content.valid_post_url(url, post["channel"]):
+        return _go(f"/agent/{token}/care/{brand_id}", "ลิงก์โพสต์ไม่ถูกต้อง — ใช้ลิงก์ของโพสต์นั้นจากช่องทางเดียวกัน")
+    db.set_offsite_post(post_id, "posted", url)
+    db.log_partner_action(brand_id, p["id"], "posted", url)
+    return _go(f"/agent/{token}/care/{brand_id}", "บันทึกลิงก์โพสต์แล้ว")
+
+
+@router.post("/agent/{token}/care/{brand_id}/review-url", dependencies=CSRF)
+def agent_care_review_url(request: Request, token: str, brand_id: int, review_url: str = Form("")):
+    from . import review_requests
+    p, b = _care_write(request, token, brand_id)
+    url = (review_url or "").strip()[:500]
+    if url and not review_requests.valid_review_url(url):
+        return _go(f"/agent/{token}/care/{brand_id}", "ลิงก์หน้ารีวิวไม่ถูกต้อง — ใช้ลิงก์ขอรีวิวจาก Google Business Profile หรือหน้ารีวิวของเพจ Facebook")
+    db.set_brand_reviews(brand_id, url or None, bool(b["review_auto"]) if "review_auto" in b.keys() else False)
+    db.log_partner_action(brand_id, p["id"], "review_url", url or "-")
+    return _go(f"/agent/{token}/care/{brand_id}", "บันทึกลิงก์หน้ารีวิวแล้ว")
 
 
 @router.get("/agent/{token}")

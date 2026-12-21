@@ -158,7 +158,7 @@ def available_engines() -> list[str]:
 
 # ---------- judge: ตัดสินจากคำตอบที่ได้มาแล้ว ----------
 def judge_mention(text: str, citations: list, apex: str, brand_name: str,
-                  aliases=()) -> dict:
+                  aliases=(), own_urls=()) -> dict:
     """แยก 3 ระดับ เพราะความหมายทางธุรกิจต่างกันมาก
 
     cited  = ผู้ช่วยเอาเว็บแบรนด์ไปเป็นแหล่งอ้างอิง (ดีที่สุด คอนเทนต์เราถูกใช้จริง)
@@ -171,6 +171,10 @@ def judge_mention(text: str, citations: list, apex: str, brand_name: str,
     apex = (apex or "").lower()
     cited_hosts = [host_of(u) for u in (citations or []) if u]
     cited = apex in cited_hosts if apex else False
+    # AI อ้างโพสต์บนเพจโซเชียลของแบรนด์ = อ้างเรา (ก่อนหน้านี้นับเป็น "ไม่ถูกอ้าง" เพราะดูแค่โดเมนเว็บ)
+    if not cited and own_urls:
+        from .citation_types import own_url
+        cited = any(own_url(u, own_urls) for u in citations or [] if u)
 
     body = (text or "").lower()
     # ชื่อสั้นกว่า 3 ตัวอักษรเจอโดยบังเอิญได้ง่ายเกินไป เลยไม่นับ
@@ -590,10 +594,28 @@ def pick_questions(questions, reports=(), published=(), n: int = MAX_Q) -> list:
     return sorted(qs[:n], key=lambda qq: qq.get("id") or 0)
 
 
+def brand_social_urls(brand) -> list[str]:
+    """เพจโซเชียลของแบรนด์ (คอลัมน์ brands.social_urls) — แบรนด์ที่เป็น dict ในเทสต์ไม่มีคีย์นี้ก็ได้"""
+    from .citation_types import parse_urls
+    try:
+        raw = brand["social_urls"] if "social_urls" in brand.keys() else None
+    except Exception:
+        raw = None
+    urls = parse_urls(raw or "")
+    try:                                    # โพสต์นอกเว็บที่ลูกค้าโพสต์แล้ว (ระยะ 4) ก็นับเป็นของเรา
+        if "id" in brand.keys() and brand["id"]:
+            from . import db
+            urls += [u for u in parse_urls("\n".join(db.offsite_post_urls(brand["id"]))) if u not in urls]
+    except Exception:
+        pass
+    return urls
+
+
 def check_brand(brand, questions, aliases=()) -> dict:
     """ถามทุกเจ้า × ทุกคำถาม แล้วสรุปผล — brand ต้องมี name กับ domain"""
     from . import geo_content
     apex = host_of(geo_content._site_url(brand))
+    own = brand_social_urls(brand)
     engines = list(ENGINES)
     qs = [dict(qq) for qq in questions][:MAX_Q]
     checked_at = datetime.datetime.now().isoformat(timespec="microseconds")
@@ -612,7 +634,7 @@ def check_brand(brand, questions, aliases=()) -> dict:
                 # ตอบแต่ไม่ได้ค้นเว็บ (ถามกลับ/ตอบจากความจำ) — ไม่ใช่คำตอบที่ grounded จึงไม่ตัดสิน
                 v = {"status": UNSEARCHED, "cited": False, "named": False, "others": []}
             else:
-                v = judge_mention(r["text"], r["citations"], apex, brand["name"], aliases)
+                v = judge_mention(r["text"], r["citations"], apex, brand["name"], aliases, own)
             rows.append({"engine": e, "question_id": qq.get("id"), "question": text,
                          "status": v["status"], "cited": v["cited"], "named": v["named"],
                          "others": v["others"], "reason": r["reason"],

@@ -114,6 +114,79 @@ def _tables() -> list[str]:
             searches INTEGER NOT NULL DEFAULT 0,
             report TEXT
         )""",
+        # ลิงก์ที่ AI อ้างอิง 1 แถวต่อ 1 ลิงก์ (app/citation_types.py) — ประเภทจัดตอนอ่าน ไม่เก็บ
+        # เพื่อให้แก้คู่แข่ง/เพจโซเชียล/ประเภทโดเมนแล้วรายงานย้อนหลังเปลี่ยนตาม
+        f"""CREATE TABLE IF NOT EXISTS citations (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            source TEXT NOT NULL,
+            engine TEXT NOT NULL,
+            question_id INTEGER,
+            question TEXT,
+            checked_at TEXT NOT NULL,
+            url TEXT NOT NULL,
+            host TEXT NOT NULL
+        )""",
+        # ประเภทของโดเมน ใช้ร่วมทุกแบรนด์ · source = llm | admin
+        """CREATE TABLE IF NOT EXISTS host_types (
+            host TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            source TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        # การ์ดรูปแบบการเขียนของหน้าที่ AI อ้าง (เดือนละครั้งต่อแบรนด์) · cards = JSON ลักษณะ+ตัวเลข ไม่มีข้อความต้นฉบับ
+        f"""CREATE TABLE IF NOT EXISTS pattern_cards (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            cards TEXT NOT NULL
+        )""",
+        # โพสต์นอกเว็บของแบรนด์ลูกค้า (ระยะ 4) · status ready → posted (มี post_url) / skipped
+        f"""CREATE TABLE IF NOT EXISTS offsite_posts (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            channel TEXT NOT NULL,
+            question TEXT,
+            text TEXT NOT NULL,
+            link TEXT,
+            source TEXT,
+            status TEXT NOT NULL DEFAULT 'ready',
+            due_at TEXT,
+            created_at TEXT NOT NULL,
+            posted_at TEXT,
+            post_url TEXT
+        )""",
+        # รายชื่อลูกค้าของแบรนด์ที่ยินยอมรับข้อความ (ระยะ 5 ขอรีวิว) · status pending → sent / unsubscribed
+        f"""CREATE TABLE IF NOT EXISTS review_contacts (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            name TEXT,
+            email TEXT NOT NULL,
+            consent_source TEXT NOT NULL,
+            consent_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            token TEXT NOT NULL UNIQUE,
+            sent_at TEXT,
+            error TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        # ตัวแทนที่เจ้าของแบรนด์ให้สิทธิ์ดูแล (ระยะ 6) · revoked_at = ถอนแล้ว
+        f"""CREATE TABLE IF NOT EXISTS brand_partners (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+            granted_at TEXT NOT NULL,
+            revoked_at TEXT
+        )""",
+        # ทุกการกระทำของตัวแทนบนแบรนด์ลูกค้า — เจ้าของแบรนด์ดูย้อนหลังได้
+        f"""CREATE TABLE IF NOT EXISTS partner_actions (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+            action TEXT NOT NULL,
+            detail TEXT,
+            created_at TEXT NOT NULL
+        )""",
         f"""CREATE TABLE IF NOT EXISTS chat_messages (
             id {_PK},
             brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
@@ -873,6 +946,17 @@ def init_db() -> None:
         _ensure_column(c, "leads", "lost_reason", "TEXT")               # stage 11: เหตุผลที่ไม่ได้ดีล/รอจังหวะ
         # ค้นเว็บไม่สำเร็จ ≠ ไม่โผล่: แถวที่ค้นพลาดติด error=1 และไม่นับใน SoV · questions_total = ข้อที่วัดได้จริง
         _ensure_column(c, "run_results", "error", "INTEGER DEFAULT 0")
+        # แหล่งอ้างอิงของ AI (app/citation_types.py): เพจโซเชียลของแบรนด์ (นับเป็น "เรา") · คู่แข่ง (NULL = ให้ระบบเดา)
+        _ensure_column(c, "brands", "social_urls", "TEXT")
+        _ensure_column(c, "brands", "competitors", "TEXT")
+        _ensure_column(c, "brands", "review_url", "TEXT")
+        _ensure_column(c, "brands", "review_auto", "INTEGER DEFAULT 0")
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_citations_brand ON citations(brand_id, checked_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_pattern_cards_brand ON pattern_cards(brand_id, created_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_offsite_posts_brand ON offsite_posts(brand_id, status, due_at)"))
+        c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_review_contacts_email ON review_contacts(brand_id, email)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_brand_partners_partner ON brand_partners(partner_id, revoked_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_partner_actions_brand ON partner_actions(brand_id, created_at)"))
         _ensure_column(c, "monitoring_runs", "questions_failed", "INTEGER DEFAULT 0")
         c.execute(f"""CREATE TABLE IF NOT EXISTS lead_contacts (
             id {_PK}, lead_id INTEGER NOT NULL, name TEXT, role TEXT, phone TEXT, email TEXT, line_id TEXT, note TEXT, created_at TEXT NOT NULL)""")
@@ -1492,6 +1576,7 @@ def add_ai_visibility(brand_id: int, res: dict) -> None:
             (brand_id, res["checked_at"], res["asked"], res["cited"], res["named"],
              res["rate"], res.get("cost_usd") or 0.0, _j.dumps(res, ensure_ascii=False)),
         )
+    record_citations(brand_id, "ai", res)
 
 
 def ai_cost_30d(brand_id: int) -> float:
@@ -1695,6 +1780,270 @@ def add_ai_serp(brand_id: int, res: dict) -> None:
              (ov.get("cited") or 0) + (ov.get("named") or 0), (md.get("cited") or 0) + (md.get("named") or 0),
              res.get("searches") or 0, _j.dumps(res, ensure_ascii=False)),
         )
+    record_citations(brand_id, "aiserp", res)
+
+
+# ---- แหล่งอ้างอิงของ AI (app/citation_types.py) ----
+def record_citations(brand_id: int, source: str, report: dict) -> int:
+    """บันทึกลิงก์ที่ AI อ้างจากรายงาน 1 รอบ — ลบของรอบเดียวกัน (brand+source+checked_at) ก่อน จึงเรียกซ้ำได้
+    ล้มแล้วไม่ทำให้การบันทึกรายงานหลักพัง (รายงานยังอยู่ ดึงย้อนหลังได้)"""
+    from . import citation_types as ct
+    try:
+        rows = ct.rows_from_report(source, report)
+        at = (report or {}).get("checked_at")
+        with get_conn() as c:
+            if at:
+                c.execute(q("DELETE FROM citations WHERE brand_id=? AND source=? AND checked_at=?"), (brand_id, source, at))
+            for r in rows:
+                c.execute(q("INSERT INTO citations(brand_id,source,engine,question_id,question,checked_at,url,host)"
+                            " VALUES(?,?,?,?,?,?,?,?)"),
+                          (brand_id, source, r["engine"], r["question_id"], r["question"], r["checked_at"], r["url"], r["host"]))
+        return len(rows)
+    except Exception:
+        return 0
+
+
+def backfill_citations(brand_id: int) -> int:
+    """ดึงลิงก์จากรายงานเก่าที่ยังไม่อยู่ในตาราง citations (รายงานก่อนมีฟีเจอร์นี้) — ไม่ถาม AI ใหม่ ไม่เสียเงิน"""
+    import json as _j
+    with get_conn() as c:
+        have = {(r["source"], r["checked_at"]) for r in c.execute(
+            q("SELECT DISTINCT source, checked_at FROM citations WHERE brand_id=?"), (brand_id,)).fetchall()}
+        reports = [("ai", r) for r in c.execute(q("SELECT checked_at, report FROM ai_visibility WHERE brand_id=?"), (brand_id,)).fetchall()]
+        reports += [("aiserp", r) for r in c.execute(q("SELECT checked_at, report FROM ai_serp_checks WHERE brand_id=?"), (brand_id,)).fetchall()]
+    n = 0
+    for source, r in reports:
+        if (source, r["checked_at"]) in have or not r["report"]:
+            continue
+        try:
+            n += record_citations(brand_id, source, _j.loads(r["report"]))
+        except Exception:
+            continue
+    return n
+
+
+def list_citations(brand_id: int, since: str | None = None) -> list:
+    with get_conn() as c:
+        if since:
+            return c.execute(q("SELECT source, engine, question_id, question, checked_at, url, host FROM citations"
+                               " WHERE brand_id=? AND checked_at>=? ORDER BY checked_at"), (brand_id, since)).fetchall()
+        return c.execute(q("SELECT source, engine, question_id, question, checked_at, url, host FROM citations"
+                           " WHERE brand_id=? ORDER BY checked_at"), (brand_id,)).fetchall()
+
+
+def host_types() -> dict:
+    with get_conn() as c:
+        return {r["host"]: r["type"] for r in c.execute("SELECT host, type FROM host_types").fetchall()}
+
+
+def set_host_type(host: str, type_: str, source: str = "admin") -> None:
+    """ตั้งประเภทของโดเมน (ใช้ทุกแบรนด์) — ค่าที่แอดมินตั้งไม่ถูก LLM เขียนทับ"""
+    host = (host or "").strip().lower()
+    if not host:
+        return
+    with get_conn() as c:
+        cur = c.execute(q("SELECT source FROM host_types WHERE host=?"), (host,)).fetchone()
+        if cur and cur["source"] == "admin" and source != "admin":
+            return
+        if cur:
+            c.execute(q("UPDATE host_types SET type=?, source=?, updated_at=? WHERE host=?"), (type_, source, now(), host))
+        else:
+            c.execute(q("INSERT INTO host_types(host,type,source,updated_at) VALUES(?,?,?,?)"), (host, type_, source, now()))
+
+
+def set_brand_citation_profile(brand_id: int, social_urls: str, competitors: str | None) -> None:
+    """เพจโซเชียลของแบรนด์ + รายชื่อคู่แข่ง · competitors None = กลับไปให้ระบบเดา"""
+    with get_conn() as c:
+        c.execute(q("UPDATE brands SET social_urls=?, competitors=? WHERE id=?"), (social_urls or None, competitors, brand_id))
+
+
+def add_pattern_cards(brand_id: int, cards: list) -> None:
+    """บันทึกการ์ดรอบใหม่ · เก็บแค่ 3 รอบล่าสุดต่อแบรนด์"""
+    import json as _json
+    with get_conn() as c:
+        c.execute(q("INSERT INTO pattern_cards(brand_id, created_at, cards) VALUES(?,?,?)"),
+                  (brand_id, now(), _json.dumps(cards, ensure_ascii=False)))
+        old = c.execute(q("SELECT id FROM pattern_cards WHERE brand_id=? ORDER BY id DESC"), (brand_id,)).fetchall()[3:]
+        for r in old:
+            c.execute(q("DELETE FROM pattern_cards WHERE id=?"), (r["id"],))
+
+
+def last_pattern_cards(brand_id: int):
+    """{created_at, cards} ของรอบล่าสุด หรือ None"""
+    import json as _json
+    with get_conn() as c:
+        r = c.execute(q("SELECT created_at, cards FROM pattern_cards WHERE brand_id=? ORDER BY id DESC LIMIT 1"),
+                      (brand_id,)).fetchone()
+    if not r:
+        return None
+    try:
+        return {"created_at": r["created_at"], "cards": _json.loads(r["cards"])}
+    except Exception:
+        return None
+
+
+def add_offsite_post(brand_id: int, channel: str, question: str, text: str, link: str, source: str, due_at: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("INSERT INTO offsite_posts(brand_id,channel,question,text,link,source,status,due_at,created_at) "
+                           "VALUES(?,?,?,?,?,?,'ready',?,?) RETURNING id"),
+                         (brand_id, channel, question, text, link, source, due_at, now())).fetchone()["id"]
+
+
+def list_offsite_posts(brand_id: int, status: str | None = None, since: str | None = None):
+    sql, args = "SELECT * FROM offsite_posts WHERE brand_id=?", [brand_id]
+    if status:
+        sql, args = sql + " AND status=?", args + [status]
+    if since:
+        sql, args = sql + " AND created_at>=?", args + [since]
+    with get_conn() as c:
+        return c.execute(q(sql + " ORDER BY COALESCE(due_at, created_at), id"), tuple(args)).fetchall()
+
+
+def get_offsite_post(post_id: int):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM offsite_posts WHERE id=?"), (post_id,)).fetchone()
+
+
+def set_offsite_post(post_id: int, status: str, post_url: str | None = None, text: str | None = None) -> None:
+    with get_conn() as c:
+        if text is not None:
+            c.execute(q("UPDATE offsite_posts SET text=? WHERE id=?"), (text, post_id))
+        c.execute(q("UPDATE offsite_posts SET status=?, post_url=?, posted_at=? WHERE id=?"),
+                  (status, post_url, now() if status == "posted" else None, post_id))
+
+
+def offsite_post_urls(brand_id: int) -> list[str]:
+    """ลิงก์โพสต์ที่ลูกค้าโพสต์แล้ว — นับเป็น "อ้างเรา" เมื่อ AI อ้าง"""
+    with get_conn() as c:
+        return [r["post_url"] for r in c.execute(
+            q("SELECT post_url FROM offsite_posts WHERE brand_id=? AND status='posted' AND post_url IS NOT NULL"),
+            (brand_id,)).fetchall()]
+
+
+def add_review_contacts(brand_id: int, rows: list, consent_source: str) -> int:
+    """เพิ่มรายชื่อที่ยินยอมแล้ว · อีเมลที่มีอยู่แล้ว (รวมคนที่เลิกรับ) ไม่เพิ่มซ้ำ ไม่ปลุกคนที่เลิกรับ · คืนจำนวนที่เพิ่ม"""
+    import secrets as _sec
+    added = 0
+    with get_conn() as c:
+        have = {r["email"] for r in c.execute(q("SELECT email FROM review_contacts WHERE brand_id=?"), (brand_id,)).fetchall()}
+        for r in rows:
+            if r["email"] in have:
+                continue
+            c.execute(q("INSERT INTO review_contacts(brand_id,name,email,consent_source,consent_at,status,token,created_at) "
+                        "VALUES(?,?,?,?,?,'pending',?,?)"),
+                      (brand_id, r.get("name") or None, r["email"], consent_source[:300], now(), _sec.token_urlsafe(18), now()))
+            have.add(r["email"])
+            added += 1
+    return added
+
+
+def review_contact_counts(brand_id: int) -> dict:
+    with get_conn() as c:
+        rows = c.execute(q("SELECT status, COUNT(*) n FROM review_contacts WHERE brand_id=? GROUP BY status"), (brand_id,)).fetchall()
+    out = {"pending": 0, "sent": 0, "unsubscribed": 0, "failed": 0}
+    out.update({r["status"]: r["n"] for r in rows})
+    return out
+
+
+def list_review_contacts(brand_id: int, status: str | None = None, limit: int = 200):
+    sql, args = "SELECT * FROM review_contacts WHERE brand_id=?", [brand_id]
+    if status:
+        sql, args = sql + " AND status=?", args + [status]
+    with get_conn() as c:
+        return c.execute(q(sql + " ORDER BY id LIMIT ?"), tuple(args + [limit])).fetchall()
+
+
+def review_sent_since(brand_id: int, since: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("SELECT COUNT(*) n FROM review_contacts WHERE brand_id=? AND sent_at>=?"), (brand_id, since)).fetchone()["n"]
+
+
+def set_review_contact(contact_id: int, status: str, error: str | None = None) -> None:
+    with get_conn() as c:
+        if status == "sent":
+            c.execute(q("UPDATE review_contacts SET status=?, error=?, sent_at=? WHERE id=?"), (status, error, now(), contact_id))
+        else:
+            c.execute(q("UPDATE review_contacts SET status=?, error=? WHERE id=?"), (status, error, contact_id))
+
+
+def review_contact_by_token(token: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM review_contacts WHERE token=?"), (token,)).fetchone()
+
+
+def unsubscribe_review_contact(token: str) -> bool:
+    with get_conn() as c:
+        r = c.execute(q("UPDATE review_contacts SET status='unsubscribed' WHERE token=?"), (token,))
+        return (r.rowcount or 0) > 0
+
+
+def delete_review_contact(brand_id: int, contact_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM review_contacts WHERE id=? AND brand_id=?"), (contact_id, brand_id))
+
+
+def set_brand_reviews(brand_id: int, review_url: str | None, auto: bool) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brands SET review_url=?, review_auto=? WHERE id=?"), (review_url or None, 1 if auto else 0, brand_id))
+
+
+def grant_brand_partner(brand_id: int, partner_id: int) -> bool:
+    """ให้สิทธิ์ตัวแทนดูแลแบรนด์ · มีสิทธิ์อยู่แล้ว = ไม่ทำซ้ำ (คืน False)"""
+    with get_conn() as c:
+        if c.execute(q("SELECT 1 FROM brand_partners WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                     (brand_id, partner_id)).fetchone():
+            return False
+        c.execute(q("INSERT INTO brand_partners(brand_id, partner_id, granted_at) VALUES(?,?,?)"), (brand_id, partner_id, now()))
+        return True
+
+
+def revoke_brand_partner(brand_id: int, partner_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brand_partners SET revoked_at=? WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                  (now(), brand_id, partner_id))
+
+
+def brand_partner_ok(brand_id: int, partner_id: int) -> bool:
+    with get_conn() as c:
+        return bool(c.execute(q("SELECT 1 FROM brand_partners WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                              (brand_id, partner_id)).fetchone())
+
+
+def partners_of_brand(brand_id: int):
+    """ตัวแทนที่มีสิทธิ์อยู่ตอนนี้"""
+    with get_conn() as c:
+        return c.execute(q("SELECT p.id, p.name, p.company, p.display_name, p.code, p.email, bp.granted_at FROM brand_partners bp "
+                           "JOIN partners p ON p.id=bp.partner_id WHERE bp.brand_id=? AND bp.revoked_at IS NULL ORDER BY bp.id"),
+                         (brand_id,)).fetchall()
+
+
+def brands_of_partner(partner_id: int):
+    """แบรนด์ที่ตัวแทนดูแลอยู่ (สิทธิ์ยังไม่ถูกถอน)"""
+    with get_conn() as c:
+        return c.execute(q("SELECT b.id, b.name, b.domain, bp.granted_at FROM brand_partners bp JOIN brands b ON b.id=bp.brand_id "
+                           "WHERE bp.partner_id=? AND bp.revoked_at IS NULL ORDER BY b.name"), (partner_id,)).fetchall()
+
+
+def owner_agent_of_tenant(tenant_id: int):
+    """ตัวแทนขายที่ปิดการขายลูกค้ารายนี้ (ใบเสนอราคาที่จ่ายแล้วล่าสุด) · ยัง active เท่านั้น · ไม่มี = None"""
+    with get_conn() as c:
+        return c.execute(q("SELECT p.* FROM quotes qt LEFT JOIN leads l ON l.id=qt.lead_id "
+                           "JOIN partners p ON p.id=COALESCE(qt.agent_id, l.partner_id) "
+                           "WHERE qt.tenant_id=? AND qt.status='paid' AND p.kind='agent' AND p.status='active' "
+                           "ORDER BY qt.id DESC LIMIT 1"), (tenant_id,)).fetchone()
+
+
+def log_partner_action(brand_id: int, partner_id: int, action: str, detail: str = "") -> None:
+    with get_conn() as c:
+        c.execute(q("INSERT INTO partner_actions(brand_id, partner_id, action, detail, created_at) VALUES(?,?,?,?,?)"),
+                  (brand_id, partner_id, action, (detail or "")[:300], now()))
+
+
+def partner_actions(brand_id: int, limit: int = 50):
+    with get_conn() as c:
+        return c.execute(q("SELECT a.*, p.name AS partner_name, p.company AS partner_company, p.display_name AS partner_display FROM partner_actions a "
+                           "JOIN partners p ON p.id=a.partner_id WHERE a.brand_id=? ORDER BY a.id DESC LIMIT ?"),
+                         (brand_id, limit)).fetchall()
 
 
 def last_ai_serp(brand_id: int):

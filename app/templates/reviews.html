@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ _("ขอรีวิวจากลูกค้า") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+{% from "_managed.html" import note with context %}
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/citations">{{ _("แหล่งที่ AI อ้างอิง") }}</a></p>
+<h1>{{ _("ขอรีวิวจากลูกค้า") }}</h1>
+<p class="muted">{{ _("AI ชอบอ้างรีวิวและกระทู้จากผู้ใช้จริง · ระบบส่งอีเมลชวนลูกค้าตัวจริงที่ยินยอมแล้ว ให้ไปเขียนรีวิวที่หน้ารีวิวของแบรนด์ — ระบบไม่เขียนหรือโพสต์รีวิวแทนใครเด็ดขาด") }}</p>
+
+{% if msg == 'saved' %}<div class="ok-banner">{{ _("บันทึกแล้ว") }}</div>
+{% elif msg == 'added' %}<div class="ok-banner">{{ _("เพิ่มรายชื่อ {n} คน", n=n or 0) }}</div>
+{% elif msg == 'sent' %}<div class="ok-banner">{{ _("ส่งคำขอรีวิว {n} ฉบับ", n=n or 0) }}</div>
+{% elif msg == 'deleted' %}<div class="ok-banner">{{ _("ลบรายชื่อแล้ว") }}</div>
+{% elif msg == 'badurl' %}<div class="card" style="padding:10px 16px;border-color:#e11d48">{{ _("ลิงก์หน้ารีวิวไม่ถูกต้อง — ใช้ลิงก์ขอรีวิวจาก Google Business Profile (เช่น g.page/r/…/review) หรือหน้ารีวิวของเพจ Facebook") }}</div>
+{% elif msg == 'consent' %}<div class="card" style="padding:10px 16px;border-color:#e11d48">{{ _("ต้องติ๊กยืนยันว่าลูกค้าในรายชื่อยินยอมรับข้อความแล้ว และบอกว่าได้ความยินยอมมาจากไหน") }}</div>
+{% elif msg == 'skip' and n in skip_texts %}<div class="card" style="padding:10px 16px">{{ _(n) }}</div>{% endif %}
+
+<div class="card" style="display:flex;gap:24px;flex-wrap:wrap">
+  <div><div class="muted" style="font-size:12px">{{ _("ยังไม่ได้ขอ") }}</div><b style="font-size:20px">{{ counts.pending }}</b></div>
+  <div><div class="muted" style="font-size:12px">{{ _("ส่งแล้ว") }}</div><b style="font-size:20px">{{ counts.sent }}</b></div>
+  <div><div class="muted" style="font-size:12px">{{ _("เลิกรับ") }}</div><b style="font-size:20px">{{ counts.unsubscribed }}</b></div>
+  {% if counts.failed %}<div><div class="muted" style="font-size:12px">{{ _("ส่งไม่สำเร็จ") }}</div><b style="font-size:20px">{{ counts.failed }}</b></div>{% endif %}
+</div>
+
+{% if managed() %}{{ note() }}{% else %}
+<h2>{{ _("ตั้งค่า") }}</h2>
+<form class="card" method="post" action="/brands/{{ brand['id'] }}/reviews/settings">{{ csrf_input(request) }}
+  <label style="display:block;font-size:13px;margin-bottom:4px"><b>{{ _("ลิงก์หน้ารีวิว") }}</b> <span class="muted">— {{ _("Google Business Profile → ขอรีวิว → คัดลอกลิงก์") }}</span></label>
+  <input name="review_url" type="url" value="{{ review_url }}" placeholder="https://g.page/r/…/review" style="width:100%">
+  <label style="display:flex;gap:8px;align-items:center;margin:12px 0;font-size:14px"><input type="checkbox" name="auto" value="1"{% if auto %} checked{% endif %}> {{ _("ให้ Autopilot ส่งเองทุกสัปดาห์ (ครั้งละไม่เกิน {a} คน · วันละไม่เกิน {b} คน)", a=per_run, b=daily) }}</label>
+  <button class="btn" type="submit">{{ _("บันทึก") }}</button>
+</form>
+
+<h2>{{ _("เพิ่มรายชื่อลูกค้า") }}</h2>
+<form class="card" method="post" action="/brands/{{ brand['id'] }}/reviews/contacts">{{ csrf_input(request) }}
+  <label style="display:block;font-size:13px;margin-bottom:4px"><b>{{ _("รายชื่อ") }}</b> <span class="muted">— {{ _("บรรทัดละคน: ชื่อ, อีเมล (วางจาก Excel/CSV ได้)") }}</span></label>
+  <textarea name="contacts" rows="6" style="width:100%" placeholder="Somchai J., somchai@example.com"></textarea>
+  <label style="display:block;font-size:13px;margin:12px 0 4px"><b>{{ _("ได้ความยินยอมมาจากไหน") }}</b></label>
+  <input name="consent_source" required minlength="5" maxlength="300" style="width:100%" placeholder="{{ _('เช่น ลูกค้าติ๊กรับข่าวสารตอนสั่งซื้อหน้าเว็บ / ฟอร์มสมัครสมาชิกหน้าร้าน') }}">
+  <label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size:13.5px"><input type="checkbox" name="consent_ok" value="1" required style="margin-top:4px"> {{ _("ฉันยืนยันว่าทุกคนในรายชื่อนี้เป็นลูกค้าจริงที่ยินยอมรับข้อความจากแบรนด์แล้ว และฉันมีหลักฐานความยินยอม (PDPA)") }}</label>
+  <button class="btn" type="submit">{{ _("เพิ่มรายชื่อ") }}</button>
+</form>
+
+<h2>{{ _("ส่งคำขอรีวิว") }}</h2>
+<div class="card">
+  <p class="muted" style="margin:0 0 8px;font-size:13px">{{ _("ขอทุกคนเหมือนกัน คนละครั้ง ไม่คัดเฉพาะคนที่น่าจะชม และไม่มีของแลกรีวิว (ตามกติกาของ Google) · ทุกฉบับมีลิงก์เลิกรับ") }}</p>
+  <details style="margin-bottom:12px"><summary style="cursor:pointer;font-size:13px">{{ _("ดูตัวอย่างอีเมล") }}</summary>
+    <pre style="white-space:pre-wrap;font-family:inherit;font-size:13.5px;background:#f8fafc;border-radius:10px;padding:12px;margin-top:8px"><b>{{ preview_subject }}</b>
+
+{{ preview_text }}</pre></details>
+  {% if not smtp %}<p class="muted" style="font-size:13px">{{ _("ระบบยังไม่ได้ตั้งค่าอีเมลขาออก — ติดต่อทีมงาน") }}</p>{% endif %}
+  <form method="post" action="/brands/{{ brand['id'] }}/reviews/send" style="margin:0">{{ csrf_input(request) }}<button class="btn" type="submit"{% if not review_url or not counts.pending or not smtp %} disabled style="opacity:.45;cursor:not-allowed"{% endif %}>{{ _("ส่งตอนนี้ (ไม่เกิน {a} คน)", a=per_run) }}</button></form>
+</div>
+{% endif %}
+
+{% if contacts %}
+<h2>{{ _("รายชื่อล่าสุด") }}</h2>
+<div class="card" style="overflow-x:auto">
+  <table>
+    <tr><th>{{ _("อีเมล") }}</th><th>{{ _("สถานะ") }}</th><th>{{ _("ยินยอมจาก") }}</th><th></th></tr>
+    {% for c in contacts %}
+    <tr>
+      <td>{{ c['name'] or '' }} <span class="muted">{{ mask(c['email']) }}</span></td>
+      <td>{% if c['status'] == 'pending' %}{{ _("ยังไม่ได้ขอ") }}{% elif c['status'] == 'sent' %}{{ _("ส่งแล้ว") }} <span class="muted">{{ (c['sent_at'] or '')[:10] }}</span>{% elif c['status'] == 'unsubscribed' %}{{ _("เลิกรับ") }}{% else %}{{ _("ส่งไม่สำเร็จ") }}{% endif %}</td>
+      <td class="muted" style="font-size:12px">{{ c['consent_source'][:60] }}</td>
+      <td>{% if not managed() %}<form method="post" action="/brands/{{ brand['id'] }}/reviews/contacts/{{ c['id'] }}/delete" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ลบ") }}</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}

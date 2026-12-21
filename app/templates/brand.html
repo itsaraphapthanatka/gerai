@@ -334,6 +334,26 @@
     <div class="qc-label">Google AI Overview / AI Mode</div>
     <div class="qc-count">{{ _('ยังไม่เคยเช็ค') if not aiserp else (('AI Overview ' ~ aiserp['overview_hit'] ~ '/' ~ aiserp['overview_shown'] ~ ' · AI Mode ' ~ aiserp['mode_hit'] ~ '/' ~ (aiserp['asked'] - aiserp['overview_shown'] if aiserp['asked'] > aiserp['overview_shown'] else aiserp['asked'])) if aiserp['asked'] else _('ยังไม่มีคีย์')) }}</div>
   </a>
+  <a href="/brands/{{ brand['id'] }}/citations" class="quick-card">
+    <div class="qc-icon">🔗</div>
+    <div class="qc-label">{{ _("แหล่งที่ AI อ้างอิง") }}</div>
+    <div class="qc-count">{{ _("AI เชื่อเว็บแบบไหน · สัดส่วนแต่ละประเภท") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/offsite" class="quick-card">
+    <div class="qc-icon">📣</div>
+    <div class="qc-label">{{ _("โพสต์นอกเว็บ") }}</div>
+    <div class="qc-count">{{ _("โพสต์ที่ระบบเขียนให้ · คัดลอกไปโพสต์") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/reviews" class="quick-card">
+    <div class="qc-icon">⭐</div>
+    <div class="qc-label">{{ _("ขอรีวิวจากลูกค้า") }}</div>
+    <div class="qc-count">{{ _("ชวนลูกค้าตัวจริงที่ยินยอมแล้วไปรีวิว") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/partner" class="quick-card">
+    <div class="qc-icon">🤝</div>
+    <div class="qc-label">{{ _("ตัวแทนดูแลแบรนด์") }}</div>
+    <div class="qc-count">{{ _("ให้ตัวแทนช่วยดูแล · ถอนสิทธิ์ได้ทุกเมื่อ") }}</div>
+  </a>
   <a href="/brands/{{ brand['id'] }}/autopilot" class="quick-card">
     <div class="qc-icon">🤖</div>
     <div class="qc-label">Autopilot</div>
