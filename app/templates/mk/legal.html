@@ -1,0 +1,23 @@
+{% extends "mk/base.html" %}
+{# หน้านโยบาย /privacy /terms /data-deletion (app/legal.py) — เปิดเสมอ ไม่ขึ้นกับ flag · ไทย + ?lang=en · เนื้อหาอยู่ใน legal.py #}
+{% block title %}{{ title }} · เจอ.AI{% endblock %}
+{% block meta %}<meta name="description" content="{{ title }} · jerai.net"><link rel="canonical" href="{{ canonical }}">{% endblock %}
+{% block content %}
+<section class="mk-wrap mk-section" aria-labelledby="h-legal" style="padding-block:48px 64px">
+  <div class="mk-stack" style="gap:14px;max-width:760px">
+    <nav class="mk-small" aria-label="{{ 'Policies' if lang == 'en' else 'นโยบาย' }}" style="display:flex;gap:16px;flex-wrap:wrap">
+      {% for p in pages %}<a href="/{{ p }}{{ '?lang=en' if lang == 'en' else '' }}"{% if p == page %} aria-current="page" style="font-weight:600"{% endif %}>{{ titles[p][lang] }}</a>{% endfor %}
+      <a href="{{ other.href }}" lang="{{ 'th' if lang == 'en' else 'en' }}" style="margin-left:auto">{{ other.label }}</a>
+    </nav>
+    <h1 id="h-legal" lang="{{ lang }}">{{ title }}</h1>
+    <p class="mk-muted mk-small">{{ 'Effective' if lang == 'en' else 'มีผลตั้งแต่' }} {{ effective }}</p>
+    <div class="mk-stack" style="gap:6px" lang="{{ lang }}">
+      {% for s in sections %}
+      <h2 style="font-size:20px;margin:22px 0 4px">{{ s.h }}</h2>
+      {% for t in s.p or [] %}<p style="margin:0 0 8px">{{ t }}</p>{% endfor %}
+      {% if s.ul %}<ul style="margin:0 0 8px;padding-left:22px">{% for t in s.ul %}<li style="margin-bottom:6px">{{ t }}</li>{% endfor %}</ul>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

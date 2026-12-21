@@ -4368,7 +4368,7 @@ def _self_pages(base: str) -> list:
             extra = [{"loc": base + p} for p in _sp.PATHS if _sp.SCOPE_STATUS == "confirmed" or not p.startswith("/services")]
     except Exception:
         extra = []
-    return home + [{"loc": base + "/audit"}, {"loc": base + "/partners"}, {"loc": base + "/geo"}] + extra
+    return home + [{"loc": base + "/audit"}, {"loc": base + "/partners"}, {"loc": base + "/geo"}] + extra + [{"loc": base + p} for p in ("/privacy", "/terms")]
 
 
 @app.api_route("/llms.txt", methods=["GET", "HEAD"])
@@ -6426,6 +6426,10 @@ app.include_router(_staff_router)
 # ---------- หน้าเว็บสาธารณะชุดใหม่ หลัง flag marketing_v2 (app/marketing_web.py · เทมเพลต app/templates/mk/) ----------
 from .marketing_web import router as _mk_router   # noqa: E402
 app.include_router(_mk_router)
+
+# ---------- หน้านโยบาย /privacy /terms /data-deletion (app/legal.py) — เปิดเสมอ ไม่ขึ้นกับ flag ----------
+from .legal import router as _legal_router   # noqa: E402
+app.include_router(_legal_router)
 
 # ---------- ตัวแทนขายอิสระ หลัง flag sales_agents (app/agents_web.py · logic app/agents.py) ----------
 from .agents_web import router as _agents_router   # noqa: E402
