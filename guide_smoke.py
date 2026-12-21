@@ -59,6 +59,10 @@ print("customer sees no admin guide: ok")
 # ทุกโมดูลมีครบ 4 คำถาม + มีขั้นตอน · ทุกประโยคมีเสียง
 for g in guide.GUIDES:
     assert all(g[k].strip() for k in ("what", "who", "why", "result")) and g["steps"], g["key"]
+    sc = guide.SCRIPT.get(g["key"])   # บทพูดแยกไฟล์ (guide_script.json) ต้องครบและจำนวนขั้นตรงกับหน้าจอ
+    assert sc and all(sc["say"][k].strip() for k in ("what", "who", "why", "result")) and sc["bye"].strip(), g["key"]
+    assert len(sc["steps"]) == len(g["steps"]), (g["key"], len(sc["steps"]), len(g["steps"]))
+assert set(guide.SCRIPT) == {g["key"] for g in guide.GUIDES}, "บทพูดมีคีย์เกินหรือขาด"
 man = json.loads((guide.AUDIO_DIR / "manifest.json").read_text(encoding="utf-8"))
 missing = [t for t in guide.all_texts() if guide.audio_name(t) not in man or not (guide.AUDIO_DIR / guide.audio_name(t)).exists()]
 assert not missing, f"ขาดเสียง {len(missing)} ประโยค — รัน scripts/build_guide_audio.py: {missing[:3]}"
