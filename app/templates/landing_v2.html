@@ -477,7 +477,7 @@
     <div class="logo"><span class="dot"></span><span>เจอ.AI</span></div>
     <nav><a href="#how">{{ T.nav_how }}</a><a href="#pricing">{{ T.nav_pricing }}</a><a href="/audit?src={{ src }}">{{ T.nav_audit }}</a><a href="/geo"{% if lang != 'th' %} hreflang="th"{% endif %}>{{ T.nav_articles }}</a><a href="/partners">{{ T.nav_partners }}</a><a href="/login">{{ T.nav_login }}</a></nav>
     <nav class="langs" aria-label="{{ T.lang_aria }}">{% for l in langs %}<a href="{{ l.href }}" hreflang="{{ l.hreflang }}" lang="{{ l.hreflang }}"{% if l.code == lang %} aria-current="page"{% endif %}>{{ l.name }}</a>{% endfor %}</nav>
-    <div>© 2026 เจอ.AI</div>
+    <div>© 2026 เจอ.AI · {% if lang == 'th' %}<a href="/privacy">นโยบายความเป็นส่วนตัว</a> · <a href="/terms">ข้อกำหนดการใช้บริการ</a> · <a href="/data-deletion">การขอลบข้อมูล</a>{% else %}<a href="/privacy?lang=en" hreflang="en">Privacy</a> · <a href="/terms?lang=en" hreflang="en">Terms</a> · <a href="/data-deletion?lang=en" hreflang="en">Data deletion</a>{% endif %}</div>
   </div>
 </footer>
 

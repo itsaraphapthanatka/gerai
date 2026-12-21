@@ -156,6 +156,29 @@ def _tables() -> list[str]:
             posted_at TEXT,
             post_url TEXT
         )""",
+        # บัญชีโซเชียลที่ลูกค้าเชื่อมให้ระบบโพสต์แทน (app/social_connect.py) · token เข้ารหัส · status active / expired
+        f"""CREATE TABLE IF NOT EXISTS brand_channels (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            channel TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            account_name TEXT,
+            token_enc TEXT NOT NULL,
+            extra TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            last_error TEXT,
+            connected_by TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        # ตัวเลือกเพจ/โปรไฟล์ที่ได้จาก OAuth รอเจ้าของเลือก (เข้ารหัส · ใช้ครั้งเดียว · อายุสั้น)
+        f"""CREATE TABLE IF NOT EXISTS channel_pending (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            data_enc TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
         # รายชื่อลูกค้าของแบรนด์ที่ยินยอมรับข้อความ (ระยะ 5 ขอรีวิว) · status pending → sent / unsubscribed
         f"""CREATE TABLE IF NOT EXISTS review_contacts (
             id {_PK},
@@ -951,6 +974,12 @@ def init_db() -> None:
         _ensure_column(c, "brands", "competitors", "TEXT")
         _ensure_column(c, "brands", "review_url", "TEXT")
         _ensure_column(c, "brands", "review_auto", "INTEGER DEFAULT 0")
+        # โพสต์อัตโนมัติ: approved = เจ้าของ/ตัวแทนอนุมัติแล้ว รอถึงเวลา · error = โพสต์ไม่สำเร็จครั้งล่าสุด (กลับเป็น ready)
+        _ensure_column(c, "offsite_posts", "approved_at", "TEXT")
+        _ensure_column(c, "offsite_posts", "approved_by", "TEXT")
+        _ensure_column(c, "offsite_posts", "error", "TEXT")
+        _ensure_column(c, "offsite_posts", "image_url", "TEXT")
+        c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_brand_channels_bc ON brand_channels(brand_id, channel)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_citations_brand ON citations(brand_id, checked_at)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_pattern_cards_brand ON pattern_cards(brand_id, created_at)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_offsite_posts_brand ON offsite_posts(brand_id, status, due_at)"))
@@ -1910,6 +1939,83 @@ def set_offsite_post(post_id: int, status: str, post_url: str | None = None, tex
             c.execute(q("UPDATE offsite_posts SET text=? WHERE id=?"), (text, post_id))
         c.execute(q("UPDATE offsite_posts SET status=?, post_url=?, posted_at=? WHERE id=?"),
                   (status, post_url, now() if status == "posted" else None, post_id))
+
+
+def approve_offsite_post(post_id: int, channel: str, by: str) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET status='approved', channel=?, approved_at=?, approved_by=?, error=NULL WHERE id=?"),
+                  (channel, now(), by, post_id))
+
+
+def unapprove_offsite_post(post_id: int, error: str | None = None) -> None:
+    """กลับเป็น ready (ยกเลิกอนุมัติ หรือโพสต์ไม่สำเร็จ — error บอกเหตุ)"""
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET status='ready', approved_at=NULL, approved_by=NULL, error=? WHERE id=?"),
+                  (error, post_id))
+
+
+def due_approved_posts(before: str, limit: int = 10):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM offsite_posts WHERE status='approved' AND (due_at IS NULL OR due_at<=?) "
+                           "ORDER BY due_at, id LIMIT ?"), (before, limit)).fetchall()
+
+
+def set_offsite_image(post_id: int, url: str) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET image_url=? WHERE id=?"), (url, post_id))
+
+
+def save_brand_channel(brand_id: int, channel: str, account_id: str, account_name: str, token_enc: str,
+                       extra: str | None, by: str) -> None:
+    """เชื่อมใหม่ทับของเดิม (หนึ่งแบรนด์ หนึ่งบัญชีต่อช่องทาง)"""
+    with get_conn() as c:
+        c.execute(q("DELETE FROM brand_channels WHERE brand_id=? AND channel=?"), (brand_id, channel))
+        c.execute(q("INSERT INTO brand_channels(brand_id,channel,account_id,account_name,token_enc,extra,status,connected_by,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,'active',?,?,?)"),
+                  (brand_id, channel, account_id, account_name, token_enc, extra, by, now(), now()))
+
+
+def list_brand_channels(brand_id: int):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM brand_channels WHERE brand_id=? ORDER BY channel"), (brand_id,)).fetchall()
+
+
+def get_brand_channel(brand_id: int, channel: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM brand_channels WHERE brand_id=? AND channel=?"), (brand_id, channel)).fetchone()
+
+
+def set_brand_channel_status(brand_id: int, channel: str, status: str, error: str | None = None, token_enc: str | None = None) -> None:
+    with get_conn() as c:
+        if token_enc:
+            c.execute(q("UPDATE brand_channels SET token_enc=? WHERE brand_id=? AND channel=?"), (token_enc, brand_id, channel))
+        c.execute(q("UPDATE brand_channels SET status=?, last_error=?, updated_at=? WHERE brand_id=? AND channel=?"),
+                  (status, error, now(), brand_id, channel))
+
+
+def delete_brand_channel(brand_id: int, channel: str) -> None:
+    """ยกเลิกการเชื่อม: ลบโทเคน · โพสต์ที่อนุมัติไว้ทางช่องทางนี้กลับเป็น ready"""
+    with get_conn() as c:
+        c.execute(q("DELETE FROM brand_channels WHERE brand_id=? AND channel=?"), (brand_id, channel))
+        c.execute(q("UPDATE offsite_posts SET status='ready', approved_at=NULL, approved_by=NULL WHERE brand_id=? AND channel=? AND status='approved'"),
+                  (brand_id, channel))
+
+
+def put_channel_pending(brand_id: int, kind: str, data_enc: str) -> int:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM channel_pending WHERE brand_id=? AND kind=?"), (brand_id, kind))
+        return c.execute(q("INSERT INTO channel_pending(brand_id,kind,data_enc,created_at) VALUES(?,?,?,?) RETURNING id"),
+                         (brand_id, kind, data_enc, now())).fetchone()["id"]
+
+
+def get_channel_pending(brand_id: int, kind: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM channel_pending WHERE brand_id=? AND kind=?"), (brand_id, kind)).fetchone()
+
+
+def drop_channel_pending(brand_id: int, kind: str) -> None:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM channel_pending WHERE brand_id=? AND kind=?"), (brand_id, kind))
 
 
 def offsite_post_urls(brand_id: int) -> list[str]:

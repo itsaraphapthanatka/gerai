@@ -413,15 +413,25 @@
   </div>
   <div class="ag-box" id="posts">
     <h2>โพสต์นอกเว็บที่รอโพสต์</h2>
-    <p class="mk-small mk-muted">คัดลอกไปโพสต์บนเพจของลูกค้า แล้ววางลิงก์โพสต์กลับมา ระบบจะนับเป็นแหล่งที่ AI อ้างอิงได้</p>
+    <p class="mk-small mk-muted">{% if cb.auto %}อนุมัติให้ระบบโพสต์ผ่านเพจที่เจ้าของเชื่อมไว้ หรือ{% endif %}คัดลอกไปโพสต์บนเพจของลูกค้า แล้ววางลิงก์โพสต์กลับมา ระบบจะนับเป็นแหล่งที่ AI อ้างอิงได้</p>
     {% for x in cb.posts %}<div style="border-top:1px solid rgba(255,255,255,.08);padding:12px 0" id="p{{ x.id }}">
       <p class="mk-small mk-muted" style="margin:0">{{ x.channel_label }} · กำหนด {{ (x.due_at or '')[:10] }}</p>
       <div style="white-space:pre-wrap;color:#e6e1da;margin:8px 0">{{ x.text }}</div>
+      {% if p.status == 'active' and cb.auto %}<form method="post" action="{{ base }}/care/{{ cb.id }}/offsite/{{ x.id }}/approve" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">{{ csrf_input(request) }}
+        <select class="ag-in" name="channel">{% for ch, lb in cb.auto %}<option value="{{ ch }}"{% if ch == x.channel %} selected{% endif %}>{{ lb }}</option>{% endfor %}</select><button class="mk-btn mk-btn-primary" type="submit">อนุมัติให้โพสต์อัตโนมัติ</button></form>{% endif %}
       {% if p.status == 'active' %}<form method="post" action="{{ base }}/care/{{ cb.id }}/offsite/{{ x.id }}/posted" style="display:flex;gap:8px;flex-wrap:wrap">{{ csrf_input(request) }}
         <input class="ag-in" type="url" name="post_url" required placeholder="ลิงก์โพสต์หลังโพสต์แล้ว" style="flex:1;min-width:220px"><button class="mk-btn mk-btn-primary" type="submit">โพสต์แล้ว</button></form>
       <form method="post" action="{{ base }}/care/{{ cb.id }}/offsite/{{ x.id }}/skip" style="margin-top:6px">{{ csrf_input(request) }}<button class="mk-btn mk-btn-text ghost" type="submit">ข้ามโพสต์นี้</button></form>{% endif %}
     </div>{% else %}<p class="mk-muted" style="margin:0">ไม่มีโพสต์ค้าง</p>{% endfor %}
   </div>
+  {% if cb.approved %}<div class="ag-box" id="approved">
+    <h2>รอโพสต์อัตโนมัติ</h2>
+    <p class="mk-small mk-muted">ระบบโพสต์ผ่านเพจที่เจ้าของแบรนด์เชื่อมไว้ เมื่อถึงวันที่กำหนด</p>
+    {% for x in cb.approved %}<div style="border-top:1px solid rgba(255,255,255,.08);padding:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="mk-small mk-muted" style="flex:1">{{ x.channel_label }} · {{ (x.due_at or '')[:16]|replace('T', ' ') }} · {{ x.question }}</span>
+      {% if p.status == 'active' %}<form method="post" action="{{ base }}/care/{{ cb.id }}/offsite/{{ x.id }}/unapprove" style="margin:0">{{ csrf_input(request) }}<button class="mk-btn mk-btn-text ghost" type="submit">ยกเลิกการอนุมัติ</button></form>{% endif %}
+    </div>{% endfor %}
+  </div>{% endif %}
   <div class="ag-box" id="facts">
     <h2>ข้อมูลธุรกิจ</h2>
     <p class="mk-small mk-muted">ระบบใช้ข้อมูลนี้เขียนบทความและโพสต์ · ใส่เฉพาะข้อเท็จจริงที่ลูกค้ายืนยันแล้ว</p>
