@@ -53,7 +53,7 @@ ACTIONS = [
     (r"/admin/email/campaigns", "สร้างแคมเปญอีเมล"), (r"/admin/email/campaigns/\d+/send", "ส่งแคมเปญอีเมล"),
     (r"/admin/email/campaigns/\d+/(pause|resume)", "หยุด/เดินแคมเปญ"), (r"/admin/email/campaigns/\d+/delete", "ลบแคมเปญ"),
     (r"/admin/free-plan", "เปิด/ปิดแผน Free"), (r"/admin/agency-mode", "เปิด/ปิดโหมดเอเจนซี"),
-    (r"/admin/settings/line-staff", "เพิ่ม/เอาออกผู้รับแจ้งเตือน LINE"), (r"/admin/settings(/[\w/]+)?", "แก้ตั้งค่าระบบ"), (r"/admin/(email/smtp|inbox/settings|salesbot/settings|marketing/settings|results/settings)", "แก้ตั้งค่า"),
+    (r"/admin/settings/line-staff", "เพิ่ม/เอาออกผู้รับแจ้งเตือน LINE"), (r"/admin/settings/line-scan-sample", "ส่งการ์ดตัวอย่างเข้า LINE"), (r"/admin/settings(/[\w/]+)?", "แก้ตั้งค่าระบบ"), (r"/admin/(email/smtp|inbox/settings|salesbot/settings|marketing/settings|results/settings)", "แก้ตั้งค่า"),
     (r"/admin/deliverability/[\w-]+", "ตั้งค่าการส่งอีเมล"), (r"/admin/partners/[\w-]+", "จัดการพันธมิตร"),
     (r"/admin/marketing/brand/\d+/case-study", "อนุญาต/ยกเลิกใช้เป็นผลงาน"), (r"/admin/\w+/run|/admin/inbox/poll|/admin/digest/run", "สั่งรันงาน"),
     (r"/admin/results/task(/\d+/\w+)?", "จัดการงานผลลัพธ์"), (r"/admin/accounting/toggle", "เปิด/ปิดระบบบัญชีอัตโนมัติ"),
