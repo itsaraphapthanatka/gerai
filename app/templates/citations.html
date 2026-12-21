@@ -48,6 +48,33 @@
   </div>
 </div>
 
+{# แผนช่องทางของเดือน (app/channel_plan.py) — วางแผนเฉพาะเมื่อข้อมูลพอ #}
+<h2>{{ _("แผนเดือนนี้") }}</h2>
+{% if not cplan.ready %}
+<div class="card"><p class="muted" style="margin:0">
+  {%- if cplan.reason == 'not_enough' %}{{ _("ยังวางแผนไม่ได้ — ต้องมีอย่างน้อย {m} คำตอบ ตอนนี้มี {n} คำตอบ ระบบจะวางแผนให้เองเมื่อข้อมูลพอ", m=cplan.min_answers, n=cplan.answers) }}
+  {%- else %}{{ _("ยังวางแผนไม่ได้ — ไม่มีช่องว่างให้ปิด") }}{% endif %}</p></div>
+{% else %}
+<div class="card" style="overflow-x:auto">
+  <p style="margin:0 0 12px">{{ _("{n} ชิ้นต่อเดือน แบ่งตามแหล่งที่ AI ใช้ตอบตอนไม่มีเรา", n=cplan.budget) if cplan.basis == 'gap' else _("{n} ชิ้นต่อเดือน แบ่งตามแหล่งที่ AI ใช้อยู่ (ถูกอ้างครบทุกคำตอบแล้ว)", n=cplan.budget) }}
+    · <b>{{ _("Autopilot เขียนบทความรอบละ {n} ชิ้น", n=round_n) if round_n else _("Autopilot ตั้งไว้วัดอย่างเดียว ไม่เขียนบทความ") }}</b></p>
+  <table>
+    <tr><th>{{ _("ช่องทาง") }}</th><th style="text-align:right">{{ _("ชิ้น/เดือน") }}</th><th style="text-align:right">{{ _("น้ำหนัก") }}</th><th>{{ _("ใครทำ") }}</th><th>{{ _("คำถามที่ควรทำก่อน") }}</th></tr>
+    {% for c in cplan.channels %}
+    <tr{% if not c.pieces %} style="opacity:.55"{% endif %}>
+      <td><b>{{ _(c.label) }}</b><div class="muted" style="font-size:12px">{{ _(c.how) }}</div>
+        {% if c.hosts and c.key in ('press', 'directory', 'social') %}<div class="muted" style="font-size:12px">{{ _("ที่ AI อ้าง:") }} {% for h in c.hosts[:3] %}{{ h.host }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}</td>
+      <td style="text-align:right;font-size:18px"><b>{{ c.pieces if c.pieces else '–' }}</b></td>
+      <td style="text-align:right">{{ c.share }}%</td>
+      <td>{% if c.who == 'auto' %}<span class="pill ok">{{ _("ระบบทำเอง") }}</span>{% elif c.who == 'soon' %}<span class="pill">{{ _("คนทำ · เร็ว ๆ นี้ระบบทำ") }}</span>{% else %}<span class="pill">{{ _("คนทำ") }}</span>{% endif %}</td>
+      <td style="font-size:12.5px">{% for q in c.questions[:3] %}<div>{{ q.question }} <span class="muted">×{{ q.n }}</span></div>{% else %}<span class="muted">–</span>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">{{ _("ช่องทางที่น้ำหนักต่ำกว่า {n}% ไม่ทำเดือนนี้ · ทุกช่องทางได้อย่างน้อย 1 ชิ้นถ้าผ่านเกณฑ์ · คำถามที่ AI ใช้เว็บคู่แข่งตอบ ระบบเขียนเป็นหน้าเปรียบเทียบ", n=10) }}</p>
+</div>
+{% endif %}
+
 <h2>{{ _("แยกตามประเภท") }}</h2>
 <div class="card" style="overflow-x:auto">
   <table>

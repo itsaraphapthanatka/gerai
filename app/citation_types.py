@@ -190,6 +190,7 @@ def summarize(rows, apex: str = "", own_prefixes=(), competitors=(), host_types=
     by_url = defaultdict(Counter)
     guessed = set()
     by_question = defaultdict(Counter)
+    gap_by_question = defaultdict(Counter)       # คำถาม → ประเภทที่ AI ใช้ตอบตอนไม่มีเรา (ระยะ 2 ใช้เลือกคำถามต่อช่องทาง)
     engines = Counter()
     gap_answers = 0
     for (source, engine, question, _at), urls in answers.items():
@@ -209,6 +210,7 @@ def summarize(rows, apex: str = "", own_prefixes=(), competitors=(), host_types=
         if YOU not in types:
             gap_answers += 1
             gap.update(types)
+            gap_by_question[question].update(types)
     n_links = sum(links.values())
     n_ans = len(answers)
     shares = _percent(links)
@@ -229,7 +231,8 @@ def summarize(rows, apex: str = "", own_prefixes=(), competitors=(), host_types=
         "types": out_types,
         "guessed": sorted(guessed),
         "engines": dict(engines),
-        "questions": [{"question": q, "types": dict(c)} for q, c in sorted(by_question.items())],
+        "questions": [{"question": q, "types": dict(c), "gap_types": dict(gap_by_question[q])}
+                      for q, c in sorted(by_question.items())],
     }
 
 

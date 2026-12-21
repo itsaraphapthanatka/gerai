@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 import bcrypt
 
-from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types
+from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan
 
 # ลิงก์ในอีเมล/งานเบื้องหลังที่ไม่มี request ให้อ่าน base_url
 BASE_URL = os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
@@ -2671,15 +2671,25 @@ def refresh_citations(brand_id: int) -> dict:
     return s
 
 
+def brand_channel_plan(brand_id: int) -> tuple[dict, dict]:
+    """(ผลสรุปแหล่งอ้างอิง, แผนช่องทางของเดือน) — งบชิ้นงานไม่เกินโควตาคอนเทนต์ของแพ็กเกจเจ้าของแบรนด์"""
+    s = citation_summary(brand_id)
+    brand = db.get_brand(brand_id)
+    tenant = db.get_tenant(brand["tenant_id"]) if brand else None
+    budget = channel_plan.budget_for(billing.plan_of(tenant).get("content_month") if tenant else None)
+    return s, channel_plan.make(s, budget)
+
+
 @app.get("/brands/{brand_id}/citations")
 def brand_citations(request: Request, brand_id: int):
     brand = _brand_for(request, brand_id)
     if not brand:
         return _redirect("/app" if _tid(request) else "/login")
-    s = citation_summary(brand_id)
+    s, plan = brand_channel_plan(brand_id)
     prof = s["profile"]
     return templates.TemplateResponse(request, "citations.html", {
-        "brand": brand, "s": s, "types": [t for t in s["types"] if t["links"]],
+        "brand": brand, "s": s, "cplan": plan,
+        "round_n": channel_plan.content_count(plan, brand["autopilot_content"] if "autopilot_content" in brand.keys() else None), "types": [t for t in s["types"] if t["links"]],
         "all_types": citation_types.TYPES, "global_types": citation_types.GLOBAL_TYPES,
         "competitors": prof["competitors"], "competitors_guessed": prof["competitors_guessed"],
         "social_urls": brand["social_urls"] if "social_urls" in brand.keys() else "",
@@ -2794,7 +2804,12 @@ def brand_chat_clear(request: Request, brand_id: int):
 def _autopilot_content(brand, n: int, mode: str) -> list:
     """เขียนคอนเทนต์ให้คำถามที่ยังไม่มีคอนเทนต์ (critical) สูงสุด n ชิ้น แล้วเผยแพร่ตามโหมด — เคารพโควตาแพ็กเกจ"""
     gaps = db.get_content_gaps(brand["id"])
-    todo = [g for g in gaps["gaps"] if g["level"] == "critical"][:n]
+    try:
+        plan = brand_channel_plan(brand["id"])[1]
+    except Exception:
+        plan = {"ready": False}
+    # มีแผน = คำถามที่ AI ใช้เว็บธุรกิจ/คู่แข่งตอบตอนไม่มีเรามากสุดก่อน · ไม่มีแผน = ลำดับเดิม
+    todo = channel_plan.order_gaps([g for g in gaps["gaps"] if g["level"] == "critical"], plan)[:n]
     tenant = db.get_tenant(brand["tenant_id"])
     if not todo:
         # ไม่มีข้อที่ยังไม่มีคอนเทนต์ → กติกาเดียวกับ auto รายสัปดาห์: ปิดครบจริง = คิดคำถามใหม่เพิ่ม, ไม่งั้นบอกว่าติดอะไร
@@ -2813,7 +2828,8 @@ def _autopilot_content(brand, n: int, mode: str) -> list:
             made.append({"question": g["question"], "status": "quota", "msg": msg})
             break
         lang = g["lang"] or "th"
-        data = geo_content.generate_content(b, g["question"], lang, geo_content.pick_ctype(g["question"]))
+        ctype = channel_plan.ctype_for(g["question"], plan, geo_content.pick_ctype(g["question"]))
+        data = geo_content.generate_content(b, g["question"], lang, ctype)
         cid = db.create_content_item(brand["id"], g["question_id"], lang, data["title"], data["meta_title"],
                                      data["meta_desc"], data["body_md"], data["schema_json"], "autopilot")
         if b["auto_image"]:
@@ -2882,9 +2898,15 @@ def run_autopilot(brand_id: int) -> dict:
         "sov": geo_worker.run_for_brand, "rank": geo_worker.check_rank_for_brand, "gsc": run_gsc_sync,
         "health": lambda bid: run_health_check(bid, notify_tenant=None), "speed": run_pagespeed,
         "ai": run_ai_visibility, "aiserp": run_ai_serp, "citations": refresh_citations,
+        "plan": lambda bid: brand_channel_plan(bid)[1],
         "content": _autopilot_content, "report": _autopilot_report, "notify": _autopilot_notify,
     }
-    n = brand.get("autopilot_content") if brand.get("autopilot_content") is not None else 1
+    # มีแผนช่องทาง (ข้อมูลพอ) = จำนวนบทความต่อรอบตามแผน · ลูกค้าตั้ง 0 = วัดอย่างเดียวเสมอ
+    try:
+        plan = brand_channel_plan(brand_id)[1]
+    except Exception:
+        plan = {"ready": False}
+    n = channel_plan.content_count(plan, brand.get("autopilot_content"))
     log = autopilot.run(brand, actions, last, content_n=int(n), mode=brand.get("autopilot_mode") or "draft")
     db.add_autopilot_run(brand_id, log)
     return log
