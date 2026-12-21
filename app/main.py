@@ -3463,6 +3463,92 @@ def offsite_unapprove(request: Request, brand_id: int, post_id: int):
     return _redirect(f"/brands/{brand_id}/offsite?msg=unapproved#p{post_id}")
 
 
+def _kit_sample(brand_id: int, brand) -> dict:
+    """ข้อความตัวอย่างบนการ์ดในหน้าชุดแบรนด์: โพสต์ล่าสุดที่รออยู่ · ไม่มี = ชื่อแบรนด์"""
+    from . import brand_kit as BK
+    posts = db.list_offsite_posts(brand_id, status="ready") or db.list_offsite_posts(brand_id, status="approved")
+    if posts:
+        p = posts[0]
+        return BK.card_text(p["text"], p["question"] or "")
+    return {"title": brand["name"], "bullets": []}
+
+
+@app.get("/brands/{brand_id}/brand-kit")
+def brand_kit_page(request: Request, brand_id: int):
+    """ชุดแบรนด์ (โลโก้ สี ฟอนต์) ที่ใช้ทำการ์ดรูปโพสต์อัตโนมัติ · ครั้งแรกดึงจากเว็บของแบรนด์ให้เอง"""
+    from . import brand_kit as BK
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    kit = BK.ensure(brand)
+    brand = db.get_brand(brand_id)
+    raw = json.loads(brand["brand_kit"] or "{}") if brand["brand_kit"] else {}
+    sample = _kit_sample(brand_id, brand)
+    photo = raw.get("photo") or ""                    # รูปหน้าแรกที่เก็บไว้ตอนดึงจากเว็บ (ไม่ดึงเว็บซ้ำทุกครั้งที่เปิดหน้า)
+    previews = [(t, label, BK.card_html(kit, brand["name"], brand["domain"] or "", sample, t, kit["logo"] or None, photo or None))
+                for t, label in BK.TEMPLATES.items() if t != "photo" or photo]
+    return templates.TemplateResponse(request, "brand_kit.html", {
+        "brand": brand, "kit": kit, "palette": raw.get("palette") or [], "logo_from": raw.get("logo_from") or "",
+        "source": raw.get("source") or "",
+        "previews": previews, "fonts": BK.FONTS, "msg": request.query_params.get("msg"),
+    })
+
+
+@app.post("/brands/{brand_id}/brand-kit", dependencies=[Depends(_csrf.require_csrf)])
+def brand_kit_save(request: Request, brand_id: int, logo: str = Form(""), primary: str = Form(""),
+                   accent: str = Form(""), font: str = Form("")):
+    from . import brand_kit as BK
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/login")
+    old = json.loads(brand["brand_kit"] or "{}") if brand["brand_kit"] else {}
+    kit = BK.clean({"logo": logo, "primary": primary, "accent": accent, "font": font})
+    kit["palette"] = old.get("palette") or []
+    kit["photo"] = old.get("photo") or ""
+    kit["logo_from"] = old.get("logo_from") if kit["logo"] == old.get("logo") else ("manual" if kit["logo"] else "")
+    db.set_brand_kit(brand_id, json.dumps(kit, ensure_ascii=False))
+    db.clear_offsite_images(brand_id)
+    return _redirect(f"/brands/{brand_id}/brand-kit?msg=saved")
+
+
+@app.post("/brands/{brand_id}/brand-kit/detect", dependencies=[Depends(_csrf.require_csrf)])
+def brand_kit_detect(request: Request, brand_id: int):
+    """ดึงจากเว็บใหม่ (ทับค่าที่แก้เอง)"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/login")
+    db.set_brand_kit(brand_id, None)
+    db.clear_offsite_images(brand_id)
+    return _redirect(f"/brands/{brand_id}/brand-kit?msg=detected")
+
+
+@app.get("/brands/{brand_id}/offsite/{post_id}/card", response_class=HTMLResponse)
+def offsite_card_preview(request: Request, brand_id: int, post_id: int):
+    """ตัวอย่างการ์ดรูปของโพสต์นี้ (หน้าตาเดียวกับที่จะโพสต์) · รูปที่ทำแล้ว = แสดงรูปนั้น"""
+    from . import brand_kit as BK
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p:
+        return HTMLResponse("", status_code=404)
+    import html as _h
+    if p["image_url"]:
+        inner = f"<img src='{_h.escape(p['image_url'], quote=True)}' style='width:100%;height:100%;display:block'>"
+    else:
+        brand = db.get_brand(brand_id)
+        kit = BK.ensure(brand)
+        photo = BK.post_photo(db.get_brand(brand_id), p)
+        tpl = BK.pick_template(p["id"], bool(photo))
+        card = BK.card_html(kit, brand["name"], brand["domain"] or "", BK.card_text(p["text"], p["question"] or ""),
+                            tpl, kit["logo"] or None, photo or None)
+        inner = (f"<iframe srcdoc=\"{_h.escape(card, quote=True)}\" sandbox='' scrolling='no' "
+                 "style='width:1080px;height:1080px;border:0;transform-origin:0 0' id='c'></iframe>")
+    # ย่อการ์ด 1080×1080 ให้พอดีหน้าจอ (ตัวการ์ดอยู่ใน iframe sandbox ไม่รันสคริปต์)
+    return HTMLResponse("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                        "<style>body{margin:0;background:#e5e7eb;display:flex;align-items:center;justify-content:center;height:100vh}"
+                        "#w{width:min(92vw,92vh);height:min(92vw,92vh);overflow:hidden;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);background:#fff}</style>"
+                        f"</head><body><div id='w'>{inner}</div><script>(function(){{var w=document.getElementById('w'),c=document.getElementById('c');"
+                        "function f(){if(c)c.style.transform='scale('+(w.clientWidth/1080)+')';}f();addEventListener('resize',f);})();</script></body></html>")
+
+
 @app.get("/admin/settings/social")
 def admin_social_apps(request: Request):
     """ข้อมูลแอป Meta / Google สำหรับให้ลูกค้าเชื่อมเพจ + Redirect URI ที่ต้องลงทะเบียน (ส่งให้คนยื่นขอสิทธิ์)"""

@@ -21,6 +21,7 @@ import app.partners as PT
 import app.pipeline as P
 import app.post_studio as PS
 import app.social_connect as SC
+import app.brand_kit as BK
 import app.wp_client as W
 import app.main as M
 
@@ -31,6 +32,8 @@ P._send_text = lambda *a, **k: "อีเมล"
 F.set_enabled("sales_agents", True)
 SC.PUBLISH_WAIT = 0
 PS.RENDER = lambda html: b"\x89PNG fake"
+BK.FETCH_TEXT = lambda u: ""            # ไม่ดึงเว็บลูกค้าจริง (ชุดแบรนด์ทดสอบเต็มใน brand_kit_smoke.py)
+BK.FETCH_BYTES = lambda u: None
 
 # ---------- Meta / Google ปลอม ----------
 CALLS = []
@@ -50,6 +53,11 @@ def fake(method, url, **kw):
         return 200, {"data": [{"id": "111", "name": "Acme Page", "access_token": "PAGE-TOKEN-SECRET",
                                "instagram_business_account": {"id": "999", "username": "acme.ig"}},
                               {"id": "222", "name": "Other Page", "access_token": "PAGE2"}]}
+    if url.endswith("/111/photos"):
+        if STATE["fb_fail"]:
+            return 400, {"error": STATE["fb_fail"]}
+        assert d["access_token"] == "PAGE-TOKEN-SECRET" and d["url"].startswith("https://jerai.net/static/gen/posts/offsite-")
+        return 200, {"id": "PH1", "post_id": "111_555"}
     if url.endswith("/111/feed"):
         if STATE["fb_fail"]:
             return 400, {"error": STATE["fb_fail"]}
@@ -209,17 +217,19 @@ CALLS.clear()
 res = SC.publish_due()
 assert res == {"posted": 3, "failed": 0}, res
 assert db.get_offsite_post(p_fb)["post_url"] == "https://www.facebook.com/acme/posts/555" and db.get_offsite_post(p_fb)["status"] == "posted"
-feed = next(c for c in CALLS if c[1].endswith("/111/feed"))
-assert feed[2]["data"]["message"].startswith("โพสต์เฟซบุ๊ก") and feed[2]["data"]["link"] == "https://acme.co.th/a"
+feed = next(c for c in CALLS if c[1].endswith("/111/photos"))                                  # โพสต์รูปการ์ดแบรนด์ ลิงก์อยู่ในข้อความ
+assert feed[2]["data"]["caption"].startswith("โพสต์เฟซบุ๊ก") and feed[2]["data"]["caption"].endswith("https://acme.co.th/a")
+assert db.get_offsite_post(p_fb)["image_url"]
 assert db.get_offsite_post(p_ig)["post_url"] == "https://www.instagram.com/p/abc/" and db.get_offsite_post(p_ig)["image_url"]
 gp = next(c for c in CALLS if c[1].endswith("/localPosts"))
 assert gp[2]["json"]["summary"] == "โพสต์กูเกิล" and gp[2]["json"]["callToAction"] == {"actionType": "LEARN_MORE", "url": "https://acme.co.th/map"}
+assert gp[2]["json"]["media"][0]["mediaFormat"] == "PHOTO" and gp[2]["json"]["media"][0]["sourceUrl"].startswith("https://jerai.net/")
 assert db.get_offsite_post(p_g)["post_url"].startswith("https://local.google.com/")
 assert db.get_offsite_post(p_later)["status"] == "approved"                                    # ยังไม่ถึงเวลา
 assert "https://www.facebook.com/acme/posts/555" in db.offsite_post_urls(bid)                  # นับเป็น "อ้างเรา"
 assert any("โพสต์ทาง Facebook แล้ว" in n["message"] for n in db.list_notifications(tid))
 assert SC.publish_due() == {"posted": 0, "failed": 0}                                           # ไม่โพสต์ซ้ำ
-print("โพสต์ถึงเวลา: Facebook (ลิงก์) · Instagram (การ์ดรูป) · Google (ปุ่มดูเพิ่ม) · ยังไม่ถึงเวลาไม่โพสต์ · ไม่ซ้ำ OK")
+print("โพสต์ถึงเวลา: Facebook (รูป + ลิงก์) · Instagram (การ์ดรูป) · Google (ปุ่มดูเพิ่ม) · ยังไม่ถึงเวลาไม่โพสต์ · ไม่ซ้ำ OK")
 
 # ---- โทเคนหมดอายุ ----
 STATE["fb_fail"] = {"message": "Error validating access token: session expired", "type": "OAuthException", "code": 190}

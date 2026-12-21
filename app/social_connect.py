@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import datetime as _dt
-import html as _html
 import json
 import secrets
 import time
@@ -261,16 +260,26 @@ def active_channels(brand_id: int) -> list[str]:
 
 
 # ---------- โพสต์ ----------
-def _fb_publish(conn, text: str, link: str | None) -> str:
+def _fb_publish(conn, text: str, link: str | None, image_url: str | None = None) -> str:
+    """มีการ์ดรูป = โพสต์รูป (ลิงก์อยู่ในข้อความ) · ไม่มี = โพสต์ลิงก์แบบเดิม"""
     tok = wp_client.decrypt(conn["token_enc"])
-    data = {"message": text[:MAX_CHARS["facebook"]], "access_token": tok}
-    if link:
-        data["link"] = link
-    st, b = _req("POST", f"{GRAPH}/{conn['account_id']}/feed", data=data)
-    if st >= 400 or not b.get("id"):
-        raise _fb_error(b, st)
-    st, pb = _req("GET", f"{GRAPH}/{b['id']}", params={"fields": "permalink_url", "access_token": tok})
-    return pb.get("permalink_url") or f"https://www.facebook.com/{b['id']}"
+    if image_url:
+        msg = text if not link or link in text else f"{text}\n\n{link}"
+        st, b = _req("POST", f"{GRAPH}/{conn['account_id']}/photos",
+                     data={"url": image_url, "caption": msg[:MAX_CHARS["facebook"]], "access_token": tok})
+        if st >= 400 or not (b.get("post_id") or b.get("id")):
+            raise _fb_error(b, st)
+        pid = b.get("post_id") or b["id"]
+    else:
+        data = {"message": text[:MAX_CHARS["facebook"]], "access_token": tok}
+        if link:
+            data["link"] = link
+        st, b = _req("POST", f"{GRAPH}/{conn['account_id']}/feed", data=data)
+        if st >= 400 or not b.get("id"):
+            raise _fb_error(b, st)
+        pid = b["id"]
+    st, pb = _req("GET", f"{GRAPH}/{pid}", params={"fields": "permalink_url", "access_token": tok})
+    return pb.get("permalink_url") or f"https://www.facebook.com/{pid}"
 
 
 def _ig_publish(conn, text: str, image_url: str) -> str:
@@ -299,13 +308,15 @@ def _ig_publish(conn, text: str, image_url: str) -> str:
 PUBLISH_WAIT = 3
 
 
-def _gbp_publish(conn, text: str, link: str | None) -> str:
+def _gbp_publish(conn, text: str, link: str | None, image_url: str | None = None) -> str:
     access = _g_access(wp_client.decrypt(conn["token_enc"]))
     acc = json.loads(conn["extra"] or "{}").get("account") or ""
     loc = conn["account_id"]                           # locations/123
     body = {"languageCode": "th", "summary": text[:MAX_CHARS["gbp"]], "topicType": "STANDARD"}
     if link:
         body["callToAction"] = {"actionType": "LEARN_MORE", "url": link}
+    if image_url:
+        body["media"] = [{"mediaFormat": "PHOTO", "sourceUrl": image_url}]
     st, b = _req("POST", f"{G_V4}/{acc}/{loc}/localPosts", json=body, headers={"Authorization": f"Bearer {access}"})
     if st in (401, 403):
         raise AuthError(((b.get("error") or {}).get("message") or f"Google HTTP {st}")[:200])
@@ -314,24 +325,19 @@ def _gbp_publish(conn, text: str, link: str | None) -> str:
     return b.get("searchUrl") or "https://www.google.com/maps"
 
 
-def card_html(brand_name: str, question: str) -> str:
-    """การ์ดรูปสี่เหลี่ยมสำหรับ Instagram: ชื่อแบรนด์ + คำถามที่โพสต์นี้ตอบ (ไม่มีตัวเลขหรือคำกล่าวอ้างใหม่)"""
-    e = _html.escape
-    return ("<!doctype html><html><head><meta charset='utf-8'><style>"
-            "body{margin:0;width:1080px;height:1080px;display:flex;flex-direction:column;justify-content:space-between;"
-            "background:#0f172a;color:#f8fafc;font-family:'IBM Plex Sans Thai','Noto Sans Thai',sans-serif;padding:96px;box-sizing:border-box}"
-            ".q{font-size:68px;line-height:1.3;font-weight:700}.b{font-size:38px;color:#fb923c;font-weight:600}"
-            "</style></head><body>"
-            f"<div class='b'>{e(brand_name)}</div><div class='q'>{e(question)}</div><div class='b' style='color:#94a3b8'>{e(brand_name)}</div>"
-            "</body></html>")
-
-
-def ensure_image(post, brand) -> str:
+def ensure_image(post, brand, required: bool = False) -> str:
+    """การ์ดรูปตามชุดแบรนด์ (brand_kit) · ทำครั้งเดียวแล้วเก็บ URL ไว้
+    required=False (Facebook/GBP): ทำไม่ได้ = คืน "" แล้วโพสต์แบบไม่มีรูป · required=True (Instagram): ทำไม่ได้ = ส่งต่อ error"""
     if post["image_url"]:
         return post["image_url"]
-    from . import post_studio, site_url
-    png = post_studio.render_png(card_html(brand["name"], post["question"] or brand["name"]))
-    url = post_studio.save_card(f"offsite-{post['id']}-{secrets.token_hex(4)}", png, site_url.base())
+    from . import post_studio, site_url, brand_kit
+    try:
+        png, _tpl = brand_kit.render_card(brand, post)
+        url = post_studio.save_card(f"offsite-{post['id']}-{secrets.token_hex(4)}", png, site_url.base())
+    except Exception:
+        if required:
+            raise
+        return ""
     db.set_offsite_image(post["id"], url)
     return url
 
@@ -344,11 +350,11 @@ def publish(post, brand) -> str:
     if conn["status"] != "active":
         raise AuthError(f"การเชื่อม {CHANNELS.get(post['channel'], post['channel'])} หมดอายุ — เชื่อมใหม่")
     if post["channel"] == "facebook":
-        return _fb_publish(conn, post["text"], post["link"])
+        return _fb_publish(conn, post["text"], post["link"], ensure_image(post, brand))
     if post["channel"] == "instagram":
-        return _ig_publish(conn, post["text"], ensure_image(post, brand))
+        return _ig_publish(conn, post["text"], ensure_image(post, brand, required=True))
     if post["channel"] == "gbp":
-        return _gbp_publish(conn, post["text"], post["link"])
+        return _gbp_publish(conn, post["text"], post["link"], ensure_image(post, brand))
     raise PublishError("ช่องทางนี้ยังโพสต์อัตโนมัติไม่ได้")
 
 
