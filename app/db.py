@@ -170,23 +170,6 @@ def _tables() -> list[str]:
             error TEXT,
             created_at TEXT NOT NULL
         )""",
-        # ตัวแทนที่เจ้าของแบรนด์ให้สิทธิ์ดูแล (ระยะ 6) · revoked_at = ถอนแล้ว
-        f"""CREATE TABLE IF NOT EXISTS brand_partners (
-            id {_PK},
-            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
-            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
-            granted_at TEXT NOT NULL,
-            revoked_at TEXT
-        )""",
-        # ทุกการกระทำของตัวแทนบนแบรนด์ลูกค้า — เจ้าของแบรนด์ดูย้อนหลังได้
-        f"""CREATE TABLE IF NOT EXISTS partner_actions (
-            id {_PK},
-            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
-            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
-            action TEXT NOT NULL,
-            detail TEXT,
-            created_at TEXT NOT NULL
-        )""",
         f"""CREATE TABLE IF NOT EXISTS chat_messages (
             id {_PK},
             brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
@@ -346,6 +329,23 @@ def _tables() -> list[str]:
             activated_at TEXT,
             payout TEXT,
             notes TEXT
+        )""",
+        # ต้องอยู่หลังตาราง partners (Postgres ตรวจ REFERENCES ตอน CREATE) — ตัวแทนที่เจ้าของแบรนด์ให้สิทธิ์ดูแล (ระยะ 6) · revoked_at = ถอนแล้ว
+        f"""CREATE TABLE IF NOT EXISTS brand_partners (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+            granted_at TEXT NOT NULL,
+            revoked_at TEXT
+        )""",
+        # ทุกการกระทำของตัวแทนบนแบรนด์ลูกค้า — เจ้าของแบรนด์ดูย้อนหลังได้
+        f"""CREATE TABLE IF NOT EXISTS partner_actions (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+            action TEXT NOT NULL,
+            detail TEXT,
+            created_at TEXT NOT NULL
         )""",
         f"""CREATE TABLE IF NOT EXISTS partner_commissions (
             id {_PK},
