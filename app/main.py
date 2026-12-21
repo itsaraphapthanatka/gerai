@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 import bcrypt
 
-from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan
+from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan, cited_patterns
 
 # ลิงก์ในอีเมล/งานเบื้องหลังที่ไม่มี request ให้อ่าน base_url
 BASE_URL = os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
@@ -2671,6 +2671,28 @@ def refresh_citations(brand_id: int) -> dict:
     return s
 
 
+def refresh_patterns(brand_id: int) -> dict:
+    """ขั้น patterns ของ Autopilot: อ่านหน้าที่ AI อ้างบ่อย → การ์ดรูปแบบต่อประเภท (เดือนละครั้ง · ข้อมูลน้อย = ข้าม)"""
+    s = citation_summary(brand_id)
+    if not s.get("enough"):
+        return {"skip": "ข้าม — ข้อมูลแหล่งอ้างอิงยังน้อย"}
+    brand = db.get_brand(brand_id)
+    cards = cited_patterns.build(s, market=(brand["market"] or "") if brand else "")
+    if not cards:
+        return {"skip": "ข้าม — ยังไม่มีหน้าที่ AI อ้างให้อ่าน"}
+    db.add_pattern_cards(brand_id, cards)
+    return {"pages": sum((c.get("stats") or {}).get("pages", 0) for c in cards),
+            "cards": sum(1 for c in cards if not c.get("skipped"))}
+
+
+def _pattern_hint(brand_id: int) -> str:
+    try:
+        last = db.last_pattern_cards(brand_id)
+        return cited_patterns.writing_hint(last["cards"]) if last else ""
+    except Exception:
+        return ""
+
+
 def brand_channel_plan(brand_id: int) -> tuple[dict, dict]:
     """(ผลสรุปแหล่งอ้างอิง, แผนช่องทางของเดือน) — งบชิ้นงานไม่เกินโควตาคอนเทนต์ของแพ็กเกจเจ้าของแบรนด์"""
     s = citation_summary(brand_id)
@@ -2694,7 +2716,41 @@ def brand_citations(request: Request, brand_id: int):
         "competitors": prof["competitors"], "competitors_guessed": prof["competitors_guessed"],
         "social_urls": brand["social_urls"] if "social_urls" in brand.keys() else "",
         "is_admin": _is_admin(request), "saved": request.query_params.get("saved"),
+        "patterns": db.last_pattern_cards(brand_id), "patterns_running": brand_id in _patterns_running,
+        "patterns_queued": request.query_params.get("patterns"),
     })
+
+
+_patterns_running: set = set()
+PATTERNS_MANUAL_HOURS = 24          # กดอ่านใหม่เองได้วันละครั้ง (เสียค่า AI ทุกครั้ง)
+
+
+def _patterns_worker(brand_id: int):
+    try:
+        refresh_patterns(brand_id)
+    except Exception:
+        pass
+    finally:
+        _patterns_running.discard(brand_id)
+
+
+@app.post("/brands/{brand_id}/citations/patterns")
+def run_patterns_now(request: Request, brand_id: int):
+    """อ่านหน้าที่ AI อ้างใหม่ตอนนี้ (เบื้องหลัง) · วันละครั้ง · ข้อมูลน้อย = ไม่ทำ"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/citations"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    last = db.last_pattern_cards(brand_id)
+    age = autopilot._age_hours(last["created_at"], _dt.datetime.now()) if last else None
+    if brand_id in _patterns_running or (age is not None and age < PATTERNS_MANUAL_HOURS):
+        return _redirect(f"/brands/{brand_id}/citations?patterns=wait#patterns")
+    if not citation_summary(brand_id).get("enough"):
+        return _redirect(f"/brands/{brand_id}/citations?patterns=few#patterns")
+    import threading
+    _patterns_running.add(brand_id)
+    threading.Thread(target=_patterns_worker, args=(brand_id,), daemon=True).start()
+    return _redirect(f"/brands/{brand_id}/citations?patterns=started#patterns")
 
 
 @app.post("/brands/{brand_id}/citations/profile")
@@ -2821,6 +2877,10 @@ def _autopilot_content(brand, n: int, mode: str) -> list:
     conn = db.get_wp_connection(brand["id"])
     site = geo_content._site_url(brand)
     b = _brand_grounded(brand)
+    hint = _pattern_hint(brand["id"])        # ลักษณะหน้าที่ AI อ้าง (ระยะ 3) → ตัวเขียนบทความใช้เป็นแนว
+    if hint:
+        b = dict(b)
+        b["cited_pattern"] = hint
     made = []
     for g in todo:
         ok, msg = billing.check(tenant, "content")
@@ -2893,12 +2953,14 @@ def run_autopilot(brand_id: int) -> dict:
         "speed": (db.last_pagespeed(brand_id) or {}).get("checked_at") if db.last_pagespeed(brand_id) else None,
         "ai": (db.last_ai_visibility(brand_id) or {}).get("checked_at") if db.last_ai_visibility(brand_id) else None,
         "aiserp": (db.last_ai_serp(brand_id) or {}).get("checked_at") if db.last_ai_serp(brand_id) else None,
+        "patterns": (db.last_pattern_cards(brand_id) or {}).get("created_at"),
     }
     actions = {
         "sov": geo_worker.run_for_brand, "rank": geo_worker.check_rank_for_brand, "gsc": run_gsc_sync,
         "health": lambda bid: run_health_check(bid, notify_tenant=None), "speed": run_pagespeed,
         "ai": run_ai_visibility, "aiserp": run_ai_serp, "citations": refresh_citations,
         "plan": lambda bid: brand_channel_plan(bid)[1],
+        "patterns": refresh_patterns,
         "content": _autopilot_content, "report": _autopilot_report, "notify": _autopilot_notify,
     }
     # มีแผนช่องทาง (ข้อมูลพอ) = จำนวนบทความต่อรอบตามแผน · ลูกค้าตั้ง 0 = วัดอย่างเดียวเสมอ

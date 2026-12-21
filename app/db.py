@@ -134,6 +134,13 @@ def _tables() -> list[str]:
             source TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )""",
+        # การ์ดรูปแบบการเขียนของหน้าที่ AI อ้าง (เดือนละครั้งต่อแบรนด์) · cards = JSON ลักษณะ+ตัวเลข ไม่มีข้อความต้นฉบับ
+        f"""CREATE TABLE IF NOT EXISTS pattern_cards (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            cards TEXT NOT NULL
+        )""",
         f"""CREATE TABLE IF NOT EXISTS chat_messages (
             id {_PK},
             brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
@@ -581,6 +588,7 @@ def init_db() -> None:
         _ensure_column(c, "brands", "social_urls", "TEXT")
         _ensure_column(c, "brands", "competitors", "TEXT")
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_citations_brand ON citations(brand_id, checked_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_pattern_cards_brand ON pattern_cards(brand_id, created_at)"))
         _ensure_column(c, "monitoring_runs", "questions_failed", "INTEGER DEFAULT 0")
         c.execute(f"""CREATE TABLE IF NOT EXISTS lead_contacts (
             id {_PK}, lead_id INTEGER NOT NULL, name TEXT, role TEXT, phone TEXT, email TEXT, line_id TEXT, note TEXT, created_at TEXT NOT NULL)""")
@@ -1381,6 +1389,31 @@ def set_brand_citation_profile(brand_id: int, social_urls: str, competitors: str
     """เพจโซเชียลของแบรนด์ + รายชื่อคู่แข่ง · competitors None = กลับไปให้ระบบเดา"""
     with get_conn() as c:
         c.execute(q("UPDATE brands SET social_urls=?, competitors=? WHERE id=?"), (social_urls or None, competitors, brand_id))
+
+
+def add_pattern_cards(brand_id: int, cards: list) -> None:
+    """บันทึกการ์ดรอบใหม่ · เก็บแค่ 3 รอบล่าสุดต่อแบรนด์"""
+    import json as _json
+    with get_conn() as c:
+        c.execute(q("INSERT INTO pattern_cards(brand_id, created_at, cards) VALUES(?,?,?)"),
+                  (brand_id, now(), _json.dumps(cards, ensure_ascii=False)))
+        old = c.execute(q("SELECT id FROM pattern_cards WHERE brand_id=? ORDER BY id DESC"), (brand_id,)).fetchall()[3:]
+        for r in old:
+            c.execute(q("DELETE FROM pattern_cards WHERE id=?"), (r["id"],))
+
+
+def last_pattern_cards(brand_id: int):
+    """{created_at, cards} ของรอบล่าสุด หรือ None"""
+    import json as _json
+    with get_conn() as c:
+        r = c.execute(q("SELECT created_at, cards FROM pattern_cards WHERE brand_id=? ORDER BY id DESC LIMIT 1"),
+                      (brand_id,)).fetchone()
+    if not r:
+        return None
+    try:
+        return {"created_at": r["created_at"], "cards": _json.loads(r["cards"])}
+    except Exception:
+        return None
 
 
 def last_ai_serp(brand_id: int):
