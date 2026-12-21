@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{ html_lang() }}">
+<head>
+<title>{{ brand['name'] }} · {{ _("แดชบอร์ดพันธมิตร") }} · เจอ.AI</title>
+<meta name="robots" content="noindex">
+{% include "_public_head.html" %}
+<style>textarea,input[type=url]{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #ddd;border-radius:10px}.post{background:var(--surface);border-radius:14px;padding:14px 16px;margin:10px 0}.post pre{white-space:pre-wrap;font:inherit;margin:8px 0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row input{flex:1;min-width:200px}</style>
+</head>
+<body><div class="wrap">
+  <div class="ds-head">{% include "_logo.html" %}<span class="ds-sub">{{ _("แดชบอร์ดพันธมิตร") }}</span>{% include "_lang.html" %}</div>
+  <p class="sub"><a href="/partner/{{ p.token }}">← {{ p.company or p.name }}</a></p>
+  <h1>{{ brand['name'] }}</h1>
+  <p class="sub">{{ brand['domain'] }} · {{ _("เจ้าของแบรนด์ให้สิทธิ์คุณดูแล ทุกการกระทำบันทึกให้เจ้าของเห็น") }}</p>
+  {% if msg == 'badurl' %}<div class="err">{{ _("ลิงก์ไม่ถูกต้อง") }}</div>
+  {% elif msg %}<div class="ok">{{ _("บันทึกแล้ว") }}</div>{% endif %}
+
+  <div class="grid">
+    <div class="card"><b>{{ posts|length }}</b><span>{{ _("โพสต์รอโพสต์") }}</span></div>
+    <div class="card"><b>{{ posted }}</b><span>{{ _("โพสต์แล้ว") }}</span></div>
+    <div class="card"><b>{{ reviews.sent }}</b><span>{{ _("ส่งคำขอรีวิวแล้ว") }}</span></div>
+  </div>
+
+  <h2>{{ _("โพสต์นอกเว็บที่รอโพสต์") }}</h2>
+  {% for x in posts %}<div class="post" id="p{{ x['id'] }}">
+    <span class="pill">{{ channels.get(x['channel'], x['channel']) }}</span> <span class="pill">{{ (x['due_at'] or '')[:10] }}</span>
+    <pre>{{ x['text'] }}</pre>
+    <form class="row" method="post" action="/partner/{{ p.token }}/brands/{{ brand['id'] }}/offsite/{{ x['id'] }}/posted"><input type="url" name="post_url" required placeholder="{{ _('ลิงก์โพสต์หลังโพสต์แล้ว') }}"><button type="submit">{{ _("โพสต์แล้ว") }}</button></form>
+    <form method="post" action="/partner/{{ p.token }}/brands/{{ brand['id'] }}/offsite/{{ x['id'] }}/skip" style="margin-top:6px"><button type="submit" style="background:transparent;color:var(--slate);padding:4px 0">{{ _("ข้ามโพสต์นี้") }}</button></form>
+  </div>{% else %}<p class="sub" style="font-size:14px">{{ _("ไม่มีโพสต์ค้าง") }}</p>{% endfor %}
+
+  <h2>{{ _("ข้อมูลธุรกิจ") }}</h2>
+  <p class="sub" style="font-size:14px">{{ _("ระบบใช้ข้อมูลนี้เขียนบทความและโพสต์ · ใส่เฉพาะข้อเท็จจริงที่เจ้าของยืนยันแล้ว") }}</p>
+  <form method="post" action="/partner/{{ p.token }}/brands/{{ brand['id'] }}/facts"><textarea name="facts" rows="8" maxlength="4000">{{ brand['facts'] or '' }}</textarea><p><button type="submit">{{ _("บันทึก") }}</button></p></form>
+
+  <h2>{{ _("ลิงก์หน้ารีวิว") }}</h2>
+  <p class="sub" style="font-size:14px">{{ _("รายชื่อลูกค้าและการส่งคำขอรีวิวเป็นของเจ้าของแบรนด์เท่านั้น") }}</p>
+  <form class="row" method="post" action="/partner/{{ p.token }}/brands/{{ brand['id'] }}/review-url"><input type="url" name="review_url" value="{{ review_url }}" placeholder="https://g.page/r/…/review"><button type="submit">{{ _("บันทึก") }}</button></form>
+
+  <h2>{{ _("ล่าสุด") }}</h2>
+  {% if log %}<div class="tw"><table>{% for a in log %}<tr><td style="color:var(--stone);font-size:12.5px;white-space:nowrap">{{ (a['created_at'] or '')[:16]|replace('T',' ') }}</td><td>{{ _(labels.get(a['action'], a['action'])) }}</td><td style="word-break:break-all;font-size:13px">{{ a['detail'] }}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="sub" style="font-size:14px">{{ _("ยังไม่มี") }}</p>{% endif %}
+  <p class="foot">{{ _("ลิงก์หน้านี้เป็นของคุณคนเดียว อย่าส่งต่อ · มีคำถามตอบอีเมลต้อนรับได้เลย") }}</p>
+</div></body></html>

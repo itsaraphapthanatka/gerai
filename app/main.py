@@ -4640,6 +4640,7 @@ def _partner_dash(request: Request, p, notice: str = "", error: str = ""):
     from . import partners
     st = partners.stats(p)
     return templates.TemplateResponse(request, "partner_dash.html", {"p": dict(p), "st": st, "ref_url": partners.ref_url(p) if p["code"] else "",
+                                      "care": db.brands_of_partner(p["id"]) if p["status"] == "active" else [],
                                       "notice": notice, "error": error, "cst": partners.CSTATUS_TH, "lst": leads.STATUS_LABEL,
                                       "pct": partners.pct(), "months": partners.months()})
 
@@ -4662,6 +4663,109 @@ def partner_client(request: Request, token: str, website: str = Form(""), email:
     if err:
         return _partner_dash(request, p, error=err)
     return _redirect(f"/partner/{token}?notice=รับชื่อลูกค้าแล้ว — ตรวจเว็บและทีมขายจะติดต่อพร้อมบอกว่าคุณแนะนำมา")
+
+
+# ---------- ตัวแทนดูแลแบรนด์ (ระยะ 6): เจ้าของให้สิทธิ์ด้วยรหัสตัวแทน · ถอนได้ทุกเมื่อ · ทุกการกระทำบันทึกไว้ ----------
+PARTNER_ACTIONS = {"facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว"}
+
+
+@app.get("/brands/{brand_id}/partner")
+def brand_partner_page(request: Request, brand_id: int, msg: str = ""):
+    """เจ้าของแบรนด์: ให้/ถอนสิทธิ์ตัวแทน และดูว่าตัวแทนทำอะไรไปบ้าง"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    return templates.TemplateResponse(request, "brand_partner.html", {
+        "brand": brand, "partners": db.partners_of_brand(brand_id), "log": db.partner_actions(brand_id),
+        "labels": PARTNER_ACTIONS, "msg": msg if msg in ("granted", "already", "nocode", "revoked") else ""})
+
+
+@app.post("/brands/{brand_id}/partner/grant")
+def brand_partner_grant(request: Request, brand_id: int, code: str = Form("")):
+    if blk := _managed_block(request, f"/brands/{brand_id}/partner"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    p = db.find_partner(code=(code or "").strip()[:40]) if (code or "").strip() else None
+    if not p or p["status"] != "active":
+        return _redirect(f"/brands/{brand_id}/partner?msg=nocode")
+    return _redirect(f"/brands/{brand_id}/partner?msg=" + ("granted" if db.grant_brand_partner(brand_id, p["id"]) else "already"))
+
+
+@app.post("/brands/{brand_id}/partner/{partner_id}/revoke")
+def brand_partner_revoke(request: Request, brand_id: int, partner_id: int):
+    if blk := _managed_block(request, f"/brands/{brand_id}/partner"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    db.revoke_brand_partner(brand_id, partner_id)
+    return _redirect(f"/brands/{brand_id}/partner?msg=revoked")
+
+
+def _partner_brand(token: str, brand_id: int):
+    """(ตัวแทน, แบรนด์) เมื่อตัวแทนยัง active และเจ้าของยังไม่ถอนสิทธิ์ · ไม่ผ่าน = (None, None)"""
+    p = db.find_partner(token=token)
+    if not p or p["status"] != "active" or not db.brand_partner_ok(brand_id, p["id"]):
+        return None, None
+    b = db.get_brand(brand_id)
+    return (p, b) if b else (None, None)
+
+
+@app.get("/partner/{token}/brands/{brand_id}")
+def partner_brand_page(request: Request, token: str, brand_id: int, msg: str = ""):
+    p, b = _partner_brand(token, brand_id)
+    if not p:
+        return _redirect(f"/partner/{token}")
+    posts = db.list_offsite_posts(brand_id, "ready")
+    return templates.TemplateResponse(request, "partner_brand.html", {
+        "p": dict(p), "brand": b, "posts": posts[:20], "channels": offsite_content.CHANNELS,
+        "posted": len(db.list_offsite_posts(brand_id, "posted")), "reviews": db.review_contact_counts(brand_id),
+        "review_url": (b["review_url"] if "review_url" in b.keys() else None) or "",
+        "log": db.partner_actions(brand_id, 20), "labels": PARTNER_ACTIONS,
+        "msg": msg if msg in ("facts", "posted", "skip", "review_url", "badurl") else ""})
+
+
+@app.post("/partner/{token}/brands/{brand_id}/facts")
+def partner_brand_facts(request: Request, token: str, brand_id: int, facts: str = Form("")):
+    p, b = _partner_brand(token, brand_id)
+    if not p:
+        return _redirect(f"/partner/{token}")
+    new = facts.strip()[:4000]
+    db.set_brand_facts(brand_id, new)
+    db.log_partner_action(brand_id, p["id"], "facts", new[:120] + ("…" if len(new) > 120 else ""))
+    return _redirect(f"/partner/{token}/brands/{brand_id}?msg=facts")
+
+
+@app.post("/partner/{token}/brands/{brand_id}/offsite/{post_id}/{act}")
+def partner_brand_offsite(request: Request, token: str, brand_id: int, post_id: int, act: str, post_url: str = Form("")):
+    p, b = _partner_brand(token, brand_id)
+    post = db.get_offsite_post(post_id) if p else None
+    if not p or not post or post["brand_id"] != brand_id or act not in ("posted", "skip"):
+        return _redirect(f"/partner/{token}")
+    if act == "skip":
+        db.set_offsite_post(post_id, "skipped")
+        db.log_partner_action(brand_id, p["id"], "skip", f"#{post_id}")
+        return _redirect(f"/partner/{token}/brands/{brand_id}?msg=skip")
+    url = (post_url or "").strip()[:1000]
+    if not offsite_content.valid_post_url(url, post["channel"]):
+        return _redirect(f"/partner/{token}/brands/{brand_id}?msg=badurl#p{post_id}")
+    db.set_offsite_post(post_id, "posted", url)
+    db.log_partner_action(brand_id, p["id"], "posted", url)
+    return _redirect(f"/partner/{token}/brands/{brand_id}?msg=posted")
+
+
+@app.post("/partner/{token}/brands/{brand_id}/review-url")
+def partner_brand_review_url(request: Request, token: str, brand_id: int, review_url: str = Form("")):
+    """ตัวแทนตั้งลิงก์หน้ารีวิวได้ · ส่งคำขอรีวิวและรายชื่อลูกค้ายังเป็นของเจ้าของแบรนด์เท่านั้น (ความยินยอม PDPA)"""
+    p, b = _partner_brand(token, brand_id)
+    if not p:
+        return _redirect(f"/partner/{token}")
+    url = (review_url or "").strip()[:500]
+    if url and not review_requests.valid_review_url(url):
+        return _redirect(f"/partner/{token}/brands/{brand_id}?msg=badurl")
+    db.set_brand_reviews(brand_id, url or None, bool(b["review_auto"]) if "review_auto" in b.keys() else False)
+    db.log_partner_action(brand_id, p["id"], "review_url", url or "-")
+    return _redirect(f"/partner/{token}/brands/{brand_id}?msg=review_url")
 
 
 @app.get("/partner/{token}/unsubscribe")

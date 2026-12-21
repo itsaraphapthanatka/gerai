@@ -170,6 +170,23 @@ def _tables() -> list[str]:
             error TEXT,
             created_at TEXT NOT NULL
         )""",
+        # ตัวแทนที่เจ้าของแบรนด์ให้สิทธิ์ดูแล (ระยะ 6) · revoked_at = ถอนแล้ว
+        f"""CREATE TABLE IF NOT EXISTS brand_partners (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+            granted_at TEXT NOT NULL,
+            revoked_at TEXT
+        )""",
+        # ทุกการกระทำของตัวแทนบนแบรนด์ลูกค้า — เจ้าของแบรนด์ดูย้อนหลังได้
+        f"""CREATE TABLE IF NOT EXISTS partner_actions (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+            action TEXT NOT NULL,
+            detail TEXT,
+            created_at TEXT NOT NULL
+        )""",
         f"""CREATE TABLE IF NOT EXISTS chat_messages (
             id {_PK},
             brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
@@ -622,6 +639,8 @@ def init_db() -> None:
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_pattern_cards_brand ON pattern_cards(brand_id, created_at)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_offsite_posts_brand ON offsite_posts(brand_id, status, due_at)"))
         c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_review_contacts_email ON review_contacts(brand_id, email)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_brand_partners_partner ON brand_partners(partner_id, revoked_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_partner_actions_brand ON partner_actions(brand_id, created_at)"))
         _ensure_column(c, "monitoring_runs", "questions_failed", "INTEGER DEFAULT 0")
         c.execute(f"""CREATE TABLE IF NOT EXISTS lead_contacts (
             id {_PK}, lead_id INTEGER NOT NULL, name TEXT, role TEXT, phone TEXT, email TEXT, line_id TEXT, note TEXT, created_at TEXT NOT NULL)""")
@@ -1552,6 +1571,56 @@ def delete_review_contact(brand_id: int, contact_id: int) -> None:
 def set_brand_reviews(brand_id: int, review_url: str | None, auto: bool) -> None:
     with get_conn() as c:
         c.execute(q("UPDATE brands SET review_url=?, review_auto=? WHERE id=?"), (review_url or None, 1 if auto else 0, brand_id))
+
+
+def grant_brand_partner(brand_id: int, partner_id: int) -> bool:
+    """ให้สิทธิ์ตัวแทนดูแลแบรนด์ · มีสิทธิ์อยู่แล้ว = ไม่ทำซ้ำ (คืน False)"""
+    with get_conn() as c:
+        if c.execute(q("SELECT 1 FROM brand_partners WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                     (brand_id, partner_id)).fetchone():
+            return False
+        c.execute(q("INSERT INTO brand_partners(brand_id, partner_id, granted_at) VALUES(?,?,?)"), (brand_id, partner_id, now()))
+        return True
+
+
+def revoke_brand_partner(brand_id: int, partner_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brand_partners SET revoked_at=? WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                  (now(), brand_id, partner_id))
+
+
+def brand_partner_ok(brand_id: int, partner_id: int) -> bool:
+    with get_conn() as c:
+        return bool(c.execute(q("SELECT 1 FROM brand_partners WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                              (brand_id, partner_id)).fetchone())
+
+
+def partners_of_brand(brand_id: int):
+    """ตัวแทนที่มีสิทธิ์อยู่ตอนนี้"""
+    with get_conn() as c:
+        return c.execute(q("SELECT p.id, p.name, p.company, p.code, p.email, bp.granted_at FROM brand_partners bp "
+                           "JOIN partners p ON p.id=bp.partner_id WHERE bp.brand_id=? AND bp.revoked_at IS NULL ORDER BY bp.id"),
+                         (brand_id,)).fetchall()
+
+
+def brands_of_partner(partner_id: int):
+    """แบรนด์ที่ตัวแทนดูแลอยู่ (สิทธิ์ยังไม่ถูกถอน)"""
+    with get_conn() as c:
+        return c.execute(q("SELECT b.id, b.name, b.domain, bp.granted_at FROM brand_partners bp JOIN brands b ON b.id=bp.brand_id "
+                           "WHERE bp.partner_id=? AND bp.revoked_at IS NULL ORDER BY b.name"), (partner_id,)).fetchall()
+
+
+def log_partner_action(brand_id: int, partner_id: int, action: str, detail: str = "") -> None:
+    with get_conn() as c:
+        c.execute(q("INSERT INTO partner_actions(brand_id, partner_id, action, detail, created_at) VALUES(?,?,?,?,?)"),
+                  (brand_id, partner_id, action, (detail or "")[:300], now()))
+
+
+def partner_actions(brand_id: int, limit: int = 50):
+    with get_conn() as c:
+        return c.execute(q("SELECT a.*, p.name AS partner_name, p.company AS partner_company FROM partner_actions a "
+                           "JOIN partners p ON p.id=a.partner_id WHERE a.brand_id=? ORDER BY a.id DESC LIMIT ?"),
+                         (brand_id, limit)).fetchall()
 
 
 def last_ai_serp(brand_id: int):

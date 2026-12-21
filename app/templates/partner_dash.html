@@ -34,6 +34,13 @@
   </form>
   {% endif %}
 
+  {% if p.status == 'active' %}
+  <h2>{{ _("แบรนด์ที่คุณดูแล") }}</h2>
+  {% if care %}<div class="tw"><table>{% for b in care %}<tr><td><a href="/partner/{{ p.token }}/brands/{{ b['id'] }}"><b>{{ b['name'] }}</b></a></td><td style="color:var(--stone);font-size:13px">{{ b['domain'] }}</td><td style="color:var(--stone);font-size:12.5px">{{ (b['granted_at'] or '')[:10] }}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="sub" style="font-size:14px">{{ _("ยังไม่มี — ให้ลูกค้าเปิดหน้าแบรนด์ → ตัวแทนดูแลแบรนด์ แล้วใส่รหัส {code}", code=p.code) }}</p>{% endif %}
+  <p class="sub" style="font-size:14px">{{ _("คุณขายบริการดูแลคอนเทนต์นอกเว็บให้ลูกค้าได้เอง และเก็บค่าบริการจากลูกค้าโดยตรง — เจอ.AI ไม่รับเงินแทน และค่าแนะนำของคุณยังได้ตามปกติ") }}</p>
+  {% endif %}
+
   <h2>{{ _("ลีดที่คุณแนะนำ") }}</h2>
   {% if st.lead_rows %}<div class="tw"><table><tr><th>{{ _("เว็บ") }}</th><th>{{ _("สถานะ") }}</th><th>{{ _("เมื่อ") }}</th></tr>
     {% for l in st.lead_rows %}<tr><td>{{ l['domain'] }}</td><td>{{ lst.get(l['status'], l['status'])|tr }}</td><td style="color:var(--stone);font-size:12.5px">{{ (l['created_at'] or '')[:10] }}</td></tr>{% endfor %}</table></div>
