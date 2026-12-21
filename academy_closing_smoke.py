@@ -57,7 +57,7 @@ assert off[13]["title"].startswith("ขอนัด ส่งต่อทีม"
 assert A.exam_rubric() is A.EXAM_RUBRIC and "นัดคุยกับทีม" in A.exam_facts()
 F.set_enabled("agent_closing", True)
 on = by()
-assert on[13]["title"].startswith("ขอนัด ส่งข้อเสนอ") and [l["module"] for l in on.values()] == list(range(1, 15))
+assert on[13]["title"].startswith("ขอนัด ส่งข้อเสนอ") and [l["module"] for l in on.values()] == list(range(1, 18))
 for ep, l in on.items():
     qz = A.quiz_of(l)
     assert len(qz) == len(good[ep]) and [q["answer"] for q in qz] == [q["answer"] for q in good[ep]] and all(len(set(q["options"])) == len(q["options"]) for q in qz)

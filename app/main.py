@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 import bcrypt
 
-from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security
+from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan, cited_patterns, offsite_content, review_requests
 
 # ลิงก์ในอีเมล/งานเบื้องหลังที่ไม่มี request ให้อ่าน base_url
 BASE_URL = os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
@@ -3073,6 +3073,377 @@ def brand_ai_serp(request: Request, brand_id: int):
     })
 
 
+# ---------- แหล่งอ้างอิงของ AI: ประเภท + สัดส่วน (app/citation_types.py) ----------
+def _citation_profile(brand, rows) -> dict:
+    """ข้อมูลที่ใช้จัดประเภทของแบรนด์นี้: โดเมน · เพจโซเชียล · คู่แข่ง (ที่ลูกค้าตั้ง หรือที่ระบบเดาถ้ายังไม่เคยตั้ง)"""
+    apex = site_health.host_of(geo_content._site_url(brand))
+    own = ai_visibility.brand_social_urls(brand)
+    ht = db.host_types()
+    saved = brand["competitors"] if "competitors" in brand.keys() else None
+    if saved is None:
+        comps, guessed = citation_types.suggest_competitors(rows, apex, own, ht), True
+    else:
+        comps, guessed = citation_types.parse_domains(saved), False
+    return {"apex": apex, "own": own, "competitors": comps, "competitors_guessed": guessed, "host_types": ht}
+
+
+def citation_summary(brand_id: int, days: int = citation_types.WINDOW_DAYS) -> dict:
+    """สัดส่วนประเภทแหล่งอ้างอิงในช่วง N วันล่าสุด — ดึงรายงานเก่าเข้าตารางก่อน (ไม่เสียค่า API)"""
+    brand = db.get_brand(brand_id)
+    db.backfill_citations(brand_id)
+    since = (_dt.datetime.now() - _dt.timedelta(days=days)).isoformat(timespec="seconds")
+    rows = [dict(r) for r in db.list_citations(brand_id, since)]
+    prof = _citation_profile(brand, rows)
+    s = citation_types.summarize(rows, prof["apex"], prof["own"], prof["competitors"], prof["host_types"])
+    return {**s, "days": days, "since": since, "profile": prof}
+
+
+def refresh_citations(brand_id: int) -> dict:
+    """ขั้น citations ของ Autopilot: ดึงรายงานเก่า + ให้ LLM จัดประเภทโดเมนที่ยังเดาอยู่ (ครั้งเดียวต่อโดเมน)"""
+    s = citation_summary(brand_id)
+    got = citation_types.llm_classify(s["guessed"]) if s["guessed"] else {}
+    for host, t in got.items():
+        db.set_host_type(host, t, "llm")
+    if got:
+        s = citation_summary(brand_id)
+    s["classified"] = len(got)
+    return s
+
+
+def refresh_patterns(brand_id: int) -> dict:
+    """ขั้น patterns ของ Autopilot: อ่านหน้าที่ AI อ้างบ่อย → การ์ดรูปแบบต่อประเภท (เดือนละครั้ง · ข้อมูลน้อย = ข้าม)"""
+    s = citation_summary(brand_id)
+    if not s.get("enough"):
+        return {"skip": "ข้าม — ข้อมูลแหล่งอ้างอิงยังน้อย"}
+    brand = db.get_brand(brand_id)
+    cards = cited_patterns.build(s, market=(brand["market"] or "") if brand else "")
+    if not cards:
+        return {"skip": "ข้าม — ยังไม่มีหน้าที่ AI อ้างให้อ่าน"}
+    db.add_pattern_cards(brand_id, cards)
+    return {"pages": sum((c.get("stats") or {}).get("pages", 0) for c in cards),
+            "cards": sum(1 for c in cards if not c.get("skipped"))}
+
+
+def _pattern_hint(brand_id: int) -> str:
+    try:
+        last = db.last_pattern_cards(brand_id)
+        return cited_patterns.writing_hint(last["cards"]) if last else ""
+    except Exception:
+        return ""
+
+
+def _offsite_link(brand, question: str) -> str:
+    """ลิงก์กลับเว็บลูกค้า: บทความที่เผยแพร่แล้วของคำถามนี้ (ล่าสุด) ไม่มีก็หน้าแรก"""
+    qids = {r["id"] for r in db.list_questions(brand["id"]) if r["question"] == question}
+    for item in db.list_content(brand["id"]):
+        if item["status"] == "published" and item["question_id"] in qids:
+            return geo_content.content_url(brand, item)
+    return geo_content._site_url(brand)
+
+
+def run_offsite(brand_id: int, llm=None, now: _dt.datetime | None = None) -> dict:
+    """ขั้น offsite ของ Autopilot: เขียนแคปชันโซเชียลตามแผนเดือน → คิว "พร้อมโพสต์" + แจ้งเจ้าของ
+    (ยังไม่มีสิทธิ์โพสต์แทนลูกค้า → ลูกค้าคัดลอกไปโพสต์เอง แล้ววางลิงก์โพสต์กลับมา)"""
+    now = now or _dt.datetime.now()
+    brand = db.get_brand(brand_id)
+    if "autopilot_content" in brand.keys() and brand["autopilot_content"] == 0:
+        return {"skip": "ตั้งไว้วัดอย่างเดียว"}
+    s, plan = brand_channel_plan(brand_id)
+    if not plan.get("ready"):
+        return {"skip": "ข้าม — ยังไม่มีแผนช่องทาง"}
+    since = (now - _dt.timedelta(days=offsite_content.WINDOW_DAYS)).isoformat(timespec="seconds")
+    n = offsite_content.to_make(plan, len(db.list_offsite_posts(brand_id, since=since)))
+    if n <= 0:
+        return {"skip": "ครบตามแผนเดือนนี้แล้ว" if offsite_content.wanted(plan) else "แผนเดือนนี้ไม่มีโพสต์โซเชียล"}
+    done = {r["question"] for r in db.list_offsite_posts(brand_id)}
+    qs = offsite_content.pick_questions(plan, done, n)
+    if not qs:
+        return {"skip": "โพสต์ครบทุกคำถามในแผนแล้ว"}
+    last = db.last_pattern_cards(brand_id)
+    card = next((c for c in (last or {}).get("cards") or [] if c.get("type") == citation_types.SOCIAL), None)
+    b = _brand_grounded(brand)
+    facts = "\n".join(x for x in ((b["facts"] if "facts" in b.keys() else "") or "",
+                                   ((b["site_context"] if "site_context" in b.keys() else "") or "")[:2000]) if x)
+    pending = db.list_offsite_posts(brand_id, status="ready")
+    due = offsite_content.schedule(len(qs), now, max((r["due_at"] for r in pending if r["due_at"]), default=None))
+    made = []
+    for q, when in zip(qs, due):
+        link = _offsite_link(brand, q)
+        res = offsite_content.write(dict(b), q, link, facts, card, s["profile"]["competitors"], llm=llm)
+        db.add_offsite_post(brand_id, offsite_content.DEFAULT_CHANNEL, q, res["text"], link, res["source"], when)
+        made.append(res["source"])
+    db.add_notification(brand["tenant_id"], f"📣 {brand['name']}: โพสต์ใหม่ {len(made)} ชิ้นพร้อมให้คัดลอกไปโพสต์",
+                        f"/brands/{brand_id}/offsite", "offsite")
+    return {"made": len(made), "llm": made.count("llm")}
+
+
+def send_review_requests(brand_id: int, limit: int | None = None, send=None, now: _dt.datetime | None = None) -> dict:
+    """ส่งอีเมลชวนรีวิวให้รายชื่อที่ยินยอมและยังไม่เคยขอ · ต่อรอบ/ต่อวันมีเพดาน · ต้องมีลิงก์รีวิวและ SMTP
+    send(to, subject, text, unsub_url, from_name) สำหรับเทสต์ — ปกติใช้ mailer.send_plain"""
+    now = now or _dt.datetime.now()
+    brand = db.get_brand(brand_id)
+    url = brand["review_url"] if "review_url" in brand.keys() else None
+    if not url or not review_requests.valid_review_url(url):
+        return {"skip": "ยังไม่ได้ใส่ลิงก์หน้ารีวิว"}
+    if send is None:
+        if not mailer.config():
+            return {"skip": "ยังไม่ได้ตั้งค่าอีเมลของระบบ"}
+        send = lambda to, subj, text, unsub, name: mailer.send_plain(to, subj, text, unsub_url=unsub, from_name=name)
+    counts = db.review_contact_counts(brand_id)
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+    n = review_requests.batch_size(db.review_sent_since(brand_id, day), counts["pending"],
+                                   per_run=limit or review_requests.PER_RUN)
+    if n <= 0:
+        return {"skip": "ไม่มีรายชื่อที่ยังไม่ได้ขอรีวิว" if not counts["pending"] else "ครบเพดานของวันนี้แล้ว"}
+    sent = failed = 0
+    for ct_ in db.list_review_contacts(brand_id, "pending", n):
+        unsub = f"{mailer._base_url()}/ru/{ct_['token']}"
+        subject, text = review_requests.message(brand["name"], ct_["name"] or "", url, unsub)
+        try:
+            send(ct_["email"], subject, text, unsub, brand["name"])
+            db.set_review_contact(ct_["id"], "sent")
+            sent += 1
+        except Exception as e:
+            db.set_review_contact(ct_["id"], "failed", redact(e)[:200])
+            failed += 1
+    return {"sent": sent, "failed": failed}
+
+
+def run_reviews(brand_id: int) -> dict:
+    """ขั้น reviews ของ Autopilot: ส่งเฉพาะเมื่อเจ้าของเปิด "ส่งอัตโนมัติ" ไว้"""
+    brand = db.get_brand(brand_id)
+    if not ("review_auto" in brand.keys() and brand["review_auto"]):
+        return {"skip": "ปิดการส่งอัตโนมัติไว้"}
+    return send_review_requests(brand_id)
+
+
+def brand_channel_plan(brand_id: int) -> tuple[dict, dict]:
+    """(ผลสรุปแหล่งอ้างอิง, แผนช่องทางของเดือน) — งบชิ้นงานไม่เกินโควตาคอนเทนต์ของแพ็กเกจเจ้าของแบรนด์"""
+    s = citation_summary(brand_id)
+    brand = db.get_brand(brand_id)
+    tenant = db.get_tenant(brand["tenant_id"]) if brand else None
+    budget = channel_plan.budget_for(billing.plan_of(tenant).get("content_month") if tenant else None)
+    return s, channel_plan.make(s, budget)
+
+
+@app.get("/brands/{brand_id}/citations")
+def brand_citations(request: Request, brand_id: int):
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    s, plan = brand_channel_plan(brand_id)
+    prof = s["profile"]
+    return templates.TemplateResponse(request, "citations.html", {
+        "brand": brand, "s": s, "cplan": plan,
+        "round_n": channel_plan.content_count(plan, brand["autopilot_content"] if "autopilot_content" in brand.keys() else None), "types": [t for t in s["types"] if t["links"]],
+        "all_types": citation_types.TYPES, "global_types": citation_types.GLOBAL_TYPES,
+        "competitors": prof["competitors"], "competitors_guessed": prof["competitors_guessed"],
+        "social_urls": brand["social_urls"] if "social_urls" in brand.keys() else "",
+        "is_admin": _is_admin(request), "saved": request.query_params.get("saved"),
+        "patterns": db.last_pattern_cards(brand_id), "patterns_running": brand_id in _patterns_running,
+        "patterns_queued": request.query_params.get("patterns"),
+    })
+
+
+_patterns_running: set = set()
+PATTERNS_MANUAL_HOURS = 24          # กดอ่านใหม่เองได้วันละครั้ง (เสียค่า AI ทุกครั้ง)
+
+
+def _patterns_worker(brand_id: int):
+    try:
+        refresh_patterns(brand_id)
+    except Exception:
+        pass
+    finally:
+        _patterns_running.discard(brand_id)
+
+
+@app.post("/brands/{brand_id}/citations/patterns", dependencies=[Depends(_csrf.require_csrf)])
+def run_patterns_now(request: Request, brand_id: int):
+    """อ่านหน้าที่ AI อ้างใหม่ตอนนี้ (เบื้องหลัง) · วันละครั้ง · ข้อมูลน้อย = ไม่ทำ"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/citations"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    last = db.last_pattern_cards(brand_id)
+    age = autopilot._age_hours(last["created_at"], _dt.datetime.now()) if last else None
+    if brand_id in _patterns_running or (age is not None and age < PATTERNS_MANUAL_HOURS):
+        return _redirect(f"/brands/{brand_id}/citations?patterns=wait#patterns")
+    if not citation_summary(brand_id).get("enough"):
+        return _redirect(f"/brands/{brand_id}/citations?patterns=few#patterns")
+    import threading
+    _patterns_running.add(brand_id)
+    threading.Thread(target=_patterns_worker, args=(brand_id,), daemon=True).start()
+    return _redirect(f"/brands/{brand_id}/citations?patterns=started#patterns")
+
+
+@app.get("/brands/{brand_id}/offsite")
+def brand_offsite(request: Request, brand_id: int):
+    """คิวโพสต์นอกเว็บ: คัดลอกไปโพสต์ → วางลิงก์โพสต์กลับมา (นับเป็น "อ้างเรา" เมื่อ AI อ้าง)"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    _s, plan = brand_channel_plan(brand_id)
+    since = (_dt.datetime.now() - _dt.timedelta(days=offsite_content.WINDOW_DAYS)).isoformat(timespec="seconds")
+    return templates.TemplateResponse(request, "offsite.html", {
+        "brand": brand, "ready": db.list_offsite_posts(brand_id, status="ready"),
+        "posted": list(reversed(db.list_offsite_posts(brand_id, status="posted")))[:20],
+        "wanted": offsite_content.wanted(plan), "made_month": len(db.list_offsite_posts(brand_id, since=since)),
+        "plan_ready": plan.get("ready"), "channels": offsite_content.CHANNELS,
+        "msg": request.query_params.get("msg"),
+    })
+
+
+def _offsite_post_for(request: Request, brand_id: int, post_id: int):
+    if not _brand_for(request, brand_id):
+        return None
+    p = db.get_offsite_post(post_id)
+    return p if p and p["brand_id"] == brand_id else None
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/posted", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_mark_posted(request: Request, brand_id: int, post_id: int, post_url: str = Form(""), channel: str = Form("")):
+    """ลูกค้าโพสต์แล้ว → วางลิงก์โพสต์ · ลิงก์ต้องเป็นของช่องทางนั้นและระบุโพสต์ได้"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/offsite"):
+        return blk
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p:
+        return _redirect("/login")
+    ch = channel if channel in offsite_content.CHANNELS else p["channel"]
+    url = (post_url or "").strip()[:1000]
+    if not offsite_content.valid_post_url(url, ch):
+        return _redirect(f"/brands/{brand_id}/offsite?msg=badurl#p{post_id}")
+    if ch != p["channel"]:
+        with db.get_conn() as c:
+            c.execute(db.q("UPDATE offsite_posts SET channel=? WHERE id=?"), (ch, post_id))
+    db.set_offsite_post(post_id, "posted", url)
+    return _redirect(f"/brands/{brand_id}/offsite?msg=posted")
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/skip", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_skip(request: Request, brand_id: int, post_id: int):
+    if blk := _managed_block(request, f"/brands/{brand_id}/offsite"):
+        return blk
+    if not _offsite_post_for(request, brand_id, post_id):
+        return _redirect("/login")
+    db.set_offsite_post(post_id, "skipped")
+    return _redirect(f"/brands/{brand_id}/offsite?msg=skipped")
+
+
+@app.get("/brands/{brand_id}/reviews")
+def brand_reviews(request: Request, brand_id: int):
+    """ขอรีวิวจากลูกค้าตัวจริง: ลิงก์หน้ารีวิว · รายชื่อที่ยินยอม · ส่งอีเมลชวนรีวิว"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    url = (brand["review_url"] if "review_url" in brand.keys() else None) or ""
+    subject, text = review_requests.message(brand["name"], "", url or "https://g.page/r/…/review", f"{mailer._base_url()}/ru/…")
+    return templates.TemplateResponse(request, "reviews.html", {
+        "brand": brand, "review_url": url, "auto": bool(brand["review_auto"]) if "review_auto" in brand.keys() else False,
+        "counts": db.review_contact_counts(brand_id), "contacts": list(reversed(db.list_review_contacts(brand_id, limit=500)))[:100],
+        "mask": review_requests.mask, "preview_subject": subject, "preview_text": text,
+        "smtp": bool(mailer.config()), "per_run": review_requests.PER_RUN, "daily": review_requests.DAILY,
+        "msg": request.query_params.get("msg"), "n": request.query_params.get("n"),
+        "skip_texts": ("ยังไม่ได้ใส่ลิงก์หน้ารีวิว", "ยังไม่ได้ตั้งค่าอีเมลของระบบ", "ไม่มีรายชื่อที่ยังไม่ได้ขอรีวิว", "ครบเพดานของวันนี้แล้ว"),
+    })
+
+
+@app.post("/brands/{brand_id}/reviews/settings", dependencies=[Depends(_csrf.require_csrf)])
+def save_review_settings(request: Request, brand_id: int, review_url: str = Form(""), auto: str = Form("")):
+    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    url = review_url.strip()
+    if url and not review_requests.valid_review_url(url):
+        return _redirect(f"/brands/{brand_id}/reviews?msg=badurl")
+    db.set_brand_reviews(brand_id, url, bool(auto) and bool(url))
+    return _redirect(f"/brands/{brand_id}/reviews?msg=saved")
+
+
+@app.post("/brands/{brand_id}/reviews/contacts", dependencies=[Depends(_csrf.require_csrf)])
+def add_review_contacts(request: Request, brand_id: int, contacts: str = Form(""), consent_source: str = Form(""),
+                        consent_ok: str = Form("")):
+    """เพิ่มรายชื่อ — ต้องติ๊กยืนยันความยินยอม และบอกว่าได้ความยินยอมมาจากไหน (PDPA)"""
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    src = consent_source.strip()
+    if not consent_ok or len(src) < 5:
+        return _redirect(f"/brands/{brand_id}/reviews?msg=consent")
+    rows, _bad = review_requests.parse_contacts(contacts)
+    added = db.add_review_contacts(brand_id, rows, src)
+    return _redirect(f"/brands/{brand_id}/reviews?msg=added&n={added}")
+
+
+@app.post("/brands/{brand_id}/reviews/send", dependencies=[Depends(_csrf.require_csrf)])
+def send_reviews_now(request: Request, brand_id: int):
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    res = send_review_requests(brand_id)
+    if res.get("skip"):
+        return _redirect(f"/brands/{brand_id}/reviews?msg=skip&n={quote(res['skip'])}")
+    return _redirect(f"/brands/{brand_id}/reviews?msg=sent&n={res['sent']}")
+
+
+@app.post("/brands/{brand_id}/reviews/contacts/{contact_id}/delete", dependencies=[Depends(_csrf.require_csrf)])
+def delete_review_contact(request: Request, brand_id: int, contact_id: int):
+    """ลบรายชื่อออกถาวร (สิทธิ์ขอลบข้อมูลตาม PDPA)"""
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    db.delete_review_contact(brand_id, contact_id)
+    return _redirect(f"/brands/{brand_id}/reviews?msg=deleted")
+
+
+@app.get("/ru/{token}")
+def review_unsub_page(request: Request, token: str):
+    c = db.review_contact_by_token(token)
+    if not c:
+        return _redirect("/")
+    brand = db.get_brand(c["brand_id"])
+    return templates.TemplateResponse(request, "review_unsub.html", {"brand_name": brand["name"] if brand else "",
+                                                                     "token": token, "done": c["status"] == "unsubscribed"})
+
+
+@app.post("/ru/{token}")
+def review_unsub_do(request: Request, token: str):
+    """เลิกรับ — คลิกเดียวจากกล่องจดหมาย (RFC 8058) หรือปุ่มในหน้า"""
+    c = db.review_contact_by_token(token)
+    if not c:
+        return _redirect("/")
+    db.unsubscribe_review_contact(token)
+    brand = db.get_brand(c["brand_id"])
+    return templates.TemplateResponse(request, "review_unsub.html", {"brand_name": brand["name"] if brand else "",
+                                                                     "token": token, "done": True})
+
+
+@app.post("/brands/{brand_id}/citations/profile", dependencies=[Depends(_csrf.require_csrf)])
+def save_citation_profile(request: Request, brand_id: int, social_urls: str = Form(""),
+                          competitors: str = Form(""), auto_competitors: str = Form("")):
+    """เพจโซเชียลของแบรนด์ + คู่แข่ง · ติ๊ก "ให้ระบบเดา" = ล้างรายชื่อที่ตั้งไว้"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/citations"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    social = "\n".join(citation_types.parse_urls(social_urls))[:2000]
+    comps = None if auto_competitors else "\n".join(citation_types.parse_domains(competitors))[:2000]
+    db.set_brand_citation_profile(brand_id, social, comps)
+    return _redirect(f"/brands/{brand_id}/citations?saved=1")
+
+
+@app.post("/brands/{brand_id}/citations/host-type", dependencies=[Depends(_csrf.require_csrf)])
+def save_host_type(request: Request, brand_id: int, host: str = Form(...), type: str = Form(...)):
+    """แอดมินแก้ประเภทของโดเมน — มีผลกับทุกแบรนด์ และ LLM เขียนทับไม่ได้"""
+    if not _is_admin(request) or not _brand_for(request, brand_id):
+        return _redirect("/login")
+    h = site_health.host_of(host)
+    if h and type in citation_types.GLOBAL_TYPES:
+        db.set_host_type(h, type, "admin")
+    return _redirect(f"/brands/{brand_id}/citations?saved=1")
+
+
 # ---------- รายงานสรุป + ส่งออกไฟล์ ----------
 @app.get("/brands/{brand_id}/publishing")
 def brand_publishing(request: Request, brand_id: int, notice: str = ""):
@@ -3187,7 +3558,12 @@ def brand_chat_clear(request: Request, brand_id: int):
 def _autopilot_content(brand, n: int, mode: str) -> list:
     """เขียนคอนเทนต์ให้คำถามที่ยังไม่มีคอนเทนต์ (critical) สูงสุด n ชิ้น แล้วเผยแพร่ตามโหมด — เคารพโควตาแพ็กเกจ"""
     gaps = db.get_content_gaps(brand["id"])
-    todo = [g for g in gaps["gaps"] if g["level"] == "critical"][:n]
+    try:
+        plan = brand_channel_plan(brand["id"])[1]
+    except Exception:
+        plan = {"ready": False}
+    # มีแผน = คำถามที่ AI ใช้เว็บธุรกิจ/คู่แข่งตอบตอนไม่มีเรามากสุดก่อน · ไม่มีแผน = ลำดับเดิม
+    todo = channel_plan.order_gaps([g for g in gaps["gaps"] if g["level"] == "critical"], plan)[:n]
     tenant = db.get_tenant(brand["tenant_id"])
     if not todo:
         # ไม่มีข้อที่ยังไม่มีคอนเทนต์ → กติกาเดียวกับ auto รายสัปดาห์: ปิดครบจริง = คิดคำถามใหม่เพิ่ม, ไม่งั้นบอกว่าติดอะไร
@@ -3199,6 +3575,10 @@ def _autopilot_content(brand, n: int, mode: str) -> list:
     conn = db.get_wp_connection(brand["id"])
     site = geo_content._site_url(brand)
     b = _brand_grounded(brand)
+    hint = _pattern_hint(brand["id"])        # ลักษณะหน้าที่ AI อ้าง (ระยะ 3) → ตัวเขียนบทความใช้เป็นแนว
+    if hint:
+        b = dict(b)
+        b["cited_pattern"] = hint
     made = []
     for g in todo:
         ok, msg = billing.check(tenant, "content")
@@ -3206,7 +3586,8 @@ def _autopilot_content(brand, n: int, mode: str) -> list:
             made.append({"question": g["question"], "status": "quota", "msg": msg})
             break
         lang = g["lang"] or "th"
-        data = geo_content.generate_content(b, g["question"], lang, geo_content.pick_ctype(g["question"]))
+        ctype = channel_plan.ctype_for(g["question"], plan, geo_content.pick_ctype(g["question"]))
+        data = geo_content.generate_content(b, g["question"], lang, ctype)
         cid = db.create_content_item(brand["id"], g["question_id"], lang, data["title"], data["meta_title"],
                                      data["meta_desc"], data["body_md"], data["schema_json"], "autopilot")
         if b["auto_image"]:
@@ -3274,14 +3655,22 @@ def run_autopilot(brand_id: int) -> dict:
         "speed": (db.last_pagespeed(brand_id) or {}).get("checked_at") if db.last_pagespeed(brand_id) else None,
         "ai": (db.last_ai_visibility(brand_id) or {}).get("checked_at") if db.last_ai_visibility(brand_id) else None,
         "aiserp": (db.last_ai_serp(brand_id) or {}).get("checked_at") if db.last_ai_serp(brand_id) else None,
+        "patterns": (db.last_pattern_cards(brand_id) or {}).get("created_at"),
     }
     actions = {
         "sov": geo_worker.run_for_brand, "rank": geo_worker.check_rank_for_brand, "gsc": run_gsc_sync,
         "health": lambda bid: run_health_check(bid, notify_tenant=None), "speed": run_pagespeed,
-        "ai": run_ai_visibility, "aiserp": run_ai_serp,
-        "content": _autopilot_content, "report": _autopilot_report, "notify": _autopilot_notify,
+        "ai": run_ai_visibility, "aiserp": run_ai_serp, "citations": refresh_citations,
+        "plan": lambda bid: brand_channel_plan(bid)[1],
+        "patterns": refresh_patterns,
+        "content": _autopilot_content, "offsite": run_offsite, "reviews": run_reviews, "report": _autopilot_report, "notify": _autopilot_notify,
     }
-    n = brand.get("autopilot_content") if brand.get("autopilot_content") is not None else 1
+    # มีแผนช่องทาง (ข้อมูลพอ) = จำนวนบทความต่อรอบตามแผน · ลูกค้าตั้ง 0 = วัดอย่างเดียวเสมอ
+    try:
+        plan = brand_channel_plan(brand_id)[1]
+    except Exception:
+        plan = {"ready": False}
+    n = channel_plan.content_count(plan, brand.get("autopilot_content"))
     log = autopilot.run(brand, actions, last, content_n=int(n), mode=forced_mode or brand.get("autopilot_mode") or "draft")
     db.add_autopilot_run(brand_id, log)
     return log
@@ -3949,7 +4338,7 @@ def self_geo_article(request: Request, cid: int):
 
 # หน้าในโดเมนของเจอ.AI ที่ไม่ควรถูกค้นเจอ (หลังบ้าน · แอปลูกค้า · ลิงก์ลับที่มี token)
 SELF_DISALLOW = ("/admin", "/app$", "/app/", "/brands", "/account", "/upgrade", "/notifications", "/q/", "/contract", "/bill/",
-                 "/doc/", "/audit/", "/u/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/", "/s/", "/agent/", "/join/", "/meet/")
+                 "/doc/", "/audit/", "/u/", "/ru/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/", "/s/", "/agent/", "/join/", "/meet/")
 
 
 def _self_summary() -> str:
@@ -5036,6 +5425,53 @@ def partner_client(request: Request, token: str, website: str = Form(""), email:
     if err:
         return _partner_dash(request, p, error=err)
     return _redirect(f"/partner/{token}?notice=รับชื่อลูกค้าแล้ว — ตรวจเว็บและทีมขายจะติดต่อพร้อมบอกว่าคุณแนะนำมา")
+
+
+# ---------- ตัวแทนดูแลแบรนด์ (ระยะ 6): เจ้าของให้สิทธิ์ด้วยรหัสตัวแทน · ถอนได้ทุกเมื่อ · ทุกการกระทำบันทึกไว้ ----------
+PARTNER_ACTIONS = {"facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว"}
+
+
+@app.get("/brands/{brand_id}/partner")
+def brand_partner_page(request: Request, brand_id: int, msg: str = ""):
+    """เจ้าของแบรนด์: ให้/ถอนสิทธิ์ตัวแทน และดูว่าตัวแทนทำอะไรไปบ้าง
+    ตัวแทนที่ปิดการขายลูกค้ารายนี้ = ขึ้นชื่อให้กดยืนยันได้เลย · ตัวแทนคนอื่น = ใส่รหัสตัวแทน"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    current = db.partners_of_brand(brand_id)
+    own = db.owner_agent_of_tenant(brand["tenant_id"])
+    if own and any(x["id"] == own["id"] for x in current):
+        own = None
+    return templates.TemplateResponse(request, "brand_partner.html", {
+        "brand": brand, "partners": current, "log": db.partner_actions(brand_id), "suggest": own,
+        "labels": PARTNER_ACTIONS, "msg": msg if msg in ("granted", "already", "nocode", "revoked") else ""})
+
+
+@app.post("/brands/{brand_id}/partner/grant", dependencies=[Depends(_csrf.require_csrf)])
+def brand_partner_grant(request: Request, brand_id: int, code: str = Form(""), suggested: str = Form("")):
+    """ให้สิทธิ์ได้เฉพาะตัวแทนขาย (kind=agent) ที่ active · ปุ่มยืนยันรับได้แค่ตัวแทนที่ปิดการขายลูกค้ารายนี้จริง"""
+    # ลูกค้า managed ทำเองได้: การให้/ถอนสิทธิ์ตัวแทนเป็นการตัดสินใจของเจ้าของแบรนด์ ไม่ใช่งานตั้งค่า
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/login")
+    p = None
+    if suggested:
+        own = db.owner_agent_of_tenant(brand["tenant_id"])
+        p = own if own and str(own["id"]) == suggested.strip() else None
+    elif (code or "").strip():
+        p = db.find_partner(code=code.strip()[:40])
+    if not p or p["status"] != "active" or (p["kind"] if "kind" in p.keys() else "") != "agent":
+        return _redirect(f"/brands/{brand_id}/partner?msg=nocode")
+    return _redirect(f"/brands/{brand_id}/partner?msg=" + ("granted" if db.grant_brand_partner(brand_id, p["id"]) else "already"))
+
+
+@app.post("/brands/{brand_id}/partner/{partner_id}/revoke", dependencies=[Depends(_csrf.require_csrf)])
+def brand_partner_revoke(request: Request, brand_id: int, partner_id: int):
+    # ลูกค้า managed ทำเองได้: การให้/ถอนสิทธิ์ตัวแทนเป็นการตัดสินใจของเจ้าของแบรนด์ ไม่ใช่งานตั้งค่า
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    db.revoke_brand_partner(brand_id, partner_id)
+    return _redirect(f"/brands/{brand_id}/partner?msg=revoked")
 
 
 @app.get("/partner/{token}/unsubscribe")

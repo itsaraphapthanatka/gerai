@@ -19,7 +19,7 @@
   {% set menu = [("today", "", "วันนี้", "☀️"), ("find", "/find", "หาลูกค้า", "🔎"), ("deals", "/deals", "ดีลของฉัน", "🗂️")]
        + ([("meet", "/meet", "นัดคุย", "📅")] if closing else [])
        + [("money", "/money", "รายได้", "💰"), ("page", "/page", "หน้าขายของฉัน", "🪪"),
-          ("academy", "/academy", "อคาเดมี่ (" ~ course.done ~ "/" ~ course.total ~ ")", "🎓")]
+          ("care", "/care", "แบรนด์ลูกค้า", "🤝"), ("academy", "/academy", "อคาเดมี่ (" ~ course.done ~ "/" ~ course.total ~ ")", "🎓")]
        + ([("team", "/team", "★ ทีมของฉัน", "👥")] if is_lead else []) + [("settings", "/settings", "ตั้งค่า", "⚙️")] %}
   {% set main_keys = ["today", "find", "deals", "meet" if closing else "money"] %}
   {% set cur = "deals" if tab == "lead" else tab %}
@@ -395,6 +395,54 @@
 {% endif %}
 {% endif %}
 
+{% if tab == 'care' %}
+  {% if not cb %}
+  <div class="ag-box" id="care">
+    <h2>แบรนด์ลูกค้าที่คุณดูแล</h2>
+    <p class="mk-small mk-muted">ลูกค้าให้สิทธิ์เองจากหน้าแบรนด์ของเขา (ตัวแทนดูแลแบรนด์) ระบบจะขึ้นชื่อคุณให้ลูกค้าที่ปิดการขายผ่านคุณกดยืนยันได้เลย หรือลูกค้าใส่รหัสตัวแทน <b style="color:#fff">{{ p.code }}</b> · ลูกค้าถอนสิทธิ์ได้ทุกเมื่อ และเห็นทุกอย่างที่คุณทำ</p>
+    {% if care %}<ul class="mk-stack" style="list-style:none;padding:0;margin:0;gap:8px">
+      {% for b in care %}<li><a class="ag-card" href="{{ base }}/care/{{ b.id }}"><b>{{ b.name }}</b><span>{{ b.domain }} · ได้สิทธิ์เมื่อ {{ (b.granted_at or '')[:10] }}</span></a></li>{% endfor %}</ul>
+    {% else %}<p class="mk-muted" style="margin:0">ยังไม่มีแบรนด์ที่ให้สิทธิ์คุณ</p>{% endif %}
+    <p class="mk-small mk-muted" style="margin:0">งานที่ระบบทำเองไม่ได้ เช่น ขอข้อมูลจริงจากลูกค้า, เอาโพสต์ไปลงเพจลูกค้า, ประสานสื่อ — คุณรับทำเป็นบริการและเก็บค่าบริการจากลูกค้าโดยตรงได้ เจอ.AI ไม่รับเงินแทน และค่าคอมของคุณยังได้ตามปกติ</p>
+  </div>
+  {% else %}
+  <p><a class="link" style="color:#ff8a6c" href="{{ base }}/care">← แบรนด์ลูกค้าทั้งหมด</a></p>
+  <div class="ag-box">
+    <h2>{{ cb.name }}</h2>
+    <p class="mk-small mk-muted" style="margin:0">{{ cb.domain }} · โพสต์รอโพสต์ {{ cb.posts|length }} · โพสต์แล้ว {{ cb.posted }} · ส่งคำขอรีวิวแล้ว {{ cb.reviews_sent }}{% if p.status != 'active' %} · บัญชีพักอยู่ ดูได้อย่างเดียว{% endif %}</p>
+  </div>
+  <div class="ag-box" id="posts">
+    <h2>โพสต์นอกเว็บที่รอโพสต์</h2>
+    <p class="mk-small mk-muted">คัดลอกไปโพสต์บนเพจของลูกค้า แล้ววางลิงก์โพสต์กลับมา ระบบจะนับเป็นแหล่งที่ AI อ้างอิงได้</p>
+    {% for x in cb.posts %}<div style="border-top:1px solid rgba(255,255,255,.08);padding:12px 0" id="p{{ x.id }}">
+      <p class="mk-small mk-muted" style="margin:0">{{ x.channel_label }} · กำหนด {{ (x.due_at or '')[:10] }}</p>
+      <div style="white-space:pre-wrap;color:#e6e1da;margin:8px 0">{{ x.text }}</div>
+      {% if p.status == 'active' %}<form method="post" action="{{ base }}/care/{{ cb.id }}/offsite/{{ x.id }}/posted" style="display:flex;gap:8px;flex-wrap:wrap">{{ csrf_input(request) }}
+        <input class="ag-in" type="url" name="post_url" required placeholder="ลิงก์โพสต์หลังโพสต์แล้ว" style="flex:1;min-width:220px"><button class="mk-btn mk-btn-primary" type="submit">โพสต์แล้ว</button></form>
+      <form method="post" action="{{ base }}/care/{{ cb.id }}/offsite/{{ x.id }}/skip" style="margin-top:6px">{{ csrf_input(request) }}<button class="mk-btn mk-btn-text ghost" type="submit">ข้ามโพสต์นี้</button></form>{% endif %}
+    </div>{% else %}<p class="mk-muted" style="margin:0">ไม่มีโพสต์ค้าง</p>{% endfor %}
+  </div>
+  <div class="ag-box" id="facts">
+    <h2>ข้อมูลธุรกิจ</h2>
+    <p class="mk-small mk-muted">ระบบใช้ข้อมูลนี้เขียนบทความและโพสต์ · ใส่เฉพาะข้อเท็จจริงที่ลูกค้ายืนยันแล้ว</p>
+    <form method="post" action="{{ base }}/care/{{ cb.id }}/facts">{{ csrf_input(request) }}
+      <textarea class="ag-in" name="facts" rows="8" maxlength="4000" style="width:100%"{% if p.status != 'active' %} readonly{% endif %}>{{ cb.facts }}</textarea>
+      {% if p.status == 'active' %}<div style="margin-top:8px"><button class="mk-btn mk-btn-primary" type="submit">บันทึก</button></div>{% endif %}</form>
+  </div>
+  <div class="ag-box" id="review">
+    <h2>ลิงก์หน้ารีวิว</h2>
+    <p class="mk-small mk-muted">รายชื่อลูกค้าและการส่งคำขอรีวิวเป็นของเจ้าของแบรนด์เท่านั้น (ความยินยอมตาม PDPA)</p>
+    <form method="post" action="{{ base }}/care/{{ cb.id }}/review-url" style="display:flex;gap:8px;flex-wrap:wrap">{{ csrf_input(request) }}
+      <input class="ag-in" type="url" name="review_url" value="{{ cb.review_url }}" placeholder="https://g.page/r/…/review" style="flex:1;min-width:220px"{% if p.status != 'active' %} readonly{% endif %}>
+      {% if p.status == 'active' %}<button class="mk-btn mk-btn-primary" type="submit">บันทึก</button>{% endif %}</form>
+  </div>
+  <div class="ag-box">
+    <h2>สิ่งที่ทำไปล่าสุด</h2>
+    {% if cb.log %}<ul class="mk-small" style="margin:0;padding-left:18px;color:#d9d4cd">{% for a in cb.log %}<li>{{ (a.created_at or '')[:16]|replace('T',' ') }} · {{ a.partner_display or a.partner_company or a.partner_name }} · {{ care_labels.get(a.action, a.action) }} · <span style="word-break:break-all">{{ a.detail }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="mk-muted" style="margin:0">ยังไม่มี</p>{% endif %}
+  </div>
+  {% endif %}
+{% endif %}
 {% if tab == 'settings' %}
   <div class="ag-box" id="notify">
     <h2>รับแจ้งเตือนทาง LINE</h2>
