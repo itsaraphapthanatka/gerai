@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ _("โพสต์นอกเว็บ") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+{% from "_managed.html" import note with context %}
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/citations">{{ _("แหล่งที่ AI อ้างอิง") }}</a></p>
+<h1>{{ _("โพสต์นอกเว็บ") }}</h1>
+<p class="muted">{{ _("Autopilot เขียนโพสต์ตามแผนเดือน จากคำถามที่ AI ใช้โซเชียลตอบตอนไม่มีเรา · คัดลอกไปโพสต์บนเพจของแบรนด์ แล้ววางลิงก์โพสต์กลับมา ระบบจะนับว่า AI อ้างเราเมื่อ AI หยิบโพสต์นั้นไป") }}</p>
+
+{% if msg == 'posted' %}<div class="ok-banner">{{ _("บันทึกลิงก์โพสต์แล้ว") }}</div>
+{% elif msg == 'skipped' %}<div class="ok-banner">{{ _("ข้ามโพสต์นี้แล้ว") }}</div>
+{% elif msg == 'badurl' %}<div class="card" style="padding:10px 16px;border-color:#e11d48">{{ _("ลิงก์ไม่ถูกต้อง — ต้องเป็นลิงก์ของโพสต์นั้นบนช่องทางที่เลือก (เช่น facebook.com/ชื่อเพจ/posts/…) ลิงก์แบบ permalink.php ใช้ไม่ได้ ให้กดปุ่มสามจุดที่โพสต์ แล้วเลือกคัดลอกลิงก์") }}</div>{% endif %}
+
+<div class="card" style="display:flex;gap:24px;flex-wrap:wrap;align-items:center">
+  <div><div class="muted" style="font-size:12px">{{ _("แผนเดือนนี้") }}</div><b style="font-size:20px">{{ wanted }}</b> {{ _("โพสต์") }}</div>
+  <div><div class="muted" style="font-size:12px">{{ _("เขียนแล้วใน 28 วัน") }}</div><b style="font-size:20px">{{ made_month }}</b></div>
+  <div><div class="muted" style="font-size:12px">{{ _("รอโพสต์") }}</div><b style="font-size:20px">{{ ready|length }}</b></div>
+  <div style="flex:1;min-width:220px;font-size:12.5px" class="muted">{{ _("ตอนนี้ระบบยังโพสต์แทนไม่ได้ (รอ Meta และ Google อนุมัติสิทธิ์) — เมื่อได้สิทธิ์ จะเชื่อมเพจแล้วโพสต์ให้อัตโนมัติ") }}</div>
+</div>
+
+{% if not plan_ready %}
+<div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีแผนช่องทาง — ต้องมีข้อมูลแหล่งอ้างอิงพอก่อน ระบบจึงจะเขียนโพสต์ให้") }}</p></div>
+{% endif %}
+
+<h2>{{ _("รอโพสต์") }}</h2>
+{% for p in ready %}
+<div class="card" id="p{{ p['id'] }}">
+  <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px" class="muted">
+    <span>{{ _("ควรโพสต์") }} {{ (p['due_at'] or '')[:10] }} · {{ channels.get(p['channel'], p['channel']) }}{% if p['source'] == 'template' %} · {{ _("แม่แบบ") }}{% endif %}</span>
+    <span>{{ _("ตอบคำถาม") }}: {{ p['question'] }}</span>
+  </div>
+  <pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6;background:#f8fafc;border-radius:10px;padding:12px;margin:10px 0">{{ p['text'] }}</pre>
+  {% if not managed() %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button type="button" class="btn ghost sm" onclick="navigator.clipboard.writeText(this.closest('.card').querySelector('pre').innerText).then(()=>{this.textContent='✓'})">{{ _("คัดลอก") }}</button>
+    <form method="post" action="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/posted" style="display:flex;gap:6px;flex-wrap:wrap;margin:0;flex:1">
+      <select name="channel" style="max-width:170px">{% for k, v in channels.items() %}<option value="{{ k }}"{% if k == p['channel'] %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+      <input name="post_url" type="url" required placeholder="{{ _('วางลิงก์โพสต์ที่โพสต์แล้ว') }}" style="flex:1;min-width:200px">
+      <button class="btn sm" type="submit">{{ _("โพสต์แล้ว") }}</button>
+    </form>
+    <form method="post" action="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/skip" style="margin:0"><button class="btn ghost sm" type="submit">{{ _("ข้าม") }}</button></form>
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีโพสต์รอโพสต์ — Autopilot จะเขียนให้รอบถัดไปตามแผน") }}</p></div>
+{% endfor %}
+
+{% if posted %}
+<h2>{{ _("โพสต์แล้ว") }}</h2>
+<div class="card" style="font-size:13px;line-height:1.9">
+  {% for p in posted %}
+  <div style="word-break:break-all"><span class="muted">{{ (p['posted_at'] or '')[:10] }} · {{ channels.get(p['channel'], p['channel']) }}</span> — <a class="link" href="{{ p['post_url'] }}" target="_blank" rel="noopener nofollow">{{ p['question'] }}</a></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% if managed() %}{{ note() }}{% endif %}
+{% endblock %}

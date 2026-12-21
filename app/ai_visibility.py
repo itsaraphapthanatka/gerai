@@ -601,7 +601,14 @@ def brand_social_urls(brand) -> list[str]:
         raw = brand["social_urls"] if "social_urls" in brand.keys() else None
     except Exception:
         raw = None
-    return parse_urls(raw or "")
+    urls = parse_urls(raw or "")
+    try:                                    # โพสต์นอกเว็บที่ลูกค้าโพสต์แล้ว (ระยะ 4) ก็นับเป็นของเรา
+        if "id" in brand.keys() and brand["id"]:
+            from . import db
+            urls += [u for u in parse_urls("\n".join(db.offsite_post_urls(brand["id"]))) if u not in urls]
+    except Exception:
+        pass
+    return urls
 
 
 def check_brand(brand, questions, aliases=()) -> dict:

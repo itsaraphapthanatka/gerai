@@ -63,6 +63,7 @@
     {% for c in cplan.channels %}
     <tr{% if not c.pieces %} style="opacity:.55"{% endif %}>
       <td><b>{{ _(c.label) }}</b><div class="muted" style="font-size:12px">{{ _(c.how) }}</div>
+        {% if c.key == 'social' and c.pieces %}<div style="font-size:12px"><a class="link" href="/brands/{{ brand.id }}/offsite">{{ _("ดูโพสต์ที่ระบบเขียนให้ →") }}</a></div>{% endif %}
         {% if c.hosts and c.key in ('press', 'directory', 'social') %}<div class="muted" style="font-size:12px">{{ _("ที่ AI อ้าง:") }} {% for h in c.hosts[:3] %}{{ h.host }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}</td>
       <td style="text-align:right;font-size:18px"><b>{{ c.pieces if c.pieces else '–' }}</b></td>
       <td style="text-align:right">{{ c.share }}%</td>

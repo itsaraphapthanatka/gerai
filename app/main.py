@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 import bcrypt
 
-from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan, cited_patterns
+from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan, cited_patterns, offsite_content
 
 # ลิงก์ในอีเมล/งานเบื้องหลังที่ไม่มี request ให้อ่าน base_url
 BASE_URL = os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
@@ -2693,6 +2693,51 @@ def _pattern_hint(brand_id: int) -> str:
         return ""
 
 
+def _offsite_link(brand, question: str) -> str:
+    """ลิงก์กลับเว็บลูกค้า: บทความที่เผยแพร่แล้วของคำถามนี้ (ล่าสุด) ไม่มีก็หน้าแรก"""
+    qids = {r["id"] for r in db.list_questions(brand["id"]) if r["question"] == question}
+    for item in db.list_content(brand["id"]):
+        if item["status"] == "published" and item["question_id"] in qids:
+            return geo_content.content_url(brand, item)
+    return geo_content._site_url(brand)
+
+
+def run_offsite(brand_id: int, llm=None, now: _dt.datetime | None = None) -> dict:
+    """ขั้น offsite ของ Autopilot: เขียนแคปชันโซเชียลตามแผนเดือน → คิว "พร้อมโพสต์" + แจ้งเจ้าของ
+    (ยังไม่มีสิทธิ์โพสต์แทนลูกค้า → ลูกค้าคัดลอกไปโพสต์เอง แล้ววางลิงก์โพสต์กลับมา)"""
+    now = now or _dt.datetime.now()
+    brand = db.get_brand(brand_id)
+    if "autopilot_content" in brand.keys() and brand["autopilot_content"] == 0:
+        return {"skip": "ตั้งไว้วัดอย่างเดียว"}
+    s, plan = brand_channel_plan(brand_id)
+    if not plan.get("ready"):
+        return {"skip": "ข้าม — ยังไม่มีแผนช่องทาง"}
+    since = (now - _dt.timedelta(days=offsite_content.WINDOW_DAYS)).isoformat(timespec="seconds")
+    n = offsite_content.to_make(plan, len(db.list_offsite_posts(brand_id, since=since)))
+    if n <= 0:
+        return {"skip": "ครบตามแผนเดือนนี้แล้ว" if offsite_content.wanted(plan) else "แผนเดือนนี้ไม่มีโพสต์โซเชียล"}
+    done = {r["question"] for r in db.list_offsite_posts(brand_id)}
+    qs = offsite_content.pick_questions(plan, done, n)
+    if not qs:
+        return {"skip": "โพสต์ครบทุกคำถามในแผนแล้ว"}
+    last = db.last_pattern_cards(brand_id)
+    card = next((c for c in (last or {}).get("cards") or [] if c.get("type") == citation_types.SOCIAL), None)
+    b = _brand_grounded(brand)
+    facts = "\n".join(x for x in ((b["facts"] if "facts" in b.keys() else "") or "",
+                                   ((b["site_context"] if "site_context" in b.keys() else "") or "")[:2000]) if x)
+    pending = db.list_offsite_posts(brand_id, status="ready")
+    due = offsite_content.schedule(len(qs), now, max((r["due_at"] for r in pending if r["due_at"]), default=None))
+    made = []
+    for q, when in zip(qs, due):
+        link = _offsite_link(brand, q)
+        res = offsite_content.write(dict(b), q, link, facts, card, s["profile"]["competitors"], llm=llm)
+        db.add_offsite_post(brand_id, offsite_content.DEFAULT_CHANNEL, q, res["text"], link, res["source"], when)
+        made.append(res["source"])
+    db.add_notification(brand["tenant_id"], f"📣 {brand['name']}: โพสต์ใหม่ {len(made)} ชิ้นพร้อมให้คัดลอกไปโพสต์",
+                        f"/brands/{brand_id}/offsite", "offsite")
+    return {"made": len(made), "llm": made.count("llm")}
+
+
 def brand_channel_plan(brand_id: int) -> tuple[dict, dict]:
     """(ผลสรุปแหล่งอ้างอิง, แผนช่องทางของเดือน) — งบชิ้นงานไม่เกินโควตาคอนเทนต์ของแพ็กเกจเจ้าของแบรนด์"""
     s = citation_summary(brand_id)
@@ -2751,6 +2796,59 @@ def run_patterns_now(request: Request, brand_id: int):
     _patterns_running.add(brand_id)
     threading.Thread(target=_patterns_worker, args=(brand_id,), daemon=True).start()
     return _redirect(f"/brands/{brand_id}/citations?patterns=started#patterns")
+
+
+@app.get("/brands/{brand_id}/offsite")
+def brand_offsite(request: Request, brand_id: int):
+    """คิวโพสต์นอกเว็บ: คัดลอกไปโพสต์ → วางลิงก์โพสต์กลับมา (นับเป็น "อ้างเรา" เมื่อ AI อ้าง)"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    _s, plan = brand_channel_plan(brand_id)
+    since = (_dt.datetime.now() - _dt.timedelta(days=offsite_content.WINDOW_DAYS)).isoformat(timespec="seconds")
+    return templates.TemplateResponse(request, "offsite.html", {
+        "brand": brand, "ready": db.list_offsite_posts(brand_id, status="ready"),
+        "posted": list(reversed(db.list_offsite_posts(brand_id, status="posted")))[:20],
+        "wanted": offsite_content.wanted(plan), "made_month": len(db.list_offsite_posts(brand_id, since=since)),
+        "plan_ready": plan.get("ready"), "channels": offsite_content.CHANNELS,
+        "msg": request.query_params.get("msg"),
+    })
+
+
+def _offsite_post_for(request: Request, brand_id: int, post_id: int):
+    if not _brand_for(request, brand_id):
+        return None
+    p = db.get_offsite_post(post_id)
+    return p if p and p["brand_id"] == brand_id else None
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/posted")
+def offsite_mark_posted(request: Request, brand_id: int, post_id: int, post_url: str = Form(""), channel: str = Form("")):
+    """ลูกค้าโพสต์แล้ว → วางลิงก์โพสต์ · ลิงก์ต้องเป็นของช่องทางนั้นและระบุโพสต์ได้"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/offsite"):
+        return blk
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p:
+        return _redirect("/login")
+    ch = channel if channel in offsite_content.CHANNELS else p["channel"]
+    url = (post_url or "").strip()[:1000]
+    if not offsite_content.valid_post_url(url, ch):
+        return _redirect(f"/brands/{brand_id}/offsite?msg=badurl#p{post_id}")
+    if ch != p["channel"]:
+        with db.get_conn() as c:
+            c.execute(db.q("UPDATE offsite_posts SET channel=? WHERE id=?"), (ch, post_id))
+    db.set_offsite_post(post_id, "posted", url)
+    return _redirect(f"/brands/{brand_id}/offsite?msg=posted")
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/skip")
+def offsite_skip(request: Request, brand_id: int, post_id: int):
+    if blk := _managed_block(request, f"/brands/{brand_id}/offsite"):
+        return blk
+    if not _offsite_post_for(request, brand_id, post_id):
+        return _redirect("/login")
+    db.set_offsite_post(post_id, "skipped")
+    return _redirect(f"/brands/{brand_id}/offsite?msg=skipped")
 
 
 @app.post("/brands/{brand_id}/citations/profile")
@@ -2961,7 +3059,7 @@ def run_autopilot(brand_id: int) -> dict:
         "ai": run_ai_visibility, "aiserp": run_ai_serp, "citations": refresh_citations,
         "plan": lambda bid: brand_channel_plan(bid)[1],
         "patterns": refresh_patterns,
-        "content": _autopilot_content, "report": _autopilot_report, "notify": _autopilot_notify,
+        "content": _autopilot_content, "offsite": run_offsite, "report": _autopilot_report, "notify": _autopilot_notify,
     }
     # มีแผนช่องทาง (ข้อมูลพอ) = จำนวนบทความต่อรอบตามแผน · ลูกค้าตั้ง 0 = วัดอย่างเดียวเสมอ
     try:

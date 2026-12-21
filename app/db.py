@@ -141,6 +141,21 @@ def _tables() -> list[str]:
             created_at TEXT NOT NULL,
             cards TEXT NOT NULL
         )""",
+        # โพสต์นอกเว็บของแบรนด์ลูกค้า (ระยะ 4) · status ready → posted (มี post_url) / skipped
+        f"""CREATE TABLE IF NOT EXISTS offsite_posts (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            channel TEXT NOT NULL,
+            question TEXT,
+            text TEXT NOT NULL,
+            link TEXT,
+            source TEXT,
+            status TEXT NOT NULL DEFAULT 'ready',
+            due_at TEXT,
+            created_at TEXT NOT NULL,
+            posted_at TEXT,
+            post_url TEXT
+        )""",
         f"""CREATE TABLE IF NOT EXISTS chat_messages (
             id {_PK},
             brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
@@ -589,6 +604,7 @@ def init_db() -> None:
         _ensure_column(c, "brands", "competitors", "TEXT")
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_citations_brand ON citations(brand_id, checked_at)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_pattern_cards_brand ON pattern_cards(brand_id, created_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_offsite_posts_brand ON offsite_posts(brand_id, status, due_at)"))
         _ensure_column(c, "monitoring_runs", "questions_failed", "INTEGER DEFAULT 0")
         c.execute(f"""CREATE TABLE IF NOT EXISTS lead_contacts (
             id {_PK}, lead_id INTEGER NOT NULL, name TEXT, role TEXT, phone TEXT, email TEXT, line_id TEXT, note TEXT, created_at TEXT NOT NULL)""")
@@ -1414,6 +1430,44 @@ def last_pattern_cards(brand_id: int):
         return {"created_at": r["created_at"], "cards": _json.loads(r["cards"])}
     except Exception:
         return None
+
+
+def add_offsite_post(brand_id: int, channel: str, question: str, text: str, link: str, source: str, due_at: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("INSERT INTO offsite_posts(brand_id,channel,question,text,link,source,status,due_at,created_at) "
+                           "VALUES(?,?,?,?,?,?,'ready',?,?) RETURNING id"),
+                         (brand_id, channel, question, text, link, source, due_at, now())).fetchone()["id"]
+
+
+def list_offsite_posts(brand_id: int, status: str | None = None, since: str | None = None):
+    sql, args = "SELECT * FROM offsite_posts WHERE brand_id=?", [brand_id]
+    if status:
+        sql, args = sql + " AND status=?", args + [status]
+    if since:
+        sql, args = sql + " AND created_at>=?", args + [since]
+    with get_conn() as c:
+        return c.execute(q(sql + " ORDER BY COALESCE(due_at, created_at), id"), tuple(args)).fetchall()
+
+
+def get_offsite_post(post_id: int):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM offsite_posts WHERE id=?"), (post_id,)).fetchone()
+
+
+def set_offsite_post(post_id: int, status: str, post_url: str | None = None, text: str | None = None) -> None:
+    with get_conn() as c:
+        if text is not None:
+            c.execute(q("UPDATE offsite_posts SET text=? WHERE id=?"), (text, post_id))
+        c.execute(q("UPDATE offsite_posts SET status=?, post_url=?, posted_at=? WHERE id=?"),
+                  (status, post_url, now() if status == "posted" else None, post_id))
+
+
+def offsite_post_urls(brand_id: int) -> list[str]:
+    """ลิงก์โพสต์ที่ลูกค้าโพสต์แล้ว — นับเป็น "อ้างเรา" เมื่อ AI อ้าง"""
+    with get_conn() as c:
+        return [r["post_url"] for r in c.execute(
+            q("SELECT post_url FROM offsite_posts WHERE brand_id=? AND status='posted' AND post_url IS NOT NULL"),
+            (brand_id,)).fetchall()]
 
 
 def last_ai_serp(brand_id: int):

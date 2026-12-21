@@ -14,7 +14,7 @@ import datetime
 
 STEPS = [("sov", "มอนิเตอร์ SoV"), ("rank", "อันดับ Google"), ("gsc", "Search Console"), ("health", "สุขภาพเว็บ"),
          ("speed", "ความเร็วเว็บ"), ("ai", "ผู้ช่วย AI"), ("aiserp", "Google AI Overview / AI Mode"),
-         ("citations", "จัดประเภทแหล่งอ้างอิง"), ("plan", "วางแผนช่องทาง"), ("patterns", "อ่านหน้าที่ AI อ้าง"), ("content", "เขียนคอนเทนต์ปิดช่องว่าง"), ("report", "รายงาน + อีเมล"), ("notify", "แจ้งเตือน")]
+         ("citations", "จัดประเภทแหล่งอ้างอิง"), ("plan", "วางแผนช่องทาง"), ("patterns", "อ่านหน้าที่ AI อ้าง"), ("content", "เขียนคอนเทนต์ปิดช่องว่าง"), ("offsite", "เขียนโพสต์นอกเว็บ"), ("report", "รายงาน + อีเมล"), ("notify", "แจ้งเตือน")]
 LABEL = dict(STEPS)
 MODES = {"draft": "สร้างเป็นร่าง — คนตรวจก่อนเผยแพร่", "publish": "สร้างแล้วเผยแพร่เลย"}
 FRESH_COSTLY_DAYS = 3        # ai, aiserp
@@ -92,6 +92,10 @@ def summarize_step(step: str, res) -> str:
             if r.get("skip"):
                 return r["skip"]
             return f"อ่าน {r.get('pages', 0)} หน้า · การ์ด {r.get('cards', 0)} ประเภท"
+        if step == "offsite":
+            if r.get("skip"):
+                return r["skip"]
+            return f"เขียนโพสต์ {r.get('made', 0)} ชิ้น รอคัดลอกไปโพสต์"
         if step == "content":
             made = [x for x in r if x.get("id")]
             quota = [x for x in r if x.get("status") == "quota"]
@@ -149,5 +153,5 @@ def notify_text(brand: dict, log: dict) -> str:
     done = [s for s in log["steps"] if s["status"] == OK and s["step"] not in ("notify", "report")]
     errs = log.get("errors", 0)
     head = f"🤖 Autopilot {brand['name']}: ทำ {len(done)} ขั้น" + (f" · ผิดพลาด {errs}" if errs else "")
-    bits = [s["detail"] for s in done if s["step"] in ("sov", "gsc", "content", "health")]
+    bits = [s["detail"] for s in done if s["step"] in ("sov", "gsc", "content", "offsite", "health")]
     return (head + " — " + " · ".join(bits))[:300]
