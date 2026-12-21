@@ -206,6 +206,7 @@
 {% if _tid %}
 {% set _unread = unread_count(request) %}
 <a href="/notifications" class="bell" aria-label="{{ _('การแจ้งเตือน') }}" title="{{ _('การแจ้งเตือน') }}">🔔{% if _unread %}<span class="bell-dot">{{ _unread if _unread < 100 else '99+' }}</span>{% endif %}</a>
+{% if request.session.get('is_admin') and ui_lang() == 'th' %}{% include "_guide.html" %}{% endif %}{# คู่มือ/เสียงพากษ์มีแต่ภาษาไทย #}
 <header class="mtopbar">
   <button class="hamb" onclick="document.body.classList.toggle('nav-open')" aria-label="{{ _('เมนู') }}">☰</button>
   <span class="mlogo"><span style="width:8px;height:8px;border-radius:9999px;background:var(--coral);display:inline-block;margin-right:6px;vertical-align:2px"></span>เจอ<span style="color:var(--coral)">.AI</span></span>

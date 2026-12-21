@@ -288,6 +288,9 @@ templates.env.globals["managed"] = _pass_ctx(lambda ctx: ctx.get("request") is n
 templates.env.globals["team_contact"] = lambda: _team_contact()
 templates.env.globals["c360_on"] = lambda: __import__("app.c360", fromlist=["enabled"]).enabled()       # เมนู "วันนี้" (stage 09 flag)
 templates.env.globals["delivery_on"] = lambda: __import__("app.delivery", fromlist=["on"]).on()       # เมนู/หน้าพื้นที่งานส่งมอบ (stage 15 flag)
+from . import guide as _guide
+templates.env.globals["guide_data"] = _guide.data           # คู่มือวิดีโอของหน้า + วิดีโอต้อนรับ (_guide.html)
+templates.env.globals["guide_ver"] = lambda: _guide.asset_version()
 templates.env.globals["new_contacts_count"] = lambda req: (
     db.count_new_contacts() if req.session.get("is_admin") else 0
 )
@@ -675,6 +678,8 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)):
         "tenant_id": t["id"], "email": t["email"],
         "name": t["name"] or t["email"], "is_admin": bool(t["is_admin"]),
     })
+    if t["is_admin"]:
+        request.session["guide_welcome"] = True     # หน้าแรกหลังเข้าสู่ระบบเด้งวิดีโอต้อนรับ (app/guide.py · ปิดถาวรได้ในป๊อปอัป)
     return _redirect("/admin" if t["is_admin"] else "/app")
 
 
@@ -4504,6 +4509,14 @@ def admin_confirm_payment(request: Request, pid: int):
             db.add_notification(pay["tenant_id"], f"✅ ยืนยันแพ็กเกจ {_item_label(pay['plan'])} แล้ว ทีมงานจะดำเนินการให้", "/app", "addon")
         db.confirm_payment(pid)
     return _redirect("/admin")
+
+
+@app.get("/admin/guide")
+def admin_guide(request: Request):
+    """คู่มือการใช้งานทุกโมดูล — สรุป ทำอะไร/ใครทำ/ทำเพื่ออะไร/ได้อะไร + ปุ่มเปิดวิดีโอบนหน้าจริง (?guide=1)"""
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    return templates.TemplateResponse(request, "admin_guide.html", {"guides": _guide.index()})
 
 
 @app.get("/admin")
