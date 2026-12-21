@@ -5,6 +5,8 @@ import os
 import json
 import re
 import secrets
+import time
+import logging
 import datetime as _dt
 from pathlib import Path
 from urllib.parse import quote
@@ -483,6 +485,12 @@ def _maybe_start_scheduler():
                             _auto_publish_tick(b, pub_days, now_local)
                     except Exception:
                         pass  # แบรนด์นี้พลาด ไม่ให้กระทบแบรนด์อื่น
+            except Exception:
+                pass
+            try:                                           # โพสต์ที่เจ้าของอนุมัติแล้วและถึงเวลา (app/social_connect.py) · ไม่มีโพสต์รอ = ไม่ยิงอะไร
+                from . import scheduler_lease as _lease2, social_connect as _sc
+                if _lease2.acquire():
+                    _sc.publish_due()
             except Exception:
                 pass
             try:                                           # stage 10: คิวงานถาวร (flag durable_jobs ปิด = ไม่ทำอะไร) · ชนกับ cron --jobs ได้ เพราะ claim เป็น CAS
@@ -3285,6 +3293,7 @@ def run_patterns_now(request: Request, brand_id: int):
 @app.get("/brands/{brand_id}/offsite")
 def brand_offsite(request: Request, brand_id: int):
     """คิวโพสต์นอกเว็บ: คัดลอกไปโพสต์ → วางลิงก์โพสต์กลับมา (นับเป็น "อ้างเรา" เมื่อ AI อ้าง)"""
+    from . import social_connect
     brand = _brand_for(request, brand_id)
     if not brand:
         return _redirect("/app" if _tid(request) else "/login")
@@ -3296,6 +3305,8 @@ def brand_offsite(request: Request, brand_id: int):
         "wanted": offsite_content.wanted(plan), "made_month": len(db.list_offsite_posts(brand_id, since=since)),
         "plan_ready": plan.get("ready"), "channels": offsite_content.CHANNELS,
         "msg": request.query_params.get("msg"),
+        "auto": social_connect.active_channels(brand_id),
+        "approved": db.list_offsite_posts(brand_id, status="approved"),
     })
 
 
@@ -3333,6 +3344,152 @@ def offsite_skip(request: Request, brand_id: int, post_id: int):
         return _redirect("/login")
     db.set_offsite_post(post_id, "skipped")
     return _redirect(f"/brands/{brand_id}/offsite?msg=skipped")
+
+
+# ---------- เชื่อมเพจ/โปรไฟล์ของลูกค้า แล้วโพสต์ให้อัตโนมัติ (app/social_connect.py) ----------
+# เจ้าของเชื่อม/ยกเลิก/อนุมัติได้แม้อยู่ในโหมดทีมดูแล — เป็นการยินยอมของเจ้าของบัญชีเอง (เหมือนให้สิทธิ์ตัวแทน)
+def _who_owner(request: Request) -> str:
+    return ("staff:" if _is_admin(request) else "owner:") + (request.session.get("email") or str(_tid(request)))
+
+
+@app.get("/brands/{brand_id}/channels")
+def brand_channels_page(request: Request, brand_id: int):
+    from . import social_connect as SC
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    return templates.TemplateResponse(request, "brand_channels.html", {
+        "brand": brand, "conns": SC.connections(brand_id), "avail": SC.available(), "labels": SC.CHANNELS,
+        "choices": SC.public_choices(brand_id), "msg": request.query_params.get("msg"), "err": request.query_params.get("err"),
+        "approved": db.list_offsite_posts(brand_id, status="approved"),
+    })
+
+
+@app.post("/brands/{brand_id}/channels/{kind}/start", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_start(request: Request, brand_id: int, kind: str):
+    from . import social_connect as SC
+    if not _brand_for(request, brand_id) or kind not in ("meta", "google"):
+        return _redirect("/login")
+    if not SC.available()[kind]:
+        return _redirect(f"/brands/{brand_id}/channels?err=noapp")
+    state = SC.new_state()
+    request.session["oauth_connect"] = {"state": state, "brand": brand_id, "kind": kind, "at": int(time.time())}
+    return RedirectResponse(SC.auth_url(kind, state), status_code=303)
+
+
+@app.get("/connect/{kind}/callback")
+def connect_callback(request: Request, kind: str, code: str = "", state: str = "", error: str = ""):
+    """Meta/Google ส่งกลับมาที่นี่ (ต้องตรงกับ Redirect URI ที่ลงทะเบียนไว้) · ตรวจ state กับ session ก่อนทุกครั้ง"""
+    from . import social_connect as SC
+    pend = request.session.pop("oauth_connect", None) or {}
+    bid = pend.get("brand")
+    if (kind not in ("meta", "google") or not state or not secrets.compare_digest(str(pend.get("state") or ""), state)
+            or pend.get("kind") != kind or int(time.time()) - int(pend.get("at") or 0) > 1800):
+        return _redirect(f"/brands/{bid}/channels?err=state" if bid else "/app")
+    if not _brand_for(request, bid):
+        return _redirect("/login")
+    if error or not code:
+        return _redirect(f"/brands/{bid}/channels?err=denied")
+    try:
+        if kind == "meta":
+            pages = SC.meta_candidates(code)
+            if not pages:
+                return _redirect(f"/brands/{bid}/channels?err=nopages")
+            SC.stash(bid, "meta", pages)
+        else:
+            g = SC.google_candidates(code)
+            if not g["locations"]:
+                return _redirect(f"/brands/{bid}/channels?err=nolocations")
+            SC.stash(bid, "google", g)
+    except Exception as e:
+        logging.getLogger("geo.connect").warning("connect %s brand %s: %s", kind, bid, type(e).__name__)
+        return _redirect(f"/brands/{bid}/channels?err=exchange")
+    return _redirect(f"/brands/{bid}/channels#choose")
+
+
+@app.post("/brands/{brand_id}/channels/meta/choose", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_choose_meta(request: Request, brand_id: int, page_id: str = Form(""), with_ig: str = Form("")):
+    from . import social_connect as SC
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    try:
+        SC.choose_meta(brand_id, page_id.strip(), bool(with_ig), _who_owner(request))
+    except SC.PublishError:
+        return _redirect(f"/brands/{brand_id}/channels?err=expired")
+    return _redirect(f"/brands/{brand_id}/channels?msg=connected")
+
+
+@app.post("/brands/{brand_id}/channels/google/choose", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_choose_google(request: Request, brand_id: int, location: str = Form("")):
+    from . import social_connect as SC
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    try:
+        SC.choose_google(brand_id, location.strip(), _who_owner(request))
+    except SC.PublishError:
+        return _redirect(f"/brands/{brand_id}/channels?err=expired")
+    return _redirect(f"/brands/{brand_id}/channels?msg=connected")
+
+
+@app.post("/brands/{brand_id}/channels/{channel}/disconnect", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_disconnect(request: Request, brand_id: int, channel: str):
+    from . import social_connect as SC
+    if not _brand_for(request, brand_id) or channel not in SC.CHANNELS:
+        return _redirect("/login")
+    db.delete_brand_channel(brand_id, channel)
+    return _redirect(f"/brands/{brand_id}/channels?msg=disconnected")
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/approve", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_approve(request: Request, brand_id: int, post_id: int, channel: str = Form("")):
+    """อนุมัติให้ระบบโพสต์เองเมื่อถึงวันที่ควรโพสต์ — ต้องเชื่อมช่องทางนั้นแล้ว"""
+    from . import social_connect as SC
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p or p["status"] not in ("ready", "approved"):
+        return _redirect("/login" if not p else f"/brands/{brand_id}/offsite")
+    if channel not in SC.active_channels(brand_id):
+        return _redirect(f"/brands/{brand_id}/offsite?msg=noconn#p{post_id}")
+    db.approve_offsite_post(post_id, channel, _who_owner(request))
+    return _redirect(f"/brands/{brand_id}/offsite?msg=approved#p{post_id}")
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/unapprove", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_unapprove(request: Request, brand_id: int, post_id: int):
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p:
+        return _redirect("/login")
+    if p["status"] == "approved":
+        db.unapprove_offsite_post(post_id)
+    return _redirect(f"/brands/{brand_id}/offsite?msg=unapproved#p{post_id}")
+
+
+@app.get("/admin/settings/social")
+def admin_social_apps(request: Request):
+    """ข้อมูลแอป Meta / Google สำหรับให้ลูกค้าเชื่อมเพจ + Redirect URI ที่ต้องลงทะเบียน (ส่งให้คนยื่นขอสิทธิ์)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import social_connect as SC, marketing
+    return templates.TemplateResponse(request, "admin_social.html", {
+        "meta_redirect": SC.redirect_uri("meta"), "google_redirect": SC.redirect_uri("google"),
+        "meta_app_id": db.get_setting("fb_app_id") or "", "meta_has_secret": bool(marketing.fb_app()),
+        "meta_config_id": db.get_setting("meta_config_id") or "", "google_client_id": db.get_setting("google_oauth_client_id") or "",
+        "google_has_secret": bool(SC.google_app()), "scopes": SC.META_SCOPES, "google_scope": SC.GOOGLE_SCOPE,
+        "saved": request.query_params.get("saved"),
+    })
+
+
+@app.post("/admin/settings/social", dependencies=[Depends(_csrf.require_csrf)])
+def admin_social_apps_save(request: Request, meta_app_id: str = Form(""), meta_app_secret: str = Form(""), meta_config_id: str = Form(""),
+                           google_client_id: str = Form(""), google_client_secret: str = Form("")):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import social_connect as SC
+    if meta_app_id.strip():
+        db.set_setting("fb_app_id", meta_app_id.strip()[:40])
+    if meta_app_secret.strip():
+        db.set_setting("fb_app_secret", wp_client.encrypt(meta_app_secret.strip()))
+    SC.save_google_app(google_client_id, google_client_secret, meta_config_id)
+    return _redirect("/admin/settings/social?saved=1")
 
 
 @app.get("/brands/{brand_id}/reviews")

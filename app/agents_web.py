@@ -506,6 +506,11 @@ def _care_brand(p, brand_id: int):
     return b
 
 
+def _social_mod():
+    from . import social_connect
+    return social_connect
+
+
 def _care_view(b) -> dict:
     from .offsite_content import CHANNELS
     bid = b["id"]
@@ -513,10 +518,13 @@ def _care_view(b) -> dict:
             "review_url": (b["review_url"] if "review_url" in b.keys() else None) or "",
             "posts": [dict(x) | {"channel_label": CHANNELS.get(x["channel"], x["channel"])} for x in db.list_offsite_posts(bid, "ready")][:20],
             "posted": len(db.list_offsite_posts(bid, "posted")), "reviews_sent": db.review_contact_counts(bid)["sent"],
+            "auto": [(ch, CHANNELS.get(ch, ch)) for ch in _social_mod().active_channels(bid)],
+            "approved": [dict(x) | {"channel_label": CHANNELS.get(x["channel"], x["channel"])} for x in db.list_offsite_posts(bid, "approved")][:20],
             "log": [dict(a) for a in db.partner_actions(bid, 20)]}
 
 
-CARE_LABELS = {"facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว"}
+CARE_LABELS = {"facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว",
+               "approve": "อนุมัติโพสต์อัตโนมัติ", "unapprove": "ยกเลิกอนุมัติโพสต์"}
 
 
 def _care_write(request: Request, token: str, brand_id: int):
@@ -548,12 +556,24 @@ def agent_care_facts(request: Request, token: str, brand_id: int, facts: str = F
 
 
 @router.post("/agent/{token}/care/{brand_id}/offsite/{post_id}/{act}", dependencies=CSRF)
-def agent_care_offsite(request: Request, token: str, brand_id: int, post_id: int, act: str, post_url: str = Form("")):
+def agent_care_offsite(request: Request, token: str, brand_id: int, post_id: int, act: str, post_url: str = Form(""), channel: str = Form("")):
     from . import offsite_content
     p, b = _care_write(request, token, brand_id)
     post = db.get_offsite_post(post_id)
-    if not post or post["brand_id"] != brand_id or act not in ("posted", "skip"):
+    if not post or post["brand_id"] != brand_id or act not in ("posted", "skip", "approve", "unapprove"):
         _404()
+    if act == "approve":                                  # โพสต์ผ่านบัญชีที่เจ้าของเชื่อมไว้ (ตัวแทนเชื่อมบัญชีแทนไม่ได้)
+        ch = channel.strip()
+        if post["status"] != "ready" or ch not in _social_mod().active_channels(brand_id):
+            return _go(f"/agent/{token}/care/{brand_id}", "ช่องทางนี้ยังไม่ได้เชื่อม — ให้เจ้าของแบรนด์เชื่อมเพจก่อน")
+        db.approve_offsite_post(post_id, ch, f"agent:{p['id']}")
+        db.log_partner_action(brand_id, p["id"], "approve", f"#{post_id} {ch}")
+        return _go(f"/agent/{token}/care/{brand_id}", "อนุมัติแล้ว ระบบจะโพสต์ให้เมื่อถึงวันที่กำหนด")
+    if act == "unapprove":
+        if post["status"] == "approved":
+            db.unapprove_offsite_post(post_id)
+            db.log_partner_action(brand_id, p["id"], "unapprove", f"#{post_id}")
+        return _go(f"/agent/{token}/care/{brand_id}", "ยกเลิกการอนุมัติแล้ว")
     if act == "skip":
         db.set_offsite_post(post_id, "skipped")
         db.log_partner_action(brand_id, p["id"], "skip", f"#{post_id}")

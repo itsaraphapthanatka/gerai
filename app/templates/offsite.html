@@ -8,13 +8,16 @@
 
 {% if msg == 'posted' %}<div class="ok-banner">{{ _("บันทึกลิงก์โพสต์แล้ว") }}</div>
 {% elif msg == 'skipped' %}<div class="ok-banner">{{ _("ข้ามโพสต์นี้แล้ว") }}</div>
+{% elif msg == 'approved' %}<div class="ok-banner">{{ _("อนุมัติแล้ว — ระบบจะโพสต์ให้เมื่อถึงวันที่ควรโพสต์") }}</div>
+{% elif msg == 'unapproved' %}<div class="ok-banner">{{ _("ยกเลิกการอนุมัติแล้ว") }}</div>
+{% elif msg == 'noconn' %}<div class="card" style="padding:10px 16px;border-color:#e11d48">{{ _("ยังไม่ได้เชื่อมช่องทางนี้ — เชื่อมก่อนแล้วจึงอนุมัติ") }}</div>
 {% elif msg == 'badurl' %}<div class="card" style="padding:10px 16px;border-color:#e11d48">{{ _("ลิงก์ไม่ถูกต้อง — ต้องเป็นลิงก์ของโพสต์นั้นบนช่องทางที่เลือก (เช่น facebook.com/ชื่อเพจ/posts/…) ลิงก์แบบ permalink.php ใช้ไม่ได้ ให้กดปุ่มสามจุดที่โพสต์ แล้วเลือกคัดลอกลิงก์") }}</div>{% endif %}
 
 <div class="card" style="display:flex;gap:24px;flex-wrap:wrap;align-items:center">
   <div><div class="muted" style="font-size:12px">{{ _("แผนเดือนนี้") }}</div><b style="font-size:20px">{{ wanted }}</b> {{ _("โพสต์") }}</div>
   <div><div class="muted" style="font-size:12px">{{ _("เขียนแล้วใน 28 วัน") }}</div><b style="font-size:20px">{{ made_month }}</b></div>
   <div><div class="muted" style="font-size:12px">{{ _("รอโพสต์") }}</div><b style="font-size:20px">{{ ready|length }}</b></div>
-  <div style="flex:1;min-width:220px;font-size:12.5px" class="muted">{{ _("ตอนนี้ระบบยังโพสต์แทนไม่ได้ (รอ Meta และ Google อนุมัติสิทธิ์) — เมื่อได้สิทธิ์ จะเชื่อมเพจแล้วโพสต์ให้อัตโนมัติ") }}</div>
+  <div style="flex:1;min-width:220px;font-size:12.5px" class="muted">{% if auto %}{{ _("โพสต์อัตโนมัติได้ทาง") }} {% for ch in auto %}{{ channels.get(ch, ch) }}{% if not loop.last %}, {% endif %}{% endfor %} · {% else %}{{ _("ยังไม่ได้เชื่อมเพจ — ตอนนี้ต้องคัดลอกไปโพสต์เอง") }} · {% endif %}<a class="link" href="/brands/{{ brand['id'] }}/channels">{{ _("เชื่อมเพจให้โพสต์อัตโนมัติ") }}</a></div>
 </div>
 
 {% if not plan_ready %}
@@ -29,6 +32,13 @@
     <span>{{ _("ตอบคำถาม") }}: {{ p['question'] }}</span>
   </div>
   <pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6;background:#f8fafc;border-radius:10px;padding:12px;margin:10px 0">{{ p['text'] }}</pre>
+  {% if p['error'] %}<div style="color:#b42318;font-size:13px;margin-bottom:8px">{{ p['error'] }}</div>{% endif %}
+  {% if auto %}
+  <form method="post" action="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/approve" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">{{ csrf_input(request) }}
+    <select name="channel" style="max-width:200px">{% for ch in auto %}<option value="{{ ch }}"{% if ch == p['channel'] %} selected{% endif %}>{{ channels.get(ch, ch) }}</option>{% endfor %}</select>
+    <button class="btn sm" type="submit">{{ _("อนุมัติให้โพสต์อัตโนมัติ") }}</button>
+  </form>
+  {% endif %}
   {% if not managed() %}
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <button type="button" class="btn ghost sm" onclick="navigator.clipboard.writeText(this.closest('.card').querySelector('pre').innerText).then(()=>{this.textContent='✓'})">{{ _("คัดลอก") }}</button>
@@ -44,6 +54,16 @@
 {% else %}
 <div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีโพสต์รอโพสต์ — Autopilot จะเขียนให้รอบถัดไปตามแผน") }}</p></div>
 {% endfor %}
+
+{% if approved %}
+<h2>{{ _("รอโพสต์อัตโนมัติ") }}</h2>
+{% for p in approved %}
+<div class="card" id="p{{ p['id'] }}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px">
+  <div style="flex:1;min-width:220px"><span class="muted">{{ (p['due_at'] or '')[:16]|replace('T', ' ') }} · {{ channels.get(p['channel'], p['channel']) }}</span> — {{ p['question'] }}</div>
+  <form method="post" action="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/unapprove" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ยกเลิกการอนุมัติ") }}</button></form>
+</div>
+{% endfor %}
+{% endif %}
 
 {% if posted %}
 <h2>{{ _("โพสต์แล้ว") }}</h2>
