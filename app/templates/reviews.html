@@ -29,6 +29,7 @@
   <label style="display:flex;gap:8px;align-items:center;margin:12px 0;font-size:14px"><input type="checkbox" name="auto" value="1"{% if auto %} checked{% endif %}> {{ _("ให้ Autopilot ส่งเองทุกสัปดาห์ (ครั้งละไม่เกิน {a} คน · วันละไม่เกิน {b} คน)", a=per_run, b=daily) }}</label>
   <button class="btn" type="submit">{{ _("บันทึก") }}</button>
 </form>
+{% endif %}
 
 <h2>{{ _("เพิ่มรายชื่อลูกค้า") }}</h2>
 <form class="card" method="post" action="/brands/{{ brand['id'] }}/reviews/contacts">{{ csrf_input(request) }}
@@ -50,7 +51,6 @@
   {% if not smtp %}<p class="muted" style="font-size:13px">{{ _("ระบบยังไม่ได้ตั้งค่าอีเมลขาออก — ติดต่อทีมงาน") }}</p>{% endif %}
   <form method="post" action="/brands/{{ brand['id'] }}/reviews/send" style="margin:0">{{ csrf_input(request) }}<button class="btn" type="submit"{% if not review_url or not counts.pending or not smtp %} disabled style="opacity:.45;cursor:not-allowed"{% endif %}>{{ _("ส่งตอนนี้ (ไม่เกิน {a} คน)", a=per_run) }}</button></form>
 </div>
-{% endif %}
 
 {% if contacts %}
 <h2>{{ _("รายชื่อล่าสุด") }}</h2>
@@ -62,7 +62,7 @@
       <td>{{ c['name'] or '' }} <span class="muted">{{ mask(c['email']) }}</span></td>
       <td>{% if c['status'] == 'pending' %}{{ _("ยังไม่ได้ขอ") }}{% elif c['status'] == 'sent' %}{{ _("ส่งแล้ว") }} <span class="muted">{{ (c['sent_at'] or '')[:10] }}</span>{% elif c['status'] == 'unsubscribed' %}{{ _("เลิกรับ") }}{% else %}{{ _("ส่งไม่สำเร็จ") }}{% endif %}</td>
       <td class="muted" style="font-size:12px">{{ c['consent_source'][:60] }}</td>
-      <td>{% if not managed() %}<form method="post" action="/brands/{{ brand['id'] }}/reviews/contacts/{{ c['id'] }}/delete" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ลบ") }}</button></form>{% endif %}</td>
+      <td><form method="post" action="/brands/{{ brand['id'] }}/reviews/contacts/{{ c['id'] }}/delete" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ลบ") }}</button></form></td>
     </tr>
     {% endfor %}
   </table>

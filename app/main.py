@@ -3365,8 +3365,7 @@ def save_review_settings(request: Request, brand_id: int, review_url: str = Form
 def add_review_contacts(request: Request, brand_id: int, contacts: str = Form(""), consent_source: str = Form(""),
                         consent_ok: str = Form("")):
     """เพิ่มรายชื่อ — ต้องติ๊กยืนยันความยินยอม และบอกว่าได้ความยินยอมมาจากไหน (PDPA)"""
-    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
-        return blk
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
     if not _brand_for(request, brand_id):
         return _redirect("/login")
     src = consent_source.strip()
@@ -3379,8 +3378,7 @@ def add_review_contacts(request: Request, brand_id: int, contacts: str = Form(""
 
 @app.post("/brands/{brand_id}/reviews/send", dependencies=[Depends(_csrf.require_csrf)])
 def send_reviews_now(request: Request, brand_id: int):
-    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
-        return blk
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
     if not _brand_for(request, brand_id):
         return _redirect("/login")
     res = send_review_requests(brand_id)
@@ -3392,8 +3390,7 @@ def send_reviews_now(request: Request, brand_id: int):
 @app.post("/brands/{brand_id}/reviews/contacts/{contact_id}/delete", dependencies=[Depends(_csrf.require_csrf)])
 def delete_review_contact(request: Request, brand_id: int, contact_id: int):
     """ลบรายชื่อออกถาวร (สิทธิ์ขอลบข้อมูลตาม PDPA)"""
-    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
-        return blk
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
     if not _brand_for(request, brand_id):
         return _redirect("/login")
     db.delete_review_contact(brand_id, contact_id)
@@ -5453,8 +5450,7 @@ def brand_partner_page(request: Request, brand_id: int, msg: str = ""):
 @app.post("/brands/{brand_id}/partner/grant", dependencies=[Depends(_csrf.require_csrf)])
 def brand_partner_grant(request: Request, brand_id: int, code: str = Form(""), suggested: str = Form("")):
     """ให้สิทธิ์ได้เฉพาะตัวแทนขาย (kind=agent) ที่ active · ปุ่มยืนยันรับได้แค่ตัวแทนที่ปิดการขายลูกค้ารายนี้จริง"""
-    if blk := _managed_block(request, f"/brands/{brand_id}/partner"):
-        return blk
+    # ลูกค้า managed ทำเองได้: การให้/ถอนสิทธิ์ตัวแทนเป็นการตัดสินใจของเจ้าของแบรนด์ ไม่ใช่งานตั้งค่า
     brand = _brand_for(request, brand_id)
     if not brand:
         return _redirect("/login")
@@ -5471,8 +5467,7 @@ def brand_partner_grant(request: Request, brand_id: int, code: str = Form(""), s
 
 @app.post("/brands/{brand_id}/partner/{partner_id}/revoke", dependencies=[Depends(_csrf.require_csrf)])
 def brand_partner_revoke(request: Request, brand_id: int, partner_id: int):
-    if blk := _managed_block(request, f"/brands/{brand_id}/partner"):
-        return blk
+    # ลูกค้า managed ทำเองได้: การให้/ถอนสิทธิ์ตัวแทนเป็นการตัดสินใจของเจ้าของแบรนด์ ไม่ใช่งานตั้งค่า
     if not _brand_for(request, brand_id):
         return _redirect("/login")
     db.revoke_brand_partner(brand_id, partner_id)

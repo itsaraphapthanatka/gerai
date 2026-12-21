@@ -158,4 +158,20 @@ for lg in [l for l in I.LANGS if l != "th"]:
     for s in ("ส่งคำขอรีวิว 3 ฉบับ", "ส่งคำขอรีวิว 3 ฉบับ · ส่งไม่สำเร็จ 1", "ขอรีวิวจากลูกค้า", "ปิดการส่งอัตโนมัติไว้", "ครบเพดานของวันนี้แล้ว"):
         assert not re.search(r"[฀-๿]", I.tr(s, lg)), (lg, s, I.tr(s, lg))
 print("หน้า /reviews: ต้องยืนยันยินยอม · ปิดบังอีเมล · ลบได้ · สิทธิ์ · ทุกภาษา OK")
+
+# ---- ลูกค้าที่ทีมดูแลให้ (โหมดเอเจนซี): รายชื่อ/ความยินยอม/ส่ง/ลบ เป็นของเจ้าของ ทำเองได้ · ตั้งค่ายังล็อก ----
+db.set_setting("agency_mode", "1")
+page = cl.get(f"/brands/{bid}/reviews").text
+assert 'action="/brands/%d/reviews/contacts"' % bid in page and 'action="/brands/%d/reviews/send"' % bid in page
+assert 'action="/brands/%d/reviews/settings"' % bid not in page
+r = cl.post(f"/brands/{bid}/reviews/contacts", data={"contacts": "m1@z.com", "consent_source": "ฟอร์มสมาชิกหน้าร้าน", "consent_ok": "1"}, follow_redirects=False)
+assert "msg=added&n=1" in r.headers["location"]
+assert "msg=consent" in cl.post(f"/brands/{bid}/reviews/contacts", data={"contacts": "m2@z.com", "consent_source": "หน้าร้าน ๆ"}, follow_redirects=False).headers["location"]
+assert "msg=skip" in cl.post(f"/brands/{bid}/reviews/send", follow_redirects=False).headers["location"]
+m1 = next(c for c in db.list_review_contacts(bid, limit=999) if c["email"] == "m1@z.com")
+assert "msg=deleted" in cl.post(f"/brands/{bid}/reviews/contacts/{m1['id']}/delete", follow_redirects=False).headers["location"]
+assert "managed=1" in cl.post(f"/brands/{bid}/reviews/settings", data={"review_url": "https://g.page/r/zz/review"}, follow_redirects=False).headers["location"]
+assert db.get_brand(bid)["review_url"] == "https://g.page/r/abc/review"
+db.set_setting("agency_mode", "0")
+print("ลูกค้าที่ทีมดูแล: เพิ่มรายชื่อ/ส่ง/ลบเองได้ · ตั้งค่ายังล็อก OK")
 print("review_requests_smoke OK")

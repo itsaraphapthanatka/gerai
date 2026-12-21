@@ -175,6 +175,25 @@ assert f"{ba}/care/{bid}" not in UA.get(f"{ba}/care").text
 assert 'name="suggested"' in own.get(f"/brands/{bid}/partner").text                         # ถอนแล้ว ขึ้นให้ยืนยันใหม่ได้
 print("พัก = ดูอย่างเดียว · ถอนสิทธิ์ = เข้าไม่ได้ทันที · คนอื่นถอนแทนไม่ได้ OK")
 
+# ---- ลูกค้าที่ทีมดูแลให้ (โหมดเอเจนซี ค่าเริ่มต้นของ production): ยังให้/ถอนสิทธิ์ตัวแทนเองได้ ----
+db.set_setting("agency_mode", "1")
+mtid = tenant("managed@test.com")
+mbid = brand(mtid, "Managed")
+paid_quote(mtid, ANN["id"])
+mo = TestClient(M.app)
+mo.post("/login", data={"email": "managed@test.com", "password": "pw123456"})
+page = mo.get(f"/brands/{mbid}/partner").text
+assert 'name="suggested"' in page and 'name="code"' in page, "managed: ต้องเห็นปุ่มยืนยันและช่องรหัส"
+mo.headers["x-csrf-token"] = csrf_of(page)
+assert "msg=granted" in mo.post(f"/brands/{mbid}/partner/grant", data={"suggested": str(ANN["id"])}, follow_redirects=False).headers["location"]
+assert db.brand_partner_ok(mbid, ANN["id"]) and "ถอนสิทธิ์" in mo.get(f"/brands/{mbid}/partner").text
+assert "msg=revoked" in mo.post(f"/brands/{mbid}/partner/{ANN['id']}/revoke", follow_redirects=False).headers["location"]
+assert not db.brand_partner_ok(mbid, ANN["id"])
+# งานตั้งค่ายังเป็นของทีม: ลิงก์หน้ารีวิว/สวิตช์ส่งเอง ยังล็อกอยู่
+assert "managed=1" in mo.post(f"/brands/{mbid}/reviews/settings", data={"review_url": "https://g.page/r/x/review"}, follow_redirects=False).headers["location"]
+db.set_setting("agency_mode", "0")
+print("ลูกค้าที่ทีมดูแล: ให้/ถอนสิทธิ์ตัวแทนเองได้ · งานตั้งค่ายังล็อก OK")
+
 # ---- หน้าเจ้าของทุกภาษา ----
 import app.i18n as I
 I.load(force=True)
