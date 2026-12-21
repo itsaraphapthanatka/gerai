@@ -14,8 +14,11 @@ import json
 import re
 from pathlib import Path
 
-VOICE = "th-TH-PremwadeeNeural"
-RATE = "+0%"
+# เสียงเดียวกับวิดีโออคาเดมี่ 14 ตอน (เสียงที่เทรนไว้บน ElevenLabs)
+VOICE = "p9xboNiJYRmWopqvMxgS"
+MODEL = "eleven_v3"
+VOICE_SETTINGS = {"stability": 0.5, "similarity_boost": 0.8, "style": 0.15, "use_speaker_boost": True}
+RATE = "el"
 AUDIO_DIR = Path(__file__).resolve().parent / "static" / "guide" / "audio"
 AUDIO_URL = "/static/guide/audio/"
 
