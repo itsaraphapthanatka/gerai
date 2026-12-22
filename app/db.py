@@ -2076,10 +2076,10 @@ def review_sent_since(brand_id: int, since: str) -> int:
         return c.execute(q("SELECT COUNT(*) n FROM review_contacts WHERE brand_id=? AND sent_at>=?"), (brand_id, since)).fetchone()["n"]
 
 
-def set_review_contact(contact_id: int, status: str, error: str | None = None) -> None:
+def set_review_contact(contact_id: int, status: str, error: str | None = None, at: str | None = None) -> None:
     with get_conn() as c:
         if status == "sent":
-            c.execute(q("UPDATE review_contacts SET status=?, error=?, sent_at=? WHERE id=?"), (status, error, now(), contact_id))
+            c.execute(q("UPDATE review_contacts SET status=?, error=?, sent_at=? WHERE id=?"), (status, error, at or now(), contact_id))
         else:
             c.execute(q("UPDATE review_contacts SET status=?, error=? WHERE id=?"), (status, error, contact_id))
 
