@@ -12,7 +12,7 @@
 <section class="mk-dark jx-dash jx-sub">
 <div class="mk-wrap mk-stack" style="gap:22px;max-width:900px">
   <a class="link" style="color:#ff8a6c" href="{{ base }}/academy">← กลับไปหน้าอคาเดมี่</a>
-  <div class="ag-chips"><span class="ag-badge">ตอนที่ {{ l.module }} จาก 14</span><span class="ag-badge">{{ level }}</span>{% if l.required %}<span class="ag-badge">บังคับ</span>{% endif %}{% if done %}<span class="ag-badge" style="color:#bdf0d2;border-color:rgba(95,208,142,.4);background:rgba(95,208,142,.1)">ผ่านแล้ว</span>{% endif %}</div>
+  <div class="ag-chips"><span class="ag-badge">ตอนที่ {{ l.module }} จาก {{ total }}</span><span class="ag-badge">{{ level }}</span>{% if l.required %}<span class="ag-badge">บังคับ</span>{% endif %}{% if done %}<span class="ag-badge" style="color:#bdf0d2;border-color:rgba(95,208,142,.4);background:rgba(95,208,142,.1)">ผ่านแล้ว</span>{% endif %}</div>
   <h1>{{ l.title }}</h1>
   {% if notice and not quiz %}<div class="ag-note" role="status">{{ notice }}</div>{% endif %}
 

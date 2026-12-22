@@ -110,7 +110,7 @@ assert r.status_code == 303 and r.headers["location"] == base and not AG.contrac
 r = U.post(base + "/draft", json={"lead_id": 1}, headers={"X-CSRF-Token": tok})
 assert r.status_code == 403
 other = TestClient(app)                                                                # ไม่ได้เข้าสู่ระบบ = ไม่ได้ไฟล์
-assert other.get(base + "/welcome-video", follow_redirects=False).status_code == 303
+assert other.get(base + "/welcome-video", follow_redirects=False).status_code == 401          # 401 ให้หน้าเว็บพาไป /agent/login
 print("welcome window on every tab · lessons/exam/forms/JSON blocked until watched · video for owner only OK")
 
 # ---------- กดจบเร็วกว่าความยาววิดีโอ = ไม่ผ่าน · ครบเวลา = ผ่านครั้งเดียว ----------
