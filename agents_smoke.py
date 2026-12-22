@@ -650,7 +650,9 @@ assert AG.pw_is_temp(db.get_partner(A1["id"]))
 assert sales.post("/admin/sales-agents/temp-password", data={"pid": A1["id"]}, follow_redirects=False).status_code == 403
 assert AG.password_login(A1["email"], "Pw-agent-123", "10.9.8.1")[0] is None                 # รหัสเดิมใช้ไม่ได้แล้ว
 tc = TestClient(app); lp = tc.get("/agent/login").text
-r = tc.post("/agent/login/password", data={"email": A1["email"], "password": tpw, "csrf_token": csrf_of(lp)}, follow_redirects=False)
+# วางรหัสจากข้อความที่คัดลอก: ติดช่องว่าง/ขึ้นบรรทัด/อักขระมองไม่เห็นที่หัวท้าย = ยังเข้าได้ (อีเมลก็ตัดแบบเดียวกัน)
+assert AG.clean_pw(" \u200b" + tpw + " \r\n") == tpw and AG.clean_pw("a b") == "a b"
+r = tc.post("/agent/login/password", data={"email": " " + A1["email"].upper() + " ", "password": "  " + tpw + " \n", "csrf_token": csrf_of(lp)}, follow_redirects=False)
 assert r.status_code == 303 and r.headers["location"].startswith(f"/agent/{A1['token']}/settings") and "notice=" in r.headers["location"]
 sp = tc.get(r.headers["location"]).text
 assert "รหัสชั่วคราว" in sp
@@ -666,6 +668,12 @@ with db.get_conn() as c:
 r = tc.post(f"/agent/{A1['token']}/password", data={"password": "Pw-agent-456", "password2": "Pw-agent-456", "csrf_token": csrf_of(sp)}, follow_redirects=False)
 assert r.status_code == 303 and not AG.pw_is_temp(db.get_partner(A1["id"]))
 assert AG.password_login(A1["email"], tpw, "10.9.8.2")[0] is None and AG.password_login(A1["email"], "Pw-agent-456", "10.9.8.3")[0]
+# ตั้งรหัสใหม่ที่มีช่องว่างหัวท้าย = เก็บแบบตัดแล้ว · รหัสเก่าที่มีช่องว่างหัวท้ายจริง (ตั้งก่อนมีการตัด) ยังเข้าด้วยค่าตรงตัวได้
+assert AG.set_password(db.get_partner(A1["id"]), " Pw-agent-789 ", "Pw-agent-789") == ""
+assert AG.password_login(A1["email"], "Pw-agent-789", "10.9.8.4")[0] and AG.password_login(A1["email"], "Pw-agent-789\t", "10.9.8.5")[0]
+AG._store_pw(A1["id"], " old-space-pw ", temp=False)
+assert AG.password_login(A1["email"], " old-space-pw ", "10.9.8.6")[0] and AG.password_login(A1["email"], "old-space-pw", "10.9.8.7")[0] is None
+AG._store_pw(A1["id"], "Pw-agent-456", temp=False)
 print("logout → same browser signs in with email · password: set/change · any device · same error for unknown/no-password · lockout OK")
 
 # ---------- อีเมลมีตัวอักษรไทยติดมา ----------
