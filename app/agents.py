@@ -2547,9 +2547,14 @@ def _bcrypt():
     return bcrypt
 
 
+def clean_pw(pw: str) -> str:
+    """ตัดช่องว่าง/ขึ้นบรรทัด/อักขระมองไม่เห็นที่หัวท้าย (ติดมาตอนคัดลอกรหัสจาก LINE หรือหน้าหลังบ้าน) · ช่องว่างตรงกลางเก็บไว้"""
+    return (pw or "").strip().strip("\u200b\u200c\u200d\ufeff").strip()
+
+
 def set_password(p, pw: str, pw2: str) -> str:
-    """"" = ตั้งแล้ว · อื่นๆ = ข้อความบอกตัวแทน"""
-    pw = pw or ""
+    """"" = ตั้งแล้ว · อื่นๆ = ข้อความบอกตัวแทน · ตัดช่องว่างหัวท้ายก่อนเก็บ (ตอนเข้าระบบตัดแบบเดียวกัน)"""
+    pw, pw2 = clean_pw(pw), clean_pw(pw2)
     if len(pw) < PW_MIN:
         return f"รหัสผ่านต้องยาวอย่างน้อย {PW_MIN} ตัว"
     if len(pw) > PW_MAX:
@@ -2607,10 +2612,16 @@ def password_login(email: str, pw: str, ip: str):
     if not h:
         _DUMMY_HASH = _DUMMY_HASH or b.hashpw(b"x", b.gensalt()).decode()
         h = _DUMMY_HASH                                      # ใช้เวลาเท่ากัน ไม่บอกว่ามีอีเมลนี้ไหม
-    try:
-        ok = b.checkpw((pw or "").encode("utf-8")[:72], h.encode("utf-8")) and h is not _DUMMY_HASH
-    except Exception:
-        ok = False
+    # ตัดช่องว่างหัวท้ายที่ติดมาตอนคัดลอก · รหัสเก่าที่ตั้งไว้ก่อนมีการตัด (มีช่องว่างหัวท้ายจริง) ยังเข้าได้ด้วยค่าที่พิมพ์ตรงตัว
+    tries = [clean_pw(pw)] + ([pw] if pw and pw != clean_pw(pw) else [])
+    ok = False
+    for t in tries:
+        try:
+            ok = b.checkpw(t.encode("utf-8")[:72], h.encode("utf-8")) and h is not _DUMMY_HASH
+        except Exception:
+            ok = False
+        if ok:
+            break
     if not ok:
         security.login_failed(ip, key)
         if _can_login(p):
