@@ -3214,7 +3214,7 @@ def send_review_requests(brand_id: int, limit: int | None = None, send=None, now
         subject, text = review_requests.message(brand["name"], ct_["name"] or "", url, unsub)
         try:
             send(ct_["email"], subject, text, unsub, brand["name"])
-            db.set_review_contact(ct_["id"], "sent")
+            db.set_review_contact(ct_["id"], "sent", at=now.isoformat(timespec="seconds"))   # นาฬิกาเดียวกับเพดานรายวัน
             sent += 1
         except Exception as e:
             db.set_review_contact(ct_["id"], "failed", redact(e)[:200])
