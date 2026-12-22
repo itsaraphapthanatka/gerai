@@ -55,7 +55,7 @@ def _agent(request: Request, token: str, api: bool = False):
     if request.session.get(A.SESSION_KEY) != p["id"]:
         if api:
             raise HTTPException(status_code=401, detail="เข้าสู่ระบบก่อน")
-        raise HTTPException(status_code=303, headers={"Location": f"/agent/{p['token']}/signin"})   # ลิงก์แดชบอร์ดเดิม: กรอกอีเมลแล้วเข้าต่อได้เลย
+        raise HTTPException(status_code=303, headers={"Location": "/agent/login"})   # หลุดจากระบบ/ยังไม่เข้า = หน้าเข้าสู่ระบบหน้าเดียว
     if A.welcome_due(p) and not _WELCOME_OK.fullmatch(f"{request.method} {request.url.path}"):
         # ยังไม่ได้ดูวิดีโอต้อนรับจนจบ: เปิดได้แค่หน้าแดชบอร์ด (ซึ่งมีหน้าต่างวิดีโอบังคับดู) · อย่างอื่นกลับไปดูให้จบก่อน
         if api:
@@ -315,19 +315,10 @@ def _dash_owner(token: str):
 
 @router.get("/agent/{token}/signin")
 def agent_dash_signin(request: Request, token: str):
-    """เปิดลิงก์แดชบอร์ดเดิมแต่ยังไม่ได้เข้าสู่ระบบในเบราว์เซอร์นี้ → กรอกอีเมลที่สมัครแล้วเข้าต่อ (ไม่ต้องขอลิงก์ใหม่)"""
+    """ลิงก์เก่า (/agent/<token>/signin ที่เคยส่งต่อกัน) → เข้าแล้ว = แดชบอร์ด · ยังไม่เข้า = หน้าเข้าสู่ระบบ /agent/login เท่านั้น"""
     _need(request)
     p = _dash_owner(token)
-    if request.session.get(A.SESSION_KEY) == p["id"]:
-        return _go(f"/agent/{p['token']}")
-    return _render(request, "mk/agent_login.html", {"state": "email", "action": f"/agent/{p['token']}/signin"})
-
-
-@router.post("/agent/{token}/signin", dependencies=CSRF)
-def agent_dash_signin_post(request: Request, token: str, email: str = Form("")):
-    _need(request)
-    p = _dash_owner(token)
-    return _email_signin(request, p, email, "ลิงก์แดชบอร์ด", f"/agent/{p['token']}/signin")
+    return _go(f"/agent/{p['token']}" if request.session.get(A.SESSION_KEY) == p["id"] else "/agent/login")
 
 
 @router.get("/agent/me")
@@ -1069,15 +1060,16 @@ def agent_lesson(request: Request, token: str, lid: int, notice: str = ""):
     nxt = ls[idx + 1] if 0 <= idx < len(ls) - 1 else None
     return _render(request, "mk/agent_lesson.html", {"p": p, "l": l, "quiz": A.quiz_of(l), "embed": A.embed_url(l["video_url"]),
                                                      "video": bool(A.video_file(l)), "level": A.level_of(l["module"]), "wrong": wrong,
-                                                     "done": bool(pr and pr["passed"]), "notice": notice, "next": nxt,
+                                                     "done": bool(pr and pr["passed"]), "notice": notice, "next": nxt, "total": max((x["module"] for x in ls), default=0),
                                                      "is_exam": l["module"] == A.EXAM_EP, "gate": A.gate_ok(p["id"])})
 
 
 @router.get("/agent/{token}/video/{lid}")
 def agent_video(request: Request, token: str, lid: int):
-    """วิดีโอบทเรียนจากไฟล์ของเราเอง (รองรับ Range ให้กรอวิดีโอได้) · ดูได้เฉพาะตัวแทนเจ้าของลิงก์ที่เข้าสู่ระบบ"""
+    """วิดีโอบทเรียนจากไฟล์ของเราเอง (รองรับ Range ให้กรอวิดีโอได้) · ดูได้เฉพาะตัวแทนเจ้าของลิงก์ที่เข้าสู่ระบบ
+    หลุดจากระบบ = 401 (ไม่ใช่ 303 ไปหน้าเว็บ ซึ่ง <video> เล่นไม่ได้และไม่บอกอะไร) → หน้าบทเรียนพาไป /agent/login เอง"""
     _need(request)
-    p = _agent(request, token)
+    p = _agent(request, token, api=True)
     l = A.lesson(lid, p=p)
     f = A.video_file(l) if l and l["published"] else None
     if not f:
@@ -1087,9 +1079,9 @@ def agent_video(request: Request, token: str, lid: int):
 
 @router.get("/agent/{token}/welcome-video")
 def agent_welcome_video(request: Request, token: str):
-    """วิดีโอต้อนรับตัวแทน (ไฟล์ welcome.mp4 ใน uploads/academy หรือ app/academy_media)"""
+    """วิดีโอต้อนรับตัวแทน (ไฟล์ welcome.mp4 ใน uploads/academy หรือ app/academy_media) · หลุดจากระบบ = 401 เหมือนวิดีโอบทเรียน"""
     _need(request)
-    _agent(request, token)
+    _agent(request, token, api=True)
     f = A.welcome_file()
     if not f:
         _404()

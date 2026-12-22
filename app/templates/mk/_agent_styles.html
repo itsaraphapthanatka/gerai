@@ -192,3 +192,11 @@
   .ag-cert-card{display:flex;gap:18px;align-items:center;padding:18px 20px;border-radius:20px;background:linear-gradient(120deg,rgba(255,85,48,.22),rgba(255,85,48,.05));border:1px solid rgba(255,85,48,.45)}
   .ag-pill{display:inline-block;padding:2px 10px;border-radius:999px;background:rgba(255,138,108,.16);color:#ffb39f;font-size:12.5px;font-weight:600}
 </style>
+{# วิดีโอของตัวแทน (บทเรียน/ต้อนรับ) โหลดไม่ได้เพราะหลุดจากระบบ (เซิร์ฟเวอร์ตอบ 401) → ไปหน้าเข้าสู่ระบบ /agent/login แทนที่ตัวเล่นจะค้าง 0:00 เฉย ๆ #}
+<script>
+document.addEventListener('error',function(e){
+  var v=e.target;if(!v||v.tagName!=='VIDEO')return;
+  var src=v.currentSrc||v.src||'';if(src.indexOf(location.origin+'/agent/')!==0)return;
+  fetch(src,{headers:{Range:'bytes=0-0'},credentials:'same-origin'}).then(function(r){if(r.status===401)location.href='/agent/login';}).catch(function(){});
+},true);
+</script>

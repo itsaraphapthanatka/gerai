@@ -116,7 +116,7 @@ print("apply via team link → owner approves · team lead · max 2 levels OK")
 # ---------- บทบังคับก่อนเปิดหน้า + ความคืบหน้าแยกต่อคน ----------
 assert anon.get(f"/s/{A1['slug']}").status_code == 404                  # ยังไม่ผ่านบทบังคับ
 req = next(l for l in AG.lessons() if l["required"])
-assert TestClient(app).get(f"/agent/{A1['token']}", follow_redirects=False).headers["location"] == f"/agent/{A1['token']}/signin"   # ต้องเข้าสู่ระบบก่อน (กรอกอีเมลที่ลิงก์เดิม)
+assert TestClient(app).get(f"/agent/{A1['token']}", follow_redirects=False).headers["location"] == "/agent/login"   # หลุด/ยังไม่เข้า = หน้าเข้าสู่ระบบหน้าเดียว
 ac = login_as(A1)
 r = anon.get(f"/s/{A1['slug']}")
 assert r.status_code == 404 and "หน้านี้ยังไม่เปิด" in r.text and "set-cookie" not in {k.lower() for k in r.headers}   # หน้าอ่านรู้เรื่อง ไม่ใช่ JSON
@@ -541,21 +541,30 @@ r = ec.post(f"/agent/login/{tok}/email", data={"email": " " + A1["email"].upper(
 assert r.status_code == 303 and r.headers["location"] == f"/agent/{A1['token']}"                 # ตัวพิมพ์ใหญ่/ช่องว่าง/อักษรไทยติดมา = ยังตรง
 assert ec.get(f"/agent/{A1['token']}").status_code == 200
 assert "อีเมล" in db.get_partner(A1["id"])["notes"].split("\n")[0]                               # บันทึกไว้ในประวัติตัวแทน
-# ลิงก์แดชบอร์ดเดิม (ไม่มี session) → กรอกอีเมลเข้าได้ · ผิด 5 ครั้ง = ล็อก 1 ชม. แม้ครั้งต่อไปกรอกถูก
+# หลุดจากระบบ/ยังไม่เข้า → /agent/login เท่านั้น · ลิงก์ /signin เก่า = ส่งไปหน้าเดียวกัน (ไม่มีทางเข้าด้วยลิงก์แดชบอร์ด + อีเมลแล้ว)
+dc = TestClient(app)
+assert dc.get(f"/agent/{A1['token']}", follow_redirects=False).headers["location"] == "/agent/login"
+assert dc.get(f"/agent/{A1['token']}/academy", follow_redirects=False).headers["location"] == "/agent/login"
+assert dc.get(f"/agent/{A1['token']}/signin", follow_redirects=False).headers["location"] == "/agent/login"
+assert TestClient(app).get("/agent/" + "x" * 30 + "/signin").status_code == 404
+sp = dc.get("/agent/login").text
+assert dc.post(f"/agent/{A1['token']}/signin", data={"email": A1["email"], "csrf_token": csrf_of(sp)}, follow_redirects=False).status_code in (404, 405)
+assert dc.get(f"/agent/{A1['token']}/video/1", follow_redirects=False).status_code == 401           # วิดีโอ: 401 ให้หน้าเว็บพาไป /agent/login
+assert dc.get(f"/agent/{A1['token']}/welcome-video", follow_redirects=False).status_code == 401
+assert "ตอนที่ 18 จาก 18" in ec.get(f"/agent/{A1['token']}/lesson/" + str(next(l["id"] for l in AG.lessons() if l["module"] == 18))).text   # ไม่ใช่ "จาก 14" ที่เขียนตายตัวไว้
+assert "location.href='/agent/login'" in ec.get(f"/agent/{A1['token']}/academy").text            # หน้าตัวแทนมีตัวพาไปหน้าเข้าสู่ระบบเมื่อวิดีโอได้ 401
+assert ec.get(f"/agent/{A1['token']}/signin", follow_redirects=False).headers["location"] == f"/agent/{A1['token']}"   # เข้าอยู่แล้ว = แดชบอร์ด
+# กรอกอีเมลผิด 5 ครั้ง = ล็อก 1 ชม. แม้ครั้งต่อไปกรอกถูก (ทางเข้าด้วยลิงก์เข้าสู่ระบบเดิม + อีเมล)
 with db.get_conn() as c:
     c.execute(db.q("DELETE FROM agent_login_fails WHERE partner_id=?"), (A1["id"],))
-dc = TestClient(app); sp = dc.get(f"/agent/{A1['token']}").text
-assert "ไม่ต้องขอลิงก์ใหม่" in sp and f"/agent/{A1['token']}/signin" in sp
-assert TestClient(app).get("/agent/" + "x" * 30 + "/signin").status_code == 404
+lc = TestClient(app); lp = lc.get(f"/agent/login/{tok}").text
 for _ in range(5):
-    dc.post(f"/agent/{A1['token']}/signin", data={"email": "no@agents.test", "csrf_token": csrf_of(sp)})
-r = dc.post(f"/agent/{A1['token']}/signin", data={"email": A1["email"], "csrf_token": csrf_of(sp)}, follow_redirects=False)
+    lc.post(f"/agent/login/{tok}/email", data={"email": "no@agents.test", "csrf_token": csrf_of(lp)})
+r = lc.post(f"/agent/login/{tok}/email", data={"email": A1["email"], "csrf_token": csrf_of(lp)}, follow_redirects=False)
 assert r.status_code == 200 and "ผิดหลายครั้งเกินไป" in r.text
 with db.get_conn() as c:
     c.execute(db.q("DELETE FROM agent_login_fails WHERE partner_id=?"), (A1["id"],))
-r = dc.post(f"/agent/{A1['token']}/signin", data={"email": A1["email"], "csrf_token": csrf_of(sp)}, follow_redirects=False)
-assert r.status_code == 303 and dc.get(f"/agent/{A1['token']}/signin", follow_redirects=False).headers["location"] == f"/agent/{A1['token']}"
-print("reuse old link + email: login link + dashboard link · wrong email · lockout OK")
+print("signed out → /agent/login only · old /signin link → /agent/login · videos 401 OK")
 AG.request_login(A1["email"]); AG.request_login(A1["email"])
 assert AG.request_login(A1["email"]) == "limited"                                          # 3 ครั้ง/ชั่วโมง
 old_tok = AG.issue_login(A1["id"], "t").rsplit("/", 1)[1].split("?")[0]; AG.issue_login(A1["id"], "t")
