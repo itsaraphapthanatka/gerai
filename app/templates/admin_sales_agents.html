@@ -56,7 +56,7 @@
   .sa-nums dt { color: var(--cool); font-size: 12px; }
   .sa-nums dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .sa-agent > details { grid-column: 1 / -1; grid-row: 2; }
-  .sa-agent > .sa-act { grid-column: 2; grid-row: 2; justify-content: flex-end; align-self: start; }   /* ปุ่มหลักอยู่บรรทัดเดียวกับ "จัดการ" */
+  .sa-agent > .sa-act { grid-column: 2; grid-row: 2; justify-content: flex-end; align-self: start; position: relative; z-index: 1; }   /* ปุ่มหลักอยู่บรรทัดเดียวกับ "จัดการ" · อยู่เหนือ details ที่กินเต็มแถว (ไม่งั้นกดปุ่มไม่ได้) */
   /* ส่วนที่พับได้ */
   .sa summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 32px; border-radius: 8px; }
   .sa summary::-webkit-details-marker { display: none; }

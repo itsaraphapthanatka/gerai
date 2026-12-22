@@ -78,6 +78,9 @@ L = db.find_partner(email="lead@agents.test")
 assert L["kind"] == "agent" and L["status"] == "applied" and L["slug"]
 html = owner.get("/admin/sales-agents").text
 assert "Lead Somchai" in html
+# ปุ่มอนุมัติอยู่แถวเดียวกับ "จัดการ" ที่กินเต็มแถวและมาทีหลัง → ต้องยกปุ่มขึ้นเหนือ ไม่งั้นคลิกโดน details แทน (กดไม่ได้)
+_css = re.search(r"\.sa-agent > \.sa-act \{([^}]*)\}", html).group(1)
+assert "position: relative" in _css and "z-index: 1" in _css, _css
 r = owner.post("/admin/sales-agents/activate", data={"pid": L["id"]}, follow_redirects=False)
 assert r.status_code == 403                                               # ไม่มี CSRF
 owner.post("/admin/sales-agents/activate", data={"pid": L["id"], "csrf_token": csrf_of(html)})
