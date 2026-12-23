@@ -674,6 +674,16 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)):
         return templates.TemplateResponse(request, "login.html", {"error": "ลองเข้าสู่ระบบผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่"},
                                           status_code=429)
     t = db.get_tenant_by_email(email)
+    if not t:                                              # ไม่ใช่บัญชีลูกค้า/ทีม: ตัวแทนขายที่หลงมาหน้านี้ (กดเข้าสู่ระบบจากหน้าแรก) → เข้าแดชบอร์ดตัวแทนได้เลย
+        from . import agents as _ag
+        if _ag.on(request):
+            p, _err = _ag.password_login(email, password, ip)    # นับครั้งผิด/ล็อกแบบเดียวกับหน้า /agent/login
+            if p:
+                from .agents_web import _sign_in
+                _sign_in(request, p)
+                if _ag.pw_is_temp(p):
+                    return _redirect(f"/agent/{p['token']}/settings#password")
+                return _redirect(f"/agent/{p['token']}")
     if not t or not verify_pw(password, t["password_hash"]):
         security.login_failed(ip, who)
         return templates.TemplateResponse(request, "login.html", {"error": "อีเมลหรือรหัสผ่านไม่ถูกต้อง"})

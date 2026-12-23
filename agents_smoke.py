@@ -674,6 +674,18 @@ assert AG.password_login(A1["email"], "Pw-agent-789", "10.9.8.4")[0] and AG.pass
 AG._store_pw(A1["id"], " old-space-pw ", temp=False)
 assert AG.password_login(A1["email"], " old-space-pw ", "10.9.8.6")[0] and AG.password_login(A1["email"], "old-space-pw", "10.9.8.7")[0] is None
 AG._store_pw(A1["id"], "Pw-agent-456", temp=False)
+# ตัวแทนหลงไปหน้าเข้าสู่ระบบของลูกค้า (/login จากหน้าแรก) ด้วยอีเมล+รหัสของตัวแทน → เข้าแดชบอร์ดตัวแทนเลย · รหัสผิด = ข้อความเดิม
+mc = TestClient(app); lg = mc.get("/login").text
+assert 'href="/agent/login"' in lg and "เข้าสู่ระบบตัวแทน" in lg
+r = mc.post("/login", data={"email": A1["email"], "password": "wrong-pass-1"}, follow_redirects=False)
+assert r.status_code == 200 and "อีเมลหรือรหัสผ่านไม่ถูกต้อง" in r.text
+r = mc.post("/login", data={"email": " " + A1["email"].upper(), "password": "Pw-agent-456 "}, follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == f"/agent/{A1['token']}", r.headers.get("location")
+assert mc.get(f"/agent/{A1['token']}", follow_redirects=False).status_code == 200 and mc.get("/app", follow_redirects=False).status_code != 200
+r = TestClient(app).post("/login", data={"email": "owner@t.test", "password": "pw123456"}, follow_redirects=False)
+assert r.status_code == 303 and r.headers["location"] == "/admin"                                    # บัญชีทีมยังเข้าแบบเดิม
+with db.get_conn() as c:
+    c.execute(db.q("DELETE FROM agent_login_fails WHERE partner_id=?"), (A1["id"],))
 print("logout → same browser signs in with email · password: set/change · any device · same error for unknown/no-password · lockout OK")
 
 # ---------- อีเมลมีตัวอักษรไทยติดมา ----------
