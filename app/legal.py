@@ -29,6 +29,16 @@ def _who(s: dict, lang: str) -> str:
     return " · ".join(parts)
 
 
+def footer_line(lang: str = "th") -> str:
+    """ท้ายหน้าเว็บทุกหน้า (mk/_footer.html): ชื่อบริษัทตามกฎหมาย + ที่อยู่ จากหน้าตั้งค่าบริษัท
+    Meta Business Verification ตรวจว่าชื่อตามกฎหมายปรากฏบนหน้าเว็บ · ยังไม่ตั้งชื่อ = "เจอ.AI" ตามเดิม"""
+    s = accounting.seller()
+    en = lang == "en"
+    name = (en and s.get("name_en")) or s["name"]
+    address = (en and s.get("address_en")) or s["address"]
+    return " · ".join(x for x in (name, address) if x)
+
+
 def _contact(s: dict, lang: str) -> str:
     bits = []
     if s["email"]:

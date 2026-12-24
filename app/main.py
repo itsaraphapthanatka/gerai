@@ -293,6 +293,7 @@ templates.env.globals["chat_on"] = lambda: (db.get_setting("salesbot_web") or "1
 from jinja2 import pass_context as _pass_ctx
 templates.env.globals["managed"] = _pass_ctx(lambda ctx: ctx.get("request") is not None and _managed(ctx["request"]))   # ลูกค้า managed: ซ่อนปุ่มลงมือทำ
 templates.env.globals["team_contact"] = lambda: _team_contact()
+templates.env.globals["company_line"] = lambda lang="th": __import__("app.legal", fromlist=["footer_line"]).footer_line(lang)   # ท้ายหน้า: ชื่อบริษัทตามกฎหมาย + ที่อยู่
 templates.env.globals["c360_on"] = lambda: __import__("app.c360", fromlist=["enabled"]).enabled()       # เมนู "วันนี้" (stage 09 flag)
 templates.env.globals["delivery_on"] = lambda: __import__("app.delivery", fromlist=["on"]).on()       # เมนู/หน้าพื้นที่งานส่งมอบ (stage 15 flag)
 from . import guide as _guide

@@ -39,6 +39,22 @@ assert "บริษัท ทดสอบ จำกัด" in th_p and "ถ.ท
 assert "Test Co., Ltd." in c.get("/terms?lang=en").text
 print("company name/email/tax id come from settings OK")
 
+# ท้ายหน้าทุกหน้า (รวมหน้าแรก) แสดงชื่อบริษัทตามกฎหมาย + ที่อยู่ — Meta Business Verification ตรวจจากหน้าเว็บ
+foot = c.get("/privacy").text.split('class="mk-foot-company"')[1].split("</span>")[0]
+assert "บริษัท ทดสอบ จำกัด" in foot and "1 ถ.ทดสอบ กรุงเทพมหานคร" in foot, foot
+foot_en = c.get("/privacy?lang=en").text.split('class="mk-foot-company"')[1].split("</span>")[0]
+assert "Test Co., Ltd." in foot_en and "1 Test Road, Bangkok" in foot_en, foot_en
+assert LG.footer_line("th") == "บริษัท ทดสอบ จำกัด · 1 ถ.ทดสอบ กรุงเทพมหานคร"
+db.set_setting("company_address", "")
+assert LG.footer_line("th") == "บริษัท ทดสอบ จำกัด"
+db.set_setting("company_address", "1 ถ.ทดสอบ กรุงเทพมหานคร")
+import app.flags as F
+F.set_enabled("marketing_v2", True)
+home = c.get("/?lang=th").text
+assert 'class="mk-foot-company"' in home and "บริษัท ทดสอบ จำกัด · 1 ถ.ทดสอบ กรุงเทพมหานคร" in home
+F.set_enabled("marketing_v2", False)
+print("footer shows legal company name + address OK")
+
 # ข้อความที่ผู้ตรวจของ Meta/Google มองหา
 en = c.get("/privacy?lang=en").text
 assert "Limited Use" in en and "Google API Services User Data Policy" in en
