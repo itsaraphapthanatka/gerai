@@ -334,6 +334,8 @@ def _startup():
     _maybe_start_scheduler()
     from . import agent_rollout                    # ตัวเตือนของตัวแทนขาย (ไม่มีค่าใช้จ่าย) วิ่งแม้ไม่เปิด GEO_AUTORUN
     agent_rollout.start_jobs()
+    from . import social_connect                   # โพสต์ที่อนุมัติแล้วลงเพจลูกค้า (ไม่เรียก AI) วิ่งแม้ไม่เปิด GEO_AUTORUN
+    social_connect.start_publisher()
 
 
 def _topup_questions(b, n: int) -> list[dict]:
@@ -485,12 +487,6 @@ def _maybe_start_scheduler():
                             _auto_publish_tick(b, pub_days, now_local)
                     except Exception:
                         pass  # แบรนด์นี้พลาด ไม่ให้กระทบแบรนด์อื่น
-            except Exception:
-                pass
-            try:                                           # โพสต์ที่เจ้าของอนุมัติแล้วและถึงเวลา (app/social_connect.py) · ไม่มีโพสต์รอ = ไม่ยิงอะไร
-                from . import scheduler_lease as _lease2, social_connect as _sc
-                if _lease2.acquire():
-                    _sc.publish_due()
             except Exception:
                 pass
             try:                                           # stage 10: คิวงานถาวร (flag durable_jobs ปิด = ไม่ทำอะไร) · ชนกับ cron --jobs ได้ เพราะ claim เป็น CAS

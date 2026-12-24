@@ -132,7 +132,15 @@ h = own.get(f"/brands/{bid}/channels").text
 assert "รอเปิดให้เชื่อม" in h and "/channels/meta/start" not in h
 assert "err=noapp" in own.post(f"/brands/{bid}/channels/meta/start", follow_redirects=False).headers["location"]
 assert "อนุมัติให้โพสต์อัตโนมัติ" not in own.get(f"/brands/{bid}/offsite").text
+assert SC.publish_tick() is None                                                   # เธรดโพสต์: ยังไม่ตั้งแอป = ไม่แตะอะไร
 print("ไม่ตั้งแอป = ไม่มีปุ่มเชื่อม ไม่มีปุ่มอนุมัติ OK")
+
+# ---- เธรดโพสต์ไม่ผูกกับ GEO_AUTORUN (jerai.net ปิด GEO_AUTORUN ไว้) ----
+import inspect
+assert "publish_due" not in inspect.getsource(M._maybe_start_scheduler)           # ไม่วิ่งซ้ำสองทาง
+assert "start_publisher" in inspect.getsource(M._startup)
+os.environ["GEO_SOCIAL_PUBLISH"] = "0"; assert SC.start_publisher() is False; del os.environ["GEO_SOCIAL_PUBLISH"]
+print("เธรดโพสต์: เปิดตอน startup ไม่ขึ้นกับ GEO_AUTORUN · ปิดได้ด้วย GEO_SOCIAL_PUBLISH=0 OK")
 
 # ---- แอดมินตั้งแอป ----
 admin_tid = tenant("admin@social.test")
@@ -213,8 +221,13 @@ assert "รอโพสต์อัตโนมัติ" in own.get(f"/brands/{
 print("อนุมัติ: ต้องเชื่อมช่องทางก่อน · แบรนด์คนอื่นไม่ได้ · บันทึกว่าใครอนุมัติ OK")
 
 # ---- โพสต์เมื่อถึงเวลา ----
+import app.scheduler_lease as SL
+F.set_enabled("scheduler_lease", True)
+assert SL.acquire(SC.LEASE, owner="other-process")
+assert SC.publish_tick() is None and db.get_offsite_post(p_fb)["status"] == "approved"      # อีกโปรเซสถือ lease อยู่ = ไม่โพสต์ซ้ำ
+SL.release(SC.LEASE, owner="other-process")
 CALLS.clear()
-res = SC.publish_due()
+res = SC.publish_tick()                                            # รอบเดียวกับเธรด social-publish (ตั้งแอปแล้ว + ถือ lease)
 assert res == {"posted": 3, "failed": 0}, res
 assert db.get_offsite_post(p_fb)["post_url"] == "https://www.facebook.com/acme/posts/555" and db.get_offsite_post(p_fb)["status"] == "posted"
 feed = next(c for c in CALLS if c[1].endswith("/111/photos"))                                  # โพสต์รูปการ์ดแบรนด์ ลิงก์อยู่ในข้อความ
