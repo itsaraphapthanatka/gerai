@@ -12,7 +12,11 @@ on = sys.argv[1] == "1"
 r = c.get("/robots.txt"); assert r.status_code == 200
 h = c.get("/login")
 if on:
-    assert r.text == "User-agent: *\nDisallow: /\n", r.text
+    assert r.text.endswith("User-agent: *\nDisallow: /\n"), r.text          # บอททั่วไป/เครื่องมือค้นหา: ปิดทั้งเว็บ
+    from urllib.robotparser import RobotFileParser
+    rp = RobotFileParser(); rp.parse(r.text.splitlines())
+    assert not any(rp.can_fetch(ua, u) for ua in ("Googlebot", "bingbot", "GPTBot") for u in ("/", "/privacy", "/login"))
+    assert rp.can_fetch("facebookexternalhit/1.1", "/privacy") and not rp.can_fetch("facebookexternalhit/1.1", "/login")   # Meta อ่านได้แค่หน้านโยบาย
     assert h.headers.get("x-robots-tag") == "noindex, nofollow"
 else:
     assert "Disallow: /\n" != r.text.split("User-agent: *\n", 1)[-1]
