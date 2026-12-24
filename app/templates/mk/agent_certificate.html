@@ -23,9 +23,9 @@
     background:#f8f4e9 url("/static/agent-certificate.jpg") center/100% 100% no-repeat;box-shadow:0 30px 80px rgba(0,0,0,.5);
     -webkit-print-color-adjust:exact;print-color-adjust:exact}
   .f{position:absolute;display:flex;justify-content:center;align-items:flex-end;line-height:1;white-space:nowrap}
-  /* ชื่อ: ระหว่าง "มอบให้แก่" กับเส้นลาย (y 600–790) */
-  .name{left:10%;width:80%;top:40%;height:12.67%;align-items:center;font-family:"Kanit","Noto Sans Thai",sans-serif;font-weight:700;
-    font-size:7.6cqw;color:#1a2c47;-webkit-text-stroke:.22cqw #d8b25a;paint-order:stroke fill;padding-bottom:.4cqw}
+  /* ชื่อ: ระหว่าง "มอบให้แก่" กับเส้นลาย (y 600–790) · 5.4cqw = เผื่อวรรณยุกต์ซ้อนสระบน (พี่) และสระล่าง (ญู) ไม่ให้ชนข้อความ/เส้น */
+  .name{left:18%;width:64%;top:40.6%;height:12.67%;align-items:center;font-family:"Kanit","Noto Sans Thai",sans-serif;font-weight:700;
+    font-size:5.4cqw;color:#1a2c47;-webkit-text-stroke:.16cqw #d8b25a;paint-order:stroke fill;padding-bottom:.4cqw}
   /* คะแนนแทนช่อง __ ในประโยค (ปิดเส้นด้วยสีกระดาษ) */
   .sc{background:#f7f3e8;justify-content:flex-end;color:#1b1b1b}
   .sc-th{left:56.9%;width:2.8%;top:62.67%;height:2.85%;font-size:2.12cqw;padding-bottom:.05cqw}
@@ -58,7 +58,7 @@
 (function () {
   var el = document.getElementById("cert-name");
   function fit() {
-    var size = 7.6;
+    var size = 5.4;
     el.style.fontSize = size + "cqw";
     while (el.scrollWidth > el.clientWidth && size > 3) { size -= 0.2; el.style.fontSize = size + "cqw"; }
   }
