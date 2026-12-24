@@ -52,5 +52,17 @@ foot = open("app/templates/mk/_footer.html", encoding="utf-8").read()
 assert all(f'href="/{p}"' in foot for p in LG.PAGES)
 locs = [x["loc"] for x in M._self_pages("https://jerai.net")]
 assert "https://jerai.net/privacy" in locs and "https://jerai.net/terms" in locs
+
+# sandbox (GEO_SITE_NOINDEX): robots.txt ปิดทั้งเว็บ แต่บอทของ Meta อ่านหน้านโยบาย + หน้าแรกได้ (App Review ต้องสเครป URL เหล่านี้)
+from urllib.robotparser import RobotFileParser
+_was = M.SITE_NOINDEX
+M.SITE_NOINDEX = True
+rp = RobotFileParser(); rp.parse(c.get("/robots.txt").text.splitlines())
+for ua in ("facebookexternalhit/1.1", "Facebot"):
+    assert all(rp.can_fetch(ua, f"https://jerai.net/{p}") for p in LG.PAGES), ua
+    assert not rp.can_fetch(ua, "https://jerai.net/admin") and not rp.can_fetch(ua, "https://jerai.net/app")
+for ua in ("Googlebot", "bingbot", "GPTBot"):
+    assert not any(rp.can_fetch(ua, f"https://jerai.net/{p}") for p in ("", *LG.PAGES)), ua
+M.SITE_NOINDEX = _was
 print("footer links + sitemap OK")
 print("ALL OK")

@@ -117,6 +117,11 @@ PRIVATE_PREFIXES = ("/audit/", "/q/", "/bill/", "/doc/", "/u/", "/partner/", "/c
 
 # GEO_SITE_NOINDEX=1 ใช้บนเครื่อง sandbox/staging เท่านั้น — ทุกหน้า noindex + robots.txt ปิดทั้งเว็บ · ไม่ตั้ง = แบบเดิม
 SITE_NOINDEX = os.getenv("GEO_SITE_NOINDEX", "").strip().lower() in ("1", "true", "yes", "on")
+# robots.txt ตอน SITE_NOINDEX: ปิดทั้งเว็บ ยกเว้นบอทของ Meta อ่านหน้านโยบายกับหน้าแรกได้ — ไม่งั้น Meta สเครปได้ 403
+# แล้วไม่รับ URL นโยบาย/การลบข้อมูลในการตั้งค่าแอป (เกิดจริง 24 ธ.ค. 2569 บน jerai.net) · เครื่องมือค้นหายังถูกกันเหมือนเดิม
+NOINDEX_ROBOTS = ("User-agent: facebookexternalhit\nUser-agent: Facebot\n"
+                  "Allow: /privacy\nAllow: /terms\nAllow: /data-deletion\nAllow: /$\nDisallow: /\n\n"
+                  "User-agent: *\nDisallow: /\n")
 
 
 def _is_private_path(path: str) -> bool:
@@ -4649,8 +4654,8 @@ def self_sitemap():
 @app.api_route("/robots.txt", methods=["GET", "HEAD"])
 def self_robots():
     """robots.txt ของโดเมนแพลตฟอร์ม — เปิดให้บอท AI และชี้ sitemap · กันหลังบ้าน/แอปลูกค้า/ลิงก์ลับ ไม่ให้ถูกค้นเจอ"""
-    if SITE_NOINDEX:
-        return PlainTextResponse("User-agent: *\nDisallow: /\n", headers={"Cache-Control": "public, max-age=300"})
+    if SITE_NOINDEX:                                   # ยกเว้นบอทของ Meta เฉพาะหน้านโยบาย + หน้าแรก: App Review ดึง URL เหล่านี้ไปตรวจ
+        return PlainTextResponse(NOINDEX_ROBOTS, headers={"Cache-Control": "public, max-age=300"})
     b = _self_brand()
     if b:
         return PlainTextResponse(geo_content.robots_snippet(b, own_site=True, disallow=SELF_DISALLOW),
