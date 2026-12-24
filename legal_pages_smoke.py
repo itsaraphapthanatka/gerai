@@ -28,6 +28,15 @@ db.set_setting("company_tax_id", "0105500000000")
 t = c.get("/privacy").text
 assert "บริษัท ทดสอบ จำกัด" in t and "hello@example.test" in t and "0105500000000" in t
 assert "hello@example.test" in c.get("/data-deletion?lang=en").text and "hello@example.test" in c.get("/terms").text
+# ชื่อ/ที่อยู่ภาษาอังกฤษ: ว่าง = หน้าอังกฤษใช้ภาษาไทย · ตั้งแล้ว = หน้าอังกฤษใช้อังกฤษ หน้าไทยยังเป็นไทย
+assert "บริษัท ทดสอบ จำกัด" in c.get("/privacy?lang=en").text
+db.set_setting("company_address", "1 ถ.ทดสอบ กรุงเทพมหานคร")
+db.set_setting("company_name_en", "Test Co., Ltd.")
+db.set_setting("company_address_en", "1 Test Road, Bangkok")
+en_p, th_p = c.get("/privacy?lang=en").text, c.get("/privacy").text
+assert "Test Co., Ltd." in en_p and "1 Test Road, Bangkok" in en_p and "บริษัท ทดสอบ จำกัด" not in en_p and "ถ.ทดสอบ" not in en_p
+assert "บริษัท ทดสอบ จำกัด" in th_p and "ถ.ทดสอบ" in th_p and "Test Co., Ltd." not in th_p
+assert "Test Co., Ltd." in c.get("/terms?lang=en").text
 print("company name/email/tax id come from settings OK")
 
 # ข้อความที่ผู้ตรวจของ Meta/Google มองหา

@@ -19,9 +19,11 @@ TITLES = {
 
 
 def _who(s: dict, lang: str) -> str:
-    parts = [s["name"]]
-    if s["address"]:
-        parts.append(s["address"])
+    en = lang == "en"
+    parts = [(en and s.get("name_en")) or s["name"]]
+    address = (en and s.get("address_en")) or s["address"]
+    if address:
+        parts.append(address)
     if s["tax_id"]:
         parts.append(("เลขประจำตัวผู้เสียภาษี " if lang == "th" else "Tax ID ") + s["tax_id"])
     return " · ".join(parts)

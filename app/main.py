@@ -1358,7 +1358,8 @@ def _company() -> dict:
             "phone": db.get_setting("company_phone") or "", "email": db.get_setting("company_email") or "",
             "branch": db.get_setting("company_branch") or "สำนักงานใหญ่", "vat": db.get_setting("company_vat") == "1",
             "contract_reviewed": db.get_setting("contract_reviewed") == "1",
-            "signer_title": db.get_setting("company_signer_title") or "", "signature": db.get_setting("company_signature") or ""}
+            "signer_title": db.get_setting("company_signer_title") or "", "signature": db.get_setting("company_signature") or "",
+            "name_en": db.get_setting("company_name_en") or "", "address_en": db.get_setting("company_address_en") or ""}
 
 
 def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") -> dict:
@@ -5412,7 +5413,7 @@ def admin_settings_domain(request: Request, domain: str = Form("")):
 @app.post("/admin/settings/company")
 def admin_settings_company(request: Request, name: str = Form(""), address: str = Form(""), tax_id: str = Form(""),
                            signer: str = Form(""), contract_reviewed: str = Form(""), phone: str = Form(""), email: str = Form(""),
-                           branch: str = Form(""), vat: str = Form("")):
+                           branch: str = Form(""), vat: str = Form(""), name_en: str = Form(""), address_en: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
     from . import accounting
@@ -5422,13 +5423,15 @@ def admin_settings_company(request: Request, name: str = Form(""), address: str 
     if bad:                                                                          # ยังไม่บันทึก แต่คืนค่าที่พิมพ์ไว้ให้แก้ต่อ
         ctx = _settings_ctx(request, error=f"ยังไม่ได้บันทึก · {bad}")
         ctx["company"] = {**ctx["company"], "unsaved": True, "name": name, "address": address, "tax_id": tax_id, "branch": branch, "vat": bool(vat), "phone": phone,
-                          "email": email, "signer": signer, "contract_reviewed": bool(contract_reviewed)}
+                          "email": email, "signer": signer, "contract_reviewed": bool(contract_reviewed), "name_en": name_en, "address_en": address_en}
         return templates.TemplateResponse(request, "admin_settings.html", ctx)
     tax_id = tax_digits
     db.set_setting("company_branch", branch.strip()[:60] or "สำนักงานใหญ่")
     db.set_setting("company_vat", "1" if vat else "0")
     db.set_setting("company_name", name.strip()[:160])
     db.set_setting("company_address", address.strip()[:300])
+    db.set_setting("company_name_en", name_en.strip()[:160])
+    db.set_setting("company_address_en", address_en.strip()[:300])
     db.set_setting("company_tax_id", tax_id.strip()[:20])
     db.set_setting("company_signer", signer.strip()[:160])
     db.set_setting("company_phone", phone.strip()[:40])                 # ท้ายอีเมลถึงลูกค้า
