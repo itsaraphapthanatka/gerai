@@ -74,7 +74,7 @@
   <div class="ag-kpis">
     <div class="ag-kpi"><b>{{ leads|length }}</b><span>{{ "ดีลทั้งหมดของคุณ" if closing else "ลีดของคุณ" }}</span></div>
     <div class="ag-kpi"><b>{{ "{:,.0f}".format(tot.approved) }}</b><span>บาท ถึงกำหนดจ่าย (สุทธิหลังหัก ณ ที่จ่าย {{ "{:,.0f}".format(tot.due_net) }})</span></div>
-    <div class="ag-kpi"><b>{{ "{:,.0f}".format(tot.pending) }}</b><span>บาท รอพ้นช่วงคืนเงิน</span></div>
+    <div class="ag-kpi"><b>{{ "{:,.0f}".format(tot.pending) }}</b><span>บาท รอถึงกำหนดจ่าย</span></div>
     <div class="ag-kpi"><b>{{ "{:,.0f}".format(tot.paid) }}</b><span>บาท จ่ายแล้ว</span></div>
   </div>
 {% endif %}
@@ -514,7 +514,7 @@
 {% if tab == 'money' %}
   <div class="ag-box" id="commission">
     <h2>ค่าคอมมิชชัน</h2>
-    <p class="mk-small mk-muted">ชั้น 1 = ยอดขายของคุณ ({{ "%g"|format(s.agent_pct) }}% ก่อน VAT){% if is_lead %} · ชั้น 2 = ยอดขายของลูกทีม{% endif %} · ถึงกำหนดจ่ายหลังพ้นช่วงคืนเงิน · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}%ทุกครั้งที่จ่าย · ใบเสร็จถูกยกเลิก = ค่าคอมยกเลิก</p>
+    <p class="mk-small mk-muted">ชั้น 1 = ยอดขายของคุณ ({{ "%g"|format(s.agent_pct) }}% ก่อน VAT){% if is_lead %} · ชั้น 2 = ยอดขายของลูกทีม{% endif %} · โอนให้ภายใน 7–10 วันหลังลูกค้าชำระเงิน · หัก ณ ที่จ่าย {{ "%g"|format(s.wht) }}%ทุกครั้งที่จ่าย · ใบเสร็จถูกยกเลิก = ค่าคอมยกเลิก</p>
     {% if lines %}<table class="ag-tbl"><thead><tr><th>ใบเสร็จ</th><th>ชั้น</th><th>ยอดก่อน VAT</th><th>ค่าคอม</th><th>สถานะ</th></tr></thead><tbody>
       {% for x in lines %}<tr><td>{{ x.note }}</td><td>{{ x.level }}</td><td class="n">{{ "{:,.2f}".format(x.base) }}</td><td class="n">{{ "{:,.2f}".format(x.amount) }}</td><td>{{ lst.get(x.status, x.status) }}</td></tr>{% endfor %}</tbody></table>
     {% else %}<p class="mk-muted">ยังไม่มีค่าคอม</p>{% endif %}
