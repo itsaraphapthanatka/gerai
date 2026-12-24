@@ -59,7 +59,8 @@ def seller() -> dict:
     vat = g("company_vat") == "1" and valid_tax_id(g("company_tax_id"))
     return {"name": g("company_name") or "เจอ.AI", "address": g("company_address"), "tax_id": g("company_tax_id"),
             "branch": g("company_branch") or "สำนักงานใหญ่", "phone": g("company_phone"), "email": g("company_email"),
-            "signer": g("company_signer"), "vat": vat}
+            "signer": g("company_signer"), "vat": vat,
+            "name_en": g("company_name_en"), "address_en": g("company_address_en")}     # หน้านโยบายภาษาอังกฤษ (ว่าง = ใช้ค่าภาษาไทย)
 
 
 def vat_on() -> bool:

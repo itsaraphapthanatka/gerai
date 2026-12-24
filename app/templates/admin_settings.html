@@ -79,6 +79,10 @@
     <input type="text" name="name" value="{{ company.name }}" placeholder="เช่น บริษัท กู๊ดนิวส์ จำกัด">
     <label style="margin-top:12px">ที่อยู่</label>
     <input type="text" name="address" value="{{ company.address }}" placeholder="ที่อยู่สำหรับออกเอกสาร">
+    <label style="margin-top:12px">ชื่อผู้ให้บริการภาษาอังกฤษ (หน้านโยบายภาษาอังกฤษ)</label>
+    <input type="text" name="name_en" value="{{ company.name_en }}" placeholder="เช่น Goodnews Co., Ltd. · ว่าง = ใช้ชื่อภาษาไทย">
+    <label style="margin-top:12px">ที่อยู่ภาษาอังกฤษ</label>
+    <input type="text" name="address_en" value="{{ company.address_en }}" placeholder="ว่าง = ใช้ที่อยู่ภาษาไทย">
     <label style="margin-top:12px">เลขประจำตัวผู้เสียภาษี</label>
     <input type="text" name="tax_id" value="{{ company.tax_id }}" placeholder="13 หลัก (ต้องมีถ้าเปิด VAT)">
     <label style="margin-top:12px">สำนักงานใหญ่/สาขา (บนใบกำกับภาษี)</label>
