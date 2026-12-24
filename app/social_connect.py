@@ -2,7 +2,8 @@
 
 ช่องทาง: facebook (เพจ) · instagram (บัญชีมืออาชีพที่ผูกกับเพจ — ต้องมีรูป ระบบเรนเดอร์การ์ดให้) · gbp (Google Business Profile)
 ลำดับ: เจ้าของกด "เชื่อม" → หน้าขออนุญาตของ Meta/Google → callback แลก code เป็นโทเคน → เลือกเพจ/โปรไฟล์ → เก็บแบบเข้ารหัส
-โพสต์: เฉพาะโพสต์ที่เจ้าของหรือตัวแทนกด "อนุมัติ" แล้ว (status approved) และถึงวันที่ควรโพสต์ → publish_due() ในลูปทุกนาที
+โพสต์: เฉพาะโพสต์ที่เจ้าของหรือตัวแทนกด "อนุมัติ" แล้ว (status approved) และถึงวันที่ควรโพสต์ → publish_due() จากเธรด social-publish ทุกนาที
+  (start_publisher — แยกจาก GEO_AUTORUN เพราะไม่เรียก AI · jerai.net ปิด GEO_AUTORUN ไว้ ถ้าผูกกับลูปนั้น โพสต์ที่อนุมัติแล้วจะไม่ออกเลย)
 โทเคนใช้ไม่ได้ (ถูกถอนสิทธิ์/เปลี่ยนรหัสผ่าน) → ช่องทางเป็น expired + แจ้งเจ้าของให้เชื่อมใหม่ · โพสต์กลับเป็น ready พร้อมเหตุผล
 แอป Meta ใช้ชุดเดียวกับเพจของเจอ.AI (settings fb_app_id / fb_app_secret) · Google ใช้ google_oauth_client_id / _secret
 ทุกคำขอ HTTP ผ่าน _req() — เทสต์ฉีดตัวปลอมแทนได้ (ไม่ยิงเน็ตจริง)"""
@@ -10,7 +11,9 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import os
 import secrets
+import threading
 import time
 from urllib.parse import urlencode
 
@@ -386,3 +389,39 @@ def publish_due(now: _dt.datetime | None = None, limit: int = 10) -> dict:
         db.add_notification(brand["tenant_id"], f"✅ {brand['name']}: โพสต์ทาง {label} แล้ว", url, "offsite")
         done += 1
     return {"posted": done, "failed": failed}
+
+
+# ---------- เธรดโพสต์ (ไม่ขึ้นกับ GEO_AUTORUN) ----------
+PUBLISH_EVERY = 60
+LEASE = "social_publish"
+_PUB_STARTED = False
+
+
+def publish_tick() -> dict | None:
+    """หนึ่งรอบของเธรดโพสต์ · ยังไม่ตั้งแอป Meta/Google = ไม่ทำอะไร · โปรเซสอื่นถือ lease อยู่ = ข้ามรอบ (กันโพสต์ซ้ำ)"""
+    a = available()
+    if not (a["meta"] or a["google"]):
+        return None
+    from . import scheduler_lease
+    if not scheduler_lease.acquire(LEASE):
+        return None
+    return publish_due()
+
+
+def start_publisher() -> bool:
+    """เริ่มเธรด social-publish ตอนแอปเปิด · ปิดได้ด้วย GEO_SOCIAL_PUBLISH=0 · รอบแรกหลังเปิดแอป 1 นาที"""
+    global _PUB_STARTED
+    if _PUB_STARTED or os.getenv("GEO_SOCIAL_PUBLISH", "1").strip().lower() in ("0", "false", "no", "off"):
+        return False
+
+    def loop():
+        while True:
+            time.sleep(PUBLISH_EVERY)
+            try:
+                publish_tick()
+            except Exception as e:
+                print(f"social-publish · ล้ม: {type(e).__name__}")
+
+    _PUB_STARTED = True
+    threading.Thread(target=loop, daemon=True, name="social-publish").start()
+    return True
