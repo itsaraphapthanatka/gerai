@@ -1,0 +1,69 @@
+{# ใบรับรอง "ตัวแทนที่ผ่านการฝึก" — ออกเมื่อผ่านตอนที่ 7 + สอบ Roleplay ผ่าน
+   พื้นหลัง = เทมเพลตจริงของเจ้าของ (static/agent-certificate.jpg 2000×1500) · ข้อมูลวางทับเป็นข้อความตามตำแหน่งในภาพตัวอย่าง
+   ตำแหน่งทุกช่องเป็น % ของภาพ (x/2000, y/1500) และขนาดตัวอักษรเป็น cqw → หน้าจอกับตอนพิมพ์ตรงกัน
+   ไม่มีคำรับรองผลการขาย #}
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>ใบรับรองตัวแทน · {{ cert.name }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@700&family=Charmonman:wght@700&family=Noto+Sans+Thai:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  @page{size:280mm 210mm;margin:0}
+  *{box-sizing:border-box}
+  body{margin:0;background:#1a1a1c;font-family:"Noto Sans Thai","Sarabun",system-ui,sans-serif;color:#111}
+  .bar{display:flex;gap:10px;justify-content:center;padding:16px}
+  .bar a,.bar button{font:600 15px inherit;font-family:inherit;padding:10px 18px;border-radius:999px;border:1px solid #444;background:#fff;color:#0a0a0a;text-decoration:none;cursor:pointer}
+  .bar button{background:#ff5530;border-color:#ff5530;color:#fff}
+  .sheet{width:min(1100px,96vw);aspect-ratio:4/3;margin:0 auto;position:relative;overflow:hidden;container-type:inline-size;
+    background:#f8f4e9 url("/static/agent-certificate.jpg") center/100% 100% no-repeat;box-shadow:0 30px 80px rgba(0,0,0,.5);
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .f{position:absolute;display:flex;justify-content:center;align-items:flex-end;line-height:1;white-space:nowrap}
+  /* ชื่อ: ระหว่าง "มอบให้แก่" กับเส้นลาย (y 600–790) · 5.4cqw = เผื่อวรรณยุกต์ซ้อนสระบน (พี่) และสระล่าง (ญู) ไม่ให้ชนข้อความ/เส้น */
+  .name{left:18%;width:64%;top:40.6%;height:12.67%;align-items:center;font-family:"Kanit","Noto Sans Thai",sans-serif;font-weight:700;
+    font-size:5.4cqw;color:#1a2c47;-webkit-text-stroke:.16cqw #d8b25a;paint-order:stroke fill;padding-bottom:.4cqw}
+  /* คะแนนแทนช่อง __ ในประโยค (ปิดเส้นด้วยสีกระดาษ) */
+  .sc{background:#f7f3e8;justify-content:flex-end;color:#1b1b1b}
+  .sc-th{left:56.9%;width:2.8%;top:62.67%;height:2.85%;font-size:2.12cqw;padding-bottom:.05cqw}
+  .sc-en{left:63.5%;width:1.95%;top:69.2%;height:2.2%;font-size:1.4cqw;padding-bottom:.08cqw}
+  .sc-th.w3{left:56.6%;width:3.1%;font-size:1.92cqw}.sc-en.w3{font-size:1.2cqw}
+  /* ซ้ายล่าง: วันที่ / เลขที่ วางบนเส้น · ขวาล่าง: ลายเซ็นบนเส้น ชื่อใต้เส้น */
+  .val{font-weight:700;font-size:2.2cqw;color:#111}
+  .date{left:16.6%;width:16.25%;top:79.3%;height:3.07%}
+  .num{left:16.6%;width:16.25%;top:87%;height:3.07%}
+  .sig{left:66.4%;width:17.1%;top:79.6%;height:6.7%;font-family:"Charmonman",cursive;font-weight:700;font-size:3.3cqw;color:#141414;padding-bottom:0}
+  .coach{left:66.4%;width:17.1%;top:86.6%;height:3.4%}
+  .fine{width:min(1100px,96vw);margin:12px auto 32px;color:#aaa;font-size:12.5px;text-align:center;line-height:1.6}
+  @media print{body{background:#fff}.bar,.fine{display:none}.sheet{width:280mm;height:210mm;aspect-ratio:auto;box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="bar"><a href="/agent/{{ p.token }}/academy">← กลับ</a><button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div>
+<main class="sheet" role="img" aria-label="ใบรับรองตัวแทนที่ผ่านการฝึก มอบให้แก่ {{ cert.name }} · คะแนน Roleplay {{ cert.score }}/100 · วันที่ผ่าน {{ cert.date }} · เลขที่ {{ cert.number }}">
+  <div class="f name" id="cert-name">{{ cert.name }}</div>
+  <div class="f sc sc-th{% if cert.score|string|length > 2 %} w3{% endif %}">{{ cert.score }}</div>
+  <div class="f sc sc-en{% if cert.score|string|length > 2 %} w3{% endif %}">{{ cert.score }}</div>
+  <div class="f val date">{{ cert.date }}</div>
+  <div class="f val num">{{ cert.number }}</div>
+  <div class="f sig">ธนะสิทธิ์</div>
+  <div class="f val coach">ธนะสิทธิ์ (บิ๊ก)</div>
+</main>
+<p class="fine">ใบรับรองนี้ยืนยันการผ่านการฝึกอบรมเท่านั้น ไม่ใช่การรับรองผลการขายหรือผลลัพธ์ใด ๆ · ตัวแทนอิสระ ไม่ใช่พนักงานของบริษัท</p>
+<script>
+/* ชื่อยาว: ย่อตัวอักษรจนพอดีกรอบ (คิดเป็น cqw จึงคงสัดส่วนตอนพิมพ์) */
+(function () {
+  var el = document.getElementById("cert-name");
+  function fit() {
+    var size = 5.4;
+    el.style.fontSize = size + "cqw";
+    while (el.scrollWidth > el.clientWidth && size > 3) { size -= 0.2; el.style.fontSize = size + "cqw"; }
+  }
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fit);
+})();
+</script>
+</body>
+</html>

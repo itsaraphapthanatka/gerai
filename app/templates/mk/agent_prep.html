@@ -1,0 +1,57 @@
+{% extends "mk/base.html" %}
+{# ขั้น ② — ใบเตรียมคุย: อ่าน 10 นาทีก่อนนัด · ข้อมูลจากผลตรวจและผลถาม AI ที่มีอยู่ ไม่เรียก AI ใหม่ #}
+{% set nav_dark = True %}
+{% set nav_app = True %}{# หน้าหลังล็อกอินตัวแทน: ไม่มีเมนูการตลาด เหลือโลโก้ + ภาษา #}
+{% set base = "/agent/" ~ p.token %}
+{% block title %}ใบเตรียมคุย · {{ lead.domain }}{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}<style>
+  .pr-li{margin:0;padding-left:20px;color:#e6e1da;display:grid;gap:6px}
+  .pr-pick{display:flex;gap:10px;align-items:flex-start;color:#e6e1da;padding:10px 12px;border-radius:14px;background:rgba(244,241,236,.05);cursor:pointer}
+  .pr-pick input{margin-top:5px;flex:none}
+  .pr-ob{padding:12px 14px;border-radius:14px;background:rgba(244,241,236,.05);display:grid;gap:4px;color:#e6e1da;font-size:15px}
+  .pr-ob b{color:#fff}.pr-k{color:#b5b0a9}
+</style>{% endblock %}
+{% block content %}
+<section class="mk-dark jx-dash jx-sub">
+<div class="mk-wrap mk-stack" style="gap:20px;max-width:860px">
+  <a class="link" style="color:#ff8a6c" href="{{ base }}#lead{{ lead.id }}">← กลับไปดีลของคุณ</a>
+  <span class="ag-badge" style="align-self:flex-start;justify-self:start">ขั้น ② · ใบเตรียมคุย</span>
+  <h1>เตรียมคุยกับ {{ lead.domain }}</h1>
+  {% if notice %}<div class="{{ 'ag-note' if 'แล้ว' in notice else 'ag-warn' }}" role="status">{{ notice }}</div>{% endif %}
+  {% if meet and meet.status == 'confirmed' %}<div class="ag-note"><b>นัด {{ meet.when }} น.</b> · {{ meet.format }}{% if meet.name %} · คุยกับ {{ meet.name }}{% endif %}{% if meet.meet_url %} · <a class="link" style="color:inherit" href="{{ meet.meet_url }}" target="_blank" rel="noopener noreferrer">เปิดห้องประชุม</a>{% elif meet.video %} · <a class="link" style="color:inherit" href="{{ base }}#lead{{ lead.id }}">ยังไม่มีลิงก์ประชุม ใส่ที่ดีล</a>{% endif %}</div>{% endif %}
+
+  <div class="ag-box"><h2>ลำดับการคุย</h2>
+    <ol class="pr-li">{% for k, t in v.beats %}<li><b style="color:#fff">{{ k }}</b> — {{ t }}</li>{% endfor %}</ol>
+    {% if v.ask %}<p style="margin:0;color:#e6e1da">ถ้าลูกค้านึกคำถามไม่ออก ลองใช้: <b style="color:#fff">“{{ v.ask }}”</b><br><span class="ag-fine">{{ v.ask_from }} · คำตอบสดอาจต่างจากที่ระบบเคยถาม ถ้า AI แนะนำธุรกิจนี้อยู่แล้ว ให้บอกตามจริง</span></p>{% endif %}
+  </div>
+
+  <form method="post" action="{{ base }}/lead/{{ lead.id }}/prep" class="ag-box">{{ csrf_input(request) }}
+    <h2>เลือก {{ max_pick }} จุดที่จะโชว์</h2>
+    {% if v.checked %}<p class="mk-small mk-muted" style="margin:0">ตรวจเว็บ {{ v.n_checks }} ข้อ ต้องแก้ {{ v.n_fail }} ข้อ{% if v.asked %} · ถาม {{ v.engine }} {{ v.asked }} คำถาม เอ่ยถึงธุรกิจนี้ {{ v.hit|length }} ข้อ{% if v.ai_at %} (ตรวจ {{ v.ai_at }}){% endif %}{% endif %}{% if report %} · <a class="link" style="color:#ff8a6c" href="{{ report }}" target="_blank" rel="noopener">เปิดรายงานที่โชว์ลูกค้าได้</a>{% endif %}</p>
+    {% else %}<p class="ag-warn" style="margin:0">เว็บนี้ยังไม่มีผลตรวจ เปิดหน้าตรวจเว็บด้วยลิงก์ของคุณก่อนคุย จะได้มีหลักฐานโชว์</p>{% endif %}
+    {% if v.checked and not v.asked %}<p class="ag-fine" style="margin:0">ระบบยังไม่ได้ถาม AI ให้เว็บนี้ ใช้การถามสดในจังหวะ “ดู” แทน</p>{% endif %}
+    {% for x in v.points %}<label class="pr-pick"><input type="checkbox" name="picks" value="{{ x.key }}" {% if x.key in v.picks %}checked{% endif %}><span><span class="ag-fine">{{ x.kind }}</span><br><b style="color:#fff">{{ x.label }}</b>{% if x.why %}<br><span class="mk-small">{{ x.why }}</span>{% endif %}</span></label>{% endfor %}
+    {% if v.checked and not v.points %}<p style="margin:0">ไม่พบข้อที่ต้องแก้ บอกลูกค้าตามจริงว่าทำได้ดีแล้ว และชวนดูคำถามที่เจาะจงขึ้น</p>{% endif %}
+    <label class="mk-small" for="pr-ind">กลุ่มธุรกิจ{% if v.ind_guessed %} (ระบบเดาจากชื่อเว็บ แก้ได้){% endif %}</label>
+    <select class="ag-sel" id="pr-ind" name="ind"><option value="">ไม่ระบุ</option>{% for k, t in industries.items() %}<option value="{{ k }}" {% if v.ind == k %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+    <div><button class="mk-btn mk-btn-primary" type="submit">บันทึก</button></div>
+  </form>
+
+  <div class="ag-box"><h2>ข้อโต้แย้งที่น่าจะเจอ</h2>
+    <p class="mk-small mk-muted" style="margin:0">เลือกตามกลุ่มธุรกิจ ใช้สูตรจากอคาเดมี่ตอนที่ 12 · ฟังให้จบ ยอมรับ ถามกลับ แล้วค่อยชี้หลักฐาน</p>
+    {% for o in v.objections %}<div class="pr-ob"><b>“{{ o.say }}”</b><div><span class="pr-k">ยอมรับ:</span> {{ o.accept }}</div><div><span class="pr-k">ถามกลับ:</span> {{ o.ask }}</div><div><span class="pr-k">ชี้หลักฐาน:</span> {{ o.proof }}</div></div>{% endfor %}
+  </div>
+
+  {% if v.rivals %}<div class="ag-box"><h2>ที่ AI เอ่ยถึงแทน</h2>
+    <div class="ag-warn">ใช้เตรียมตัวเท่านั้น ห้ามเอ่ยชื่อหรือติธุรกิจอื่นกับลูกค้า พูดว่า “AI แนะนำธุรกิจอื่นแทน”</div>
+    <ul class="pr-li">{% for d, n in v.rivals %}<li style="word-break:break-all">{{ d }} — {{ n }} คำถาม</li>{% endfor %}</ul></div>{% endif %}
+
+  {% if v.call or v.notes or cases %}<div class="ag-box"><h2>สิ่งที่รู้แล้ว</h2>
+    {% if v.call %}<p style="margin:0;color:#e6e1da">เป้าหมาย: {{ v.call.goal }}{% if v.call.concerns %}<br>ข้อกังวล: {{ v.call.concerns }}{% endif %}{% if v.call.decider %}<br>ผู้ตัดสินใจ: {{ v.call.decider }}{% endif %}</p>{% endif %}
+    {% for n in v.notes %}<p class="mk-small" style="margin:0;color:#d9d4cd">โน้ต: {{ n }}</p>{% endfor %}
+    {% for c in cases %}<a class="link" style="color:#ff8a6c" href="/case/{{ c.id }}" target="_blank" rel="noopener">หลักฐานลูกค้าจริง: {{ c.title }}</a>{% endfor %}</div>{% endif %}
+
+  <p class="ag-fine" style="margin:0">ห้ามสัญญาอันดับหรือจำนวนลูกค้า · ไม่ลดราคาเอง · คุยเสร็จแล้ว <a class="link" style="color:#ff8a6c" href="{{ base }}/lead/{{ lead.id }}/call">บันทึกหลังคุย</a> ภายใน 2 ชม.</p>
+</div>
+</section>
+{% endblock %}

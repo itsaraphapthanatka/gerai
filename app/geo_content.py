@@ -120,6 +120,11 @@ def _llm_generate(brand, question: str, lang: str, ctype: str = "qa"):
     if facts.strip():
         grounding += ("\nVERIFIED FACTS about this business (these are TRUE — use them, weave in naturally, "
                       f"never contradict):\n{facts.strip()[:1500]}\n")
+    pattern = (brand["cited_pattern"] if "cited_pattern" in brand.keys() else None) or ""
+    if pattern.strip():
+        grounding += ("\nHOW PAGES THAT AI ENGINES CITE IN THIS MARKET ARE WRITTEN (follow this shape — length, structure, "
+                      "what info they include, tone — but never copy their wording, names or numbers):\n"
+                      f"{pattern.strip()[:1500]}\n")
     if site_ctx.strip():
         grounding += ("\nContent from the business's OWN website (ground your writing in this — reuse their real "
                       "service names, wording, and coverage; prefer these real specifics over generic phrasing):\n"

@@ -71,7 +71,7 @@
   <div class="bs-mid">
     {% set ac %}<span class="ac">{{ _("คำตอบ AI") }}</span>{% endset %}
     <h1>{{ _("ให้แบรนด์คุณ{br}โผล่ใน{ai}")|e|replace("{br}", "<br>"|safe)|replace("{ai}", ac) }}</h1>
-    <p>{{ _("แพลตฟอร์ม GEO ที่วัด Share of Voice แล้วสร้างคอนเทนต์ปิดช่องว่างให้อัตโนมัติ") }}</p>
+    <p>{{ _("แพลตฟอร์ม AI SEO ที่วัด Share of Voice แล้วสร้างคอนเทนต์ปิดช่องว่างให้อัตโนมัติ") }}</p>
     <ul class="bs-feats">
       <li><span class="ck">✓</span> {{ _("วัดว่าแบรนด์ถูก AI พูดถึงแค่ไหน") }}</li>
       <li><span class="ck">✓</span> {{ _("หา gap แล้วสร้างคอนเทนต์ + schema") }}</li>
@@ -86,7 +86,7 @@
   <div class="form-box">
     <a href="{{ home_href() }}" class="fb-logo"><span class="dot"></span>เจอ<span style="color:var(--coral)">.AI</span></a>
     <h2>{{ _("เข้าสู่ระบบ") }}</h2>
-    <div class="sub">{{ _("เข้าจัดการแบรนด์และคอนเทนต์ GEO ของคุณ") }}</div>
+    <div class="sub">{{ _("เข้าจัดการแบรนด์และคอนเทนต์ AI SEO ของคุณ") }}</div>
 
     {% if error %}<div class="err">{{ error|tr }}</div>{% endif %}
 
@@ -104,6 +104,9 @@
 
     <div class="form-foot">
       {{ _("บัญชีสร้างโดยผู้ดูแลระบบ — ยังไม่มีบัญชี?") }} <a href="{{ home_href() }}">{{ _("ดูรายละเอียด") }}</a>
+    </div>
+    <div class="form-foot" style="margin-top:8px">
+      {{ _("ตัวแทนขายเจอ.AI?") }} <a href="/agent/login">{{ _("เข้าสู่ระบบตัวแทน") }}</a>
     </div>
   </div>
 </div>

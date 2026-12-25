@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ _("เชื่อมเพจให้โพสต์อัตโนมัติ") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/offsite">{{ _("โพสต์นอกเว็บ") }}</a></p>
+<h1>{{ _("เชื่อมเพจให้โพสต์อัตโนมัติ") }}</h1>
+<p class="muted">{{ _("เชื่อมเพจ Facebook, Instagram หรือ Google Business Profile ของแบรนด์ แล้วกดอนุมัติโพสต์ในหน้าโพสต์นอกเว็บ ระบบจะโพสต์ให้เมื่อถึงวันที่ควรโพสต์ · ระบบโพสต์เฉพาะโพสต์ที่อนุมัติแล้ว ไม่อ่านข้อความส่วนตัว และยกเลิกการเชื่อมได้ทุกเมื่อ") }}</p>
+
+{% if msg == 'connected' %}<div class="ok-banner">{{ _("เชื่อมแล้ว") }}</div>
+{% elif msg == 'disconnected' %}<div class="ok-banner">{{ _("ยกเลิกการเชื่อมแล้ว และลบโทเคนที่เก็บไว้แล้ว") }}</div>{% endif %}
+{% if err %}<div class="card" style="padding:10px 16px;border-color:#e11d48">
+  {% if err == 'noapp' %}{{ _("ระบบยังไม่เปิดให้เชื่อมช่องทางนี้ — ติดต่อทีมเจอ.AI") }}
+  {% elif err == 'denied' %}{{ _("ยังไม่ได้อนุญาต — กดเชื่อมใหม่แล้วกดอนุญาตในหน้าต่างที่เปิดขึ้น") }}
+  {% elif err == 'nopages' %}{{ _("บัญชีนี้ไม่ได้ดูแลเพจใด หรือไม่ได้เลือกเพจตอนอนุญาต — กดเชื่อมใหม่แล้วเลือกเพจของแบรนด์") }}
+  {% elif err == 'nolocations' %}{{ _("บัญชี Google นี้ไม่ได้ดูแล Google Business Profile ใด — ใช้บัญชีที่เป็นเจ้าของหรือผู้จัดการโปรไฟล์") }}
+  {% elif err == 'expired' %}{{ _("หมดเวลาเลือก — กดเชื่อมใหม่อีกครั้ง") }}
+  {% else %}{{ _("เชื่อมไม่สำเร็จ — ลองใหม่อีกครั้ง") }}{% endif %}
+</div>{% endif %}
+
+{% if choices.meta %}
+<div class="card" id="choose">
+  <h2 style="margin-top:0">{{ _("เลือกเพจของแบรนด์นี้") }}</h2>
+  <form method="post" action="/brands/{{ brand['id'] }}/channels/meta/choose">{{ csrf_input(request) }}
+    {% for p in choices.meta %}
+    <label style="display:block;margin:6px 0"><input type="radio" name="page_id" value="{{ p.id }}" required{% if loop.first %} checked{% endif %}> <b>{{ p.name }}</b>{% if p.ig %} <span class="muted">· Instagram @{{ p.ig }}</span>{% endif %}</label>
+    {% endfor %}
+    <label style="display:block;margin:10px 0" class="muted"><input type="checkbox" name="with_ig" value="1" checked> {{ _("เชื่อม Instagram ที่ผูกกับเพจนี้ด้วย (ถ้ามี)") }}</label>
+    <button class="btn" type="submit">{{ _("ใช้เพจนี้") }}</button>
+  </form>
+</div>
+{% endif %}
+{% if choices.google %}
+<div class="card" id="choose">
+  <h2 style="margin-top:0">{{ _("เลือก Google Business Profile ของแบรนด์นี้") }}</h2>
+  <form method="post" action="/brands/{{ brand['id'] }}/channels/google/choose">{{ csrf_input(request) }}
+    {% for l in choices.google %}
+    <label style="display:block;margin:6px 0"><input type="radio" name="location" value="{{ l.id }}" required{% if loop.first %} checked{% endif %}> <b>{{ l.name }}</b>{% if l.address %} <span class="muted">· {{ l.address }}</span>{% endif %}</label>
+    {% endfor %}
+    <button class="btn" type="submit">{{ _("ใช้โปรไฟล์นี้") }}</button>
+  </form>
+</div>
+{% endif %}
+
+<h2>{{ _("ช่องทาง") }}</h2>
+{% for ch, label in labels.items() %}
+{% set c = conns.get(ch) %}
+<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+  <div style="flex:1;min-width:220px">
+    <b>{{ label }}</b>
+    {% if c %}
+      <div class="muted" style="font-size:13px">{{ c['account_name'] or c['account_id'] }} ·
+        {% if c['status'] == 'active' %}<span style="color:#15803d">{{ _("เชื่อมอยู่") }}</span>{% else %}<span style="color:#b42318">{{ _("หมดอายุ — เชื่อมใหม่") }}</span>{% endif %}</div>
+    {% elif ch == 'instagram' %}
+      <div class="muted" style="font-size:13px">{{ _("เชื่อมพร้อมเพจ Facebook — ต้องเป็นบัญชี Instagram แบบมืออาชีพที่ผูกกับเพจ") }}</div>
+    {% else %}
+      <div class="muted" style="font-size:13px">{{ _("ยังไม่ได้เชื่อม") }}</div>
+    {% endif %}
+  </div>
+  {% set kind = 'google' if ch == 'gbp' else 'meta' %}
+  {% if avail[kind] and (ch != 'instagram' or not c or c['status'] != 'active') %}
+  <form method="post" action="/brands/{{ brand['id'] }}/channels/{{ kind }}/start" style="margin:0">{{ csrf_input(request) }}
+    <button class="btn sm" type="submit">{% if c %}{{ _("เชื่อมใหม่") }}{% elif ch == 'instagram' %}{{ _("เชื่อมผ่าน Facebook") }}{% else %}{{ _("เชื่อม") }}{% endif %}</button>
+  </form>
+  {% elif not avail[kind] %}<span class="muted" style="font-size:12.5px">{{ _("รอเปิดให้เชื่อม") }}</span>{% endif %}
+  {% if c %}
+  <form method="post" action="/brands/{{ brand['id'] }}/channels/{{ ch }}/disconnect" style="margin:0" onsubmit="return confirm({{ _('ยกเลิกการเชื่อม? โพสต์ที่อนุมัติไว้ทางช่องทางนี้จะกลับไปรออนุมัติ')|tojson|forceescape }})">{{ csrf_input(request) }}
+    <button class="btn ghost sm" type="submit">{{ _("ยกเลิกการเชื่อม") }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if approved %}
+<h2>{{ _("รอโพสต์อัตโนมัติ") }}</h2>
+<div class="card" style="font-size:13px;line-height:1.9">
+  {% for p in approved %}<div><span class="muted">{{ (p['due_at'] or '')[:16]|replace('T', ' ') }} · {{ labels.get(p['channel'], p['channel']) }}</span> — <a class="link" href="/brands/{{ brand['id'] }}/offsite#p{{ p['id'] }}">{{ p['question'] }}</a></div>{% endfor %}
+</div>
+{% endif %}
+<p class="muted" style="font-size:12.5px">{{ _("ถอนสิทธิ์ที่ต้นทางได้ด้วย: Facebook → การตั้งค่า → การเชื่อมต่อธุรกิจ · Google → myaccount.google.com/permissions") }} · <a class="link" href="/privacy">{{ _("นโยบายความเป็นส่วนตัว") }}</a></p>
+{% endblock %}

@@ -533,7 +533,7 @@ def _sample() -> tuple[str, str]:
                 return pl["subject"], pl["body"]
     return ("เรื่องเว็บของคุณ",
             "สวัสดีครับ\n\nผมลองตรวจเว็บของคุณแล้วเจอว่าบอทของ Google และ AI อ่านเนื้อหาบางหน้าไม่ได้ ทำให้เว็บไม่ขึ้นในคำตอบของ ChatGPT\n\n"
-            "รายงานเต็ม: https://geo.appreview.cloud/audit\n\nถ้าอยากรู้วิธีแก้ ตอบกลับอีเมลนี้ได้เลยครับ\n\n" + signature())
+            "รายงานเต็ม: " + _site_base() + "/audit\n\n" "ถ้าอยากรู้วิธีแก้ ตอบกลับอีเมลนี้ได้เลยครับ\n\n" + signature())
 
 
 def send_placement_test() -> dict:
@@ -829,3 +829,8 @@ def status_text() -> str | None:
     if on_hold():
         t = "⛔ หยุดส่งข้อความทักอัตโนมัติ: " + hold_reason() + " · " + t
     return t
+
+
+def _site_base() -> str:
+    from . import site_url
+    return site_url.base()

@@ -1,5 +1,7 @@
 # secrets & local config
 .env
+.env.sandbox
+DEPLOYED_REV
 .claude/
 
 # database

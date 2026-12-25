@@ -131,7 +131,7 @@ def template(f: dict) -> dict:
                 "question": "เว็บของคุณอยู่ในกลุ่มไหน ลองตรวจดูแล้วมาเล่าให้ฟัง", "hashtags": ["#SEO", "#AI", "#ธุรกิจออนไลน์"]}
     if f["kind"] == "ai_test":
         return {"hook": f"เราถาม ChatGPT ว่า \"{f['prompt'][:60]}\" — AI ไปหยิบคำตอบจากใคร", "bullets": f["lines"],
-                "question": "ถ้าลูกค้าถาม AI เรื่องธุรกิจคุณ คิดว่าจะเจอชื่อคุณไหม", "hashtags": ["#ChatGPT", "#GEO", "#AEO"]}
+                "question": "ถ้าลูกค้าถาม AI เรื่องธุรกิจคุณ คิดว่าจะเจอชื่อคุณไหม", "hashtags": ["#ChatGPT", "#AISEO"]}
     if f["kind"] == "article":
         return {"hook": f["lines"][0][:90], "bullets": [], "question": "คุณเคยลองแบบนี้หรือยัง", "hashtags": ["#SEO", "#AI"]}
     return {"hook": f["hook"], "bullets": f["lines"], "question": f["q"], "hashtags": ["#SEO", "#AI", "#ทำเว็บ"]}
@@ -204,7 +204,7 @@ li:before{{content:"";position:absolute;left:0;top:18px;width:22px;height:22px;b
 </style></head><body>
 <div class="tag">{e(KINDS.get(f['kind'], 'เจอ.AI'))}</div>
 <h1>{e(title or '')}</h1>{big_html}<ul>{bullets}</ul>
-<div class="foot"><b>เจอ.AI</b><span>ตรวจเว็บฟรี · geo.appreview.cloud/audit</span></div>
+<div class="foot"><b>เจอ.AI</b><span>ตรวจเว็บฟรี · {e(_site_host())}/audit</span></div>
 </body></html>"""
 
 
@@ -233,7 +233,8 @@ def render_png(html: str) -> bytes:
     import httpx
     r = httpx.post(f"{PDF_URL.rstrip('/')}/forms/chromium/screenshot/html",
                    files={"files": ("index.html", html.encode("utf-8"), "text/html")},
-                   data={"width": "1080", "height": "1080", "format": "png", "clip": "true"}, timeout=60)
+                   data={"width": "1080", "height": "1080", "format": "png", "clip": "true",
+                         **({"waitDelay": "1s"} if "fonts.googleapis.com" in html else {})}, timeout=60)   # รอฟอนต์เว็บโหลด
     r.raise_for_status()
     return r.content
 
@@ -270,3 +271,8 @@ def make(kind: str, channel: str, cta_link: str, base_url: str, idx: int = 0, ll
     except Exception:
         image = None                                      # รูปล้ม → โพสต์ข้อความ+ลิงก์ตามเดิม
     return {"title": copy["hook"][:120], "text": text, "link": cta_link, "image": image, "content_id": f.get("content_id"), "source": copy["source"]}
+
+
+def _site_host() -> str:
+    from . import site_url
+    return site_url.base().split("://", 1)[-1]

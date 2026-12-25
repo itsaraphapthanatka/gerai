@@ -1,0 +1,12 @@
+{# ปุ่มคู่มือวิดีโอ (ซ้ายของกระดิ่งแจ้งเตือน) + ข้อมูลคู่มือของหน้านี้ + วิดีโอต้อนรับ · ข้อมูลจาก app/guide.py · เฉพาะทีมงานหลังบ้าน
+   inline=True: วางในแถบเครื่องมือของหน้าที่ไม่ใช้ base.html (ออฟฟิศ) #}
+{% set _gd = guide_data(request) %}
+<link rel="stylesheet" href="/static/guide/guide.css?v={{ guide_ver() }}">
+<button type="button" class="guide-btn{{ ' inline' if inline }}" aria-haspopup="menu" title="คู่มือการใช้งาน (วิดีโอ)"><span class="gb-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg></span><span class="gb-txt">คู่มือ</span></button>
+<div class="guide-menu{{ ' inline' if inline }}" role="menu">
+  {% if _gd.page %}<button type="button" data-gd="page" role="menuitem"><span class="gm-i">▶</span><span>คู่มือหน้านี้: {{ _gd.page.title }}<small>ทำอะไร · ใครทำ · ทำทีละขั้น · ประมาณ {{ _gd.page.minutes }} นาที</small></span></button>{% endif %}
+  <button type="button" data-gd="welcome" role="menuitem"><span class="gm-i">🎬</span><span>วิดีโอต้อนรับ<small>ภาพรวมทั้งระบบ ประมาณ {{ _gd.welcome.minutes }} นาที</small></span></button>
+  <a href="/admin/guide" role="menuitem"><span class="gm-i">📚</span><span>คู่มือทุกโมดูล<small>สรุปทุกหน้า และเปิดวิดีโอของแต่ละหน้า</small></span></a>
+</div>
+<script type="application/json" id="guide-data">{{ _gd|tojson }}</script>
+<script src="/static/guide/guide.js?v={{ guide_ver() }}" defer></script>

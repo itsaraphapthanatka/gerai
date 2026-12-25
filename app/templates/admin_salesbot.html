@@ -20,7 +20,7 @@
   <h2 style="margin-top:0">คำถามล่าสุด</h2>
   {% for c in chats %}
   <div style="border-top:1px solid var(--border);padding:8px 0;font-size:13px">
-    <div class="muted" style="font-size:12px">{{ c.created_at[5:16].replace('T',' ') }} · {{ {'line':'LINE','web':'แชตบนเว็บ','email':'อีเมล'}.get(c.channel, c.channel) }}
+    <div class="muted" style="font-size:12px">{{ c.created_at[5:16].replace('T',' ') }} · {{ {'line':'LINE','web':'แชตบนเว็บ','email':'อีเมล','agent':'แชตหน้าตัวแทน'}.get(c.channel, c.channel) }}{% if c.partner_id %} · <a class="link" href="/admin/sales-agents/{{ c.partner_id }}">หน้า sale page ของ {{ agent_names.get(c.partner_id, '#' ~ c.partner_id) }}</a>{% endif %}
       {% if c.lead_id %} · <a class="link" href="/admin/leads/{{ c.lead_id }}">ลีด #{{ c.lead_id }}</a>{% endif %}
       {% if c.escalated %} · <span class="pill warn" style="font-size:10px">ส่งต่อคุณ: {{ c.reason }}</span>{% endif %}{% if c.contact %} · ติดต่อกลับ: <b>{{ c.contact }}</b>{% endif %}</div>
     <div><b>ถาม:</b> {{ c.question }}</div>

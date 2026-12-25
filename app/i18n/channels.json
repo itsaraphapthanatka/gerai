@@ -1,0 +1,362 @@
+{
+ "เชื่อมเพจให้โพสต์อัตโนมัติ": {
+  "en": "Connect pages for auto-posting",
+  "zh": "连接主页以自动发布",
+  "ja": "自動投稿のためにページを連携",
+  "ko": "자동 게시를 위해 페이지 연결"
+ },
+ "เชื่อมเพจ Facebook, Instagram หรือ Google Business Profile ของแบรนด์ แล้วกดอนุมัติโพสต์ในหน้าโพสต์นอกเว็บ ระบบจะโพสต์ให้เมื่อถึงวันที่ควรโพสต์ · ระบบโพสต์เฉพาะโพสต์ที่อนุมัติแล้ว ไม่อ่านข้อความส่วนตัว และยกเลิกการเชื่อมได้ทุกเมื่อ": {
+  "en": "Connect the brand's Facebook Page, Instagram or Google Business Profile, then approve posts on the Off-site posts page. The system posts them on their due date · It only posts what you approved, never reads private messages, and you can disconnect at any time",
+  "zh": "连接品牌的 Facebook 主页、Instagram 或 Google 商家资料，然后在站外帖子页面批准帖子。系统会在预定日期发布 · 只发布已批准的帖子，不读取私信，可随时断开连接",
+  "ja": "ブランドの Facebook ページ、Instagram、Google ビジネスプロフィールを連携し、サイト外投稿ページで投稿を承認してください。予定日にシステムが投稿します · 承認した投稿のみ投稿し、個人メッセージは読まず、いつでも連携を解除できます",
+  "ko": "브랜드의 Facebook 페이지, Instagram 또는 Google 비즈니스 프로필을 연결한 뒤 사이트 외 게시물 페이지에서 게시물을 승인하세요. 예정일에 시스템이 게시합니다 · 승인한 게시물만 게시하고 개인 메시지는 읽지 않으며 언제든 연결을 해제할 수 있습니다"
+ },
+ "เชื่อมแล้ว": {
+  "en": "Connected",
+  "zh": "已连接",
+  "ja": "連携しました",
+  "ko": "연결됨"
+ },
+ "ยกเลิกการเชื่อมแล้ว และลบโทเคนที่เก็บไว้แล้ว": {
+  "en": "Disconnected, and the stored token was deleted",
+  "zh": "已断开连接，并已删除存储的令牌",
+  "ja": "連携を解除し、保存していたトークンを削除しました",
+  "ko": "연결을 해제하고 저장된 토큰을 삭제했습니다"
+ },
+ "ระบบยังไม่เปิดให้เชื่อมช่องทางนี้ — ติดต่อทีมเจอ.AI": {
+  "en": "This channel can't be connected yet — contact the JerAI team",
+  "zh": "此渠道暂不可连接 — 请联系 JerAI 团队",
+  "ja": "このチャネルはまだ連携できません — JerAI チームにご連絡ください",
+  "ko": "이 채널은 아직 연결할 수 없습니다 — JerAI 팀에 문의하세요"
+ },
+ "ยังไม่ได้อนุญาต — กดเชื่อมใหม่แล้วกดอนุญาตในหน้าต่างที่เปิดขึ้น": {
+  "en": "Permission wasn't given — connect again and allow access in the window that opens",
+  "zh": "尚未授权 — 请重新连接并在弹出的窗口中允许",
+  "ja": "許可されていません — もう一度連携し、開いた画面で許可してください",
+  "ko": "권한이 부여되지 않았습니다 — 다시 연결하고 열린 창에서 허용하세요"
+ },
+ "บัญชีนี้ไม่ได้ดูแลเพจใด หรือไม่ได้เลือกเพจตอนอนุญาต — กดเชื่อมใหม่แล้วเลือกเพจของแบรนด์": {
+  "en": "This account manages no Pages, or no Page was selected — connect again and select the brand's Page",
+  "zh": "此账号未管理任何主页，或授权时未选择主页 — 请重新连接并选择品牌主页",
+  "ja": "このアカウントは管理しているページがないか、許可時にページが選択されませんでした — もう一度連携してブランドのページを選んでください",
+  "ko": "이 계정이 관리하는 페이지가 없거나 허용 시 페이지를 선택하지 않았습니다 — 다시 연결하고 브랜드 페이지를 선택하세요"
+ },
+ "บัญชี Google นี้ไม่ได้ดูแล Google Business Profile ใด — ใช้บัญชีที่เป็นเจ้าของหรือผู้จัดการโปรไฟล์": {
+  "en": "This Google account manages no Business Profile — use the profile's owner or manager account",
+  "zh": "此 Google 账号未管理任何商家资料 — 请使用资料的所有者或管理员账号",
+  "ja": "この Google アカウントはビジネスプロフィールを管理していません — オーナーまたは管理者のアカウントを使ってください",
+  "ko": "이 Google 계정이 관리하는 비즈니스 프로필이 없습니다 — 프로필 소유자 또는 관리자 계정을 사용하세요"
+ },
+ "หมดเวลาเลือก — กดเชื่อมใหม่อีกครั้ง": {
+  "en": "Time to choose ran out — connect again",
+  "zh": "选择已超时 — 请重新连接",
+  "ja": "選択の時間切れです — もう一度連携してください",
+  "ko": "선택 시간이 지났습니다 — 다시 연결하세요"
+ },
+ "เชื่อมไม่สำเร็จ — ลองใหม่อีกครั้ง": {
+  "en": "Couldn't connect — please try again",
+  "zh": "连接失败 — 请重试",
+  "ja": "連携できませんでした — もう一度お試しください",
+  "ko": "연결하지 못했습니다 — 다시 시도하세요"
+ },
+ "เลือกเพจของแบรนด์นี้": {
+  "en": "Choose this brand's Page",
+  "zh": "选择此品牌的主页",
+  "ja": "このブランドのページを選択",
+  "ko": "이 브랜드의 페이지 선택"
+ },
+ "เชื่อม Instagram ที่ผูกกับเพจนี้ด้วย (ถ้ามี)": {
+  "en": "Also connect the Instagram account linked to this Page (if any)",
+  "zh": "同时连接与此主页关联的 Instagram（如有）",
+  "ja": "このページに紐づく Instagram も連携する（ある場合）",
+  "ko": "이 페이지에 연결된 Instagram도 연결(있는 경우)"
+ },
+ "ใช้เพจนี้": {
+  "en": "Use this Page",
+  "zh": "使用此主页",
+  "ja": "このページを使う",
+  "ko": "이 페이지 사용"
+ },
+ "เลือก Google Business Profile ของแบรนด์นี้": {
+  "en": "Choose this brand's Google Business Profile",
+  "zh": "选择此品牌的 Google 商家资料",
+  "ja": "このブランドの Google ビジネスプロフィールを選択",
+  "ko": "이 브랜드의 Google 비즈니스 프로필 선택"
+ },
+ "ใช้โปรไฟล์นี้": {
+  "en": "Use this profile",
+  "zh": "使用此资料",
+  "ja": "このプロフィールを使う",
+  "ko": "이 프로필 사용"
+ },
+ "เชื่อมอยู่": {
+  "en": "Connected",
+  "zh": "已连接",
+  "ja": "連携中",
+  "ko": "연결됨"
+ },
+ "หมดอายุ — เชื่อมใหม่": {
+  "en": "Expired — connect again",
+  "zh": "已过期 — 请重新连接",
+  "ja": "期限切れ — 再連携してください",
+  "ko": "만료됨 — 다시 연결하세요"
+ },
+ "เชื่อมพร้อมเพจ Facebook — ต้องเป็นบัญชี Instagram แบบมืออาชีพที่ผูกกับเพจ": {
+  "en": "Connected together with the Facebook Page — must be an Instagram professional account linked to the Page",
+  "zh": "与 Facebook 主页一起连接 — 须为已关联主页的 Instagram 专业账号",
+  "ja": "Facebook ページと一緒に連携 — ページに紐づく Instagram プロアカウントが必要です",
+  "ko": "Facebook 페이지와 함께 연결 — 페이지에 연결된 Instagram 프로페셔널 계정이어야 합니다"
+ },
+ "เชื่อมใหม่": {
+  "en": "Reconnect",
+  "zh": "重新连接",
+  "ja": "再連携",
+  "ko": "다시 연결"
+ },
+ "เชื่อมผ่าน Facebook": {
+  "en": "Connect via Facebook",
+  "zh": "通过 Facebook 连接",
+  "ja": "Facebook 経由で連携",
+  "ko": "Facebook으로 연결"
+ },
+ "เชื่อม": {
+  "en": "Connect",
+  "zh": "连接",
+  "ja": "連携",
+  "ko": "연결"
+ },
+ "รอเปิดให้เชื่อม": {
+  "en": "Not available yet",
+  "zh": "暂未开放",
+  "ja": "まだ利用できません",
+  "ko": "아직 이용할 수 없음"
+ },
+ "ยกเลิกการเชื่อม? โพสต์ที่อนุมัติไว้ทางช่องทางนี้จะกลับไปรออนุมัติ": {
+  "en": "Disconnect? Posts approved for this channel will go back to waiting for approval",
+  "zh": "断开连接？已批准在此渠道发布的帖子将退回待批准",
+  "ja": "連携を解除しますか？このチャネルで承認済みの投稿は承認待ちに戻ります",
+  "ko": "연결을 해제할까요? 이 채널에 승인된 게시물은 승인 대기로 돌아갑니다"
+ },
+ "ยกเลิกการเชื่อม": {
+  "en": "Disconnect",
+  "zh": "断开连接",
+  "ja": "連携を解除",
+  "ko": "연결 해제"
+ },
+ "รอโพสต์อัตโนมัติ": {
+  "en": "Scheduled for auto-posting",
+  "zh": "等待自动发布",
+  "ja": "自動投稿待ち",
+  "ko": "자동 게시 대기"
+ },
+ "ถอนสิทธิ์ที่ต้นทางได้ด้วย: Facebook → การตั้งค่า → การเชื่อมต่อธุรกิจ · Google → myaccount.google.com/permissions": {
+  "en": "You can also revoke access at the source: Facebook → Settings → Business integrations · Google → myaccount.google.com/permissions",
+  "zh": "也可在来源处撤销权限：Facebook → 设置 → 业务集成 · Google → myaccount.google.com/permissions",
+  "ja": "提供元でも権限を取り消せます：Facebook → 設定 → ビジネス統合 · Google → myaccount.google.com/permissions",
+  "ko": "원본에서도 권한을 취소할 수 있습니다: Facebook → 설정 → 비즈니스 통합 · Google → myaccount.google.com/permissions"
+ },
+ "อนุมัติแล้ว — ระบบจะโพสต์ให้เมื่อถึงวันที่ควรโพสต์": {
+  "en": "Approved — the system will post it on its due date",
+  "zh": "已批准 — 系统将在预定日期发布",
+  "ja": "承認しました — 予定日にシステムが投稿します",
+  "ko": "승인됨 — 예정일에 시스템이 게시합니다"
+ },
+ "ยกเลิกการอนุมัติแล้ว": {
+  "en": "Approval cancelled",
+  "zh": "已取消批准",
+  "ja": "承認を取り消しました",
+  "ko": "승인을 취소했습니다"
+ },
+ "ยังไม่ได้เชื่อมช่องทางนี้ — เชื่อมก่อนแล้วจึงอนุมัติ": {
+  "en": "This channel isn't connected — connect it first, then approve",
+  "zh": "此渠道尚未连接 — 请先连接再批准",
+  "ja": "このチャネルは未連携です — 先に連携してから承認してください",
+  "ko": "이 채널이 연결되지 않았습니다 — 먼저 연결한 뒤 승인하세요"
+ },
+ "โพสต์อัตโนมัติได้ทาง": {
+  "en": "Auto-posting available on",
+  "zh": "可自动发布至",
+  "ja": "自動投稿できるチャネル：",
+  "ko": "자동 게시 가능 채널:"
+ },
+ "ยังไม่ได้เชื่อมเพจ — ตอนนี้ต้องคัดลอกไปโพสต์เอง": {
+  "en": "No page connected — copy and post manually for now",
+  "zh": "尚未连接主页 — 目前需手动复制发布",
+  "ja": "ページ未連携 — 今はコピーして手動で投稿してください",
+  "ko": "연결된 페이지 없음 — 지금은 복사해서 직접 게시하세요"
+ },
+ "อนุมัติให้โพสต์อัตโนมัติ": {
+  "en": "Approve for auto-posting",
+  "zh": "批准自动发布",
+  "ja": "自動投稿を承認",
+  "ko": "자동 게시 승인"
+ },
+ "ยกเลิกการอนุมัติ": {
+  "en": "Cancel approval",
+  "zh": "取消批准",
+  "ja": "承認を取り消す",
+  "ko": "승인 취소"
+ },
+ "ชุดแบรนด์": {
+  "en": "Brand kit",
+  "zh": "品牌套件",
+  "ja": "ブランドキット",
+  "ko": "브랜드 키트"
+ },
+ "โลโก้ · สี · ฟอนต์ของรูปโพสต์": {
+  "en": "Logo · colors · font for post images",
+  "zh": "帖子图片的标志·颜色·字体",
+  "ja": "投稿画像のロゴ・色・フォント",
+  "ko": "게시 이미지의 로고 · 색상 · 글꼴"
+ },
+ "โลโก้ สี และฟอนต์ที่ระบบใช้ทำรูปประกอบโพสต์อัตโนมัติ · ระบบดึงจากเว็บของแบรนด์ให้ก่อน แก้เองได้ทุกค่า · ข้อความบนรูปมาจากโพสต์ที่อนุมัติเท่านั้น และใช้รูปจริงจากเว็บของแบรนด์ ไม่สร้างรูปสินค้าด้วย AI": {
+  "en": "The logo, colors and font used for auto-post images · We take them from the brand's website first, and you can change any of them · Text on the image comes only from the approved post, and photos come from the brand's own website; we never make product images with AI",
+  "zh": "自动发布配图所用的标志、颜色和字体 · 系统先从品牌网站获取,每项都可自行修改 · 图片上的文字只来自已批准的帖子,照片来自品牌自己的网站,不用 AI 生成产品图片",
+  "ja": "自動投稿の画像に使うロゴ・色・フォント · まずブランドのサイトから取得し、すべて自分で変更できます · 画像の文字は承認済みの投稿からのみ、写真はブランド自身のサイトのものを使い、AI で商品画像は作りません",
+  "ko": "자동 게시 이미지에 쓰는 로고, 색상, 글꼴 · 먼저 브랜드 웹사이트에서 가져오며 모두 직접 바꿀 수 있습니다 · 이미지의 글은 승인된 게시물에서만, 사진은 브랜드 자체 웹사이트의 것을 쓰며 AI로 제품 이미지를 만들지 않습니다"
+ },
+ "บันทึกแล้ว — โพสต์ที่ยังไม่ได้โพสต์จะใช้ค่าใหม่": {
+  "en": "Saved — posts not yet published will use the new settings",
+  "zh": "已保存 — 尚未发布的帖子将使用新设置",
+  "ja": "保存しました — まだ投稿していないものは新しい設定を使います",
+  "ko": "저장했습니다 — 아직 게시하지 않은 글은 새 설정을 씁니다"
+ },
+ "ดึงจากเว็บใหม่แล้ว": {
+  "en": "Taken from the website again",
+  "zh": "已重新从网站获取",
+  "ja": "サイトから取得し直しました",
+  "ko": "웹사이트에서 다시 가져왔습니다"
+ },
+ "ตัวอย่างรูปโพสต์": {
+  "en": "Post image examples",
+  "zh": "帖子图片示例",
+  "ja": "投稿画像の例",
+  "ko": "게시 이미지 예시"
+ },
+ "ระบบสลับแบบให้เองทีละโพสต์ ฟีดจะได้ไม่ซ้ำกัน": {
+  "en": "The layout rotates from post to post so the feed doesn't look repetitive",
+  "zh": "系统按帖子轮换版式,动态不会显得重复",
+  "ja": "投稿ごとにレイアウトを切り替えるので、フィードが単調になりません",
+  "ko": "게시물마다 레이아웃을 바꿔 피드가 반복돼 보이지 않습니다"
+ },
+ "พาดหัวบนสีแบรนด์": {
+  "en": "Headline on brand color",
+  "zh": "品牌色上的标题",
+  "ja": "ブランドカラーに見出し",
+  "ko": "브랜드 색상 위 헤드라인"
+ },
+ "หัวข้อ + ข้อ ๆ": {
+  "en": "Title + points",
+  "zh": "标题+要点",
+  "ja": "見出し+箇条書き",
+  "ko": "제목 + 요점"
+ },
+ "รูปจริงจากเว็บ": {
+  "en": "Real photo from the website",
+  "zh": "网站上的真实照片",
+  "ja": "サイトの実際の写真",
+  "ko": "웹사이트의 실제 사진"
+ },
+ "แก้ชุดแบรนด์": {
+  "en": "Edit brand kit",
+  "zh": "编辑品牌套件",
+  "ja": "ブランドキットを編集",
+  "ko": "브랜드 키트 편집"
+ },
+ "ค่าที่ใช้อยู่ตอนนี้แก้เองแล้ว": {
+  "en": "The current settings were set by hand",
+  "zh": "当前设置为手动设定",
+  "ja": "現在の設定は手動で変更済みです",
+  "ko": "현재 설정은 직접 바꾼 값입니다"
+ },
+ "ค่าที่ใช้อยู่ตอนนี้ดึงจากเว็บของแบรนด์": {
+  "en": "The current settings come from the brand's website",
+  "zh": "当前设置来自品牌网站",
+  "ja": "現在の設定はブランドのサイトから取得しました",
+  "ko": "현재 설정은 브랜드 웹사이트에서 가져왔습니다"
+ },
+ "ไม่เจอโลโก้บนเว็บ — ใส่ลิงก์โลโก้เอง": {
+  "en": "No logo found on the website — add a logo link",
+  "zh": "网站上未找到标志 — 请填写标志链接",
+  "ja": "サイトでロゴが見つかりません — ロゴのリンクを入力してください",
+  "ko": "웹사이트에서 로고를 찾지 못했습니다 — 로고 링크를 넣어 주세요"
+ },
+ "ใช้ไอคอนเว็บเป็นโลโก้ ซึ่งอาจเล็กหรือแตก — ใส่ลิงก์โลโก้ที่ชัดกว่าได้": {
+  "en": "Using the site icon as the logo, which may be small or blurry — you can add a sharper logo link",
+  "zh": "正在用网站图标作为标志,可能偏小或模糊 — 可填写更清晰的标志链接",
+  "ja": "サイトのアイコンをロゴにしているため小さい・粗い場合があります — より鮮明なロゴのリンクを入力できます",
+  "ko": "사이트 아이콘을 로고로 쓰고 있어 작거나 흐릴 수 있습니다 — 더 선명한 로고 링크를 넣을 수 있습니다"
+ },
+ "ไม่เจอสีแบรนด์บนเว็บ — ใช้สีกลาง เลือกเองได้": {
+  "en": "No brand colors found on the website — using neutral colors; you can pick your own",
+  "zh": "网站上未找到品牌色 — 使用默认颜色,可自行选择",
+  "ja": "サイトでブランドカラーが見つかりません — 標準色を使用中、自分で選べます",
+  "ko": "웹사이트에서 브랜드 색상을 찾지 못했습니다 — 기본 색상을 쓰며 직접 고를 수 있습니다"
+ },
+ "ลิงก์รูปโลโก้": {
+  "en": "Logo image link",
+  "zh": "标志图片链接",
+  "ja": "ロゴ画像のリンク",
+  "ko": "로고 이미지 링크"
+ },
+ "ไม่มีโลโก้ = ใช้ชื่อแบรนด์แทน · ใช้รูปพื้นใส (PNG หรือ SVG) จะสวยที่สุด": {
+  "en": "No logo = the brand name is used instead · A transparent PNG or SVG looks best",
+  "zh": "没有标志时使用品牌名称 · 透明底的 PNG 或 SVG 效果最好",
+  "ja": "ロゴがない場合はブランド名を表示 · 透過 PNG か SVG が最もきれいです",
+  "ko": "로고가 없으면 브랜드 이름을 씁니다 · 투명 배경 PNG나 SVG가 가장 보기 좋습니다"
+ },
+ "สีหลัก": {
+  "en": "Main color",
+  "zh": "主色",
+  "ja": "メインカラー",
+  "ko": "주 색상"
+ },
+ "สีเน้น": {
+  "en": "Accent color",
+  "zh": "强调色",
+  "ja": "アクセントカラー",
+  "ko": "강조 색상"
+ },
+ "สีที่เจอบนเว็บ": {
+  "en": "Colors found on the website",
+  "zh": "网站上找到的颜色",
+  "ja": "サイトで見つかった色",
+  "ko": "웹사이트에서 찾은 색상"
+ },
+ "กดเพื่อใช้เป็นสีหลัก · กด Shift ค้างเพื่อใช้เป็นสีเน้น": {
+  "en": "Click to use as the main color · Hold Shift to use as the accent",
+  "zh": "点击设为主色 · 按住 Shift 设为强调色",
+  "ja": "クリックでメインカラー · Shift を押しながらでアクセントカラー",
+  "ko": "클릭하면 주 색상 · Shift를 누른 채 클릭하면 강조 색상"
+ },
+ "ฟอนต์": {
+  "en": "Font",
+  "zh": "字体",
+  "ja": "フォント",
+  "ko": "글꼴"
+ },
+ "ฟอนต์กลาง (Sarabun)": {
+  "en": "Default font (Sarabun)",
+  "zh": "默认字体 (Sarabun)",
+  "ja": "標準フォント (Sarabun)",
+  "ko": "기본 글꼴 (Sarabun)"
+ },
+ "บันทึก": {
+  "en": "Save",
+  "zh": "保存",
+  "ja": "保存",
+  "ko": "저장"
+ },
+ "ดึงจากเว็บอีกครั้ง (ทับค่าที่แก้เอง)": {
+  "en": "Take from the website again (replaces your changes)",
+  "zh": "重新从网站获取(覆盖手动修改)",
+  "ja": "サイトから取得し直す(手動の変更を上書き)",
+  "ko": "웹사이트에서 다시 가져오기(직접 바꾼 값을 덮어씀)"
+ },
+ "ดูรูปที่จะโพสต์คู่กัน": {
+  "en": "See the image that will be posted with it",
+  "zh": "查看将一同发布的图片",
+  "ja": "一緒に投稿される画像を見る",
+  "ko": "함께 게시될 이미지 보기"
+ }
+}

@@ -4,7 +4,7 @@ Tested up to: 6.x
 Stable tag: 0.1.0
 License: GPLv2 or later
 
-เชื่อมเว็บ WordPress กับแพลตฟอร์ม เจอ.AI (GEO) — เติมส่วนที่ WP REST แกนทำไม่ได้
+เชื่อมเว็บ WordPress กับแพลตฟอร์ม เจอ.AI (AI SEO) — เติมส่วนที่ WP REST แกนทำไม่ได้
 
 == ทำอะไร ==
 * Inject Schema JSON-LD ทั้งเว็บ (Organization) ใน <head> + per-post schema (เก็บใน meta `_jorai_schema` → render ผ่าน wp_head เลี่ยง kses ที่ตัด <script> ในเนื้อหา)

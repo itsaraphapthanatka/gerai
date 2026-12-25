@@ -11,7 +11,7 @@ from . import billing, i18n
 
 VALID_DAYS = 14
 PACKAGES = ("pro", "agency")
-STRUCTURAL = {"csr", "page_identity", "canonical", "noindex"}      # ตกข้อพวกนี้ = ต้องแก้ตัวเว็บ → เสนอ GEO Setup เป็นงานแยก
+STRUCTURAL = {"csr", "page_identity", "canonical", "noindex"}      # ตกข้อพวกนี้ = ต้องแก้ตัวเว็บ → เสนอ AI SEO Setup เป็นงานแยก
 STATUS_LABEL = {"draft": "ร่าง", "sent": "ส่งแล้ว", "viewed": "ลูกค้าเปิดดูแล้ว", "accepted": "ลูกค้ายืนยันแล้ว รอชำระ",
                 "claimed": "แจ้งชำระแล้ว รอยืนยันยอด", "paid": "ชำระแล้ว เปิดบัญชีแล้ว", "expired": "หมดอายุ", "cancelled": "ยกเลิก"}
 OPEN = {"draft", "sent", "viewed", "accepted", "claimed"}          # ใบที่ยังเดินอยู่ (มีได้ทีละใบต่อลูกค้า)
@@ -44,8 +44,8 @@ def yearly_discount() -> float:
 
 def price_for(package: str, discount_pct: float = 0, setup: bool = False, cycle: str = "month",
               custom: float | None = None, custom_setup: float = 0, custom_year: float | None = None) -> dict:
-    """custom = ราคาต่อเดือนที่เจ้าของตั้งเอง (ไม่ใช้ตาราง/ส่วนลด) → custom_price_for · ไม่ใส่ = คำนวณจากตารางแพ็กเกจ · รายเดือน: ราคา − ส่วนลด + GEO Setup ครั้งเดียว
-    · รายปี: 12 เดือน ลด yearly_discount() % (ส่วนลดพิเศษของดีลซ้อนได้อีก) GEO Setup ฟรี จ่ายครั้งเดียวทั้งปี
+    """custom = ราคาต่อเดือนที่เจ้าของตั้งเอง (ไม่ใช้ตาราง/ส่วนลด) → custom_price_for · ไม่ใส่ = คำนวณจากตารางแพ็กเกจ · รายเดือน: ราคา − ส่วนลด + AI SEO Setup ครั้งเดียว
+    · รายปี: 12 เดือน ลด yearly_discount() % (ส่วนลดพิเศษของดีลซ้อนได้อีก) AI SEO Setup ฟรี จ่ายครั้งเดียวทั้งปี
     คืน net = เทียบต่อเดือน (ใช้กับ CFO/ลีด/KPI) · period_total = ยอดต่อรอบบิล · first_total = ยอดงวดแรก"""
     if custom is not None:
         return custom_price_for(package, custom, cycle, custom_setup, custom_year)
@@ -89,6 +89,31 @@ def is_custom(q) -> bool:
     return _f(q, "custom_price") is not None
 
 
+def is_catalog(q) -> bool:
+    """ใบจากแคตตาล็อกตาม Bible (ราคาต่อภาษา · รายปี/2 งวด/4 งวด) — ตัวแทนหรือทีมออกจากเมนู ราคาล็อก"""
+    return _f(q, "catalog") == "bible"
+
+
+def catalog_info(q) -> dict:
+    """รายละเอียดใบแคตตาล็อกสำหรับหน้าใบเสนอราคา/สัญญา/เอกสารบัญชี"""
+    from . import catalog as C
+    cyc = cycle_of(q)
+    codes = C.parse_langs(_f(q, "languages", ""))
+    n = max(1, len(codes))
+    m = C.months(cyc) if cyc in C.CYCLES else 12
+    k = C.instalments(cyc) if cyc in C.CYCLES else 1
+    return {"cycle": cyc, "cycle_label": C.label(cyc), "short": C.SHORT.get(cyc, cyc), "langs": codes, "lang_names": C.lang_names(codes),
+            "n_langs": n, "months": m, "instalments": k, "rate": int(q["price"]), "list_month": int(q["price"]) * n, "net": int(q["net"]),
+            "per": period_total(q), "contract_total": period_total(q) * k, "promo": _f(q, "promo_label"), "pct": float(q["discount_pct"] or 0),
+            "scope": C.scope(), "lang_list": [C.LANGS[x] for x in codes]}
+
+
+def lang_names_tr(q, lang: str = "th") -> str:
+    """ชื่อภาษาที่เลือกในภาษาของลูกค้า (ไทย, อังกฤษ → Thai, English)"""
+    from . import catalog as C
+    return ", ".join(i18n.tr(C.LANGS[c], lang) for c in C.parse_langs(_f(q, "languages", "")))
+
+
 def parse_scope(text: str) -> list[str]:
     """ขอบเขตงานที่เจ้าของพิมพ์ (บรรทัดละข้อ) → รายการ · ตัด •/-/เลขข้อนำหน้า · ข้ามบรรทัดว่าง"""
     out = []
@@ -116,7 +141,7 @@ def label_of(q, lang: str = "th") -> str:
 
 def custom_price_for(package: str, monthly: float, cycle: str = "month", setup_amount: float = 0, year_total: float | None = None) -> dict:
     """ราคาที่เจ้าของตั้งเอง (≥ 0 บาท ไม่ผูกตาราง ไม่มีเพดานส่วนลด) · รายปี = 12 × ราคา × (1 − ส่วนลดรายปี) เว้นเจ้าของใส่ยอดทั้งปีเอง
-    · GEO Setup = ยอดที่เจ้าของใส่ (0 = ไม่มี) ชำระครั้งเดียวพร้อมงวดแรกทั้งรายเดือนและรายปี · คืนรูปแบบเดียวกับ price_for"""
+    · AI SEO Setup = ยอดที่เจ้าของใส่ (0 = ไม่มี) ชำระครั้งเดียวพร้อมงวดแรกทั้งรายเดือนและรายปี · คืนรูปแบบเดียวกับ price_for"""
     if package not in PACKAGES:
         raise ValueError("แพ็กเกจไม่ถูกต้อง")
     if cycle not in CYCLES:
@@ -147,6 +172,9 @@ def requote(q, cycle: str | None = None, package: str | None = None) -> dict:
     """คำนวณใบเดิมใหม่ (เปลี่ยนรอบบิล/แพ็กเกจ) — ใบราคาตั้งเองใช้ราคา/Setup/ยอดรายปีที่เจ้าของตั้งไว้ · ใบแบบเดิมใช้ตาราง"""
     cycle = cycle or cycle_of(q)
     package = package or q["package"]
+    if is_catalog(q):
+        from . import catalog as C
+        return C.price(cycle, _f(q, "languages", ""), C.get_promo(_f(q, "promo_id")))
     if is_custom(q):
         return custom_price_for(package, _f(q, "custom_price"), cycle, _f(q, "custom_setup", 0),
                                 _f(q, "custom_year") if cycle == "year" else None)
@@ -165,8 +193,8 @@ def default_cycle() -> str:
 
 def alternative(q) -> dict:
     """ราคาอีกรอบบิลของใบเดียวกัน (แพ็กเกจ/ส่วนลด/Setup เดิม) ไว้โชว์เทียบและให้ลูกค้าเปลี่ยน
-    · ใบราคาตั้งเอง = None (เจ้าของตกลงรอบบิลกับลูกค้าแล้ว ไม่เสนออีกแบบ)"""
-    if is_custom(q):
+    · ใบราคาตั้งเอง = None (เจ้าของตกลงรอบบิลกับลูกค้าแล้ว ไม่เสนออีกแบบ) · ใบแคตตาล็อก = None (หน้าใบโชว์ทั้ง 3 รอบจ่ายเอง)"""
+    if is_custom(q) or is_catalog(q):
         return None
     other = "month" if cycle_of(q) == "year" else "year"
     pr = price_for(q["package"], q["discount_pct"], bool(q["setup"]), other)
@@ -220,6 +248,14 @@ def cycle_of(q) -> str:
         return (q.get("cycle") if isinstance(q, dict) else None) or "month"
 
 
+def cycle_label(q) -> str:
+    """ชื่อรอบบิลของใบ (รายเดือน/รายปี หรือ รายปี/2 งวด/4 งวด ของแคตตาล็อก) — ใช้แทน CYCLES[cycle_of(q)] ที่ไม่รู้จักรอบของแคตตาล็อก"""
+    if is_catalog(q):
+        from . import catalog as C
+        return C.SHORT.get(cycle_of(q), cycle_of(q))
+    return CYCLES.get(cycle_of(q), cycle_of(q))
+
+
 def period_total(q) -> int:
     try:
         v = q["period_total"] if "period_total" in q.keys() else None
@@ -240,6 +276,8 @@ def is_expired(q, today: str | None = None) -> bool:
 def summary_text(q, domain: str, lang: str = "th") -> str:
     """สรุปใบเสนอราคาเป็นข้อความ (ใช้ในข้อเสนอของ CEO และอีเมล) · lang = ภาษาของลูกค้า (ข้อเสนอถึงเจ้าของเป็นไทยเสมอ)"""
     t = _tr(lang)
+    if is_catalog(q):
+        return _catalog_summary(q, domain, lang)
     if is_custom(q):
         return _custom_summary(q, domain, lang)
     label = t(billing.PLANS[q['package']]['label'])
@@ -249,26 +287,26 @@ def summary_text(q, domain: str, lang: str = "th") -> str:
                    net=f"{q['net']:,}", price=f"{q['price']:,}")
                  + t(" · ลด {pct}%", pct=f"{yearly_discount():.0f}") + (t(" และส่วนลดพิเศษอีก {pct}%", pct=f"{q['discount_pct']:.0f}") if q["discount_pct"] else "") + ")"]
         if q["setup"]:
-            lines.append(t("• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ฟรีเมื่อจ่ายรายปี (ปกติ {price} บาท)", price=f"{setup_addon()['price']:,}"))
+            lines.append(t("• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ฟรีเมื่อจ่ายรายปี (ปกติ {price} บาท)", price=f"{setup_addon()['price']:,}"))
         lines.append(t("• ยอดชำระครั้งเดียวทั้งปี {total} บาท", total=f"{q['first_total']:,}")
                      + (t(" + VAT {vat}% = {payable} บาท", vat=f"{vat_pct(q):g}", payable=baht(payable(q))) if vat_pct(q) else "")
                      + t(" · ใบเสนอราคาใช้ได้ถึง {date}", date=q['valid_until']))
         alt = alternative(q)
         lines.append(t("• หรือเลือกจ่ายรายเดือน {net} บาท/เดือน", net=f"{alt['net']:,}")
-                     + (t(" + GEO Setup {price} บาท", price=f"{alt['setup_price']:,}") if alt["setup_price"] else "")
+                     + (t(" + AI SEO Setup {price} บาท", price=f"{alt['setup_price']:,}") if alt["setup_price"] else "")
                      + t(" (รายปีประหยัดกว่า {saving} บาท) — เปลี่ยนได้ในหน้าใบเสนอราคา", saving=f"{alt['saving_year']:,}"))
         return "\n".join(lines)
     lines = [t("ใบเสนอราคา {number} สำหรับ {dom}", number=q['number'], dom=domain),
              t("• แพ็กเกจ {label} {price} บาท/เดือน", label=label, price=f"{q['price']:,}")
              + (t(" ลด {pct}% เหลือ {net} บาท/เดือน", pct=f"{q['discount_pct']:.0f}", net=f"{q['net']:,}") if q["discount_pct"] else "")]
     if q["setup"]:
-        lines.append(t("• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท", price=f"{q['setup_price']:,}"))
+        lines.append(t("• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท", price=f"{q['setup_price']:,}"))
     lines.append(t("• ยอดชำระงวดแรก {total} บาท", total=f"{q['first_total']:,}")
                  + (t(" + VAT {vat}% = {payable} บาท", vat=f"{vat_pct(q):g}", payable=baht(payable(q))) if vat_pct(q) else "")
                  + t(" · ใบเสนอราคาใช้ได้ถึง {date}", date=q['valid_until']))
     alt = alternative(q)
     lines.append(t("• หรือจ่ายรายปี {total} บาท (ประหยัด {saving} บาท", total=f"{alt['period_total']:,}", saving=f"{alt['saving_year']:,}")
-                 + (t(" · GEO Setup ฟรี") if q["setup"] else "") + t(") — เปลี่ยนได้ในหน้าใบเสนอราคา"))
+                 + (t(" · AI SEO Setup ฟรี") if q["setup"] else "") + t(") — เปลี่ยนได้ในหน้าใบเสนอราคา"))
     return "\n".join(lines)
 
 
@@ -289,10 +327,44 @@ def _custom_summary(q, domain: str, lang: str = "th") -> str:
         lines.append(t("• ขอบเขตงาน:"))
         lines += [f"   – {x}" for x in scope]
     if q["setup"] and q["setup_price"]:
-        lines.append(t("• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท", price=f"{q['setup_price']:,}"))
+        lines.append(t("• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท", price=f"{q['setup_price']:,}"))
     lines.append((t("• ยอดชำระครั้งเดียวทั้งปี {total} บาท", total=f"{q['first_total']:,}") if cycle_of(q) == "year"
                   else t("• ยอดชำระงวดแรก {total} บาท", total=f"{q['first_total']:,}")) + vat + t(" · ใบเสนอราคาใช้ได้ถึง {date}", date=q['valid_until']))
     return "\n".join(lines)
+
+
+def _catalog_summary(q, domain: str, lang: str = "th") -> str:
+    t = _tr(lang)
+    c = catalog_info(q)
+    vat = (t(" + VAT {vat}% = {payable} บาท", vat=f"{vat_pct(q):g}", payable=baht(payable(q))) if vat_pct(q) else "")
+    lines = [t("ใบเสนอราคา {number} สำหรับ {dom}", number=q["number"], dom=domain),
+             t("• บริการ AI SEO {n} ภาษา ({langs}) สัญญา 12 เดือน", n=c["n_langs"], langs=lang_names_tr(q, lang)),
+             t("• {cycle}: เดือนละ {net} บาท", cycle=t(c["cycle_label"]), net=f"{c['net']:,}")
+             + (t(" (ราคาปกติ {list} บาท · {promo} ลด {pct}%)", list=f"{c['list_month']:,}", promo=c["promo"], pct=f"{c['pct']:g}") if c["pct"] else "")]
+    if c["instalments"] > 1:
+        lines.append(t("• ชำระ {k} งวด งวดละ {per} บาท (ทุก {m} เดือน) รวม {total} บาท", k=c["instalments"], per=f"{c['per']:,}", m=c["months"],
+                       total=f"{c['contract_total']:,}"))
+    else:
+        lines.append(t("• ชำระครั้งเดียว {per} บาท", per=f"{c['per']:,}"))
+    lines.append(t("• ยอดชำระงวดแรก {total} บาท", total=f"{q['first_total']:,}") + vat + t(" · ใบเสนอราคาใช้ได้ถึง {date}", date=q["valid_until"]))
+    lines.append(t("• ผลงานชิ้นแรกวันที่ 7 · รายงานวัดผลทุกสัปดาห์ · ราคายังไม่รวม VAT · ไม่มีนโยบายคืนเงิน"))
+    return "\n".join(lines)
+
+
+def _catalog_terms(q, lang: str = "th") -> list[str]:
+    t = _tr(lang)
+    c = catalog_info(q)
+    pay = (t("ชำระครั้งเดียวล่วงหน้าทั้ง 12 เดือน") if c["instalments"] == 1 else
+           t("ชำระ {k} งวด งวดละ {m} เดือน ล่วงหน้าต้นงวด — ผู้รับบริการตกลงชำระครบทุกงวดตลอดสัญญา 12 เดือน", k=c["instalments"], m=c["months"]))
+    v = vat_pct(q)
+    return ([t("สัญญาบริการ 12 เดือน {pay} ต่ออายุอัตโนมัติครั้งละ 12 เดือนในรอบจ่ายเดิม ยกเลิกการต่ออายุได้ทุกเมื่อ มีผลเมื่อสิ้นปีสัญญา", pay=pay),
+             t("ราคาคิดต่อภาษา ({n} ภาษา: {langs}) ภาษาที่เพิ่มภายหลังออกใบเสนอราคาใหม่", n=c["n_langs"], langs=lang_names_tr(q, lang)),
+             t("ค่าบริการที่ชำระแล้วไม่คืนเงิน"),
+             t("ค้างชำระงวดถัดไปเกิน 7 วัน ผู้ให้บริการระงับงานชั่วคราวได้จนกว่าจะชำระครบ"),
+             t("ผลงานชิ้นแรกภายในวันที่ 7 นับจากวันที่ยืนยันยอด และรายงานวัดผลทุกสัปดาห์"),
+             t("เราไม่รับประกันอันดับหรือการถูกเอ่ยถึงใน AI เพราะ Google และผู้ให้บริการ AI เป็นบุคคลที่สาม แต่วัดและรายงานตัวเลขจริงทุกสัปดาห์")]
+            + [t(x) for x in TERMS_COMMON[1:]]
+            + ([t("ราคายังไม่รวมภาษีมูลค่าเพิ่ม {v}% ซึ่งบวกเพิ่มในยอดชำระและใบกำกับภาษี", v=f"{v:g}")] if v else [t("ราคายังไม่รวมภาษีมูลค่าเพิ่ม")]))
 
 
 # นโยบายคืนเงิน: ตามกรอบอำนาจ refund_days (0 = ไม่คืนเงิน) · เจ้าของเลิกคืนเงิน 25 ต.ค. 2569
@@ -328,6 +400,8 @@ def _tr(lang: str):
 
 
 def terms_for(q, lang: str = "th") -> list[str]:
+    if is_catalog(q):
+        return _catalog_terms(q, lang)
     t = _tr(lang)
     d = refund_days(q)
     custom = is_custom(q)
@@ -336,14 +410,14 @@ def terms_for(q, lang: str = "th") -> list[str]:
                 (t("ไม่พอใจภายใน {d} วันนับจากชำระ คืนเงินเต็มจำนวน — หลังจากนั้นไม่คืนเงินส่วนที่เหลือของปี แต่ใช้บริการได้จนครบปี", d=d) if d
                  else t("ค่าบริการที่ชำระแล้วไม่คืนเงิน รวมถึงส่วนที่เหลือของปี แต่ใช้บริการได้จนครบปี")),
                 t("ราคาและขอบเขตงานตามที่ตกลงในใบเสนอราคานี้ และรายงานผลจริงทุกเดือน") if custom
-                else t("GEO Setup ฟรีเมื่อจ่ายรายปี และรายงานผลจริงทุกเดือนเหมือนรายเดือน")]
+                else t("AI SEO Setup ฟรีเมื่อจ่ายรายปี และรายงานผลจริงทุกเดือนเหมือนรายเดือน")]
     else:
         base = [t("ค่าบริการเป็นรายเดือน ชำระล่วงหน้าต้นรอบ ยกเลิกได้ทุกเมื่อ มีผลเมื่อสิ้นรอบที่ชำระแล้ว"),
                 (t("ไม่พอใจภายใน {d} วันนับจากชำระงวดแรก คืนเงินเต็มจำนวน", d=d) if d else t("ค่าบริการที่ชำระแล้วไม่คืนเงิน"))]
         if custom:
             base.append(t("ราคาและขอบเขตงานตามที่ตกลงในใบเสนอราคานี้ และรายงานผลจริงทุกเดือน"))
     if custom and q["setup"] and q["setup_price"]:
-        base.append(t("ค่า GEO Setup ชำระครั้งเดียวพร้อมงวดแรก ไม่เรียกเก็บซ้ำเมื่อต่ออายุ"))
+        base.append(t("ค่า AI SEO Setup ชำระครั้งเดียวพร้อมงวดแรก ไม่เรียกเก็บซ้ำเมื่อต่ออายุ"))
     v = vat_pct(q)
     return base + [t(x) for x in TERMS_COMMON] + ([t("ราคายังไม่รวมภาษีมูลค่าเพิ่ม {v}% ซึ่งบวกเพิ่มในยอดชำระและใบกำกับภาษี", v=f"{v:g}")] if v else [])
 
@@ -363,7 +437,7 @@ def contract_sections(company: dict, customer: dict, q, lang: str = "th") -> lis
     items = "; ".join(perks + scope)                                  # ขอบเขตงานเป็นข้อมูลที่เจ้าของพิมพ์ — ไม่แปล
     setup_txt = ""
     if q["setup"] and (q["setup_price"] or not custom):
-        setup_txt = (" " + t("และงาน GEO Setup ครั้งเดียว (แก้โครงสร้างเว็บให้บอทอ่านได้ ติดตั้ง /geo, llms.txt, sitemap, แก้ robots/canonical/index)") + " "
+        setup_txt = (" " + t("และงาน AI SEO Setup ครั้งเดียว (แก้โครงสร้างเว็บให้บอทอ่านได้ ติดตั้ง /geo, llms.txt, sitemap, แก้ robots/canonical/index)") + " "
                      + (t("โดยไม่มีค่าใช้จ่ายเพิ่มเมื่อชำระรายปี") if yearly and not custom else t("ค่าบริการ {price} บาท", price=f"{q['setup_price']:,}")))
     vt = vat_pct(q)
     vtxt = ((lambda amt: " " + t("ยังไม่รวมภาษีมูลค่าเพิ่ม ผู้รับบริการชำระภาษีมูลค่าเพิ่มร้อยละ {v} เพิ่ม รวมเป็น {total} บาท", v=f"{vt:g}", total=baht(with_vat(amt, vt))))
@@ -386,7 +460,33 @@ def contract_sections(company: dict, customer: dict, q, lang: str = "th") -> lis
                 + (" " + t("เลขประจำตัวผู้เสียภาษี {tax_id}", tax_id=company["tax_id"]) if company.get("tax_id") else ""))
     receiver = (t("ผู้รับบริการ: {name} เจ้าของเว็บไซต์ {domain}", name=cust, domain=customer.get("domain", ""))
                 + (" " + t("อีเมล {email}", email=customer["email"]) if customer.get("email") else ""))
-    return [
+    if is_catalog(q):
+        c = catalog_info(q)
+        vt2 = vat_pct(q)
+        vx = (" " + t("ยังไม่รวมภาษีมูลค่าเพิ่ม ผู้รับบริการชำระภาษีมูลค่าเพิ่มร้อยละ {v} เพิ่ม", v=f"{vt2:g}")) if vt2 else " " + t("ยังไม่รวมภาษีมูลค่าเพิ่ม")
+        pay = (t("ค่าบริการ {per} บาท ชำระครั้งเดียวล่วงหน้าสำหรับ 12 เดือน", per=f"{c['per']:,}") if c["instalments"] == 1 else
+               t("ค่าบริการรวม {total} บาทต่อปีสัญญา แบ่งชำระ {k} งวด งวดละ {per} บาท ทุก {m} เดือน ชำระล่วงหน้าต้นงวด ผู้รับบริการตกลงชำระครบทุกงวดตลอดปีสัญญา",
+                 total=f"{c['contract_total']:,}", k=c["instalments"], per=f"{c['per']:,}", m=c["months"]))
+        mid = [
+            {"h": t("2. บริการ"), "p": [
+                t("ผู้ให้บริการให้บริการ AI SEO ของเจอ.AI สำหรับ {n} ภาษา ({langs}) ประกอบด้วย {items}", n=c["n_langs"], langs=lang_names_tr(q, lang),
+                  items="; ".join(t(x) for x in c["scope"])),
+                t("บริการเริ่มเมื่อผู้ให้บริการยืนยันการชำระงวดแรก"),
+            ]},
+            {"h": t("3. ค่าบริการและการชำระเงิน"), "p": [
+                pay + vx + " " + t("ผ่านช่องทางที่ผู้ให้บริการกำหนด ได้แก่ บัตรผ่าน Stripe ซึ่งตัดเงินอัตโนมัติต้นทุกงวด หรือ PromptPay/โอนเงินตามใบแจ้งหนี้ของแต่ละงวด"),
+                t("หากค้างชำระเกิน 7 วันนับจากวันครบกำหนด ผู้ให้บริการระงับบริการชั่วคราวได้จนกว่าจะชำระครบ"),
+                t("ราคาตามใบเสนอราคาที่ผู้รับบริการยืนยัน การเปลี่ยนแปลงราคาต้องแจ้งล่วงหน้าอย่างน้อย 30 วันและมีผลในปีสัญญาถัดไป"),
+            ]},
+            {"h": t("4. ระยะเวลาและการยกเลิก"), "p": [
+                t("สัญญามีผล 12 เดือนนับจากวันที่ชำระงวดแรก และต่ออายุอัตโนมัติครั้งละ 12 เดือนในรอบจ่ายเดิม ผู้รับบริการยกเลิกการต่ออายุได้ทุกเมื่อโดยแจ้งผ่านอีเมลหรือระบบ มีผลเมื่อสิ้นปีสัญญา"),
+                t("ค่าบริการที่ชำระแล้วไม่คืนเงิน การยกเลิกระหว่างปีสัญญาไม่ทำให้พ้นภาระชำระงวดที่เหลือของปีสัญญานั้น"),
+            ]},
+        ]
+        cap = t("ความรับผิดของผู้ให้บริการภายใต้สัญญานี้จำกัดไม่เกินค่าบริการที่ผู้รับบริการชำระสำหรับปีสัญญาปัจจุบัน")
+    else:
+        mid = None
+    secs = [
         {"h": t("1. คู่สัญญา"), "p": [provider, receiver]},
         {"h": t("2. บริการ"), "p": [
             (t("ผู้ให้บริการให้บริการ {label} ของเจอ.AI ตามขอบเขตงานที่ตกลงในใบเสนอราคา ประกอบด้วย {items}{setup}", label=label_of(q, lang), items=items, setup=setup_txt)
@@ -400,7 +500,9 @@ def contract_sections(company: dict, customer: dict, q, lang: str = "th") -> lis
         ]},
         {"h": t("4. ระยะเวลาและการยกเลิก"), "p": [term, refund]},
         {"h": t("5. ขอบเขตและการไม่รับประกันผล"), "p": [
-            t("ผู้ให้บริการไม่รับประกันอันดับบน Google หรือการถูกเอ่ยถึงในคำตอบของ AI เพราะเป็นระบบของบุคคลที่สาม ผู้ให้บริการวัดและรายงานตัวเลขจริงทุกเดือน"),
+            (t("ผู้ให้บริการไม่รับประกันอันดับบน Google หรือการถูกเอ่ยถึงในคำตอบของ AI เพราะเป็นระบบของบุคคลที่สาม ผู้ให้บริการวัดและรายงานตัวเลขจริงทุกสัปดาห์")
+             if is_catalog(q) else       # ใบแคตตาล็อกขายรายงานรายสัปดาห์ (ตรงกับใบเสนอราคาและแผน 12 เดือน)
+             t("ผู้ให้บริการไม่รับประกันอันดับบน Google หรือการถูกเอ่ยถึงในคำตอบของ AI เพราะเป็นระบบของบุคคลที่สาม ผู้ให้บริการวัดและรายงานตัวเลขจริงทุกเดือน")),
             t("ผู้ให้บริการใช้ข้อเท็จจริงของธุรกิจจากเว็บไซต์และข้อมูลที่ผู้รับบริการให้ไว้เท่านั้นในการสร้างเนื้อหา"),
         ]},
         {"h": t("6. ความร่วมมือและสิทธิ์ในเนื้อหา"), "p": [
@@ -418,3 +520,6 @@ def contract_sections(company: dict, customer: dict, q, lang: str = "th") -> lis
             t("สัญญานี้อยู่ภายใต้กฎหมายไทย การยืนยันรับข้อเสนอผ่านระบบ (ชื่อ วันเวลา และที่อยู่ไอพี) ถือเป็นการตกลงตามสัญญานี้"),
         ]},
     ]
+    if mid:                                          # ใบแคตตาล็อก: ข้อ 2–4 ตามแพ็กเกจต่อภาษา/งวด (ข้อ 8 ใช้เพดานรายปีจาก cap ข้างบน)
+        secs[1:4] = mid
+    return secs

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ _("ชุดแบรนด์") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/offsite">{{ _("โพสต์นอกเว็บ") }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/channels">{{ _("เชื่อมเพจให้โพสต์อัตโนมัติ") }}</a></p>
+<h1>{{ _("ชุดแบรนด์") }}</h1>
+<p class="muted">{{ _("โลโก้ สี และฟอนต์ที่ระบบใช้ทำรูปประกอบโพสต์อัตโนมัติ · ระบบดึงจากเว็บของแบรนด์ให้ก่อน แก้เองได้ทุกค่า · ข้อความบนรูปมาจากโพสต์ที่อนุมัติเท่านั้น และใช้รูปจริงจากเว็บของแบรนด์ ไม่สร้างรูปสินค้าด้วย AI") }}</p>
+
+{% if msg == 'saved' %}<div class="ok-banner">{{ _("บันทึกแล้ว — โพสต์ที่ยังไม่ได้โพสต์จะใช้ค่าใหม่") }}</div>
+{% elif msg == 'detected' %}<div class="ok-banner">{{ _("ดึงจากเว็บใหม่แล้ว") }}</div>{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">{{ _("ตัวอย่างรูปโพสต์") }}</h2>
+  <p class="muted" style="margin-top:0">{{ _("ระบบสลับแบบให้เองทีละโพสต์ ฟีดจะได้ไม่ซ้ำกัน") }}</p>
+  <div style="display:flex;gap:16px;flex-wrap:wrap">
+    {% for t, label, html in previews %}
+    <figure style="margin:0" data-template="{{ t }}">
+      <div style="width:270px;height:270px;overflow:hidden;border-radius:12px;border:1px solid var(--line,#e5e7eb)">
+        <iframe srcdoc="{{ html }}" title="{{ _(label) }}" sandbox="" loading="lazy" scrolling="no"
+                style="width:1080px;height:1080px;border:0;transform:scale(.25);transform-origin:0 0"></iframe>
+      </div>
+      <figcaption class="muted" style="font-size:13px;margin-top:6px">{{ _(label) }}</figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ _("แก้ชุดแบรนด์") }}</h2>
+  <ul class="muted" style="margin-top:0;font-size:13.5px">
+    {% if source == 'manual' %}<li>{{ _("ค่าที่ใช้อยู่ตอนนี้แก้เองแล้ว") }}</li>{% elif source == 'auto' %}<li>{{ _("ค่าที่ใช้อยู่ตอนนี้ดึงจากเว็บของแบรนด์") }}</li>{% endif %}
+    {% if not kit.logo %}<li>{{ _("ไม่เจอโลโก้บนเว็บ — ใส่ลิงก์โลโก้เอง") }}</li>
+    {% elif logo_from == 'favicon' %}<li>{{ _("ใช้ไอคอนเว็บเป็นโลโก้ ซึ่งอาจเล็กหรือแตก — ใส่ลิงก์โลโก้ที่ชัดกว่าได้") }}</li>{% endif %}
+    {% if source == 'auto' and not palette %}<li>{{ _("ไม่เจอสีแบรนด์บนเว็บ — ใช้สีกลาง เลือกเองได้") }}</li>{% endif %}
+  </ul>
+  <form method="post" action="/brands/{{ brand['id'] }}/brand-kit">{{ csrf_input(request) }}
+    <label style="display:block;margin:10px 0 4px"><b>{{ _("ลิงก์รูปโลโก้") }}</b></label>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      {% if kit.logo %}<img src="{{ kit.logo }}" alt="" style="max-height:48px;max-width:160px;background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:4px">{% endif %}
+      <input type="url" name="logo" value="{{ kit.logo }}" placeholder="https://" style="flex:1;min-width:240px">
+    </div>
+    <p class="muted" style="font-size:12.5px;margin:4px 0 0">{{ _("ไม่มีโลโก้ = ใช้ชื่อแบรนด์แทน · ใช้รูปพื้นใส (PNG หรือ SVG) จะสวยที่สุด") }}</p>
+
+    <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:14px">
+      <label><b>{{ _("สีหลัก") }}</b><br><input type="color" name="primary" value="{{ kit.primary }}" id="kit-primary" style="width:64px;height:40px;padding:2px;margin-top:4px"></label>
+      <label><b>{{ _("สีเน้น") }}</b><br><input type="color" name="accent" value="{{ kit.accent }}" id="kit-accent" style="width:64px;height:40px;padding:2px;margin-top:4px"></label>
+      {% if palette %}<div><b>{{ _("สีที่เจอบนเว็บ") }}</b><br>
+        {% for c in palette %}<button type="button" class="kit-sw" data-c="{{ c }}" title="{{ c }}" style="width:30px;height:30px;border-radius:8px;border:1px solid #d1d5db;background:{{ c }};margin-right:4px;cursor:pointer"></button>{% endfor %}
+        <div class="muted" style="font-size:12px">{{ _("กดเพื่อใช้เป็นสีหลัก · กด Shift ค้างเพื่อใช้เป็นสีเน้น") }}</div></div>{% endif %}
+    </div>
+
+    <label style="display:block;margin:14px 0 4px"><b>{{ _("ฟอนต์") }}</b></label>
+    <select name="font">
+      {% for f in fonts %}<option value="{{ f }}"{% if f == kit.font %} selected{% endif %}>{{ f or _("ฟอนต์กลาง (Sarabun)") }}</option>{% endfor %}
+      {% if kit.font and kit.font not in fonts %}<option value="{{ kit.font }}" selected>{{ kit.font }}</option>{% endif %}
+    </select>
+
+    <div style="margin-top:16px"><button class="btn" type="submit">{{ _("บันทึก") }}</button></div>
+  </form>
+  <form method="post" action="/brands/{{ brand['id'] }}/brand-kit/detect" style="margin-top:10px">{{ csrf_input(request) }}
+    <button class="btn ghost sm" type="submit">{{ _("ดึงจากเว็บอีกครั้ง (ทับค่าที่แก้เอง)") }}</button>
+  </form>
+</div>
+<script>
+document.querySelectorAll('.kit-sw').forEach(function(b){b.addEventListener('click',function(e){
+  document.getElementById(e.shiftKey?'kit-accent':'kit-primary').value=b.dataset.c;});});
+</script>
+{% endblock %}

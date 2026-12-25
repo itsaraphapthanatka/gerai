@@ -1,34 +1,46 @@
 {% extends "base.html" %}
 {% block title %}ลูกค้าเป้าหมาย — เจอ.AI{% endblock %}
 {% block content %}
-<h1>ลูกค้าเป้าหมาย</h1>
-<p class="muted">รายชื่อจากหน้า "ตรวจเว็บฟรี" และที่นำเข้าเอง · CEO เอเจนต์คัดและร่างข้อความทักให้ แล้วคุณกดยืนยันที่หน้า <a class="link" href="/admin/decisions">การตัดสินใจ</a></p>
-{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% import "_ui_admin.html" as ui %}
+<style>
+  .ui .lds { margin: 0; } .lds td { vertical-align: middle; } .lds a b { overflow-wrap: anywhere; }
+  .lds tr.new td:first-child { box-shadow: inset 3px 0 0 var(--coral); }
+  .lds tr:hover td { background: var(--canvas); } .lds-at, .lds-src { font-size: 12.5px; white-space: nowrap; }
+  .ui .lds select { min-height: 36px; padding: 5px 8px; font-size: 13px; width: auto; }
+  .ld-fun { display: flex; overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; margin: 0 0 14px; }
+  .ld-fun a { flex: 1 0 88px; padding: 12px 8px; text-align: center; text-decoration: none; color: var(--ink); border-left: 1px solid var(--border); }
+  .ld-fun a:first-child { border: 0; } .ld-fun a:hover { background: var(--canvas); } .ld-fun a[aria-current] { box-shadow: inset 0 -2px 0 var(--coral); }
+  .ld-fun span { display: block; font-size: 12.5px; color: var(--cool); } .ld-fun b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  @media (max-width: 700px) {
+    .ld-fun { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); } .ld-fun a { border: 0; padding: 9px 2px; } .ld-fun b { font-size: 19px; }
+    .lds thead { display: none; } .lds tr { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    .lds td { border: 0; padding: 0; } .lds tr.new { box-shadow: inset 3px 0 0 var(--coral); } .lds tr.new td:first-child { box-shadow: none; }
+    .lds td:nth-child(1) { grid-column: 1; } .lds td:nth-child(3) { grid-column: 2; grid-row: 1; text-align: right; } .lds td:nth-child(4) { grid-column: 1 / -1; } .lds-src, .lds-at { display: none; }
+    .lds td:nth-child(5) { grid-column: 1; } .lds td:nth-child(7) { grid-column: 2; text-align: right; } .ui .lds select { font-size: 16px; min-height: 40px; }
+  }
+</style>
+<div class="ui" id="ui">{{ ui.base() }}
+<div class="ui-head" style="margin:0 56px 4px 0"><h1 style="margin:0">ลูกค้าเป้าหมาย</h1></div>
+<p class="ui-lead">คนที่ตรวจเว็บฟรีและรายชื่อที่นำเข้าเอง · ข้อความทักที่ CEO ร่างรอยืนยันที่หน้า <a class="link" href="/admin/decisions">การตัดสินใจ</a></p>
+{% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
 
-<div class="card" style="margin-bottom:14px;display:flex;gap:18px;flex-wrap:wrap;align-items:center">
-  {% for k in pipeline %}<div style="text-align:center;min-width:76px"><div class="muted" style="font-size:12px">{{ status_label[k] }}</div><div class="sov">{{ funnel.n.get(k, 0) }}</div></div>{% if not loop.last %}<div class="muted">→</div>{% endif %}{% endfor %}
-  <div class="muted" style="font-size:12.5px;line-height:1.7;margin-left:auto">ทักแล้ว → ตอบกลับ <b>{{ funnel.reply_rate if funnel.reply_rate is not none else '—' }}%</b> · ตอบกลับ → ปิดดีล <b>{{ funnel.close_rate if funnel.close_rate is not none else '—' }}%</b><br>ไม่สนใจ {{ funnel.n.get('lost', 0) }} · ขอไม่รับการติดต่อ {{ funnel.n.get('unsubscribed', 0) }} · ด่านดูที่<a class="link" href="/admin/decisions">หน้าการตัดสินใจ</a></div>
+<nav class="ld-fun" aria-label="ขั้นของลูกค้าเป้าหมาย">{% for k in pipeline %}<a href="/admin/leads?status={{ k }}"{% if filter == k %} aria-current="true"{% endif %}><span>{{ status_label[k] }}</span><b>{{ funnel.n.get(k, 0) }}</b></a>{% endfor %}</nav>
+
+<div class="ui-head" style="margin-bottom:12px">
+  <div class="ui-chips"><a href="/admin/leads"{% if not filter %} aria-current="true"{% endif %}>ทั้งหมด</a>{% for k, label in statuses if k not in pipeline or filter == k %}<a href="/admin/leads?status={{ k }}"{% if filter == k %} aria-current="true"{% endif %}>{{ label }} <small>{{ funnel.n.get(k, 0) }}</small></a>{% endfor %}</div>
+  {% if leads|length > 8 %}<input class="ui-find" type="search" placeholder="ค้นเว็บ ชื่อ หรืออีเมล" aria-label="ค้นในรายการ" data-find="lead-rows">{% endif %}
 </div>
 
-<div class="card" style="margin-bottom:14px">
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <a class="btn ghost sm {{ 'active' if not filter }}" href="/admin/leads">ทั้งหมด</a>
-    {% for k, label in statuses %}<a class="btn ghost sm" href="/admin/leads?status={{ k }}" style="{{ 'font-weight:700' if filter == k }}">{{ label }}</a>{% endfor %}
-    <a class="btn sm" href="/audit" target="_blank" style="margin-left:auto">เปิดหน้าตรวจเว็บฟรี ↗</a>
-  </div>
-</div>
-
-<div class="card" style="padding:0;overflow:hidden">
-  {% if leads %}
-  <div style="overflow-x:auto">
-  <table>
+<div class="card" style="padding:0;overflow:hidden;margin:0 0 14px">
+  {% if leads %}<div class="ui-scroll">
+  <table class="lds">
     <thead><tr><th>เว็บ</th><th>ที่มา</th><th>โอกาส</th><th>ติดต่อ</th><th>สถานะ</th><th>เมื่อ</th><th></th></tr></thead>
-    <tbody>
+    <tbody id="lead-rows" data-more="12">
     {% for l in leads %}
-    <tr style="{% if l['status']=='new' and not l['customer'] %}background:var(--purple-tint){% endif %}">
+    <tr{% if l['status']=='new' and not l['customer'] %} class="new"{% endif %}>
       <td><a class="link" href="/admin/leads/{{ l['id'] }}"><b>{{ l['domain'] }}</b></a>{% if l['token'] and l['audit_json'] %} <a class="link" href="/audit/{{ l['token'] }}" target="_blank" style="font-size:12px">ผลตรวจ ↗</a>{% endif %}
         {% if l['sc'] %}<div class="muted" style="font-size:11.5px">{{ l['sc'].n_fail }} ข้อตก · {{ l['sc'].reasons[0] if l['sc'].reasons else 'ผ่านทุกข้อ' }}</div>{% endif %}</td>
-      <td class="muted">{{ sources.get(l['source'], l['source']) }}</td>
+      <td class="muted lds-src">{{ sources.get(l['source'], l['source']) }}</td>
       <td>{% if l['customer'] %}<a class="pill ok" href="/brands/{{ l['customer'].id }}" title="{{ l['customer'].name }}" style="text-decoration:none">ลูกค้าแล้ว</a>{% elif l['sc'] %}<span class="pill {{ 'no' if l['sc'].score >= 50 else ('admin' if l['sc'].score >= 25 else 'ok') }}" title="{{ 'เว็บ ' ~ l['sc'].site ~ ' + ผลถาม AI ' ~ l['sc'].ai.points if l['sc'].ai else 'จากผลตรวจเว็บ · ยังไม่มีผลถาม AI' }}">{{ l['sc'].level }} {{ l['sc'].score }}</span>{% if l['sc'].ai %}<div class="muted" style="font-size:12px;white-space:nowrap">รวมผล AI +{{ l['sc'].ai.points }}</div>{% endif %}{% else %}<span class="muted">ยังไม่ตรวจ</span>{% endif %}</td>
       <td style="font-size:12.5px">{{ l['name'] or '' }}{% if l['email'] %}<div>{{ l['email'] }}</div>{% endif %}{% if l['contact'] %}<div class="muted">{{ l['contact'] }}</div>{% endif %}{% if not l['email'] and not l['contact'] %}<span class="muted">—</span>{% endif %}{% if l['consent'] %}<div class="muted" style="font-size:11px">ยินยอมติดต่อ ✓</div>{% endif %}</td>
       <td>
@@ -39,9 +51,8 @@
         </form>
         {% if l['quote'] %}<div style="font-size:11.5px;margin-top:4px"><span class="pill {{ 'ok' if l['quote']['status'] in ('accepted','claimed') else '' }}" style="font-size:10px">{{ l['quote']['number'] }}: {{ qstatus.get(l['quote']['status'], l['quote']['status']) }}</span></div>{% endif %}
       </td>
-      <td class="muted" style="white-space:nowrap;font-size:12px">{{ (l['created_at'] or '')[:16].replace('T',' ') }}</td>
+      <td class="muted lds-at" title="{{ (l['created_at'] or '')[:16].replace('T',' ') }}">{{ (l['created_at'] or '')[:10] }}</td>
       <td style="white-space:nowrap">
-        <a class="btn ghost sm" href="/admin/leads/{{ l['id'] }}">เปิด</a>
         {% if not l['audit_json'] %}<form method="post" action="/admin/leads/{{ l['id'] }}/audit" style="display:inline"><button class="btn ghost sm" type="submit">ตรวจเว็บ</button></form>
         {% elif l['pending'] %}<a class="btn ghost sm" href="/admin/decisions">รอยืนยัน {{ l['pending'] }}</a>
         {% elif l['status'] in ('new', 'replied', 'call', 'met') %}<form method="post" action="/admin/leads/{{ l['id'] }}/propose" style="display:inline"><button class="btn ghost sm" type="submit">ให้ CEO เสนอ</button></form>{% endif %}
@@ -49,19 +60,20 @@
     </tr>
     {% endfor %}
     </tbody>
-  </table>
-  </div>
-  {% else %}
-  <div style="text-align:center;padding:36px"><p class="muted">ยังไม่มีลูกค้าเป้าหมาย — แชร์ลิงก์ <a class="link" href="/audit">/audit</a> หรือวางรายชื่อด้านล่าง</p></div>
-  {% endif %}
+  </table></div>
+  {% else %}<p class="ui-empty">ยังไม่มีลูกค้าเป้าหมาย — แชร์ลิงก์ <a class="link" href="/audit">/audit</a> หรือวางรายชื่อด้านล่าง</p>{% endif %}
 </div>
 
-<div class="card" style="margin-top:14px">
-  <h2 style="margin-top:0;font-size:15px">นำเข้ารายชื่อ</h2>
+{% call ui.fold("import", "นำเข้ารายชื่อ", "วางรายชื่อเว็บทีละหลายราย") %}
   <p class="muted" style="font-size:12.5px">บรรทัดละราย: <code>โดเมน, อีเมล, ชื่อ</code> (อีเมล/ชื่อไม่บังคับ) · โดเมนซ้ำกับที่มีอยู่จะข้าม · ใช้เฉพาะอีเมลธุรกิจที่เปิดเผยสาธารณะ</p>
   <form method="post" action="/admin/leads/import">
     <textarea name="text" rows="4" style="width:100%;font-family:inherit;font-size:13px;padding:10px;border-radius:8px;border:1px solid var(--border)" placeholder="example.co.th, contact@example.co.th, คุณสมชาย&#10;another.com"></textarea>
     <div style="margin-top:8px"><button class="btn sm" type="submit">นำเข้า</button> <span class="muted" style="font-size:12px">แล้วกด "ตรวจเว็บ" รายที่ต้องการ (ครั้งละราวครึ่งนาที)</span></div>
   </form>
+{% endcall %}
+{% call ui.fold("funnel", "อัตราตอบกลับและปิดดีล", "ใช้ดูว่าติดอยู่ขั้นไหน") %}
+<p class="muted" style="line-height:1.8">ทักแล้ว → ตอบกลับ <b>{{ funnel.reply_rate if funnel.reply_rate is not none else '—' }}%</b> · ตอบกลับ → ปิดดีล <b>{{ funnel.close_rate if funnel.close_rate is not none else '—' }}%</b><br>ไม่สนใจ {{ funnel.n.get('lost', 0) }} · ขอไม่รับการติดต่อ {{ funnel.n.get('unsubscribed', 0) }} · ด่านดูที่<a class="link" href="/admin/decisions">หน้าการตัดสินใจ</a></p>
+{% endcall %}
+<p style="margin-top:14px"><a class="link" href="/audit" target="_blank">เปิดหน้าตรวจเว็บฟรี ↗</a></p>
 </div>
 {% endblock %}

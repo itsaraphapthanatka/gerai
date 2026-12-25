@@ -147,10 +147,10 @@ PAGES = {
     "assets": f"/brands/{bid}/assets?saved=1", "report": f"/brands/{bid}/report",
 }
 # ข้อความไทยเดิมที่ต้องยังอยู่ในหน้า lang=th
-TH_MARK = {"content": "ความพร้อม AEO / GEO", "ai": "การมองเห็นบน AI", "aiserp": "AI Overview พูดถึงเรา", "rank": "อันดับเฉลี่ย",
+TH_MARK = {"content": "ความพร้อม AI SEO", "ai": "การมองเห็นบน AI", "aiserp": "AI Overview พูดถึงเรา", "rank": "อันดับเฉลี่ย",
            "speed": "ข้อมูลผู้ใช้จริง (Chrome UX Report)", "health": "ผลตรวจด้านล่างเชื่อไม่ได้", "gsc": "หน้าคอนเทนต์รายหน้า",
            "impact": "ผลกระทบ SoV", "progress": "รายคำถาม: ก่อน → หลัง", "run": "รายงานการมองเห็นบน AI", "autopilot": "ประวัติการรัน",
-           "assets": "ชุดติดตั้ง on-site", "report": "รายงาน GEO รายเดือน"}
+           "assets": "ชุดติดตั้ง on-site", "report": "รายงาน AI SEO รายเดือน"}
 base_converted = "html_lang()" in open("app/templates/base.html", encoding="utf-8").read()
 
 
@@ -195,7 +195,7 @@ for lg in OTHER:
         a = c.get(PAGES["autopilot"]).text
         assert "done 3 h ago" in a and "All questions covered — added 2 new questions" in a and "Mode: Create as draft" in a and "publish failed: Connector replied HTTP 500: oops" in a
         rp = c.get(PAGES["report"]).text
-        assert "Next steps" in rp and "Monthly GEO report" in rp
+        assert "Next steps" in rp and "Monthly AI SEO report" in rp
     # ปุ่มเผยแพร่ (เว็บไม่เชื่อม WP → notice จาก main.py)
     r = c.post(f"/content/{cid}/publish", data={"status": "draft"})
     assert r.status_code == 200 and not THAI.search(page_part("content", r.text)), (lg, "publish notice", re.findall(r"\S*[฀-๿]+\S*", page_part("content", r.text))[:4])
@@ -224,7 +224,7 @@ import inspect
 import app.report as report
 d = report.collect(bid)
 html = report.render_html(d, pdf=True)
-assert "รายงาน GEO รายเดือน" in html and '<html lang="th">' in html and "fonts.googleapis" not in html
+assert "รายงาน AI SEO รายเดือน" in html and '<html lang="th">' in html and "fonts.googleapis" not in html
 if "lang" in inspect.signature(report.render_html).parameters:
     for lg in OTHER:
         html = report.render_html(d, pdf=True, lang=lg)

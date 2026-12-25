@@ -3,7 +3,7 @@
 
 ลูกค้า = บัญชีที่ไม่ใช่แอดมิน และอยู่แผนเสียเงิน หรือมีใบเสนอราคาที่ชำระแล้ว (บัญชีแผนฟรีที่เคยจ่าย = "กลับเป็นแผนฟรี" ยังโชว์ให้ตามต่อ แต่ไม่นับรายได้)
 รายได้ประจำต่อเดือน (MRR, บาท ไม่รวม VAT) ต่อใบที่ใช้อยู่ (ใบชำระล่าสุดของแต่ละลีด — ใบใหม่ของลีดเดิม = อัปเกรด/เปลี่ยนรอบ แทนใบเก่า):
-  รายเดือน = ยอดต่อเดือน · รายปี = ยอดทั้งปี ÷ 12 · ราคาตั้งเอง = ราคาที่เจ้าของตั้ง (รายปีใช้ยอดทั้งปีที่ใส่เองถ้ามี) · ค่า GEO Setup ครั้งเดียวไม่นับ
+  รายเดือน = ยอดต่อเดือน · รายปี = ยอดทั้งปี ÷ 12 · ราคาตั้งเอง = ราคาที่เจ้าของตั้ง (รายปีใช้ยอดทั้งปีที่ใส่เองถ้ามี) · ค่า AI SEO Setup ครั้งเดียวไม่นับ
   บัญชีแผนเสียเงินที่ไม่มีใบเสนอราคา (เปิดแผนให้ด้วยมือ) ไม่นับใน MRR — แจ้งแยกพร้อมราคาแพ็กเกจไว้เทียบ
 ครบรอบบิลถัดไป = วันชำระใบ + 1 เดือน (รายเดือน) / 1 ปี (รายปี) ทีละรอบ จนถึงวันแรกที่ยังไม่ผ่าน (แบบเดียวกับที่บัญชีออกใบแจ้งหนี้)
 สัญญาณเสี่ยง = เงื่อนไขเดียวกับดูแลหลังการขาย (success.step) และผลลัพธ์ (results.visibility) คำนวณจากสถานะปัจจุบัน"""
@@ -51,14 +51,14 @@ def period_amount(q) -> float:
 def monthly_of(q) -> float:
     """MRR ของใบนี้: รายปี = ยอดทั้งปี ÷ 12"""
     amt = period_amount(q)
-    return amt / 12 if Q.cycle_of(q) == "year" else amt
+    return amt / A._months(q)                             # รายปี ÷ 12 · แคตตาล็อก 2/4 งวด ÷ 6/3 · รายเดือน ÷ 1
 
 
 def next_renewal(q, today: dt.date) -> dt.date | None:
     paid = A._date(q["paid_at"])
     if not paid:
         return None
-    months = 12 if Q.cycle_of(q) == "year" else 1
+    months = A._months(q)
     for n in range(1, 1200):
         d = A.add_months(paid, months * n)
         if d >= today:
@@ -212,7 +212,7 @@ def rows(today: dt.date | None = None, now: dt.datetime | None = None) -> list[d
             "plan": plan, "plan_key": CUSTOM if custom else plan, "active": on,
             "plan_label": ("ราคาตั้งเอง" if custom else billing.PLANS.get(plan, {}).get("label", plan)),
             "custom_label": (Q._f(q0, "custom_label") or "") if custom else "",
-            "cycle": Q.cycle_of(q0) if q0 else None, "cycle_label": Q.CYCLES.get(Q.cycle_of(q0), "") if q0 else "",
+            "cycle": Q.cycle_of(q0) if q0 else None, "cycle_label": Q.cycle_label(q0) if q0 else "",
             "n_quotes": len(qs), "has_quote": bool(qs), "mrr": mrr, "vat_pct": vat,
             "period_amount": round(sum(period_amount(q) for q in qs), 2) if qs else 0.0,
             "list_price": float(billing.PLANS.get(plan, {}).get("price") or 0),

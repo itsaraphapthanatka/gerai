@@ -53,7 +53,7 @@
     <span style="font-size:20px">🎯</span>
     <div>
       <div style="font-weight:700;font-size:15px">{{ _("คำถามที่ควรเขียน ({n})", n=gaps.total_gaps) }}</div>
-      <div class="muted" style="font-size:12px">{{ _("แบรนด์ยังไม่โผล่ใน AI สำหรับคำถามเหล่านี้ — วัดเมื่อ {date}", date=gaps.last_run_at[:10]) }}</div>
+      <div class="muted" style="font-size:12px">{{ _("แบรนด์ยังไม่ปรากฏในผลค้นเว็บสำหรับคำถามเหล่านี้ — วัดเมื่อ {date}", date=gaps.last_run_at[:10]) }}</div>
     </div>
   </div>
   <div style="display:flex;flex-direction:column;gap:8px">
@@ -80,7 +80,7 @@
 {% elif gaps.has_run and gaps.total_gaps == 0 %}
 <div class="card" style="margin-top:16px;border-color:#16a34a;background:#f0fdf4;display:flex;align-items:center;gap:10px">
   <span style="font-size:20px">✅</span>
-  <div style="font-size:13px">{{ _("ครอบคลุมครบทุกคำถามเป้าหมาย — แบรนด์โผล่ใน AI ทั้ง {n} คำถาม", n=gaps.q_total) }}</div>
+  <div style="font-size:13px">{{ _("ครอบคลุมครบทุกคำถามเป้าหมาย — แบรนด์ปรากฏในผลค้นเว็บทั้ง {n} คำถาม", n=gaps.q_total) }}</div>
 </div>
 {% endif %}
 
@@ -92,7 +92,7 @@
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
     <span style="font-size:20px">⚡</span>
     <div>
-      <div style="font-weight:700;font-size:15px">{{ _("ติดตั้ง GEO บนเว็บ") }}</div>
+      <div style="font-weight:700;font-size:15px">{{ _("ติดตั้ง AI SEO บนเว็บ") }}</div>
       <div class="muted" style="font-size:12px">{{ _("เลือกตามชนิดเว็บ — แต่ละแบบมีวิธีติดตั้งและประสิทธิภาพต่างกัน") }}</div>
     </div>
   </div>
@@ -105,7 +105,7 @@
 
   <!-- WordPress -->
   <div class="inst-panel active" data-p="wp">
-    <div class="inst-best">✓ {{ _("ดีสุดสำหรับ GEO — schema อยู่ใน HTML ดิบ + เผยแพร่คอนเทนต์อัตโนมัติ") }}</div>
+    <div class="inst-best">✓ {{ _("ดีสุดสำหรับ AI SEO — schema อยู่ใน HTML ดิบ + เผยแพร่คอนเทนต์อัตโนมัติ") }}</div>
     {% if wp and wp['site_url'] %}
       <p style="font-size:13px;margin:10px 0">{{ _("เชื่อมแล้ว:") }} <b>{{ wp['site_url'] }}</b> · {{ _("สถานะ") }} {{ trx(wp['status']) if wp['status'] else '—' }}</p>
     {% else %}
@@ -141,7 +141,7 @@
 
     <!-- จำเป็น: หน้าบทความ -->
     <div style="margin-top:14px">
-      <div style="margin-bottom:4px"><span class="pri pri-req">{{ _("จำเป็น") }}</span><b style="font-size:13.5px">{{ _("หน้าบทความ GEO") }}</b></div>
+      <div style="margin-bottom:4px"><span class="pri pri-req">{{ _("จำเป็น") }}</span><b style="font-size:13.5px">{{ _("หน้าบทความ AI SEO") }}</b></div>
       <p class="muted" style="font-size:11.5px;line-height:1.6;margin:0 0 8px">
         {{ _("คอนเทนต์ที่เผยแพร่ =") }} <b>{{ _("หน้าจริง (เนื้อหา + schema ในตัว)") }}</b> {{ _("ที่ platform โฮสต์ให้ — เพิ่ม proxy path เดียวให้ขึ้นใต้โดเมนคุณ") }} <b>{{ _("ไม่ต้องเขียนโค้ด") }}</b>
       </p>
@@ -260,6 +260,26 @@
 </script>
 {% endif %}
 
+{% if managed() and delivery_on() %}
+{# ลูกค้าที่ทีมดูแลให้: เห็นแค่ 3 อย่างที่ใช้จริง (งานส่งมอบ · รายงานรายเดือน · คุยกับทีม) — การ์ดเครื่องมือ 13 ใบเป็นของทีมงาน/ลูกค้าที่ใช้เครื่องมือเอง #}
+<div class="managed-home" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:16px">
+  <a href="/app/delivery" class="quick-card">
+    <div class="qc-icon">📦</div>
+    <div class="qc-label">{{ _("พื้นที่งานส่งมอบ") }}</div>
+    <div class="qc-count">{{ _("สิ่งที่รอคุณ · กำลังทำ · เสร็จแล้ว") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/report" class="quick-card">
+    <div class="qc-icon">📄</div>
+    <div class="qc-label">{{ _("รายงานผลรายเดือน") }}</div>
+    <div class="qc-count">{{ _("ดีขึ้นหรือแย่ลง พร้อมหลักฐาน") }}</div>
+  </a>
+  <div class="quick-card">
+    <div class="qc-icon">🤝</div>
+    <div class="qc-label">{{ _("คุยกับทีม") }}</div>
+    <div class="qc-count">{{ contacts() }}</div>
+  </div>
+</div>
+{% else %}
 <!-- Quick links -->
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:16px">
   <a href="/brands/{{ brand['id'] }}/questions" class="quick-card">
@@ -274,7 +294,7 @@
   </a>
   <a href="/brands/{{ brand['id'] }}/content" class="quick-card">
     <div class="qc-icon">📝</div>
-    <div class="qc-label">{{ _("คอนเทนต์ GEO") }}</div>
+    <div class="qc-label">{{ _("คอนเทนต์ AI SEO") }}</div>
     <div class="qc-count">{{ _("{n} ชิ้น", n=content_count) }}</div>
   </a>
   {% if not managed() %}
@@ -314,6 +334,36 @@
     <div class="qc-label">Google AI Overview / AI Mode</div>
     <div class="qc-count">{{ _('ยังไม่เคยเช็ค') if not aiserp else (('AI Overview ' ~ aiserp['overview_hit'] ~ '/' ~ aiserp['overview_shown'] ~ ' · AI Mode ' ~ aiserp['mode_hit'] ~ '/' ~ (aiserp['asked'] - aiserp['overview_shown'] if aiserp['asked'] > aiserp['overview_shown'] else aiserp['asked'])) if aiserp['asked'] else _('ยังไม่มีคีย์')) }}</div>
   </a>
+  <a href="/brands/{{ brand['id'] }}/citations" class="quick-card">
+    <div class="qc-icon">🔗</div>
+    <div class="qc-label">{{ _("แหล่งที่ AI อ้างอิง") }}</div>
+    <div class="qc-count">{{ _("AI เชื่อเว็บแบบไหน · สัดส่วนแต่ละประเภท") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/offsite" class="quick-card">
+    <div class="qc-icon">📣</div>
+    <div class="qc-label">{{ _("โพสต์นอกเว็บ") }}</div>
+    <div class="qc-count">{{ _("โพสต์ที่ระบบเขียนให้ · คัดลอกไปโพสต์") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/channels" class="quick-card">
+    <div class="qc-icon">🔌</div>
+    <div class="qc-label">{{ _("เชื่อมเพจให้โพสต์อัตโนมัติ") }}</div>
+    <div class="qc-count">{{ _("Facebook · Instagram · Google Business Profile") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/brand-kit" class="quick-card">
+    <div class="qc-icon">🎨</div>
+    <div class="qc-label">{{ _("ชุดแบรนด์") }}</div>
+    <div class="qc-count">{{ _("โลโก้ · สี · ฟอนต์ของรูปโพสต์") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/reviews" class="quick-card">
+    <div class="qc-icon">⭐</div>
+    <div class="qc-label">{{ _("ขอรีวิวจากลูกค้า") }}</div>
+    <div class="qc-count">{{ _("ชวนลูกค้าตัวจริงที่ยินยอมแล้วไปรีวิว") }}</div>
+  </a>
+  <a href="/brands/{{ brand['id'] }}/partner" class="quick-card">
+    <div class="qc-icon">🤝</div>
+    <div class="qc-label">{{ _("ตัวแทนดูแลแบรนด์") }}</div>
+    <div class="qc-count">{{ _("ให้ตัวแทนช่วยดูแล · ถอนสิทธิ์ได้ทุกเมื่อ") }}</div>
+  </a>
   <a href="/brands/{{ brand['id'] }}/autopilot" class="quick-card">
     <div class="qc-icon">🤖</div>
     <div class="qc-label">Autopilot</div>
@@ -347,6 +397,7 @@
   </a>
   {% endif %}
 </div>
+{% endif %}
 
 <style>
 .quick-card { display:flex;flex-direction:column;align-items:center;text-align:center;

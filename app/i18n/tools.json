@@ -17,23 +17,23 @@
   "ja": "作成元 {source}",
   "ko": "출처 {source}"
  },
- "ความพร้อม AEO / GEO": {
-  "en": "AEO / GEO readiness",
-  "zh": "AEO / GEO 就绪度",
-  "ja": "AEO / GEO 対応度",
-  "ko": "AEO / GEO 준비도"
+ "ความพร้อม AI SEO": {
+  "en": "AI SEO readiness",
+  "zh": "AI SEO 就绪度",
+  "ja": "AI SEO 対応度",
+  "ko": "AI SEO 준비도"
  },
- "กำลังสร้างใหม่ให้ครบ AEO… (~30-60 วิ)": {
-  "en": "Rebuilding to full AEO… (~30–60 s)",
-  "zh": "正在按完整 AEO 重新生成…（约 30–60 秒）",
-  "ja": "AEO 対応で再生成しています…（約30〜60秒）",
-  "ko": "AEO 기준으로 다시 생성하는 중…(약 30~60초)"
+ "กำลังสร้างใหม่ให้ครบ AI SEO… (~30-60 วิ)": {
+  "en": "Rebuilding to full AI SEO… (~30–60 s)",
+  "zh": "正在按完整 AI SEO 重新生成…（约 30–60 秒）",
+  "ja": "AI SEO 対応で再生成しています…（約30〜60秒）",
+  "ko": "AI SEO 기준으로 다시 생성하는 중…(약 30~60초)"
  },
- "สร้างเนื้อหาชิ้นนี้ใหม่ด้วยฟอร์แมต AEO เต็ม (answer-first + ลิสต์/ตาราง + FAQ + schema)?": {
-  "en": "Regenerate this piece in the full AEO format (answer-first + lists/tables + FAQ + schema)?",
-  "zh": "用完整 AEO 格式（答案优先 + 列表/表格 + FAQ + schema）重新生成这篇内容？",
-  "ja": "このコンテンツを AEO の完全な形式（answer-first + リスト/表 + FAQ + schema）で作り直しますか？",
-  "ko": "이 콘텐츠를 완전한 AEO 형식(answer-first + 목록/표 + FAQ + schema)으로 다시 생성하시겠습니까?"
+ "สร้างเนื้อหาชิ้นนี้ใหม่ด้วยฟอร์แมต AI SEO เต็ม (answer-first + ลิสต์/ตาราง + FAQ + schema)?": {
+  "en": "Regenerate this piece in the full AI SEO format (answer-first + lists/tables + FAQ + schema)?",
+  "zh": "用完整 AI SEO 格式（答案优先 + 列表/表格 + FAQ + schema）重新生成这篇内容？",
+  "ja": "このコンテンツを AI SEO の完全な形式（answer-first + リスト/表 + FAQ + schema）で作り直しますか？",
+  "ko": "이 콘텐츠를 완전한 AI SEO 형식(answer-first + 목록/표 + FAQ + schema)으로 다시 생성하시겠습니까?"
  },
  "เนื้อหาเดิมจะถูกเขียนทับ": {
   "en": "The current content will be overwritten.",
@@ -41,11 +41,11 @@
   "ja": "現在の内容は上書きされます。",
   "ko": "기존 내용은 덮어쓰게 됩니다."
  },
- "สร้างใหม่ให้ครบ AEO": {
-  "en": "Rebuild to full AEO",
-  "zh": "按完整 AEO 重新生成",
-  "ja": "AEO 対応で作り直す",
-  "ko": "AEO 기준으로 다시 생성"
+ "สร้างใหม่ให้ครบ AI SEO": {
+  "en": "Rebuild to full AI SEO",
+  "zh": "按完整 AI SEO 重新生成",
+  "ja": "AI SEO 対応で作り直す",
+  "ko": "AI SEO 기준으로 다시 생성"
  },
  "ระบบจะเขียนใหม่ให้ได้ครบ 6/6 (answer-first, ลิสต์, FAQ, schema)": {
   "en": "The system will rewrite it to score 6/6 (answer-first, lists, FAQ, schema)",
@@ -899,17 +899,17 @@
   "ja": "変化なし",
   "ko": "변화 없음"
  },
- "อันดับ Google เป็นตัวชี้วัดตั้งต้นของ GEO — หน้าที่ไม่ติด index/อันดับต่ำมาก AI แทบไม่หยิบไปอ้างอิง": {
-  "en": "Google ranking is GEO's leading indicator — AI rarely cites pages that aren't indexed or rank very low",
-  "zh": "Google 排名是 GEO 的先行指标 — 未被收录或排名很低的页面几乎不会被 AI 引用",
-  "ja": "Google 順位は GEO の先行指標です — インデックスされていない、または順位が非常に低いページは AI にほとんど引用されません",
-  "ko": "Google 순위는 GEO의 선행 지표입니다 — 색인되지 않았거나 순위가 매우 낮은 페이지는 AI가 거의 인용하지 않습니다"
+ "อันดับ Google เป็นตัวชี้วัดตั้งต้นของ AI SEO — หน้าที่ไม่ติด index/อันดับต่ำมาก AI แทบไม่หยิบไปอ้างอิง": {
+  "en": "Google ranking is AI SEO's leading indicator — AI rarely cites pages that aren't indexed or rank very low",
+  "zh": "Google 排名是 AI SEO 的先行指标 — 未被收录或排名很低的页面几乎不会被 AI 引用",
+  "ja": "Google 順位は AI SEO の先行指標です — インデックスされていない、または順位が非常に低いページは AI にほとんど引用されません",
+  "ko": "Google 순위는 AI SEO의 선행 지표입니다 — 색인되지 않았거나 순위가 매우 낮은 페이지는 AI가 거의 인용하지 않습니다"
  },
- "SoV บน AI": {
-  "en": "SoV on AI",
-  "zh": "AI 上的 SoV",
-  "ja": "AI での SoV",
-  "ko": "AI 상의 SoV"
+ "การปรากฏในผลค้นเว็บ": {
+  "en": "Web search presence",
+  "zh": "网页搜索曝光",
+  "ja": "ウェブ検索での表示",
+  "ko": "웹 검색 노출"
  },
  "ดู {link} ควบคู่กัน": {
   "en": "Check {link} alongside it.",
@@ -1145,11 +1145,11 @@
   "ja": "サイトの健全性",
   "ko": "사이트 상태"
  },
- "ตรวจว่ามีอะไรบนเว็บขวางไม่ให้ GEO ได้ผล": {
-  "en": "Checks for anything on the site that keeps GEO from working",
-  "zh": "检查网站上是否有阻碍 GEO 见效的问题",
-  "ja": "サイト上に GEO の効果を妨げるものがないか確認します",
-  "ko": "사이트에 GEO 효과를 막는 요소가 있는지 점검합니다"
+ "ตรวจว่ามีอะไรบนเว็บขวางไม่ให้ AI SEO ได้ผล": {
+  "en": "Checks for anything on the site that keeps AI SEO from working",
+  "zh": "检查网站上是否有阻碍 AI SEO 见效的问题",
+  "ja": "サイト上に AI SEO の効果を妨げるものがないか確認します",
+  "ko": "사이트에 AI SEO 효과를 막는 요소가 있는지 점검합니다"
  },
  "เว็บเปิดได้ปกติ": {
   "en": "Site is up",
@@ -1883,11 +1883,11 @@
   "ja": "表示されるように",
   "ko": "새로 노출"
  },
- "รายงาน GEO": {
-  "en": "GEO report",
-  "zh": "GEO 报告",
-  "ja": "GEO レポート",
-  "ko": "GEO 리포트"
+ "รายงาน AI SEO": {
+  "en": "AI SEO report",
+  "zh": "AI SEO 报告",
+  "ja": "AI SEO レポート",
+  "ko": "AI SEO 리포트"
  },
  "ดาวน์โหลด PDF": {
   "en": "Download PDF",
@@ -1901,11 +1901,11 @@
   "ja": "ブランドページに戻る",
   "ko": "브랜드 페이지로 돌아가기"
  },
- "รายงาน GEO รายเดือน": {
-  "en": "Monthly GEO report",
-  "zh": "GEO 月度报告",
-  "ja": "月次 GEO レポート",
-  "ko": "월간 GEO 리포트"
+ "รายงาน AI SEO รายเดือน": {
+  "en": "Monthly AI SEO report",
+  "zh": "AI SEO 月度报告",
+  "ja": "月次 AI SEO レポート",
+  "ko": "월간 AI SEO 리포트"
  },
  "ช่วง {start} ถึง {end} ({days} วัน)": {
   "en": "Period {start} to {end} ({days} days)",
@@ -2255,11 +2255,11 @@
   "ja": "表示された質問数",
   "ko": "노출된 질문 수"
  },
- "ให้ระบบทำงาน GEO ครบวงจรเองทุกสัปดาห์: วัดทุกตัว → เขียนคอนเทนต์ปิดช่องว่าง → ส่งรายงาน แล้วบอกว่าทำอะไรไปบ้าง": {
-  "en": "Let the system run the full GEO cycle every week: measure everything → write content to close gaps → send the report, then tell you what it did",
-  "zh": "让系统每周自动完成整套 GEO 工作：全面测量 → 撰写内容填补空缺 → 发送报告，并告诉您做了什么",
-  "ja": "GEO の一連の作業を毎週システムに任せます: すべて計測 → ギャップを埋めるコンテンツを作成 → レポートを送信し、実施内容をお知らせします",
-  "ko": "매주 GEO 전 과정을 시스템이 알아서 처리합니다: 모든 지표 측정 → 공백을 메우는 콘텐츠 작성 → 리포트 발송 후 무엇을 했는지 알려 드립니다"
+ "ให้ระบบทำงาน AI SEO ครบวงจรเองทุกสัปดาห์: วัดทุกตัว → เขียนคอนเทนต์ปิดช่องว่าง → ส่งรายงาน แล้วบอกว่าทำอะไรไปบ้าง": {
+  "en": "Let the system run the full AI SEO cycle every week: measure everything → write content to close gaps → send the report, then tell you what it did",
+  "zh": "让系统每周自动完成整套 AI SEO 工作：全面测量 → 撰写内容填补空缺 → 发送报告，并告诉您做了什么",
+  "ja": "AI SEO の一連の作業を毎週システムに任せます: すべて計測 → ギャップを埋めるコンテンツを作成 → レポートを送信し、実施内容をお知らせします",
+  "ko": "매주 AI SEO 전 과정을 시스템이 알아서 처리합니다: 모든 지표 측정 → 공백을 메우는 콘텐츠 작성 → 리포트 발송 후 무엇을 했는지 알려 드립니다"
  },
  "บันทึกการตั้งค่า Autopilot แล้ว": {
   "en": "Autopilot settings saved",
@@ -3017,11 +3017,11 @@
   "ja": "{n} 件の質問にまだ対応するコンテンツがありません — コンテンツページから作成してください（システムが作成します）",
   "ko": "질문 {n}개에 아직 콘텐츠가 없습니다 — 콘텐츠 페이지에서 만드세요(시스템이 작성합니다)"
  },
- "ไม่มีคอนเทนต์เผยแพร่ใหม่ใน {n} วัน — GEO ต้องเติมต่อเนื่อง ตั้ง auto สร้าง/เผยแพร่ได้": {
-  "en": "No new content published in {n} days — GEO needs steady additions; you can set up auto create/publish",
-  "zh": "{n} 天内没有发布新内容 — GEO 需要持续补充，可设置自动生成/发布",
-  "ja": "{n} 日間、新しいコンテンツが公開されていません — GEO は継続的な追加が必要です。自動作成/公開を設定できます",
-  "ko": "{n}일 동안 새로 게시한 콘텐츠가 없습니다 — GEO는 꾸준히 채워야 하며, 자동 작성/게시를 설정할 수 있습니다"
+ "ไม่มีคอนเทนต์เผยแพร่ใหม่ใน {n} วัน — AI SEO ต้องเติมต่อเนื่อง ตั้ง auto สร้าง/เผยแพร่ได้": {
+  "en": "No new content published in {n} days — AI SEO needs steady additions; you can set up auto create/publish",
+  "zh": "{n} 天内没有发布新内容 — AI SEO 需要持续补充，可设置自动生成/发布",
+  "ja": "{n} 日間、新しいコンテンツが公開されていません — AI SEO は継続的な追加が必要です。自動作成/公開を設定できます",
+  "ko": "{n}일 동안 새로 게시한 콘텐츠가 없습니다 — AI SEO는 꾸준히 채워야 하며, 자동 작성/게시를 설정할 수 있습니다"
  },
  "ผู้ช่วย AI ยังไม่พูดถึงแบรนด์เลย — ดูว่า AI อ้างหน้าแบบไหนของคู่แข่ง (หน้า มองเห็นบน AI) แล้วทำหน้าแบบนั้น": {
   "en": "AI assistants don't mention the brand at all yet — see which kinds of competitor pages AI cites (on the AI visibility page) and build pages like those",
@@ -3281,7 +3281,207 @@
   "ja": "すべての質問をカバーしました（{n} 件）— 上限の {max} 問に達したため、これ以上は追加しません。新しい質問が欲しい場合は不要な質問を削除してください",
   "ko": "모든 질문을 다뤘습니다({n}개) — 질문 상한 {max}개에 도달해 더 만들지 않습니다. 새 질문을 원하면 필요 없는 질문을 삭제하세요"
  },
+ "เว็บนี้ทีมเว็บเดิมเป็นคนแก้และเผยแพร่ — ระบบไม่เผยแพร่เอง กดแล้วจะเพิ่มงาน “นำเนื้อหาไปใส่เว็บ” ในพื้นที่งานส่งมอบให้ทีมเว็บ": {
+  "en": "This site is edited and published by its existing web team — the system won't publish it. Pressing the button adds an “add this content to the site” task for the web team in the delivery workspace.",
+  "zh": "本网站由原有网站团队编辑和发布——系统不会自行发布。点击后将在交付工作区为网站团队添加“将内容放到网站上”的任务。",
+  "ja": "このサイトは既存のWebチームが編集・公開しています。システムは自動で公開しません。ボタンを押すと、納品ワークスペースにWebチーム向けの「コンテンツをサイトに掲載」タスクが追加されます。",
+  "ko": "이 사이트는 기존 웹팀이 수정하고 게시합니다. 시스템은 직접 게시하지 않습니다. 버튼을 누르면 납품 작업 공간에 웹팀용 “콘텐츠를 사이트에 넣기” 작업이 추가됩니다."
+ },
+ "ส่งให้ทีมเว็บนำไปใส่": {
+  "en": "Send to web team to add",
+  "zh": "交给网站团队上线",
+  "ja": "Webチームに掲載を依頼",
+  "ko": "웹팀에 게시 요청"
+ },
   "ค้นไม่สำเร็จ": {"en": "Search failed", "zh": "搜索失败", "ja": "検索できませんでした", "ko": "검색 실패"},
   "ค้นไม่สำเร็จ {n} ข้อ — ไม่นับรวมใน Share of Voice รอบหน้าจะค้นใหม่": {"en": "{n} searches failed — left out of Share of Voice; the next run will search them again", "zh": "{n} 个问题搜索失败 — 不计入 Share of Voice，下一轮会重新搜索", "ja": "{n} 件の検索に失敗 — Share of Voice には含めず、次回のラウンドで再検索します", "ko": "{n}개 검색 실패 — Share of Voice에서 제외하며 다음 회차에 다시 검색합니다"},
-  "เครื่องมือค้นหาไม่ตอบหรือไม่คืนผล — ไม่ได้แปลว่าแบรนด์ไม่โผล่": {"en": "The search engine didn't respond or returned nothing — this doesn't mean the brand is missing", "zh": "搜索引擎无响应或无结果 — 不代表品牌未出现", "ja": "検索エンジンが応答しないか結果を返しませんでした — ブランドが出ていないという意味ではありません", "ko": "검색 엔진이 응답하지 않거나 결과가 없었습니다 — 브랜드가 안 나온다는 뜻은 아닙니다"}
+  "เครื่องมือค้นหาไม่ตอบหรือไม่คืนผล — ไม่ได้แปลว่าแบรนด์ไม่โผล่": {"en": "The search engine didn't respond or returned nothing — this doesn't mean the brand is missing", "zh": "搜索引擎无响应或无结果 — 不代表品牌未出现", "ja": "検索エンジンが応答しないか結果を返しませんでした — ブランドが出ていないという意味ではありません", "ko": "검색 엔진이 응답하지 않거나 결과가 없었습니다 — 브랜드가 안 나온다는 뜻은 아닙니다"},
+  "ตอนที่ AI ตอบคำถามเป้าหมายของเรา มันหยิบข้อมูลมาจากเว็บแบบไหน แต่ละแบบต้องแก้ด้วยงานคนละอย่าง": {"en": "When AI answers our target questions, what kinds of sites does it pull from? Each kind needs a different fix", "zh": "AI 回答我们的目标问题时，从哪类网站获取信息？每一类需要不同的应对方式", "ja": "AIがターゲット質問に答えるとき、どんな種類のサイトから情報を取っているか。種類ごとに対策が異なります", "ko": "AI가 목표 질문에 답할 때 어떤 유형의 사이트에서 정보를 가져오는지 — 유형마다 대응 방법이 다릅니다"},
+  "ยังไม่มีลิงก์ที่ AI อ้าง ใน {d} วันล่าสุด — ถาม AI ก่อนที่หน้า": {"en": "No links cited by AI in the last {d} days — ask AI first on the page", "zh": "最近 {d} 天内没有 AI 引用的链接 — 请先在此页面询问 AI：", "ja": "直近{d}日間にAIが引用したリンクはありません — 先にこちらのページでAIに質問してください：", "ko": "최근 {d}일 동안 AI가 인용한 링크가 없습니다 — 먼저 다음 페이지에서 AI에 질문하세요:"},
+  "หรือ": {"en": "or", "zh": "或", "ja": "または", "ko": "또는"},
+  "ข้อมูลยังน้อย": {"en": "Not enough data yet", "zh": "数据尚少", "ja": "データがまだ少ない", "ko": "데이터가 아직 부족함"},
+  "มี {n} คำตอบ จากที่ควรมีอย่างน้อย {m} คำตอบ — สัดส่วนยังแกว่งได้มาก ใช้ดูแนวโน้มได้ แต่ยังไม่ควรใช้ตัดสินใจว่าจะทำช่องทางไหน ระบบจะรวมผลทุกรอบใน {d} วันให้เอง": {"en": "{n} answers so far, out of at least {m} needed — shares can still swing a lot. Use them to spot trends, but don't pick channels from them yet. The system combines every run within {d} days automatically", "zh": "目前有 {n} 个回答，至少需要 {m} 个 — 比例仍可能大幅波动。可用于观察趋势，但还不宜据此决定渠道。系统会自动合并 {d} 天内的所有轮次", "ja": "回答は{n}件で、必要な最低{m}件に届いていません — 割合はまだ大きく変動します。傾向を見るには使えますが、チャネルの判断にはまだ使わないでください。{d}日以内の全回の結果を自動で合算します", "ko": "현재 답변 {n}개, 최소 {m}개 필요 — 비율이 아직 크게 흔들릴 수 있습니다. 추세 확인에는 쓸 수 있지만 채널 결정에는 아직 쓰지 마세요. 시스템이 {d}일 내 모든 회차를 자동으로 합산합니다"},
+  "ลิงก์ที่ถูกอ้าง": {"en": "Cited links", "zh": "被引用链接", "ja": "引用されたリンク", "ko": "인용된 링크"},
+  "ช่วงข้อมูล": {"en": "Data window", "zh": "数据范围", "ja": "集計期間", "ko": "데이터 기간"},
+  "{d} วันล่าสุด": {"en": "Last {d} days", "zh": "最近 {d} 天", "ja": "直近{d}日", "ko": "최근 {d}일"},
+  "{n} คำตอบ · อ้างเรา {y} คำตอบ": {"en": "{n} answers · {y} cite us", "zh": "{n} 个回答 · 引用我们 {y} 个", "ja": "回答{n}件 · 自社を引用{y}件", "ko": "답변 {n}개 · 우리 인용 {y}개"},
+  "แยกตามประเภท": {"en": "By type", "zh": "按类型", "ja": "種類別", "ko": "유형별"},
+  "ประเภท": {"en": "Type", "zh": "类型", "ja": "種類", "ko": "유형"},
+  "โผล่ในคำตอบ": {"en": "In answers", "zh": "出现在回答中", "ja": "登場した回答", "ko": "등장한 답변"},
+  "นับเฉพาะคำตอบที่ไม่ได้อ้างเรา": {"en": "Counts only answers that don't cite us", "zh": "仅统计未引用我们的回答", "ja": "自社を引用していない回答のみ集計", "ko": "우리를 인용하지 않은 답변만 집계"},
+  "ตอนที่ไม่มีเรา": {"en": "When we're absent", "zh": "我们缺席时", "ja": "自社がいない回答", "ko": "우리가 없을 때"},
+  "ควรแก้ด้วย": {"en": "Fix with", "zh": "应对方式", "ja": "対策", "ko": "대응 방법"},
+  "โดเมนที่ถูกอ้างมากสุด": {"en": "Most-cited domains", "zh": "被引用最多的域名", "ja": "最も引用されたドメイン", "ko": "가장 많이 인용된 도메인"},
+  "\"ตอนที่ไม่มีเรา\" = จาก {n} คำตอบที่ AI ไม่ได้อ้างเรา มีแหล่งประเภทนี้กี่คำตอบ — ประเภทที่สูงคือช่องทางที่ควรไปมีตัวตน": {"en": "\"When we're absent\" = of the {n} answers where AI didn't cite us, how many used this type of source — high types are the channels to be present in", "zh": "\"我们缺席时\" = 在 AI 未引用我们的 {n} 个回答中，有多少使用了此类来源 — 数值高的类型就是应该布局的渠道", "ja": "「自社がいない回答」= AIが自社を引用しなかった{n}件の回答のうち、この種類の情報源を使った件数 — 多い種類こそ存在感を出すべきチャネルです", "ko": "\"우리가 없을 때\" = AI가 우리를 인용하지 않은 답변 {n}개 중 이 유형의 출처를 쓴 답변 수 — 높은 유형이 우리가 자리 잡아야 할 채널입니다"},
+  "หน้าที่ AI อ้างบ่อย": {"en": "Pages AI cites most", "zh": "AI 最常引用的页面", "ja": "AIがよく引用するページ", "ko": "AI가 자주 인용하는 페이지"},
+  "ตั้งค่าการนับ": {"en": "Counting settings", "zh": "统计设置", "ja": "集計の設定", "ko": "집계 설정"},
+  "เพจโซเชียลของแบรนด์": {"en": "Brand social pages", "zh": "品牌社交主页", "ja": "ブランドのSNSページ", "ko": "브랜드 소셜 페이지"},
+  "บรรทัดละ 1 ลิงก์ เช่น facebook.com/ชื่อเพจ · AI อ้างโพสต์ใต้เพจเหล่านี้ = นับว่าอ้างเรา": {"en": "One link per line, e.g. facebook.com/yourpage · AI citing a post under these pages counts as citing us", "zh": "每行一个链接，例如 facebook.com/yourpage · AI 引用这些主页下的帖子 = 视为引用我们", "ja": "1行に1リンク（例：facebook.com/yourpage）· これらのページの投稿をAIが引用すると自社の引用として数えます", "ko": "한 줄에 링크 1개 (예: facebook.com/yourpage) · AI가 이 페이지의 게시물을 인용하면 우리 인용으로 집계"},
+  "บรรทัดละ 1 โดเมน": {"en": "One domain per line", "zh": "每行一个域名", "ja": "1行に1ドメイン", "ko": "한 줄에 도메인 1개"},
+  "ให้ระบบเดาคู่แข่งจากเว็บธุรกิจที่ AI อ้างแทนเราบ่อยที่สุด": {"en": "Let the system guess competitors from the business sites AI cites instead of us most often", "zh": "由系统根据 AI 最常替代我们引用的商业网站推测竞争对手", "ja": "AIが自社の代わりに最もよく引用する企業サイトから競合をシステムが推定する", "ko": "AI가 우리 대신 가장 자주 인용하는 비즈니스 사이트로 경쟁사를 시스템이 추정"},
+  "ตอนนี้เป็นรายชื่อที่ระบบเดา — เอาติ๊กออกแล้วแก้รายชื่อ เพื่อใช้รายชื่อของคุณแทน": {"en": "This list is the system's guess — untick and edit it to use your own list", "zh": "当前是系统推测的名单 — 取消勾选并编辑名单即可改用你的名单", "ja": "現在はシステムが推定したリストです — チェックを外して編集すると自分のリストを使えます", "ko": "현재 시스템이 추정한 목록입니다 — 체크를 해제하고 목록을 수정하면 직접 만든 목록을 사용합니다"},
+  "โดเมนที่ระบบยังเดาประเภท": {"en": "Domains with a guessed type", "zh": "系统仍在推测类型的域名", "ja": "種類を推定中のドメイン", "ko": "유형을 추정 중인 도메인"},
+  "ตอนนี้นับเป็น \"เว็บธุรกิจอื่น\" ไว้ก่อน · Autopilot ให้ AI จัดประเภทให้ทุกรอบ · ค่าที่แอดมินตั้งใช้กับทุกแบรนด์และ AI เขียนทับไม่ได้": {"en": "Counted as \"Other business sites\" for now · Autopilot has AI classify them every run · Types set by an admin apply to every brand and AI can't overwrite them", "zh": "暂时计为\"其他商业网站\" · Autopilot 每轮都会让 AI 分类 · 管理员设置的类型适用于所有品牌，AI 无法覆盖", "ja": "現時点では「その他の企業サイト」として集計 · Autopilotが毎回AIに分類させます · 管理者が設定した種類は全ブランドに適用され、AIは上書きできません", "ko": "현재는 \"기타 비즈니스 사이트\"로 집계 · Autopilot이 매 회차 AI로 분류 · 관리자가 정한 유형은 모든 브랜드에 적용되며 AI가 덮어쓸 수 없음"},
+  "ตั้ง": {"en": "Set", "zh": "设置", "ja": "設定", "ko": "설정"},
+  "รวมลิงก์จากผู้ช่วย AI (ChatGPT, Claude, Perplexity, Gemini) และ AI ของ Google (AI Overview, AI Mode) ทุกรอบใน {d} วันล่าสุด": {"en": "Combines links from AI assistants (ChatGPT, Claude, Perplexity, Gemini) and Google's AI (AI Overview, AI Mode) across every run in the last {d} days", "zh": "汇总最近 {d} 天内每一轮 AI 助手（ChatGPT、Claude、Perplexity、Gemini）和 Google AI（AI Overview、AI Mode）的链接", "ja": "直近{d}日間の全回について、AIアシスタント（ChatGPT、Claude、Perplexity、Gemini）とGoogleのAI（AI Overview、AI Mode）のリンクを合算", "ko": "최근 {d}일 동안 모든 회차의 AI 어시스턴트(ChatGPT, Claude, Perplexity, Gemini)와 Google AI(AI Overview, AI Mode) 링크를 합산"},
+  "จัดประเภทจากโดเมน: เว็บและเพจของเรา → คู่แข่ง → ประเภทที่ตั้งไว้ → รายชื่อโดเมนที่รู้จัก → ไม่รู้จัก = เว็บธุรกิจอื่น": {"en": "Classified by domain: our site and pages → competitors → types already set → known domain list → unknown = other business site", "zh": "按域名分类：我们的网站和主页 → 竞争对手 → 已设置的类型 → 已知域名列表 → 未知 = 其他商业网站", "ja": "ドメインで分類：自社サイト・ページ → 競合 → 設定済みの種類 → 既知のドメイン一覧 → 不明 = その他の企業サイト", "ko": "도메인으로 분류: 우리 사이트·페이지 → 경쟁사 → 설정된 유형 → 알려진 도메인 목록 → 알 수 없음 = 기타 비즈니스 사이트"},
+  "แก้คู่แข่งหรือเพจแล้ว ตัวเลขย้อนหลังเปลี่ยนตามทันที ไม่ต้องถาม AI ใหม่": {"en": "Editing competitors or pages updates past numbers immediately — no need to ask AI again", "zh": "修改竞争对手或主页后，历史数据会立即更新，无需重新询问 AI", "ja": "競合やページを編集すると過去の数値もすぐに更新されます — AIに再度質問する必要はありません", "ko": "경쟁사나 페이지를 수정하면 과거 수치가 즉시 바뀝니다 — AI에 다시 질문할 필요 없음"},
+  "เว็บ/เพจของเรา": {"en": "Our site/pages", "zh": "我们的网站/主页", "ja": "自社サイト/ページ", "ko": "우리 사이트/페이지"},
+  "เว็บธุรกิจอื่น": {"en": "Other business sites", "zh": "其他商业网站", "ja": "その他の企業サイト", "ko": "기타 비즈니스 사이트"},
+  "สื่อ/บทความรีวิว": {"en": "Media/review articles", "zh": "媒体/评测文章", "ja": "メディア/レビュー記事", "ko": "미디어/리뷰 기사"},
+  "โซเชียลมีเดีย": {"en": "Social media", "zh": "社交媒体", "ja": "ソーシャルメディア", "ko": "소셜 미디어"},
+  "กระทู้/รีวิวผู้ใช้": {"en": "Forums/user reviews", "zh": "论坛/用户评价", "ja": "掲示板/ユーザーレビュー", "ko": "게시판/사용자 리뷰"},
+  "หน่วยงาน/สถาบัน": {"en": "Institutions", "zh": "机构/院校", "ja": "公的機関/団体", "ko": "기관/단체"},
+  "ไดเรกทอรี/แพลตฟอร์มรวม": {"en": "Directories/platforms", "zh": "目录/聚合平台", "ja": "ディレクトリ/プラットフォーム", "ko": "디렉터리/플랫폼"},
+  "รักษาไว้ · ต่อยอดหน้าที่ถูกอ้าง": {"en": "Keep it up · build on the cited pages", "zh": "保持 · 在被引用的页面基础上扩展", "ja": "維持 · 引用されたページを発展させる", "ko": "유지 · 인용된 페이지를 확장"},
+  "หน้าเปรียบเทียบ": {"en": "Comparison pages", "zh": "对比页面", "ja": "比較ページ", "ko": "비교 페이지"},
+  "บทความบนเว็บของเรา": {"en": "Articles on our site", "zh": "我们网站上的文章", "ja": "自社サイトの記事", "ko": "우리 사이트의 글"},
+  "ข่าวประชาสัมพันธ์": {"en": "Press releases", "zh": "新闻稿", "ja": "プレスリリース", "ko": "보도자료"},
+  "โพสต์บนเพจของเรา": {"en": "Posts on our page", "zh": "我们主页上的帖子", "ja": "自社ページの投稿", "ko": "우리 페이지 게시물"},
+  "ขอรีวิวจากลูกค้าจริง": {"en": "Ask real customers for reviews", "zh": "向真实客户征求评价", "ja": "実際の顧客にレビューを依頼", "ko": "실제 고객에게 리뷰 요청"},
+  "ลงทะเบียนสมาคม/หน่วยงาน": {"en": "Register with associations/agencies", "zh": "在协会/机构登记", "ja": "業界団体/機関に登録", "ko": "협회/기관에 등록"},
+  "ลงข้อมูลในไดเรกทอรี": {"en": "List in directories", "zh": "在目录中登记", "ja": "ディレクトリに掲載", "ko": "디렉터리에 등록"},
+  "จัดประเภทแหล่งอ้างอิง": {"en": "Classify citation sources", "zh": "分类引用来源", "ja": "引用元の分類", "ko": "인용 출처 분류"},
+  "ยังไม่มีลิงก์ที่ AI อ้าง": {"en": "No links cited by AI yet", "zh": "尚无 AI 引用的链接", "ja": "AIが引用したリンクはまだありません", "ko": "AI가 인용한 링크가 아직 없음"},
+  "{n} คำตอบ · มากสุด {label} {pct}%": {"en": "{n} answers · top: {label} {pct}%", "zh": "{n} 个回答 · 最多：{label} {pct}%", "ja": "回答{n}件 · 最多：{label} {pct}%", "ko": "답변 {n}개 · 최다: {label} {pct}%"},
+  "{n} คำตอบ · มากสุด {label} {pct}% · ข้อมูลยังน้อย": {"en": "{n} answers · top: {label} {pct}% · not enough data yet", "zh": "{n} 个回答 · 最多：{label} {pct}% · 数据尚少", "ja": "回答{n}件 · 最多：{label} {pct}% · データがまだ少ない", "ko": "답변 {n}개 · 최다: {label} {pct}% · 데이터가 아직 부족함"},
+  "วางแผนช่องทาง": {"en": "Plan channels", "zh": "规划渠道", "ja": "チャネル計画", "ko": "채널 계획"},
+  "เดือนนี้ {total} ชิ้น · ระบบทำเอง {n} ชิ้น": {"en": "This month: {total} pieces · {n} done automatically", "zh": "本月 {total} 件 · 系统自动完成 {n} 件", "ja": "今月{total}件 · 自動で{n}件", "ko": "이번 달 {total}개 · 자동 처리 {n}개"},
+  "ยังวางแผนไม่ได้ — ข้อมูลยังน้อย": {"en": "Can't plan yet — not enough data", "zh": "暂无法规划 — 数据尚少", "ja": "まだ計画できません — データ不足", "ko": "아직 계획 불가 — 데이터 부족"},
+  "ยังวางแผนไม่ได้ — ไม่มีช่องว่างให้ปิด": {"en": "Can't plan yet — no gaps to close", "zh": "暂无法规划 — 没有需要填补的空缺", "ja": "まだ計画できません — 埋めるべき空白がありません", "ko": "아직 계획 불가 — 메울 공백이 없음"},
+  "แผนเดือนนี้": {"en": "This month's plan", "zh": "本月计划", "ja": "今月の計画", "ko": "이번 달 계획"},
+  "ยังวางแผนไม่ได้ — ต้องมีอย่างน้อย {m} คำตอบ ตอนนี้มี {n} คำตอบ ระบบจะวางแผนให้เองเมื่อข้อมูลพอ": {"en": "Can't plan yet — needs at least {m} answers, {n} so far. The system will plan once there is enough data", "zh": "暂无法规划 — 至少需要 {m} 个回答，目前 {n} 个。数据足够后系统会自动规划", "ja": "まだ計画できません — 最低{m}件の回答が必要で、現在{n}件です。データが揃うと自動で計画します", "ko": "아직 계획 불가 — 최소 {m}개 답변 필요, 현재 {n}개. 데이터가 충분해지면 자동으로 계획합니다"},
+  "{n} ชิ้นต่อเดือน แบ่งตามแหล่งที่ AI ใช้ตอบตอนไม่มีเรา": {"en": "{n} pieces a month, split by the sources AI uses when it doesn't cite us", "zh": "每月 {n} 件，按 AI 未引用我们时使用的来源分配", "ja": "月{n}件 — AIが自社を引用しないときに使う情報源に応じて配分", "ko": "월 {n}개 — AI가 우리를 인용하지 않을 때 쓰는 출처에 따라 배분"},
+  "{n} ชิ้นต่อเดือน แบ่งตามแหล่งที่ AI ใช้อยู่ (ถูกอ้างครบทุกคำตอบแล้ว)": {"en": "{n} pieces a month, split by the sources AI uses now (we're already cited in every answer)", "zh": "每月 {n} 件，按 AI 当前使用的来源分配（所有回答都已引用我们）", "ja": "月{n}件 — AIが現在使う情報源に応じて配分（すべての回答で引用済み）", "ko": "월 {n}개 — AI가 현재 쓰는 출처에 따라 배분 (이미 모든 답변에서 인용됨)"},
+  "Autopilot เขียนบทความรอบละ {n} ชิ้น": {"en": "Articles per Autopilot run: {n}", "zh": "Autopilot 每轮撰写 {n} 篇文章", "ja": "Autopilotは1回あたり{n}本の記事を作成", "ko": "Autopilot이 회차당 기사 {n}개 작성"},
+  "Autopilot ตั้งไว้วัดอย่างเดียว ไม่เขียนบทความ": {"en": "Autopilot is set to measure only and won't write articles", "zh": "Autopilot 设为仅监测，不撰写文章", "ja": "Autopilotは計測のみの設定で、記事は作成しません", "ko": "Autopilot이 측정만 하도록 설정되어 기사를 쓰지 않음"},
+  "ช่องทาง": {"en": "Channel", "zh": "渠道", "ja": "チャネル", "ko": "채널"},
+  "ชิ้น/เดือน": {"en": "Pieces/month", "zh": "件/月", "ja": "件/月", "ko": "개/월"},
+  "น้ำหนัก": {"en": "Weight", "zh": "权重", "ja": "比重", "ko": "비중"},
+  "ใครทำ": {"en": "Who does it", "zh": "由谁完成", "ja": "担当", "ko": "담당"},
+  "คำถามที่ควรทำก่อน": {"en": "Questions to do first", "zh": "优先处理的问题", "ja": "先に取り組む質問", "ko": "먼저 다룰 질문"},
+  "ที่ AI อ้าง:": {"en": "Cited by AI:", "zh": "AI 引用：", "ja": "AIの引用元:", "ko": "AI 인용:"},
+  "ระบบทำเอง": {"en": "Automatic", "zh": "系统自动", "ja": "自動", "ko": "자동"},
+  "คนทำ · เร็ว ๆ นี้ระบบทำ": {"en": "Manual · automatic soon", "zh": "人工 · 即将自动化", "ja": "手作業 · まもなく自動化", "ko": "수동 · 곧 자동화"},
+  "คนทำ": {"en": "Manual", "zh": "人工", "ja": "手作業", "ko": "수동"},
+  "ช่องทางที่น้ำหนักต่ำกว่า {n}% ไม่ทำเดือนนี้ · ทุกช่องทางได้อย่างน้อย 1 ชิ้นถ้าผ่านเกณฑ์ · คำถามที่ AI ใช้เว็บคู่แข่งตอบ ระบบเขียนเป็นหน้าเปรียบเทียบ": {"en": "Channels under {n}% weight are skipped this month · every channel that qualifies gets at least 1 piece · questions AI answers with competitor sites are written as comparison pages", "zh": "权重低于 {n}% 的渠道本月不做 · 达标的渠道至少 1 件 · AI 用竞争对手网站回答的问题，系统写成对比页面", "ja": "比重{n}%未満のチャネルは今月見送り · 基準を満たすチャネルは最低1件 · AIが競合サイトで答える質問は比較ページとして作成", "ko": "비중 {n}% 미만 채널은 이번 달 제외 · 기준을 넘는 채널은 최소 1개 · AI가 경쟁사 사이트로 답하는 질문은 비교 페이지로 작성"},
+  "บทความบนเว็บ": {"en": "Website articles", "zh": "网站文章", "ja": "自社サイトの記事", "ko": "웹사이트 기사"},
+  "โพสต์โซเชียล": {"en": "Social posts", "zh": "社交媒体帖子", "ja": "SNS投稿", "ko": "소셜 게시물"},
+  "ไดเรกทอรี/หน่วยงาน": {"en": "Directories/institutions", "zh": "目录/机构", "ja": "ディレクトリ/団体", "ko": "디렉터리/기관"},
+  "Autopilot เขียนและเผยแพร่บนเว็บของเรา": {"en": "Autopilot writes and publishes on our site", "zh": "Autopilot 撰写并发布到我们的网站", "ja": "Autopilotが自社サイトで作成・公開", "ko": "Autopilot이 우리 사이트에 작성·게시"},
+  "Autopilot เขียนเป็นหน้าเปรียบเทียบ (ไม่เอ่ยชื่อคู่แข่ง)": {"en": "Autopilot writes comparison pages (without naming competitors)", "zh": "Autopilot 撰写对比页面（不点名竞争对手）", "ja": "Autopilotが比較ページを作成（競合名は出さない）", "ko": "Autopilot이 비교 페이지 작성 (경쟁사 이름 언급 없음)"},
+  "ตอนนี้โพสต์เองบนเพจของแบรนด์ · ระบบจะเขียนและโพสต์ให้ในระยะถัดไป": {"en": "Post on the brand's own page for now · the system will write and post in a later phase", "zh": "目前在品牌主页手动发布 · 后续阶段系统将自动撰写并发布", "ja": "当面はブランドのページに手動投稿 · 次の段階でシステムが作成・投稿", "ko": "지금은 브랜드 페이지에 직접 게시 · 다음 단계에서 시스템이 작성·게시"},
+  "ตอนนี้ส่งขอรีวิวเอง · ระบบจะส่งให้อัตโนมัติในระยะถัดไป · ห้ามโพสต์รีวิวแทนลูกค้า": {"en": "Ask for reviews yourself for now · the system will send requests in a later phase · never post reviews on a customer's behalf", "zh": "目前手动请求评价 · 后续阶段系统将自动发送 · 禁止代客户发布评价", "ja": "当面は手動でレビュー依頼 · 次の段階で自動送信 · 顧客の代わりにレビューを投稿しないこと", "ko": "지금은 직접 리뷰 요청 · 다음 단계에서 자동 발송 · 고객 대신 리뷰를 올리지 말 것"},
+  "ส่งข่าวให้สื่อที่ AI อ้าง (คนทำ · บางสื่อคิดเงิน)": {"en": "Send news to media AI cites (manual · some outlets charge)", "zh": "向 AI 引用的媒体发送新闻（人工 · 部分媒体收费）", "ja": "AIが引用するメディアにニュースを送る（手作業 · 有料の媒体あり）", "ko": "AI가 인용하는 매체에 보도자료 발송 (수동 · 일부 유료)"},
+  "ลงข้อมูลแบรนด์ในไดเรกทอรี/สมาคมที่ AI อ้าง (ครั้งเดียวต่อแห่ง)": {"en": "List the brand in directories/associations AI cites (once per site)", "zh": "在 AI 引用的目录/协会登记品牌信息（每处一次）", "ja": "AIが引用するディレクトリ/団体にブランド情報を登録（各1回）", "ko": "AI가 인용하는 디렉터리/협회에 브랜드 등록 (곳당 1회)"},
+  "อ่านหน้าที่ AI อ้าง": {"en": "Read pages AI cites", "zh": "读取 AI 引用的页面", "ja": "AIが引用するページを読む", "ko": "AI 인용 페이지 읽기"},
+  "อ่าน {n} หน้า · การ์ด {total} ประเภท": {"en": "Read {n} pages · {total} type cards", "zh": "读取 {n} 个页面 · {total} 类卡片", "ja": "{n}ページを読込 · {total}種類のカード", "ko": "{n}개 페이지 읽음 · {total}개 유형 카드"},
+  "ทำแล้วเมื่อ {n} วันก่อน (เดือนละครั้ง)": {"en": "Done {n} days ago (monthly)", "zh": "{n} 天前已完成（每月一次）", "ja": "{n}日前に実施済み（月1回）", "ko": "{n}일 전에 완료 (월 1회)"},
+  "ข้าม — ข้อมูลแหล่งอ้างอิงยังน้อย": {"en": "Skipped — not enough citation data yet", "zh": "跳过 — 引用数据尚少", "ja": "スキップ — 引用データがまだ少ない", "ko": "건너뜀 — 인용 데이터 부족"},
+  "ข้าม — ยังไม่มีหน้าที่ AI อ้างให้อ่าน": {"en": "Skipped — no cited pages to read yet", "zh": "跳过 — 暂无可读取的引用页面", "ja": "スキップ — 読める引用ページがまだない", "ko": "건너뜀 — 읽을 인용 페이지 없음"},
+  "หน้าที่ AI อ้างเขียนแบบไหน": {"en": "How the pages AI cites are written", "zh": "AI 引用的页面是怎么写的", "ja": "AIが引用するページの書き方", "ko": "AI가 인용하는 페이지의 작성 방식"},
+  "กำลังอ่านหน้าที่ AI อ้าง — ใช้เวลาไม่กี่นาที รีเฟรชหน้านี้ภายหลัง": {"en": "Reading the pages AI cites — this takes a few minutes. Refresh this page later", "zh": "正在读取 AI 引用的页面 — 需要几分钟，请稍后刷新本页", "ja": "AIが引用するページを読み込み中 — 数分かかります。後でこのページを再読み込みしてください", "ko": "AI 인용 페이지를 읽는 중 — 몇 분 걸립니다. 나중에 새로고침하세요"},
+  "อ่านใหม่ได้วันละครั้ง": {"en": "You can re-read once a day", "zh": "每天只能重新读取一次", "ja": "再読み込みは1日1回までです", "ko": "하루에 한 번 다시 읽을 수 있습니다"},
+  "ข้อมูลแหล่งอ้างอิงยังน้อย — ยังอ่านไม่ได้": {"en": "Not enough citation data yet — can't read pages", "zh": "引用数据尚少 — 暂无法读取", "ja": "引用データがまだ少なく、読み込めません", "ko": "인용 데이터가 부족해 아직 읽을 수 없습니다"},
+  "ระบบอ่านหน้าที่ AI อ้างมากสุดประเภทละ 5 หน้า แล้วสรุปลักษณะการเขียน เก็บเฉพาะลักษณะ ไม่เก็บข้อความต้นฉบับ · Autopilot ใช้การ์ดของเว็บธุรกิจและคู่แข่งเป็นแนวเขียนบทความ · อ่านใหม่เดือนละครั้ง": {"en": "The system reads the 5 most-cited pages of each type and sums up how they're written. Only the traits are kept, never the original text · Autopilot follows the business-site and competitor cards when writing articles · re-read monthly", "zh": "系统读取每类被引用最多的 5 个页面并总结写法，只保存特征，不保存原文 · Autopilot 撰写文章时参考企业网站和竞争对手的卡片 · 每月重新读取", "ja": "各種類で最も引用された5ページを読み、書き方の特徴をまとめます。特徴のみ保存し、原文は保存しません · Autopilotは企業サイトと競合のカードを記事作成の指針にします · 月1回更新", "ko": "유형별로 가장 많이 인용된 5개 페이지를 읽고 작성 방식을 요약합니다. 특징만 저장하고 원문은 저장하지 않습니다 · Autopilot은 기업 사이트와 경쟁사 카드를 기사 작성 지침으로 사용 · 매월 갱신"},
+  "อ่านล่าสุด": {"en": "Last read", "zh": "最近读取", "ja": "最終読込", "ko": "마지막 읽기"},
+  "อ่านใหม่ตอนนี้": {"en": "Re-read now", "zh": "立即重新读取", "ja": "今すぐ再読込", "ko": "지금 다시 읽기"},
+  "อ่านได้ {n} หน้า": {"en": "{n} pages read", "zh": "已读取 {n} 页", "ja": "{n}ページ読込", "ko": "{n}개 페이지 읽음"},
+  "อ่านไม่ได้ {n} หน้า": {"en": "{n} unreadable", "zh": "{n} 页无法读取", "ja": "{n}ページ読込不可", "ko": "{n}개 읽기 불가"},
+  "อ่านได้ไม่ถึง 2 หน้า — ไม่สรุปประเภทนี้ (เช่น โซเชียลที่ต้องล็อกอิน)": {"en": "Fewer than 2 pages could be read — this type isn't summarised (e.g. social posts behind a login)", "zh": "可读取的页面不足 2 个 — 不总结此类型（例如需要登录的社交媒体）", "ja": "読めたページが2未満のため、この種類はまとめません（例：ログインが必要なSNS）", "ko": "읽은 페이지가 2개 미만 — 이 유형은 요약하지 않음 (예: 로그인이 필요한 소셜)"},
+  "ความยาว": {"en": "Length", "zh": "长度", "ja": "長さ", "ko": "길이"},
+  "คำ": {"en": "words", "zh": "词", "ja": "語", "ko": "단어"},
+  "หัวข้อย่อย": {"en": "Subheadings", "zh": "小标题", "ja": "小見出し", "ko": "소제목"},
+  "มีลิสต์": {"en": "Has lists", "zh": "含列表", "ja": "リストあり", "ko": "목록 포함"},
+  "มีตาราง": {"en": "Has tables", "zh": "含表格", "ja": "表あり", "ko": "표 포함"},
+  "ใส่ราคา": {"en": "Shows prices", "zh": "含价格", "ja": "価格あり", "ko": "가격 포함"},
+  "แฮชแท็ก": {"en": "Hashtags", "zh": "话题标签", "ja": "ハッシュタグ", "ko": "해시태그"},
+  "ลำดับเนื้อหา": {"en": "Structure", "zh": "内容顺序", "ja": "構成", "ko": "구성"},
+  "ข้อมูลที่ใส่": {"en": "Info included", "zh": "包含的信息", "ja": "含まれる情報", "ko": "포함 정보"},
+  "เปิดเรื่อง": {"en": "Opening", "zh": "开头", "ja": "書き出し", "ko": "도입"},
+  "น้ำเสียง": {"en": "Tone", "zh": "语气", "ja": "トーン", "ko": "어조"},
+  "เขียนโพสต์นอกเว็บ": {"en": "Write off-site posts", "zh": "撰写站外帖子", "ja": "サイト外投稿を作成", "ko": "사이트 외 게시물 작성"},
+  "เขียนโพสต์ {n} ชิ้น รอคัดลอกไปโพสต์": {"en": "Wrote {n} posts, waiting to be copied and posted", "zh": "已写 {n} 篇帖子，等待复制发布", "ja": "{n}件の投稿を作成、コピーして投稿待ち", "ko": "게시물 {n}개 작성, 복사해 게시 대기"},
+  "ตั้งไว้วัดอย่างเดียว": {"en": "Set to measure only", "zh": "设为仅监测", "ja": "計測のみの設定", "ko": "측정만 하도록 설정됨"},
+  "ข้าม — ยังไม่มีแผนช่องทาง": {"en": "Skipped — no channel plan yet", "zh": "跳过 — 尚无渠道计划", "ja": "スキップ — チャネル計画がまだない", "ko": "건너뜀 — 채널 계획 없음"},
+  "ครบตามแผนเดือนนี้แล้ว": {"en": "This month's plan is done", "zh": "本月计划已完成", "ja": "今月の計画は完了", "ko": "이번 달 계획 완료"},
+  "แผนเดือนนี้ไม่มีโพสต์โซเชียล": {"en": "No social posts in this month's plan", "zh": "本月计划没有社交帖子", "ja": "今月の計画にSNS投稿はありません", "ko": "이번 달 계획에 소셜 게시물 없음"},
+  "โพสต์ครบทุกคำถามในแผนแล้ว": {"en": "Every question in the plan has a post", "zh": "计划中的每个问题都已有帖子", "ja": "計画のすべての質問に投稿済み", "ko": "계획의 모든 질문에 게시물이 있음"},
+  "ระบบเขียนโพสต์ให้ · ตอนนี้คัดลอกไปโพสต์เอง · ระบบจะโพสต์ให้เมื่อได้สิทธิ์จาก Meta": {"en": "The system writes the posts · copy and post them yourself for now · it will post for you once Meta grants access", "zh": "系统撰写帖子 · 目前需自行复制发布 · 获得 Meta 授权后系统将自动发布", "ja": "システムが投稿を作成 · 当面はコピーして手動投稿 · Metaの許可後は自動投稿", "ko": "시스템이 게시물 작성 · 지금은 복사해 직접 게시 · Meta 승인 후 자동 게시"},
+  "ดูโพสต์ที่ระบบเขียนให้ →": {"en": "See the posts written for you →", "zh": "查看系统撰写的帖子 →", "ja": "作成された投稿を見る →", "ko": "작성된 게시물 보기 →"},
+  "Autopilot เขียนโพสต์ตามแผนเดือน จากคำถามที่ AI ใช้โซเชียลตอบตอนไม่มีเรา · คัดลอกไปโพสต์บนเพจของแบรนด์ แล้ววางลิงก์โพสต์กลับมา ระบบจะนับว่า AI อ้างเราเมื่อ AI หยิบโพสต์นั้นไป": {"en": "Autopilot writes posts to the monthly plan, on the questions AI answers with social posts when it doesn't cite us · copy them to the brand's page, then paste the post link back. When AI picks up that post, it counts as citing us", "zh": "Autopilot 按月度计划撰写帖子，针对 AI 未引用我们时用社交帖子回答的问题 · 复制到品牌主页发布后，把帖子链接粘贴回来。AI 引用该帖子时即计为引用我们", "ja": "Autopilotは月間計画に沿って、AIが自社を引用せずSNS投稿で答えた質問について投稿を作成します · ブランドのページに投稿し、投稿のリンクを貼り付けてください。AIがその投稿を引用すると自社の引用として数えます", "ko": "Autopilot이 월간 계획에 따라, AI가 우리를 인용하지 않고 소셜 게시물로 답한 질문에 대한 게시물을 작성합니다 · 브랜드 페이지에 게시한 뒤 게시물 링크를 붙여 넣으세요. AI가 그 게시물을 인용하면 우리 인용으로 집계됩니다"},
+  "บันทึกลิงก์โพสต์แล้ว": {"en": "Post link saved", "zh": "帖子链接已保存", "ja": "投稿リンクを保存しました", "ko": "게시물 링크 저장됨"},
+  "ข้ามโพสต์นี้แล้ว": {"en": "Post skipped", "zh": "已跳过此帖子", "ja": "この投稿をスキップしました", "ko": "이 게시물을 건너뜀"},
+  "ลิงก์ไม่ถูกต้อง — ต้องเป็นลิงก์ของโพสต์นั้นบนช่องทางที่เลือก (เช่น facebook.com/ชื่อเพจ/posts/…) ลิงก์แบบ permalink.php ใช้ไม่ได้ ให้กดปุ่มสามจุดที่โพสต์ แล้วเลือกคัดลอกลิงก์": {"en": "Invalid link — it must be that post's link on the chosen channel (e.g. facebook.com/page-name/posts/…). permalink.php links don't work: tap the three-dot button on the post and choose Copy link", "zh": "链接无效 — 必须是所选渠道上该帖子的链接（如 facebook.com/主页名/posts/…）。permalink.php 链接无效，请点帖子的三点按钮并选择复制链接", "ja": "リンクが正しくありません — 選んだチャネル上のその投稿のリンクが必要です（例：facebook.com/ページ名/posts/…）。permalink.phpのリンクは使えません。投稿の三点ボタンから「リンクをコピー」を選んでください", "ko": "링크가 올바르지 않습니다 — 선택한 채널의 해당 게시물 링크여야 합니다 (예: facebook.com/페이지이름/posts/…). permalink.php 링크는 사용할 수 없습니다. 게시물의 점 세 개 버튼에서 링크 복사를 선택하세요"},
+  "โพสต์": {"en": "posts", "zh": "篇帖子", "ja": "件の投稿", "ko": "게시물"},
+  "เขียนแล้วใน 28 วัน": {"en": "Written in 28 days", "zh": "28 天内已写", "ja": "28日間で作成", "ko": "28일간 작성"},
+  "รอโพสต์": {"en": "Waiting to post", "zh": "待发布", "ja": "投稿待ち", "ko": "게시 대기"},
+  "ตอนนี้ระบบยังโพสต์แทนไม่ได้ (รอ Meta และ Google อนุมัติสิทธิ์) — เมื่อได้สิทธิ์ จะเชื่อมเพจแล้วโพสต์ให้อัตโนมัติ": {"en": "The system can't post for you yet (waiting for Meta and Google to grant access) — once granted, it will connect your page and post automatically", "zh": "系统暂时无法代为发布（等待 Meta 和 Google 授权）— 获得授权后将连接主页并自动发布", "ja": "現在はまだ代理投稿できません（MetaとGoogleの許可待ち）— 許可後はページを連携して自動投稿します", "ko": "아직 대신 게시할 수 없습니다 (Meta·Google 승인 대기) — 승인되면 페이지를 연결해 자동 게시합니다"},
+  "ยังไม่มีแผนช่องทาง — ต้องมีข้อมูลแหล่งอ้างอิงพอก่อน ระบบจึงจะเขียนโพสต์ให้": {"en": "No channel plan yet — the system writes posts once there is enough citation data", "zh": "尚无渠道计划 — 引用数据足够后系统才会撰写帖子", "ja": "チャネル計画がまだありません — 引用データが揃うと投稿を作成します", "ko": "채널 계획이 아직 없습니다 — 인용 데이터가 충분해지면 게시물을 작성합니다"},
+  "ควรโพสต์": {"en": "Post on", "zh": "建议发布", "ja": "投稿予定", "ko": "게시 예정"},
+  "แม่แบบ": {"en": "template", "zh": "模板", "ja": "テンプレート", "ko": "템플릿"},
+  "ตอบคำถาม": {"en": "Answers", "zh": "回答问题", "ja": "回答する質問", "ko": "답하는 질문"},
+  "วางลิงก์โพสต์ที่โพสต์แล้ว": {"en": "Paste the link of the published post", "zh": "粘贴已发布帖子的链接", "ja": "投稿済みのリンクを貼り付け", "ko": "게시한 게시물 링크 붙여넣기"},
+  "โพสต์แล้ว": {"en": "Posted", "zh": "已发布", "ja": "投稿済み", "ko": "게시함"},
+  "ยังไม่มีโพสต์รอโพสต์ — Autopilot จะเขียนให้รอบถัดไปตามแผน": {"en": "No posts waiting — Autopilot will write them on its next run, to the plan", "zh": "暂无待发布帖子 — Autopilot 下一轮会按计划撰写", "ja": "投稿待ちはありません — 次回のAutopilotで計画に沿って作成します", "ko": "대기 중인 게시물 없음 — 다음 Autopilot 회차에 계획대로 작성합니다"},
+  "ส่งคำขอรีวิว {n} ฉบับ": {"en": "Sent {n} review requests", "zh": "已发送 {n} 封评价邀请", "ja": "レビュー依頼を{n}件送信", "ko": "리뷰 요청 {n}건 발송"},
+  "ส่งคำขอรีวิว {n} ฉบับ · ส่งไม่สำเร็จ {total}": {"en": "Sent {n} review requests · {total} failed", "zh": "已发送 {n} 封评价邀请 · {total} 封失败", "ja": "レビュー依頼を{n}件送信 · {total}件失敗", "ko": "리뷰 요청 {n}건 발송 · {total}건 실패"},
+  "ปิดการส่งอัตโนมัติไว้": {"en": "Automatic sending is off", "zh": "自动发送已关闭", "ja": "自動送信はオフ", "ko": "자동 발송 꺼짐"},
+  "ยังไม่ได้ใส่ลิงก์หน้ารีวิว": {"en": "No review link set yet", "zh": "尚未设置评价链接", "ja": "レビューリンクが未設定", "ko": "리뷰 링크가 아직 없음"},
+  "ยังไม่ได้ตั้งค่าอีเมลของระบบ": {"en": "System email isn't set up yet", "zh": "系统邮件尚未设置", "ja": "システムのメールが未設定", "ko": "시스템 이메일이 설정되지 않음"},
+  "ไม่มีรายชื่อที่ยังไม่ได้ขอรีวิว": {"en": "No contacts left to ask", "zh": "没有尚未邀请的联系人", "ja": "依頼していない連絡先はありません", "ko": "아직 요청하지 않은 연락처 없음"},
+  "ครบเพดานของวันนี้แล้ว": {"en": "Today's limit reached", "zh": "已达今日上限", "ja": "本日の上限に達しました", "ko": "오늘 한도에 도달함"},
+  "ระบบส่งอีเมลชวนลูกค้าตัวจริงที่ยินยอมแล้วไปรีวิว · ห้ามโพสต์รีวิวแทนลูกค้า": {"en": "The system emails real, opted-in customers inviting them to review · never post reviews on a customer's behalf", "zh": "系统向已同意的真实客户发送评价邀请邮件 · 禁止代客户发布评价", "ja": "同意済みの実際の顧客にレビュー依頼メールを送信 · 顧客の代わりにレビューを投稿しないこと", "ko": "동의한 실제 고객에게 리뷰 요청 이메일 발송 · 고객 대신 리뷰를 올리지 말 것"},
+  "ส่งคำขอรีวิว →": {"en": "Send review requests →", "zh": "发送评价邀请 →", "ja": "レビュー依頼を送る →", "ko": "리뷰 요청 보내기 →"},
+  "AI ชอบอ้างรีวิวและกระทู้จากผู้ใช้จริง · ระบบส่งอีเมลชวนลูกค้าตัวจริงที่ยินยอมแล้ว ให้ไปเขียนรีวิวที่หน้ารีวิวของแบรนด์ — ระบบไม่เขียนหรือโพสต์รีวิวแทนใครเด็ดขาด": {"en": "AI likes to cite reviews and forum posts from real users · the system emails real customers who have opted in, inviting them to review on the brand's review page — it never writes or posts reviews for anyone", "zh": "AI 喜欢引用真实用户的评价和帖子 · 系统向已同意的真实客户发送邮件，邀请他们在品牌评价页撰写评价 — 系统绝不代任何人撰写或发布评价", "ja": "AIは実際のユーザーのレビューや掲示板を好んで引用します · 同意済みの実際の顧客にメールで、ブランドのレビューページへの投稿を依頼します — システムが誰かの代わりにレビューを書いたり投稿したりすることは決してありません", "ko": "AI는 실제 사용자의 리뷰와 게시글을 즐겨 인용합니다 · 시스템이 동의한 실제 고객에게 브랜드 리뷰 페이지에 리뷰를 남겨 달라는 이메일을 보냅니다 — 누구 대신 리뷰를 쓰거나 올리지 않습니다"},
+  "เพิ่มรายชื่อ {n} คน": {"en": "Added {n} contacts", "zh": "已添加 {n} 位联系人", "ja": "{n}件の連絡先を追加", "ko": "연락처 {n}명 추가"},
+  "ลบรายชื่อแล้ว": {"en": "Contact deleted", "zh": "联系人已删除", "ja": "連絡先を削除しました", "ko": "연락처 삭제됨"},
+  "ลิงก์หน้ารีวิวไม่ถูกต้อง — ใช้ลิงก์ขอรีวิวจาก Google Business Profile (เช่น g.page/r/…/review) หรือหน้ารีวิวของเพจ Facebook": {"en": "Invalid review link — use the review link from Google Business Profile (e.g. g.page/r/…/review) or the Facebook page's reviews page", "zh": "评价链接无效 — 请使用 Google 商家资料的评价链接（如 g.page/r/…/review）或 Facebook 主页的评价页", "ja": "レビューリンクが正しくありません — Googleビジネスプロフィールのレビュー依頼リンク（例：g.page/r/…/review）かFacebookページのレビューページを使ってください", "ko": "리뷰 링크가 올바르지 않습니다 — Google 비즈니스 프로필의 리뷰 링크(예: g.page/r/…/review) 또는 Facebook 페이지 리뷰 페이지를 사용하세요"},
+  "ต้องติ๊กยืนยันว่าลูกค้าในรายชื่อยินยอมรับข้อความแล้ว และบอกว่าได้ความยินยอมมาจากไหน": {"en": "Tick to confirm everyone on the list has agreed to receive messages, and say where that consent came from", "zh": "请勾选确认名单中的客户已同意接收信息，并说明同意的来源", "ja": "リストの全員がメッセージ受信に同意済みであることを確認し、同意の取得元を記入してください", "ko": "목록의 모든 고객이 메시지 수신에 동의했음을 체크하고, 동의를 받은 경로를 적어 주세요"},
+  "ยังไม่ได้ขอ": {"en": "Not asked yet", "zh": "尚未邀请", "ja": "未依頼", "ko": "아직 요청 안 함"},
+  "เลิกรับ": {"en": "Unsubscribed", "zh": "已退订", "ja": "配信停止", "ko": "수신 거부"},
+  "ส่งไม่สำเร็จ": {"en": "Failed", "zh": "发送失败", "ja": "送信失敗", "ko": "발송 실패"},
+  "ลิงก์หน้ารีวิว": {"en": "Review link", "zh": "评价链接", "ja": "レビューリンク", "ko": "리뷰 링크"},
+  "Google Business Profile → ขอรีวิว → คัดลอกลิงก์": {"en": "Google Business Profile → Ask for reviews → copy link", "zh": "Google 商家资料 → 索取评价 → 复制链接", "ja": "Googleビジネスプロフィール → レビューを依頼 → リンクをコピー", "ko": "Google 비즈니스 프로필 → 리뷰 요청 → 링크 복사"},
+  "ให้ Autopilot ส่งเองทุกสัปดาห์ (ครั้งละไม่เกิน {a} คน · วันละไม่เกิน {b} คน)": {"en": "Let Autopilot send weekly (up to {a} people per run · {b} per day)", "zh": "让 Autopilot 每周自动发送（每次最多 {a} 人 · 每天最多 {b} 人）", "ja": "Autopilotに毎週送信させる（1回最大{a}人 · 1日最大{b}人）", "ko": "Autopilot이 매주 발송 (회당 최대 {a}명 · 하루 최대 {b}명)"},
+  "เพิ่มรายชื่อลูกค้า": {"en": "Add customers", "zh": "添加客户", "ja": "顧客を追加", "ko": "고객 추가"},
+  "รายชื่อ": {"en": "Contacts", "zh": "联系人", "ja": "連絡先", "ko": "연락처"},
+  "บรรทัดละคน: ชื่อ, อีเมล (วางจาก Excel/CSV ได้)": {"en": "One per line: name, email (paste from Excel/CSV)", "zh": "每行一人：姓名, 邮箱（可从 Excel/CSV 粘贴）", "ja": "1行に1人：名前, メール（Excel/CSVから貼り付け可）", "ko": "한 줄에 한 명: 이름, 이메일 (Excel/CSV에서 붙여넣기 가능)"},
+  "ได้ความยินยอมมาจากไหน": {"en": "Where consent came from", "zh": "同意的来源", "ja": "同意の取得元", "ko": "동의 출처"},
+  "เช่น ลูกค้าติ๊กรับข่าวสารตอนสั่งซื้อหน้าเว็บ / ฟอร์มสมัครสมาชิกหน้าร้าน": {"en": "e.g. customers ticked to receive news at checkout / in-store membership form", "zh": "例如：客户在网站下单时勾选接收资讯 / 门店会员登记表", "ja": "例：購入時にニュース受信にチェック / 店頭の会員登録フォーム", "ko": "예: 웹 주문 시 소식 수신 체크 / 매장 회원 가입 양식"},
+  "ฉันยืนยันว่าทุกคนในรายชื่อนี้เป็นลูกค้าจริงที่ยินยอมรับข้อความจากแบรนด์แล้ว และฉันมีหลักฐานความยินยอม (PDPA)": {"en": "I confirm everyone on this list is a real customer who agreed to receive messages from the brand, and I have proof of consent (PDPA)", "zh": "我确认名单中的每个人都是同意接收品牌信息的真实客户，且我持有同意证明（PDPA）", "ja": "このリストの全員がブランドからのメッセージ受信に同意した実際の顧客であり、同意の証拠を保有していることを確認します（PDPA）", "ko": "이 목록의 모든 사람이 브랜드 메시지 수신에 동의한 실제 고객이며 동의 증거를 보유하고 있음을 확인합니다 (PDPA)"},
+  "ส่งคำขอรีวิว": {"en": "Send review requests", "zh": "发送评价邀请", "ja": "レビュー依頼を送る", "ko": "리뷰 요청 보내기"},
+  "ขอทุกคนเหมือนกัน คนละครั้ง ไม่คัดเฉพาะคนที่น่าจะชม และไม่มีของแลกรีวิว (ตามกติกาของ Google) · ทุกฉบับมีลิงก์เลิกรับ": {"en": "Everyone is asked the same way, once each — no picking only happy customers and no rewards for reviews (Google's rules) · every email has an unsubscribe link", "zh": "每人邀请一次且方式相同 — 不只挑可能好评的客户，也不以奖励换评价（Google 规则）· 每封邮件都有退订链接", "ja": "全員に同じ内容で1回ずつ依頼 — 好評しそうな人だけを選ばず、レビューの見返りもなし（Googleの規約）· すべてのメールに配信停止リンク", "ko": "모두에게 같은 방식으로 한 번씩 요청 — 칭찬할 것 같은 사람만 고르지 않고 리뷰 대가도 없음 (Google 규정) · 모든 메일에 수신 거부 링크"},
+  "ดูตัวอย่างอีเมล": {"en": "Preview the email", "zh": "预览邮件", "ja": "メールをプレビュー", "ko": "이메일 미리보기"},
+  "ระบบยังไม่ได้ตั้งค่าอีเมลขาออก — ติดต่อทีมงาน": {"en": "Outgoing email isn't set up yet — contact the team", "zh": "外发邮件尚未设置 — 请联系团队", "ja": "送信メールが未設定です — チームに連絡してください", "ko": "발신 이메일이 설정되지 않았습니다 — 팀에 문의하세요"},
+  "ส่งตอนนี้ (ไม่เกิน {a} คน)": {"en": "Send now (up to {a} people)", "zh": "立即发送（最多 {a} 人）", "ja": "今すぐ送信（最大{a}人）", "ko": "지금 보내기 (최대 {a}명)"},
+  "รายชื่อล่าสุด": {"en": "Latest contacts", "zh": "最新联系人", "ja": "最新の連絡先", "ko": "최근 연락처"},
+  "ยินยอมจาก": {"en": "Consent from", "zh": "同意来源", "ja": "同意元", "ko": "동의 출처"},
+  "เพิ่มรายชื่อ": {"en": "Add contacts", "zh": "添加联系人", "ja": "連絡先を追加", "ko": "연락처 추가"},
+  "แก้ข้อมูลธุรกิจ": {"en": "Edited business facts", "zh": "编辑了企业资料", "ja": "事業情報を編集", "ko": "사업 정보 수정"},
+  "บันทึกลิงก์โพสต์": {"en": "Saved a post link", "zh": "保存了帖子链接", "ja": "投稿リンクを保存", "ko": "게시물 링크 저장"},
+  "ข้ามโพสต์": {"en": "Skipped a post", "zh": "跳过了帖子", "ja": "投稿をスキップ", "ko": "게시물 건너뜀"},
+  "ตั้งลิงก์หน้ารีวิว": {"en": "Set the review link", "zh": "设置了评价链接", "ja": "レビューリンクを設定", "ko": "리뷰 링크 설정"},
+  "ยังไม่มี": {"en": "None yet", "zh": "暂无", "ja": "まだありません", "ko": "아직 없음"},
+  "ตัวแทนดูแลแบรนด์": {"en": "Partner care", "zh": "代理商托管", "ja": "パートナーによる運用", "ko": "파트너 관리"},
+  "ให้ตัวแทนช่วยดูแล · ถอนสิทธิ์ได้ทุกเมื่อ": {"en": "Let a partner help · revoke any time", "zh": "让代理商协助 · 可随时撤销", "ja": "パートナーに任せる · いつでも取り消し可", "ko": "파트너에게 맡기기 · 언제든 철회"},
+  "ให้ตัวแทนของเจอ.AI ช่วยดูแลงานนอกเว็บแทนคุณ: แก้ข้อมูลธุรกิจ, บันทึกโพสต์ที่โพสต์แล้ว, ตั้งลิงก์หน้ารีวิว · ตัวแทนไม่เห็นรายชื่อลูกค้า ส่งคำขอรีวิว หรือแตะการชำระเงินไม่ได้ · ถอนสิทธิ์ได้ทุกเมื่อ": {"en": "Let a เจอ.AI partner handle off-site work for you: edit business facts, record published posts, set the review link · partners can't see your customer list, send review requests or touch billing · revoke any time", "zh": "让 เจอ.AI 的代理商替您处理站外工作：编辑企业资料、记录已发布的帖子、设置评价链接 · 代理商看不到客户名单，不能发送评价邀请，也不能接触付款 · 可随时撤销", "ja": "เจอ.AIのパートナーにサイト外の作業を任せます：事業情報の編集、投稿済みの記録、レビューリンクの設定 · パートナーは顧客リストを見たり、レビュー依頼を送ったり、支払いに触れたりできません · いつでも取り消し可", "ko": "เจอ.AI 파트너에게 사이트 밖 작업을 맡기세요: 사업 정보 수정, 게시한 글 기록, 리뷰 링크 설정 · 파트너는 고객 목록을 보거나 리뷰 요청을 보내거나 결제에 접근할 수 없습니다 · 언제든 철회"},
+  "ให้สิทธิ์ตัวแทนแล้ว": {"en": "Partner access granted", "zh": "已授予代理商权限", "ja": "パートナーに権限を付与しました", "ko": "파트너 권한 부여됨"},
+  "ตัวแทนนี้มีสิทธิ์อยู่แล้ว": {"en": "This partner already has access", "zh": "该代理商已有权限", "ja": "このパートナーは既に権限があります", "ko": "이 파트너는 이미 권한이 있습니다"},
+  "ถอนสิทธิ์แล้ว — ตัวแทนเข้าแบรนด์นี้ไม่ได้อีก": {"en": "Access revoked — the partner can no longer open this brand", "zh": "已撤销权限 — 代理商无法再访问此品牌", "ja": "権限を取り消しました — パートナーはこのブランドを開けません", "ko": "권한 철회됨 — 파트너가 더 이상 이 브랜드에 접근할 수 없습니다"},
+  "ไม่พบตัวแทนที่ใช้งานอยู่ด้วยรหัสนี้": {"en": "No active partner has this code", "zh": "找不到使用此代码的有效代理商", "ja": "このコードの有効なパートナーが見つかりません", "ko": "이 코드를 가진 활성 파트너가 없습니다"},
+  "ตัวแทนที่มีสิทธิ์": {"en": "Partners with access", "zh": "有权限的代理商", "ja": "権限のあるパートナー", "ko": "권한 있는 파트너"},
+  "ให้สิทธิ์เมื่อ {date}": {"en": "Granted {date}", "zh": "授权于 {date}", "ja": "{date}に付与", "ko": "{date} 부여"},
+  "ถอนสิทธิ์": {"en": "Revoke", "zh": "撤销", "ja": "取り消す", "ko": "철회"},
+  "ยังไม่มีตัวแทน": {"en": "No partner yet", "zh": "暂无代理商", "ja": "パートナーはいません", "ko": "아직 파트너 없음"},
+  "ให้สิทธิ์ตัวแทน": {"en": "Grant a partner access", "zh": "授予代理商权限", "ja": "パートナーに権限を付与", "ko": "파트너 권한 부여"},
+  "รหัสตัวแทน": {"en": "Partner code", "zh": "代理商代码", "ja": "パートナーコード", "ko": "파트너 코드"},
+  "ขอจากตัวแทน (อยู่ในแดชบอร์ดพันธมิตรของเขา)": {"en": "Ask your partner (it's on their partner dashboard)", "zh": "向代理商索取（在其代理商后台中）", "ja": "パートナーに聞いてください（パートナーのダッシュボードにあります）", "ko": "파트너에게 요청하세요 (파트너 대시보드에 있음)"},
+  "ค่าบริการดูแลตกลงและจ่ายกับตัวแทนโดยตรง เจอ.AI ไม่ได้รับเงินแทน": {"en": "You agree and pay the care fee with the partner directly; เจอ.AI doesn't collect it", "zh": "托管费用直接与代理商商定并支付，เจอ.AI 不代收", "ja": "運用費はパートナーと直接取り決めて支払います。เจอ.AIは代理で受け取りません", "ko": "관리 비용은 파트너와 직접 정하고 지불합니다. เจอ.AI는 대신 받지 않습니다"},
+  "ให้สิทธิ์": {"en": "Grant access", "zh": "授权", "ja": "付与", "ko": "권한 부여"},
+  "ตัวแทนทำอะไรไปบ้าง": {"en": "What the partner did", "zh": "代理商的操作记录", "ja": "パートナーの操作履歴", "ko": "파트너 활동 기록"},
+  "ให้ตัวแทน {name} ช่วยดูแลแบรนด์นี้ไหม?": {"en": "Let agent {name} help look after this brand?", "zh": "让代理 {name} 协助管理这个品牌吗？", "ja": "エージェント{name}にこのブランドの運用を任せますか？", "ko": "에이전트 {name}에게 이 브랜드 관리를 맡기시겠습니까?"},
+  "ตัวแทนคนนี้ดูแลการสมัครใช้งานของคุณ กดยืนยันแล้วเขาจะช่วยงานนอกเว็บที่ระบบทำเองไม่ได้ เช่น เอาโพสต์ไปลงเพจ และกรอกข้อมูลธุรกิจที่คุณยืนยันแล้ว": {"en": "This agent handled your sign-up. Confirm and they'll help with off-site work the system can't do itself, like posting to your page and filling in business facts you've confirmed", "zh": "这位代理负责了您的开通。确认后，他们会协助系统无法自动完成的站外工作，例如把帖子发布到您的主页、填写您确认过的企业资料", "ja": "このエージェントがお申し込みを担当しました。確定すると、ページへの投稿や確認済みの事業情報の入力など、システムが自動でできないサイト外の作業を手伝います", "ko": "이 에이전트가 가입을 담당했습니다. 확인하면 페이지 게시, 확인된 사업 정보 입력 등 시스템이 자동으로 못 하는 사이트 밖 작업을 도와드립니다"},
+  "ยืนยัน ให้ช่วยดูแล": {"en": "Confirm", "zh": "确认", "ja": "確定", "ko": "확인"},
+  "ขอจากตัวแทน (อยู่ในหน้าตั้งค่าของแดชบอร์ดตัวแทน)": {"en": "Ask your agent (it's in their dashboard settings)", "zh": "向代理索取（在其后台的设置页）", "ja": "エージェントに聞いてください（ダッシュボードの設定にあります）", "ko": "에이전트에게 요청하세요 (대시보드 설정에 있음)"}
 }

@@ -15,7 +15,7 @@ from .redact import redact
 import os
 import datetime
 
-from .ai_visibility import judge_mention, _read_key, stored_key_preview, CITED, NAMED, ABSENT, ERROR, SKIP
+from .ai_visibility import judge_mention, brand_social_urls, _read_key, stored_key_preview, CITED, NAMED, ABSENT, ERROR, SKIP
 from .site_health import host_of
 
 BASE = "https://serpapi.com/search.json"
@@ -128,6 +128,7 @@ def check_brand(brand, questions, aliases=()) -> dict:
         res["skip"] = "ยังไม่ได้ตั้งคีย์ SerpApi (ผู้ดูแล → ตั้งค่า → Google AI Overview / AI Mode)"
         return res
     apex = host_of(geo_content._site_url(brand))
+    own = brand_social_urls(brand)
     for kind in (OVERVIEW, MODE):
         bk = by_kind[kind]
         for qq in qs:
@@ -142,7 +143,7 @@ def check_brand(brand, questions, aliases=()) -> dict:
                     row["status"] = NONE_SHOWN
                     bk["none"] += 1
                 else:
-                    v = judge_mention(r["text"], r["sources"], apex, brand["name"], aliases)
+                    v = judge_mention(r["text"], r["sources"], apex, brand["name"], aliases, own)
                     row.update(status=v["status"], cited=v["cited"], named=v["named"], others=v["others"],
                                sources=r["sources"][:12], excerpt=(r["text"] or "")[:800])
                     bk["shown"] += 1

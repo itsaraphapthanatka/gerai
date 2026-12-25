@@ -28,7 +28,7 @@ assert v["{sov}"] == "25" and v["{sov_delta}"] == "+25" and v["{rank}"] == "3/8"
 assert v["{next_steps}"] == "- ทำ A\n- ทำ B" and v["{report_url}"] == "https://geo.appreview.cloud/brands/1/report" and v["{name}"] == "สมชาย"
 body = cp.render_body(cp.DEFAULT_BODY, v)
 assert "สวัสดีคุณสมชาย" in body and "**JKP**" in body and "25%" in body and "- ทำ A" in body and "{" not in body.replace("{report_url}", "")
-assert cp.render_body(cp.DEFAULT_SUBJECT, v) == "รายงาน GEO ประจำเดือน — JKP"
+assert cp.render_body(cp.DEFAULT_SUBJECT, v) == "รายงาน AI SEO ประจำเดือน — JKP"
 empty = cp.values_for({"brand": {"id": 2, "name": "X"}, "site": "", "period": {"from": "a", "to": "b"}, "sov": {}, "rank": {}, "ai": None, "gsc": None, "content": {}, "next_steps": []}, "", "https://x")
 assert empty["{sov}"] == "-" and empty["{rank}"] == "ยังไม่เคยเช็ค" and empty["{indexed}"].startswith("ยังไม่ได้เชื่อม") and "ไม่มีข้อเร่งด่วน" in empty["{next_steps}"] and empty["{name}"] == "ลูกค้า"
 print("values_for/render_body: เติมตัวแปรครบ · ข้อมูลว่างไม่พัง OK")

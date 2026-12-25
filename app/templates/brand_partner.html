@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ _("ตัวแทนดูแลแบรนด์") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a></p>
+<h1>{{ _("ตัวแทนดูแลแบรนด์") }}</h1>
+<p class="muted">{{ _("ให้ตัวแทนของเจอ.AI ช่วยดูแลงานนอกเว็บแทนคุณ: แก้ข้อมูลธุรกิจ, บันทึกโพสต์ที่โพสต์แล้ว, ตั้งลิงก์หน้ารีวิว · ตัวแทนไม่เห็นรายชื่อลูกค้า ส่งคำขอรีวิว หรือแตะการชำระเงินไม่ได้ · ถอนสิทธิ์ได้ทุกเมื่อ") }}</p>
+
+{% if msg == 'granted' %}<div class="ok-banner">{{ _("ให้สิทธิ์ตัวแทนแล้ว") }}</div>
+{% elif msg == 'already' %}<div class="ok-banner">{{ _("ตัวแทนนี้มีสิทธิ์อยู่แล้ว") }}</div>
+{% elif msg == 'revoked' %}<div class="ok-banner">{{ _("ถอนสิทธิ์แล้ว — ตัวแทนเข้าแบรนด์นี้ไม่ได้อีก") }}</div>
+{% elif msg == 'nocode' %}<div class="card" style="padding:10px 16px;border-color:#e11d48">{{ _("ไม่พบตัวแทนที่ใช้งานอยู่ด้วยรหัสนี้") }}</div>{% endif %}
+
+<h2>{{ _("ตัวแทนที่มีสิทธิ์") }}</h2>
+<div class="card">
+{% if partners %}
+  <table style="width:100%;font-size:14px">
+  {% for p in partners %}<tr><td><b>{{ p['display_name'] or p['company'] or p['name'] }}</b> <span class="muted">· {{ p['code'] }}</span><div class="muted" style="font-size:12px">{{ _("ให้สิทธิ์เมื่อ {date}", date=(p['granted_at'] or '')[:10]) }}</div></td>
+    <td style="text-align:right"><form method="post" action="/brands/{{ brand['id'] }}/partner/{{ p['id'] }}/revoke" style="margin:0">{{ csrf_input(request) }}<button class="btn sm ghost" type="submit">{{ _("ถอนสิทธิ์") }}</button></form></td></tr>{% endfor %}
+  </table>
+{% else %}<p class="muted" style="margin:0">{{ _("ยังไม่มีตัวแทน") }}</p>{% endif %}
+</div>
+
+{% if suggest %}
+<div class="card" style="border-color:#ff5a36">
+  <p style="margin:0 0 10px"><b>{{ _("ให้ตัวแทน {name} ช่วยดูแลแบรนด์นี้ไหม?", name=suggest['display_name'] or suggest['company'] or suggest['name']) }}</b></p>
+  <p class="muted" style="font-size:13.5px;margin:0 0 12px">{{ _("ตัวแทนคนนี้ดูแลการสมัครใช้งานของคุณ กดยืนยันแล้วเขาจะช่วยงานนอกเว็บที่ระบบทำเองไม่ได้ เช่น เอาโพสต์ไปลงเพจ และกรอกข้อมูลธุรกิจที่คุณยืนยันแล้ว") }}</p>
+  <form method="post" action="/brands/{{ brand['id'] }}/partner/grant" style="margin:0">{{ csrf_input(request) }}<input type="hidden" name="suggested" value="{{ suggest['id'] }}"><button class="btn" type="submit">{{ _("ยืนยัน ให้ช่วยดูแล") }}</button></form>
+</div>
+{% endif %}
+<h2>{{ _("ให้สิทธิ์ตัวแทน") }}</h2>
+<form class="card" method="post" action="/brands/{{ brand['id'] }}/partner/grant">{{ csrf_input(request) }}
+  <label style="display:block;font-size:13px;margin-bottom:4px"><b>{{ _("รหัสตัวแทน") }}</b> <span class="muted">— {{ _("ขอจากตัวแทน (อยู่ในหน้าตั้งค่าของแดชบอร์ดตัวแทน)") }}</span></label>
+  <input name="code" required maxlength="40" style="width:100%" autocomplete="off">
+  <p class="muted" style="font-size:12.5px">{{ _("ค่าบริการดูแลตกลงและจ่ายกับตัวแทนโดยตรง เจอ.AI ไม่ได้รับเงินแทน") }}</p>
+  <button class="btn" type="submit">{{ _("ให้สิทธิ์") }}</button>
+</form>
+
+<h2>{{ _("ตัวแทนทำอะไรไปบ้าง") }}</h2>
+<div class="card">
+{% if log %}
+  <table style="width:100%;font-size:13.5px">
+  {% for a in log %}<tr><td class="muted" style="white-space:nowrap">{{ (a['created_at'] or '')[:16]|replace('T',' ') }}</td><td>{{ a['partner_display'] or a['partner_company'] or a['partner_name'] }}</td><td>{{ _(labels.get(a['action'], a['action'])) }}</td><td class="muted" style="word-break:break-all">{{ a['detail'] }}</td></tr>{% endfor %}
+  </table>
+{% else %}<p class="muted" style="margin:0">{{ _("ยังไม่มี") }}</p>{% endif %}
+</div>
+{% endblock %}

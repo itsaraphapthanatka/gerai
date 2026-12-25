@@ -336,7 +336,7 @@
       <form class="afield in-4" method="post" action="/audit">
         <input type="text" name="url" placeholder="{{ T.ph }}" data-short="{{ T.ph_short }}" required autocomplete="url" aria-label="{{ T.url_aria }}">
         <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <input type="hidden" name="src" value="{{ src }}">
+        <input type="hidden" name="src" value="{{ src }}">{{ att_fields(request) }}
         <button class="btn btn-coral" type="submit">{{ T.btn_audit }}</button>
       </form>
       <div class="note in-5">{{ T.note }}</div>
@@ -464,7 +464,7 @@
     <form class="afield rv" style="--d:.2s" method="post" action="/audit">
       <input type="text" name="url" placeholder="{{ T.ph }}" data-short="{{ T.ph_short }}" required autocomplete="url" aria-label="{{ T.url_aria }}">
       <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <input type="hidden" name="src" value="{{ src }}">
+      <input type="hidden" name="src" value="{{ src }}">{{ att_fields(request) }}
       <button class="btn btn-coral" type="submit">{{ T.btn_audit }}</button>
     </form>
     <div class="alt rv" style="--d:.25s"><span>{{ T.call_q }}</span><button type="button" class="btn btn-line btn-sm" onclick="openCall()">{{ T.btn_call }}</button></div>
@@ -477,7 +477,7 @@
     <div class="logo"><span class="dot"></span><span>เจอ.AI</span></div>
     <nav><a href="#how">{{ T.nav_how }}</a><a href="#pricing">{{ T.nav_pricing }}</a><a href="/audit?src={{ src }}">{{ T.nav_audit }}</a><a href="/geo"{% if lang != 'th' %} hreflang="th"{% endif %}>{{ T.nav_articles }}</a><a href="/partners">{{ T.nav_partners }}</a><a href="/login">{{ T.nav_login }}</a></nav>
     <nav class="langs" aria-label="{{ T.lang_aria }}">{% for l in langs %}<a href="{{ l.href }}" hreflang="{{ l.hreflang }}" lang="{{ l.hreflang }}"{% if l.code == lang %} aria-current="page"{% endif %}>{{ l.name }}</a>{% endfor %}</nav>
-    <div>© 2026 เจอ.AI</div>
+    <div>© 2026 เจอ.AI · {% if lang == 'th' %}<a href="/privacy">นโยบายความเป็นส่วนตัว</a> · <a href="/terms">ข้อกำหนดการใช้บริการ</a> · <a href="/data-deletion">การขอลบข้อมูล</a>{% else %}<a href="/privacy?lang=en" hreflang="en">Privacy</a> · <a href="/terms?lang=en" hreflang="en">Terms</a> · <a href="/data-deletion?lang=en" hreflang="en">Data deletion</a>{% endif %}</div>
   </div>
 </footer>
 

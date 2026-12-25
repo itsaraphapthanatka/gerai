@@ -5,6 +5,8 @@ import os
 import json
 import re
 import secrets
+import time
+import logging
 import datetime as _dt
 from pathlib import Path
 from urllib.parse import quote
@@ -20,7 +22,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 import bcrypt
 
-from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security
+from . import db, geo_worker, geo_content, wp_client, billing, ai_client, image_finder, promptpay, site_health, ai_visibility, gsc, pagespeed, ai_serp, report, analytics_chat, mailer, campaigns, autopilot, staff, staff_audit, auto_content, leads, execs, pipeline, quotes, line_oa, prospecting, stripe_pay, marketing, skills, office, deep_audit, sms, hosted_theme, landing_i18n, netguard, config, security, citation_types, channel_plan, cited_patterns, offsite_content, review_requests
 
 # ลิงก์ในอีเมล/งานเบื้องหลังที่ไม่มี request ให้อ่าน base_url
 BASE_URL = os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
@@ -63,6 +65,12 @@ async def _staff_guard(request: Request):
         target = db.get_tenant(int(m.group(1)))
         if target and target["is_admin"]:
             deny = "staff"
+    m = re.match(r"/admin/leads/(\d+)(/|$)", path)     # ฝ่ายขาย (scoped) เปิด/แก้ลีดที่ไม่ใช่ของตัวเองไม่ได้ ทุก route ย่อย
+    if deny is None and m:
+        from . import c360
+        lead = db.get_lead(int(m.group(1)))
+        if lead and not c360.lead_visible(t, lead):
+            deny = "sales"
     if deny is not None:
         staff_audit.denied(t["id"], request)
         raise StaffDenied(deny)
@@ -100,6 +108,89 @@ async def _no_cache_html(request: Request, call_next):
     return resp
 
 
+# stage 08A: หน้าที่เปิดด้วยลิงก์ลับ/หลังล็อกอิน (รายงาน ใบเสนอราคา บิล เอกสาร PDF แอปลูกค้า หลังบ้าน) — ห้ามเก็บเข้า index
+# ห้ามแคชร่วม และไม่ส่ง URL ที่มี token ต่อไปเว็บอื่นทาง Referer · ใช้กับ PDF ด้วย (PDF ใส่ meta robots ไม่ได้)
+# robots.txt / noindex ไม่ใช่การป้องกัน: ใครมีลิงก์ก็ยังเปิดได้ (ดู WEBSITE_RELEASE_CHECKLIST.md)
+PRIVATE_PREFIXES = ("/audit/", "/q/", "/bill/", "/doc/", "/u/", "/partner/", "/contract", "/app", "/admin", "/account", "/brands",
+                    "/preview", "/chat/", "/upgrade", "/notifications", "/pay")
+
+
+# GEO_SITE_NOINDEX=1 ใช้บนเครื่อง sandbox/staging เท่านั้น — ทุกหน้า noindex + robots.txt ปิดทั้งเว็บ · ไม่ตั้ง = แบบเดิม
+SITE_NOINDEX = os.getenv("GEO_SITE_NOINDEX", "").strip().lower() in ("1", "true", "yes", "on")
+# robots.txt ตอน SITE_NOINDEX: ปิดทั้งเว็บ ยกเว้นบอทของ Meta อ่านหน้านโยบายกับหน้าแรกได้ — ไม่งั้น Meta สเครปได้ 403
+# แล้วไม่รับ URL นโยบาย/การลบข้อมูลในการตั้งค่าแอป (เกิดจริง 24 ธ.ค. 2569 บน jerai.net) · เครื่องมือค้นหายังถูกกันเหมือนเดิม
+NOINDEX_ROBOTS = ("User-agent: facebookexternalhit\nUser-agent: Facebot\n"
+                  "Allow: /privacy\nAllow: /terms\nAllow: /data-deletion\nAllow: /$\nDisallow: /\n\n"
+                  "User-agent: *\nDisallow: /\n")
+
+
+def _is_private_path(path: str) -> bool:
+    """"/audit/" = เฉพาะใต้ /audit/ (ไม่รวมหน้าฟอร์ม /audit) · "/app" = /app และใต้ /app/ (ไม่รวม /apple)"""
+    return any(path.startswith(p) if p.endswith("/") else (path == p or path.startswith(p + "/")) for p in PRIVATE_PREFIXES)
+
+
+@app.middleware("http")
+async def _private_headers(request: Request, call_next):
+    resp = await call_next(request)
+    if SITE_NOINDEX:                                   # sandbox/staging: ห้ามทั้งโดเมนเข้า index (กันซ้ำกับเว็บจริง)
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    if _is_private_path(request.url.path):
+        resp.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        cc = resp.headers.get("cache-control", "")
+        if not cc or "public" in cc or "max-age" in cc and "no-store" not in cc:
+            resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+# stage 18: กัน CSRF ชั้นนอก (flag origin_check) — route เดิมหลายตัวยังไม่มีโทเคน CSRF จึงพึ่ง SameSite=Lax ของคุกกี้อย่างเดียว
+# เปิด flag: POST/PUT/PATCH/DELETE ที่มีหัว Origin ไม่ตรงโฮสต์ของเรา (หรือ "null") = 403 · ไม่มี Origin (เซิร์ฟเวอร์/ฟอร์มเก่า) = ผ่าน
+# ยกเว้น webhook ที่ตรวจลายเซ็นเอง และ API/วิดเจ็ตที่ตั้งใจให้เว็บลูกค้าเรียกข้ามโดเมน
+ORIGIN_EXEMPT = ("/line/webhook", "/stripe/webhook", "/inbox/hook", "/api/", "/chat/")
+
+
+def _origin_ok(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    if origin is None:
+        return True
+    if origin == "null":
+        # หน้าส่วนตัวตั้ง Referrer-Policy: no-referrer → Chrome ส่ง Origin: null แม้ฟอร์มมาจากเว็บเราเอง
+        # เชื่อ Sec-Fetch-Site ที่เบราว์เซอร์ตั้งเอง (สคริปต์ในหน้าเว็บปลอมค่านี้ไม่ได้) · ไม่มี header นี้ = ไม่ผ่าน
+        return request.headers.get("sec-fetch-site", "").lower() == "same-origin"
+    from urllib.parse import urlparse as _up
+    o = _up(origin)
+    allowed = {request.headers.get("host", "").lower()}
+    from . import site_url as _su
+    for extra in (os.getenv("PUBLIC_BASE_URL", ""), _su.saved(), *[x.strip() for x in (os.getenv("GEO_ALLOWED_ORIGINS", "")).split(",")]):
+        if extra:
+            allowed.add((_up(extra).netloc or extra).lower())
+    return bool(o.netloc) and o.netloc.lower() in allowed
+
+
+@app.middleware("http")
+async def _canonical_host(request: Request, call_next):
+    """เจ้าของตั้งโดเมนหลักใหม่ในหลังบ้าน → คนที่เปิดหน้าเว็บผ่านโดเมนเดิม (ตาม env) ถูกพาไปโดเมนใหม่ด้วย 301
+    เฉพาะ GET/HEAD · ไม่แตะ webhook ตัวเชื่อมเว็บลูกค้า ปลั๊กอิน และ /healthz (ดู site_url.NO_REDIRECT)"""
+    from . import site_url
+    to = site_url.redirect_for(request.method, request.headers.get("x-forwarded-host") or request.headers.get("host", ""),
+                               request.url.path, request.url.query)
+    if to:
+        return RedirectResponse(to, status_code=301)
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def _origin_check(request: Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not any(request.url.path.startswith(p) for p in ORIGIN_EXEMPT):
+        try:
+            on = _flags.enabled("origin_check")
+        except Exception:
+            on = False
+        if on and not _origin_ok(request):
+            return Response("cross-origin request blocked", status_code=403)
+    return await call_next(request)
+
+
 MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", str(25 * 1024 * 1024)))
 
 
@@ -123,6 +214,13 @@ async def _request_shield(request: Request, call_next):
         resp.raw_headers = [(k, v + b"; Secure") if k == b"set-cookie" and b"secure" not in v.lower() else (k, v)
                             for k, v in resp.raw_headers]
     return resp
+
+
+@app.get("/seminar", include_in_schema=False)
+def seminar_stage():
+    """หน้าจอเวทีงานสัมมนา (ชวนสแกน QR LINE OA) — ไฟล์เดียวจบ ไม่แตะฐานข้อมูล · ไฟล์อยู่ที่ app/static/seminar/index.html"""
+    return Response((BASE / "static" / "seminar" / "index.html").read_bytes(), media_type="text/html; charset=utf-8",
+                    headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "public, max-age=300"})
 
 
 @app.get("/healthz", include_in_schema=False)
@@ -173,6 +271,11 @@ def _remember_lead_lang(request: Request, lead_id) -> None:
 # จึงไม่ต้องรอ startup และ TestClient(app) ที่ไม่ได้เข้า lifespan (สเมอก์เทสต์ทุกตัว) render หน้าได้เหมือน production
 from . import i18n as _i18n
 _i18n.install(templates.env)   # _("ข้อความไทย") · |tr · html_lang() · lang_links() — แปลตามภาษาที่เลือก
+from . import csrf as _csrf, flags as _flags, sales_assets as _sa
+_csrf.install(templates.env)   # {{ csrf_input(request) }} สำหรับฟอร์มของ route ใหม่ที่ใช้ require_csrf
+from . import analytics as _an
+_an.install(templates.env)     # {{ att_fields(request) }} ที่มาของผู้ตรวจเว็บ (stage 08B · flag analytics)
+templates.env.globals["flag_active"] = _flags.active   # {% if flag_active("marketing_v2", request) %}
 templates.env.filters["urlpath"] = lambda u, n=60: deep_audit._path(u, n)   # รายงานเต็ม: path อ่านง่าย ไม่ล้นตาราง
 templates.env.globals["sidebar_brands"] = lambda req: (
     db.list_brands(req.session["tenant_id"]) if req.session.get("tenant_id") else []   # sidebar ดึงแบรนด์ของ tenant ที่ล็อกอินอยู่
@@ -190,6 +293,12 @@ templates.env.globals["chat_on"] = lambda: (db.get_setting("salesbot_web") or "1
 from jinja2 import pass_context as _pass_ctx
 templates.env.globals["managed"] = _pass_ctx(lambda ctx: ctx.get("request") is not None and _managed(ctx["request"]))   # ลูกค้า managed: ซ่อนปุ่มลงมือทำ
 templates.env.globals["team_contact"] = lambda: _team_contact()
+templates.env.globals["company_line"] = lambda lang="th": __import__("app.legal", fromlist=["footer_line"]).footer_line(lang)   # ท้ายหน้า: ชื่อบริษัทตามกฎหมาย + ที่อยู่
+templates.env.globals["c360_on"] = lambda: __import__("app.c360", fromlist=["enabled"]).enabled()       # เมนู "วันนี้" (stage 09 flag)
+templates.env.globals["delivery_on"] = lambda: __import__("app.delivery", fromlist=["on"]).on()       # เมนู/หน้าพื้นที่งานส่งมอบ (stage 15 flag)
+from . import guide as _guide
+templates.env.globals["guide_data"] = _guide.data           # คู่มือวิดีโอของหน้า + วิดีโอต้อนรับ (_guide.html)
+templates.env.globals["guide_ver"] = lambda: _guide.asset_version()
 templates.env.globals["new_contacts_count"] = lambda req: (
     db.count_new_contacts() if req.session.get("is_admin") else 0
 )
@@ -200,7 +309,7 @@ def _staff_denied(request: Request, exc: StaffDenied):
     if exc.logout:
         request.session.clear()
         return _redirect("/login")
-    label = staff.AREAS.get(exc.area, ("",))[0]
+    label = staff.area_label(exc.area)
     if request.url.path.endswith(".json") or "application/json" in request.headers.get("accept", "") \
             or request.headers.get("x-requested-with") == "fetch":
         return JSONResponse({"ok": False, "error": "forbidden", "area": exc.area}, status_code=403)
@@ -229,6 +338,10 @@ def _startup():
     if db.get_setting("agency_mode") is None:      # ค่าเริ่มต้นของ production = โหมดเอเจนซี (แอดมินปิดได้ที่ /admin แล้วค่านี้คงอยู่)
         db.set_setting("agency_mode", "1")
     _maybe_start_scheduler()
+    from . import agent_rollout                    # ตัวเตือนของตัวแทนขาย (ไม่มีค่าใช้จ่าย) วิ่งแม้ไม่เปิด GEO_AUTORUN
+    agent_rollout.start_jobs()
+    from . import social_connect                   # โพสต์ที่อนุมัติแล้วลงเพจลูกค้า (ไม่เรียก AI) วิ่งแม้ไม่เปิด GEO_AUTORUN
+    social_connect.start_publisher()
 
 
 def _topup_questions(b, n: int) -> list[dict]:
@@ -303,6 +416,9 @@ def _publish_item(item, conn, brand, status="publish"):
 
 def _auto_publish_tick(b, days, now_local):
     """เผยแพร่ร่าง auto ที่ถึง review window (days) — มี WP → ดันเข้า WP, ไม่มี (เว็บ dev) → ขึ้นหน้า hosted"""
+    from . import publishing
+    if publishing.on():                            # stage 16: ไม่มีการเผยแพร่อัตโนมัติ — ต้องผ่านประตูและคนอนุมัติ
+        return
     import datetime as _dt
     cutoff = (now_local - _dt.timedelta(days=days)).isoformat(timespec="seconds")
     drafts = db.due_auto_drafts(b["id"], cutoff)
@@ -320,6 +436,10 @@ def _auto_publish_tick(b, days, now_local):
                 _indexnow_after(it["id"])
         except Exception:
             pass
+
+
+class _SkipTick(Exception):
+    pass
 
 
 def _maybe_start_scheduler():
@@ -356,6 +476,9 @@ def _maybe_start_scheduler():
     def loop():
         while True:
             try:
+                from . import scheduler_lease as _lease
+                if not _lease.acquire():                   # stage 18: มีโปรเซสอื่นถือ lease อยู่ → ข้ามรอบแบรนด์ (คิวงานยังทำได้ เพราะ claim เป็น CAS)
+                    raise _SkipTick()
                 now_local = datetime.datetime.now()  # server TZ = Asia/Bangkok → เวลาไทย
                 for b in db.list_all_brands():
                     try:
@@ -370,6 +493,11 @@ def _maybe_start_scheduler():
                             _auto_publish_tick(b, pub_days, now_local)
                     except Exception:
                         pass  # แบรนด์นี้พลาด ไม่ให้กระทบแบรนด์อื่น
+            except Exception:
+                pass
+            try:                                           # stage 10: คิวงานถาวร (flag durable_jobs ปิด = ไม่ทำอะไร) · ชนกับ cron --jobs ได้ เพราะ claim เป็น CAS
+                from . import jobs as _jobs
+                _jobs.run_once(limit=5)
             except Exception:
                 pass
             time.sleep(60)  # เช็คทุก 60 วิ → ยิงตรงเวลาเป๊ะระดับนาที
@@ -436,7 +564,7 @@ def _brand_for(request: Request, brand_id: int):
     if not tid:
         return None
     if _is_admin(request):            # ทีมงาน: แบรนด์ลูกค้าทุกรายต้องมีสิทธิ์หมวด "ลูกค้าและผลงาน" (เปลี่ยนข้อมูล = ต้องแก้ไขได้)
-        if staff.can(_staff_row(request), "customers", "view" if request.method in ("GET", "HEAD") else "edit"):
+        if staff.can(_staff_row(request), "customers.brands", "view" if request.method in ("GET", "HEAD") else "edit"):
             return db.get_brand(brand_id)
     return db.get_brand(brand_id, tid)
 
@@ -449,7 +577,19 @@ def _dashboard_ctx(request: Request, error=None):
     return {"brands": brands, "brand_gaps": brand_gaps, "name": request.session.get("name"),
             "brand_stats": {b["id"]: _managed_stats(b["id"]) for b in brands} if _managed(request) else {},
             "plan": billing.plan_of(tenant), "usage": billing.usage(tid), "error": error,
-            "is_admin": bool(tenant and tenant["is_admin"])}
+            "is_admin": bool(tenant and tenant["is_admin"]), "delivery_ws": _deliv_banner(tid)}
+
+
+def _deliv_banner(tid) -> list:
+    """stage 15: ลูกค้าที่มีพื้นที่งาน → แถบสถานะ + ขั้นถัดไปบนหน้าหลัก (เครื่องมือเดิมยังอยู่ครบ)"""
+    from . import delivery
+    if not (tid and delivery.on()):
+        return []
+    out = []
+    for w in delivery.list_all(tid):
+        v = delivery.view(w["id"])
+        out.append({"state_label": v["state_label"], "next": v["next"]})
+    return out
 
 
 def _brand_ctx(brand, error=None):
@@ -463,7 +603,8 @@ def _redirect(url: str):
 
 
 def _public_base() -> str:
-    return os.getenv("PUBLIC_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 def _attach_image(brand, content_id: int, topic: str) -> str:
@@ -535,6 +676,16 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)):
         return templates.TemplateResponse(request, "login.html", {"error": "ลองเข้าสู่ระบบผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่"},
                                           status_code=429)
     t = db.get_tenant_by_email(email)
+    if not t:                                              # ไม่ใช่บัญชีลูกค้า/ทีม: ตัวแทนขายที่หลงมาหน้านี้ (กดเข้าสู่ระบบจากหน้าแรก) → เข้าแดชบอร์ดตัวแทนได้เลย
+        from . import agents as _ag
+        if _ag.on(request):
+            p, _err = _ag.password_login(email, password, ip)    # นับครั้งผิด/ล็อกแบบเดียวกับหน้า /agent/login
+            if p:
+                from .agents_web import _sign_in
+                _sign_in(request, p)
+                if _ag.pw_is_temp(p):
+                    return _redirect(f"/agent/{p['token']}/settings#password")
+                return _redirect(f"/agent/{p['token']}")
     if not t or not verify_pw(password, t["password_hash"]):
         security.login_failed(ip, who)
         return templates.TemplateResponse(request, "login.html", {"error": "อีเมลหรือรหัสผ่านไม่ถูกต้อง"})
@@ -547,6 +698,8 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)):
         "tenant_id": t["id"], "email": t["email"],
         "name": t["name"] or t["email"], "is_admin": bool(t["is_admin"]),
     })
+    if t["is_admin"]:
+        request.session["guide_welcome"] = True     # หน้าแรกหลังเข้าสู่ระบบเด้งวิดีโอต้อนรับ (app/guide.py · ปิดถาวรได้ในป๊อปอัป)
     return _redirect("/admin" if t["is_admin"] else "/app")
 
 
@@ -585,16 +738,25 @@ def _landing_page(request: Request, lang: str):
     t = L.T[lang]
     live = ctx["ai_live"]
     base = str(request.base_url).rstrip("/")
-    sb = _self_brand()                                    # บทความล่าสุดของเจอ.AI — หน้าแรกต้องลิงก์หาคอนเทนต์ (Google ให้น้ำหนักหน้าที่มีลิงก์จริง)
-    pub = sorted([i for i in db.list_content(sb["id"]) if i["status"] == "published"],
-                 key=lambda i: i["published_at"] or i["created_at"] or "", reverse=True) if sb else []
-    ctx["articles"] = [{"title": i["title"], "url": f"/geo/{i['id']}"} for i in pub[:3]]
+    ctx["articles"] = _home_articles()
     ctx.update(T=t, lang=lang, html_lang=L.HTML_LANG[lang], og_locale=L.OG_LOCALE[lang],
                font=L.FONTS[lang][0], font_css=L.FONTS[lang][1], ai_text=live["text"] if live["n"] else t["ai_fallback"],
                langs=[{"code": c, "name": L.NAMES[c], "path": L.PATHS[c], "href": "/?lang=th" if c == "th" else L.PATHS[c], "hreflang": L.HTML_LANG[c]} for c in L.LANGS],
                canonical=base + L.PATHS[lang], base=base, src="home" if lang == "th" else f"home-{lang}",
                proof=_proof_view(_landing_proof(), lang), call_plan=L.CALL_PLAN, preview=False)
     resp = templates.TemplateResponse(request, "landing_v2.html", ctx)
+    return _remember_home_lang(request, resp, lang)
+
+
+def _home_articles(n: int = 3) -> list:
+    """บทความล่าสุดของเจอ.AI — หน้าแรกต้องลิงก์หาคอนเทนต์ (Google ให้น้ำหนักหน้าที่มีลิงก์จริง) · ใช้ทั้งหน้าแรกเดิมและชุดใหม่"""
+    sb = _self_brand()
+    pub = sorted([i for i in db.list_content(sb["id"]) if i["status"] == "published"],
+                 key=lambda i: i["published_at"] or i["created_at"] or "", reverse=True) if sb else []
+    return [{"title": i["title"], "url": f"/geo/{i['id']}"} for i in pub[:n]]
+
+
+def _remember_home_lang(request: Request, resp, lang: str):
     from . import i18n
     if request.cookies.get(i18n.COOKIE) != lang and (lang != "th" or i18n.valid(request.query_params.get("lang"))):
         resp.set_cookie(i18n.COOKIE, lang, max_age=365 * 86400, samesite="lax", secure=request.url.scheme == "https")
@@ -607,27 +769,38 @@ def landing(request: Request):
     remembered = i18n.valid(request.cookies.get(i18n.COOKIE))
     if not i18n.valid(request.query_params.get("lang")) and remembered and remembered != "th":
         return _redirect(i18n.PATHS[remembered])          # เลือกภาษาไว้แล้ว → หน้าแรกภาษานั้น (เลือกไทยคืน = /?lang=th)
+    from . import flags, marketing_web
+    if flags.active("marketing_v2", request):             # หน้าแรกชุดใหม่ (stage 02) · flag ปิด = หน้าเดิมทุกอย่าง (รวม /en /zh /ja /ko)
+        return _remember_home_lang(request, marketing_web.home(request), "th")
     return _landing_page(request, "th")
+
+
+def _landing_lang(request: Request, lang: str):
+    """หน้าแรกภาษาอื่น: flag marketing_v2 active = หน้าชุดใหม่ที่แปลแล้ว · ปิด = หน้าเดิม"""
+    from . import flags, marketing_web
+    if flags.active("marketing_v2", request):
+        return _remember_home_lang(request, marketing_web.home(request, lang), lang)
+    return _landing_page(request, lang)
 
 
 @app.get("/en")
 def landing_en(request: Request):
-    return _landing_page(request, "en")
+    return _landing_lang(request, "en")
 
 
 @app.get("/zh")
 def landing_zh(request: Request):
-    return _landing_page(request, "zh")
+    return _landing_lang(request, "zh")
 
 
 @app.get("/ja")
 def landing_ja(request: Request):
-    return _landing_page(request, "ja")
+    return _landing_lang(request, "ja")
 
 
 @app.get("/ko")
 def landing_ko(request: Request):
-    return _landing_page(request, "ko")
+    return _landing_lang(request, "ko")
 
 
 # หน้าแรกแบบเดิม — เก็บไว้เผื่อย้อนกลับ (ไม่ให้ Google เก็บ)
@@ -749,18 +922,24 @@ def _src(v: str) -> str:
 
 
 def _ref(request: Request, ref: str = "") -> str:
-    """รหัสพันธมิตรจากลิงก์ (?ref=) หรือคุกกี้ /p/<code>"""
-    return _src(ref) or _src(request.cookies.get("jr_ref", ""))
+    """รหัสพันธมิตร: คุกกี้ของลิงก์แรกที่ยัง active ชนะ (ลิงก์แรกได้) · ไม่มี = ?ref= ในลิงก์"""
+    from . import agents
+    first = agents.first_ref(_src(request.cookies.get("jr_ref", "")))
+    return first["code"] if first else (_src(ref) or _src(request.cookies.get("jr_ref", "")))
 
 
 @app.get("/p/{code}")
 def partner_link(request: Request, code: str):
     """ลิงก์แนะนำของพันธมิตร → หน้าตรวจเว็บฟรี + จำรหัสไว้ 60 วัน"""
     from . import partners
+    from . import agents
     code = _src(code)
+    first = agents.first_ref(_src(request.cookies.get("jr_ref", "")))
+    if first:                                              # ลิงก์แรกได้: เคยมาจากลิงก์ของคนอื่นที่ยัง active → ไม่ทับ
+        code = first["code"]
     p = db.find_partner(code=code) if code else None
     resp = _redirect(f"/audit?src=partner&ref={code}" if p and p["status"] == "active" else "/audit")
-    if p and p["status"] == "active":
+    if p and p["status"] == "active" and not first:
         resp.set_cookie("jr_ref", code, max_age=partners.COOKIE_DAYS * 86400, httponly=True, samesite="lax")
     return resp
 
@@ -771,9 +950,11 @@ def audit_page(request: Request, src: str = "", ref: str = ""):
 
 
 @app.post("/audit")
-def audit_run(request: Request, url: str = Form(""), website: str = Form(""), src: str = Form(""), ref: str = Form("")):
+def audit_run(request: Request, url: str = Form(""), website: str = Form(""), src: str = Form(""), ref: str = Form(""),
+              utm_source: str = Form(""), ent: str = Form("")):
     src = _src(src)
     ref = _ref(request, ref)
+    att = _an.classify(partner=bool(ref), utm_source=utm_source, src=src, entry=ent)   # stage 08B: ที่มาแบบ allowlist
     if website.strip():                                   # honeypot: บอทกรอก → เงียบ
         return _redirect("/audit")
     site = leads.normalize_url(url)
@@ -790,9 +971,12 @@ def audit_run(request: Request, url: str = Form(""), website: str = Form(""), sr
         return templates.TemplateResponse(request, "audit.html", {"error": f"วันนี้ตรวจครบ {cap} เว็บแล้ว พรุ่งนี้ตรวจต่อได้", "url": url, "src": src})
     dom = leads.domain_of(site)
     recent = db.find_lead_by_domain(dom)
+    if recent and not leads.reusable_for(recent, ip=ip):
+        recent = None                                     # ลีดของคนอื่น → ไม่ส่งต่อ token/ข้อมูลของเขา สร้างลีดใหม่ให้ผู้ขอคนนี้
     if recent and recent["audit_json"] and recent["token"] and (recent["audit_at"] or "") >= since:
         _remember_lead_lang(request, recent["id"])
-        return _redirect(f"/audit/{recent['token']}")   # โดเมนเดิมภายใน 24 ชม. ใช้ผลเดิม
+        _an.emit("audit_started", recent["id"], {"reused": True}, request=request, **att)
+        return _redirect(f"/audit/{recent['token']}")   # คนเดิม โดเมนเดิม ภายใน 24 ชม. ใช้ผลเดิม
     lid = recent["id"] if recent else db.add_lead(site, dom, source="audit", ip=ip)
     _remember_lead_lang(request, lid)                     # ภาษาของหน้า = ภาษาอีเมลที่ลีดจะได้รับ
     if src and not (recent and recent["src"]):
@@ -800,10 +984,19 @@ def audit_run(request: Request, url: str = Form(""), website: str = Form(""), sr
     if ref:
         from . import partners
         partners.attribute(lid, ref, "ลิงก์แนะนำ")              # มาจากพันธมิตร (ครั้งแรกเท่านั้น)
+    _an.emit("audit_started", lid, {"reused": False}, request=request, **att)
+    from . import flags, snapshot
+    if flags.active("snapshot_v2", request):                # stage 04A: ตรวจเบื้องหลัง แล้วพาไปหน้าสถานะจริงทันที (ไม่ให้รอค้างที่ปุ่ม)
+        token = db.get_lead(lid)["token"] or leads.new_token()
+        db.update_lead(lid, token=token, audit_by=by, audit_at=db.now(), **({"ip": ip} if ip else {}))   # นับโควตาตั้งแต่เข้าคิว
+        snapshot.start(lid, site, ip)
+        return _redirect(f"/audit/{token}")
     try:
         token = _run_lead_audit(lid, site, ip)
         db.update_lead(lid, audit_by=by)                  # None = คนทั่วไป (นับรวมโควตาของ IP)
+        _an.emit("audit_completed", lid, {"status": "completed"}, request=request)
     except Exception:
+        _an.emit("audit_completed", lid, {"status": "failed"}, request=request)
         return templates.TemplateResponse(request, "audit.html", {"error": "ตรวจไม่สำเร็จ ลองใหม่อีกครั้ง หรือเช็กว่าเว็บเปิดได้", "url": url, "src": src})
     deep_audit.start(lid)                                 # รายงานเต็มชั้น 1 ทำต่อเบื้องหลัง หน้าผลจะอัปเดตเอง
     return _redirect(f"/audit/{token}")
@@ -818,17 +1011,145 @@ def _audit_result_ctx(lead, sent=False, error="", replied=False):
             "progress": deep_audit.progress(lead), "highlights": deep_audit.highlights(t1, t2), "benchmark": deep_audit.BENCHMARK}
 
 
+def _report_v2(request: Request, lead, snap: dict, *, form: dict | None = None, errors: dict | None = None, status_code: int = 200,
+               bc_form: dict | None = None, bc_errors: dict | None = None, bc_saved: bool = False):
+    """stage 05/06: รายงาน 4 ช่อง + ฟอร์มขอแผน (หน้าไทย · flag report_v2) · ข้อมูลทั้งหมดอ่านจากของเดิม ไม่เขียน DB"""
+    from . import report_view, plan_request, flags
+    from . import line_plan, business_context
+    ctx_on = flags.active("context_v2", request)
+    bc = business_context.view(lead) if ctx_on else None
+    vm = report_view.build(lead, snap, bc)
+    report_view.record(lead, vm, bc["version"] if bc else 0)             # stage 05-full: เก็บประวัติเมื่อผลวัดเปลี่ยน (เพิ่มอย่างเดียว)
+    plan_on = flags.active("plan_request_v2", request)
+    pr = plan_request.latest(lead["id"]) if plan_on else None
+    if bc and bc_form is not None:
+        bc["form"] = bc_form
+    vm["history"] = report_view.history(lead)
+    try:
+        from . import appointments as _ap
+        _appt = _ap.active_for_lead(lead["id"]) if _flags.active("line_appointments", request) else None
+    except Exception:
+        _appt = None
+    vm["next"] = report_view.next_step(ctx_on, bc, plan_on, pr, report_view.shown_quote(lead["id"]), _appt)
+    resp = templates.TemplateResponse(request, "mk/report.html", {
+        "an_on": _an.enabled() and not _an._excluded(request), "ctx_on": ctx_on, "bc": bc, "bc_errors": bc_errors or {}, "bc_open": bool(bc_errors), "bc_saved": bc_saved,
+        "bc_note": business_context.ai_comparability(lead, deep_audit.tier2(lead)) if ctx_on else None,
+        "lead": lead, "vm": vm, "snap": snap, "preview": True, "plan_on": plan_on, "plan": pr, "line_on": plan_on and line_plan.active(request),
+        "form": form or {"idem_key": plan_request.new_key()}, "errors": errors or {}, "pr": plan_request}, status_code=status_code)
+    # รายงานส่วนตัว: เข้าถึงด้วยลิงก์ token เท่านั้น · ห้ามแคชร่วม/เก็บ · noindex ไม่ใช่การป้องกัน (ดู STATUS 05-full ข้อจำกัด)
+    resp.headers.update({"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"})
+    return resp
+
+
 @app.get("/audit/{token}")
-def audit_result(request: Request, token: str, sent: int = 0, replied: int = 0, via: str = ""):
+def audit_result(request: Request, token: str, sent: int = 0, replied: int = 0, via: str = "", view: str = "", ctx: int = 0):
     lead = db.get_lead_by_token(token)
     if not lead:
         return _redirect("/audit")
     if via == "mail":
         pipeline.mark_opened(lead)
+    from . import snapshot
+    snap = snapshot.view(lead)
+    if snap.get("state") in ("queued", "running", "failed"):   # stage 04A: ยังตรวจไม่เสร็จ/ล้ม → หน้าสถานะจริง (ลีดเดิมไม่มี snapshot_json → หน้าเดิม)
+        resp = templates.TemplateResponse(request, "mk/snapshot.html", {"lead": lead, "snap": snap, "preview": True, "token": token})
+        resp.headers.update({"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store"})
+        return resp
     if lead["audit_json"] and deep_audit.progress(lead)["tier1"] in ("none", "error"):
         deep_audit.start(lead["id"])                      # ลีดเก่า/หาเอง: เปิดหน้าครั้งแรกค่อยทำรายงานเต็ม
         lead = db.get_lead(lead["id"])
-    return templates.TemplateResponse(request, "audit_result.html", _audit_result_ctx(lead, sent=bool(sent), replied=bool(replied)))
+    if view != "full" and _i18n.lang_of(request) == "th" and _flags.active("report_v2", request):
+        return _report_v2(request, lead, snap, bc_saved=bool(ctx))          # stage 05: รายงาน 4 ช่อง (ตารางละเอียดเดิมอยู่ที่ ?view=full)
+    if _flags.active("report_v2", request):                     # รายงานฉบับเต็มหน้าตาเดียวกับหน้าแรก (ข้อมูล/ข้อความเหมือนเดิม) · flag ปิด = หน้าเดิม
+        resp = templates.TemplateResponse(request, "mk/report_full.html",
+                                          {**_audit_result_ctx(lead, sent=bool(sent), replied=bool(replied)), "snap": snap, "preview": True})
+        resp.headers.update({"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"})
+        return resp
+    return templates.TemplateResponse(request, "audit_result.html", {**_audit_result_ctx(lead, sent=bool(sent), replied=bool(replied)), "snap": snap})
+
+
+@app.post("/audit/{token}/plan", dependencies=[Depends(_csrf.require_csrf)])
+async def audit_plan_request(request: Request, token: str):
+    """stage 06: ขอแผนจากรายงาน · บันทึกลง plan_requests ก่อน แล้วจึงแสดง "ได้รับแล้ว" · กดซ้ำ (idem_key เดิม) = ไม่สร้างซ้ำ"""
+    from . import plan_request, snapshot
+    if not _flags.active("plan_request_v2", request):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404)
+    lead = db.get_lead_by_token(token)
+    if not lead:
+        return _redirect("/audit")
+    form = dict(await request.form())
+    if (form.get("website") or "").strip():               # honeypot: บอทกรอก → เงียบ
+        return _redirect(f"/audit/{token}")
+    v, err = plan_request.validate(form)
+    if err:
+        return _report_v2(request, lead, snapshot.view(lead), form=v, errors=err, status_code=422)
+    try:
+        pid, created = plan_request.submit(lead, v, _client_ip(request))
+    except Exception:
+        return _report_v2(request, lead, snapshot.view(lead), form=v, status_code=500,
+                          errors={"_": "บันทึกคำขอไม่สำเร็จ ยังไม่ได้ส่งถึงทีม ลองกดส่งอีกครั้ง หรือทัก LINE ของเจอ.AI"})
+    if created:
+        _remember_lead_lang(request, lead["id"])
+    plan_request.after_submit(lead, pid, created, plan_request.CHANNELS[v["contact_channel"]])   # ช่องทางติดต่อดูในแอป ไม่ส่งออกไปในข้อความแจ้ง
+    return _redirect(f"/audit/{token}#plan")
+
+
+@app.post("/audit/{token}/context", dependencies=[Depends(_csrf.require_csrf)])
+async def audit_context(request: Request, token: str):
+    """stage 04B: ลูกค้ายืนยัน/แก้ข้อมูลธุรกิจ · บันทึกเป็นเวอร์ชันใหม่ · ข้อมูลผิด = แสดงฟอร์มพร้อมค่าที่กรอกไว้ (422)"""
+    from . import business_context, snapshot
+    from fastapi import HTTPException
+    if not (_flags.active("report_v2", request) and _flags.active("context_v2", request)):
+        raise HTTPException(status_code=404)
+    lead = db.get_lead_by_token(token)
+    if not lead:
+        return _redirect("/audit")
+    form = dict(await request.form())
+    if (form.get("website") or "").strip():
+        return _redirect(f"/audit/{token}")
+    v, err = business_context.validate(form, lead)
+    shown = {**{k: v[k] for k, _ in business_context.FIELDS},
+             "questions": "\n".join(v["questions"]) if not err.get("questions") else (form.get("questions") or "")}
+    if err:
+        return _report_v2(request, lead, snapshot.view(lead), bc_form=shown, bc_errors=err, status_code=422)
+    try:
+        ver = business_context.save(lead, v, "customer")
+    except ValueError as e:
+        return _report_v2(request, lead, snapshot.view(lead), bc_form=shown, bc_errors={"_": str(e)}, status_code=409)
+    except Exception:
+        return _report_v2(request, lead, snapshot.view(lead), bc_form=shown, status_code=500,
+                          bc_errors={"_": "บันทึกไม่สำเร็จ ข้อมูลยังไม่ถูกเปลี่ยน ลองกดบันทึกอีกครั้ง"})
+    _an.emit("business_context_confirmed", lead["id"], {"version": ver}, request=request)   # หลังบันทึกสำเร็จเท่านั้น
+    return _redirect(f"/audit/{token}?ctx=1#context")
+
+
+@app.get("/audit/{token}/line")
+def audit_line(request: Request, token: str):
+    """stage 06A-1: ปุ่ม "คุยต่อใน LINE" → ออกรหัสใช้ครั้งเดียว (ใช้ซ้ำถ้ายังไม่หมดอายุ) แล้วพาไปแชต OA พร้อมข้อความที่พิมพ์ไว้"""
+    from . import line_plan
+    from fastapi import HTTPException
+    if not (_flags.active("plan_request_v2", request) and line_plan.active(request)):
+        raise HTTPException(status_code=404)
+    lead = db.get_lead_by_token(token)
+    if not lead:
+        return _redirect("/audit")
+    url = line_plan.oa_message_url(line_plan.prefill_text(lead, line_plan.code_for(lead)))
+    _an.emit("booking_link_clicked", lead["id"], {"target": "line"}, request=request)   # นับฝั่งเซิร์ฟเวอร์ ไม่ต้องใช้ JS
+    return RedirectResponse(url, status_code=303, headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@app.post("/audit/{token}/event", dependencies=[Depends(_csrf.require_csrf)])
+async def audit_event(request: Request, token: str):
+    """stage 08B: การกระทำจากเบราว์เซอร์ (เปิดหลักฐาน) · same-origin + CSRF · รับเฉพาะชื่อ/ค่าที่อยู่ในรายการ · flag ปิด = 404"""
+    from fastapi import HTTPException
+    if not _an.enabled():
+        raise HTTPException(status_code=404)
+    lead = db.get_lead_by_token(token)
+    if not lead:
+        raise HTTPException(status_code=404)
+    form = await request.form()
+    res = _an.emit_browser(str(form.get("name") or ""), lead["id"], {"section": form.get("section"), "lane": form.get("lane")}, request=request)
+    return Response(status_code=204 if res in ("ok", "dup", "capped", "off") else 400)
 
 
 @app.get("/audit/{token}/progress")
@@ -868,7 +1189,7 @@ def audit_contact(request: Request, token: str, name: str = Form(""), email: str
         _ceo_propose(db.get_lead(lead["id"]))
     except Exception:
         pass   # ข้อเสนอสร้างทีหลังได้จากหน้าแอดมิน ไม่ให้ลูกค้าเห็น error
-    deep_audit.start(lead["id"], ai=True)                 # ทิ้งช่องทางติดต่อ = สนใจจริง → วัด AI 20 คำถาม (ชั้น 2)
+    deep_audit.start(lead["id"], ai=True, reason="contact_form")   # ทิ้งช่องทางติดต่อ = สนใจจริง → วัด AI 20 คำถาม (ชั้น 2)
     return _redirect(f"/audit/{token}?sent=1")
 
 
@@ -877,6 +1198,10 @@ def admin_leads(request: Request, status: str = "", notice: str = ""):
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
     all_rows = db.list_leads(None, 5000)
+    from . import c360
+    t = _staff_row(request)
+    if c360.scoped(t):                                    # ฝ่ายขายเห็นเฉพาะลีดที่ยังไม่มอบหมายหรือของตัวเอง (เหมือนหน้า Today)
+        all_rows = [l for l in all_rows if c360.lead_visible(t, l)]
     cmap = leads.customer_map()
     rows = []
     for l in all_rows:
@@ -1034,7 +1359,9 @@ def _company() -> dict:
             "tax_id": db.get_setting("company_tax_id") or "", "signer": db.get_setting("company_signer") or "",
             "phone": db.get_setting("company_phone") or "", "email": db.get_setting("company_email") or "",
             "branch": db.get_setting("company_branch") or "สำนักงานใหญ่", "vat": db.get_setting("company_vat") == "1",
-            "contract_reviewed": db.get_setting("contract_reviewed") == "1"}
+            "contract_reviewed": db.get_setting("contract_reviewed") == "1",
+            "signer_title": db.get_setting("company_signer_title") or "", "signature": db.get_setting("company_signature") or "",
+            "name_en": db.get_setting("company_name_en") or "", "address_en": db.get_setting("company_address_en") or ""}
 
 
 def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") -> dict:
@@ -1048,14 +1375,34 @@ def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") ->
             "ppid": ppid, "ppname": ppname,
             "qr": promptpay.qr_data_uri(ppid, quotes.payable(q)) if (ppid and q["status"] == "accepted" and not pdf) else None,
             "vat": quotes.vat_pct(q), "payable": quotes.payable(q), "baht": quotes.baht,
-            "stripe_ready": stripe_pay.available() and not pdf, "stripe_mode": stripe_pay.mode(),
+            "stripe_ready": stripe_pay.available() and not pdf and (not quotes.is_catalog(q) or stripe_pay.catalog_ready()), "stripe_mode": stripe_pay.mode(),
+            "catalog": quotes.catalog_info(q) if quotes.is_catalog(q) else None, "cat_options": _cat_options(q),
+            "work_plan": _sa.public_plan(q) if quotes.is_catalog(q) else None,
+            "case_card": _sa.quote_card() if (quotes.is_catalog(q) and lang == "th") else None,
+            "call_summary": _call_summary(q) if (quotes.is_catalog(q) and lang == "th") else "",
             "error": error, "pdf": pdf, "base": _public_base(), "lang": lang,
             "custom": quotes.is_custom(q), "scope": quotes.scope_lines(q), "label": quotes.label_of(q, lang)}   # ใบราคาที่เจ้าของตั้งเอง
 
 
+def _call_summary(q) -> str:
+    from . import agent_deals
+    return agent_deals.quote_summary(q)
+
+
+def _cat_options(q) -> list:
+    """ใบแคตตาล็อก: ราคาอีก 2 รอบจ่ายของภาษาชุดเดิม ให้ลูกค้าเทียบและสลับเองก่อนยืนยัน"""
+    if not quotes.is_catalog(q):
+        return []
+    from . import catalog as _cat
+    try:
+        return _cat.options(q["languages"], _cat.get_promo(q["promo_id"]) if q["promo_id"] else None)
+    except ValueError:
+        return []
+
+
 def _contract_ctx(q, lead, pdf: bool = False, lang: str = "th") -> dict:
     co = _company()
-    return {"q": dict(q), "lead": dict(lead), "company": co, "pdf": pdf, "base": _public_base(), "refund_days": quotes.refund_days(q), "lang": lang,
+    return {"q": dict(q), "lead": dict(lead), "company": co, "pdf": pdf, "base": _public_base(), "refund_days": quotes.refund_days(q), "lang": lang, "catalog": quotes.is_catalog(q),
             "sections": quotes.contract_sections(co, {"name": lead["name"], "domain": lead["domain"], "email": lead["email"]}, q, lang)}
 
 
@@ -1158,7 +1505,7 @@ def quote_stripe(request: Request, token: str):
     q = db.get_quote_by_token(token)
     if not q:
         return _redirect("/")
-    if q["status"] not in ("accepted", "claimed"):
+    if q["status"] not in ("accepted", "claimed") or (quotes.is_catalog(q) and not stripe_pay.catalog_ready()):   # ใบแคตตาล็อก: live ต้องให้เจ้าของเปิดก่อน
         return _redirect(f"/q/{token}")
     lead = db.get_lead(q["lead_id"])
     try:
@@ -1264,7 +1611,34 @@ def _lead_ctx(lead, notice: str = "") -> dict:
     _bq = next((x for x in _qs if x["status"] in ("paid", "accepted", "claimed")), None)
     _cb = leads.customer_brand(lead["domain"])
     from . import crm as _crm
-    return {**_crm.lead_panel(lead), "customer": {"id": _cb["id"], "name": _cb["name"]} if _cb else None,
+    try:                                                                # stage 06: สรุปก่อนโทร (มีเมื่อลูกค้าส่งคำขอแผนผ่านฟอร์มใหม่)
+        from . import plan_request as _pr, report_view as _rv, snapshot as _snap
+        _brief = _pr.brief(lead, _rv.build(lead, _snap.view(lead)))
+    except Exception:
+        _brief = None
+    try:
+        from . import line_plan as _lp
+        _line_bot = _lp.lead_bot(lead["id"])
+    except Exception:
+        _line_bot = None
+    try:                                                                # stage 06A-2: นัดคุยล่าสุดของลีด
+        from . import appointments as _ap
+        _appt = _ap.latest_for_lead(lead["id"])
+    except Exception:
+        _appt, _ap = None, None
+    try:                                                                # stage 11: ขั้นโอกาสขาย + คะแนนคัดกรอง (flag sales_v2)
+        from . import sales as _sl
+        _opp = {"opp": _sl.opportunity(lead), "qual": _sl.qualify(lead), "basis": _sl.channel_basis(lead), "pick": _sl.pick_channel(lead),
+                "S": _sl} if _sl.enabled() else None
+    except Exception:
+        _opp = None
+    try:                                                                # ใบส่งต่อจากตัวแทนขาย (flag agent_closing)
+        from . import agent_handoff as _ah, agent_deals as _ad, agents as _ag
+        _hq = _ah.quote_of(lead["id"]) if _ag.closing_on() else None
+        _hand = {**_ah.view(_hq), "token": _hq["token"], "call": _ad.call_of(lead)} if _hq else None
+    except Exception:
+        _hand = None
+    return {**_crm.lead_panel(lead), "handoff": _hand, "brief": _brief, "line_bot": _line_bot, "appt": _appt, "AP": _ap, "sales_v2": _opp, "customer": {"id": _cb["id"], "name": _cb["name"]} if _cb else None,
             "acct_docs": [dict(x) for x in db.list_acct_docs(lead_id=lead["id"], limit=50)], "acct_title": _ac.title,
             "acct_status": _ac.STATUS_TH, "buyer_quote": dict(_bq) if _bq else None,
             "cs": _cs.status(lead) if lead["status"] == "won" else None,
@@ -1292,6 +1666,95 @@ def admin_lead(request: Request, lead_id: int, notice: str = ""):
         return _redirect("/admin/leads")
     edits = [staff_audit.view(r) for r in db.list_staff_log(30, target=f"leads:{lead_id}")]   # ประวัติการแก้ไขลีดนี้โดยทีมงาน
     return templates.TemplateResponse(request, "admin_lead.html", {**_lead_ctx(lead, notice), "staff_edits": edits})
+
+
+@app.post("/admin/leads/{lead_id}/line-bot", dependencies=[Depends(_csrf.require_csrf)])
+def admin_lead_line_bot(request: Request, lead_id: int, action: str = Form("")):
+    """stage 06A-1: พักบอทในห้องแชต LINE ของลีดนี้ (ทีมตอบเอง) หรือเปิดกลับ"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import line_plan
+    if not db.get_lead(lead_id) or action not in ("pause", "resume"):
+        return _redirect(f"/admin/leads/{lead_id}")
+    n = line_plan.set_lead_pause(lead_id, action == "pause")
+    db.add_lead_event(lead_id, "note", ("พักบอท LINE" if action == "pause" else "เปิดบอท LINE กลับ") + f" ({n} ห้องแชต)", request.session.get("email") or "admin")
+    msg = (f"พักบอทแล้ว {line_plan.PAUSE_HOURS} ชม. — ตอบลูกค้าเองใน LINE OA Manager" if action == "pause" else "เปิดบอทกลับแล้ว") if n else "ลีดนี้ยังไม่มีแชต LINE ที่ผูกไว้"
+    return _redirect(f"/admin/leads/{lead_id}?notice={quote(msg)}#brief")
+
+
+@app.post("/admin/leads/{lead_id}/handoff", dependencies=[Depends(_csrf.require_csrf)])
+def admin_lead_handoff(request: Request, lead_id: int, action: str = Form(""), note: str = Form("")):
+    """ใบส่งต่อจากตัวแทนขาย: ทีมรับงาน / ส่งงานชิ้นแรกแล้ว → แจ้งตัวแทน"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import agent_handoff as AH, agents as A
+    if not A.closing_on() or not db.get_lead(lead_id) or action not in ("receive", "first-work"):
+        return _redirect(f"/admin/leads/{lead_id}")
+    who = request.session.get("email") or "admin"
+    msg = AH.receive(lead_id, who) if action == "receive" else AH.first_work(lead_id, who, note)
+    return _redirect(f"/admin/leads/{lead_id}?notice={quote(msg)}#handoff")
+
+
+@app.post("/admin/appointments/{appt_id}/{action}", dependencies=[Depends(_csrf.require_csrf)])
+def admin_appointment_action(request: Request, appt_id: int, action: str, version: int = Form(0), reason: str = Form("")):
+    """stage 06A-2: ทีมยืนยัน (= นัดสำเร็จ) / ยกเลิก / คุยแล้ว / ลูกค้าไม่มา"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import appointments as ap
+    a = ap.get(appt_id)
+    if not a or action not in ("confirm", "cancel", "complete", "no-show"):
+        return _redirect("/admin/appointments")
+    who = request.session.get("email") or "admin"
+    if action == "confirm":
+        ok, why = ap.confirm(appt_id, who, version)
+        msg = f"ยืนยันนัด {ap.label(a['slot_start'])} แล้ว — ระบบยังไม่ส่งข้อความยืนยันให้ลูกค้าเอง (โหมดทดสอบ) แจ้งลูกค้าใน LINE OA Manager ด้วย" if ok else why
+    elif action == "cancel":
+        ok = ap.cancel(appt_id, who, reason)
+        msg = "ยกเลิกนัดแล้ว — แจ้งลูกค้าใน LINE OA Manager ด้วย" if ok else "ยกเลิกไม่ได้ (นัดไม่ได้อยู่ในสถานะที่ยกเลิกได้)"
+    else:
+        ok, why = ap.mark(appt_id, "completed" if action == "complete" else "no_show", who)
+        msg = "บันทึกแล้ว" if ok else why
+    back = request.headers.get("referer") or ""
+    dest = "/admin/appointments" if "/admin/appointments" in back else f"/admin/leads/{a['lead_id']}"
+    return _redirect(f"{dest}?notice={quote(msg)}#appointment")
+
+
+@app.post("/admin/leads/{lead_id}/opportunity", dependencies=[Depends(_csrf.require_csrf)])
+def admin_lead_opportunity(request: Request, lead_id: int, action: str = Form(""), reason: str = Form(""), expected_status: str = Form("")):
+    """stage 11: ตั้งรอจังหวะ / ปิดเป็นไม่ได้ดีล (ต้องมีเหตุผล) / ล้าง · compare-and-set กับสถานะที่ทีมเห็นอยู่"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import sales
+    if not sales.enabled() or not db.get_lead(lead_id):
+        return _redirect(f"/admin/leads/{lead_id}")
+    ok, why = sales.set_opportunity(lead_id, action, reason or None, request.session.get("email") or "staff", expected_status)
+    return _redirect(f"/admin/leads/{lead_id}?notice={quote('บันทึกแล้ว' if ok else why)}#opportunity")
+
+
+@app.get("/admin/sales/policy")
+def admin_sales_policy(request: Request, saved: int = 0):
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    from . import sales
+    return templates.TemplateResponse(request, "admin_sales_policy.html", {"S": sales, "w": sales.weights(), "saved": saved, "on": sales.enabled(),
+                                                                         "public_email": (db.get_setting("allow_public_email_outreach") or "0") == "1"})
+
+
+@app.post("/admin/sales/policy", dependencies=[Depends(_csrf.require_csrf)])
+async def admin_sales_policy_save(request: Request):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import sales
+    form = await request.form()
+    w = {}
+    for k in sales.DEFAULT_WEIGHTS:
+        try:
+            w[k] = max(0.0, min(10.0, float(form.get(f"w_{k}") or sales.DEFAULT_WEIGHTS[k])))
+        except ValueError:
+            w[k] = sales.DEFAULT_WEIGHTS[k]
+    db.set_setting("qual_weights", json.dumps(w))
+    db.set_setting("allow_public_email_outreach", "1" if form.get("public_email") == "1" else "0")
+    return _redirect("/admin/sales/policy?saved=1")
 
 
 @app.post("/admin/leads/{lead_id}/note")
@@ -1350,7 +1813,7 @@ def admin_lead_quote(request: Request, lead_id: int, package: str = Form("pro"),
                      year_total: str = Form(""), setup_amount: str = Form(""), scope: str = Form(""), pricing: str = Form("")):
     """แอดมินสร้างใบเสนอราคาเอง = การตัดสินใจของเจ้าของ ส่งได้ทันที (CFO ยังบอกว่าอยู่ในกรอบไหม)
     · price = ราคา/เดือนที่เจ้าของตั้งเอง (โหมดเอเจนซี ≥ 0 ไม่ผูกตาราง/เพดานส่วนลด — CFO เตือนอย่างเดียว) · year_total = ยอดทั้งปีที่ใส่เอง
-    · setup_amount = ค่า GEO Setup · scope = ขอบเขตงานบรรทัดละข้อ · package "custom" = แบบกำหนดเอง · price ว่าง = ราคาตารางแบบเดิม"""
+    · setup_amount = ค่า AI SEO Setup · scope = ขอบเขตงานบรรทัดละข้อ · package "custom" = แบบกำหนดเอง · price ว่าง = ราคาตารางแบบเดิม"""
     if not _is_admin(request):
         return _redirect("/login")
     lead = db.get_lead(lead_id)
@@ -1393,6 +1856,8 @@ def admin_quote_send(request: Request, qid: int):
     q = db.get_quote(qid)
     if not q:
         return _redirect("/admin/leads")
+    if (q["approval"] if "approval" in q.keys() else None) == "pending":     # ใบของตัวแทนที่ยังไม่ได้ใบรับรอง (ไม่มีหัวหน้าทีม) — ผู้ดูแลอนุมัติด้วยการกดส่ง
+        db.update_quote(qid, approval="approved", approved_by=request.session.get("email") or "admin", approved_at=db.now())
     note = pipeline.send_quote(q, request.session.get("email") or "admin")
     for d in db.list_decisions("proposed", 300):                     # ข้อเสนอ 'ใบเสนอราคา' ของใบนี้ถือว่าอนุมัติแล้ว
         if d["kind"] == "quote" and json.loads(d["payload_json"] or "{}").get("quote_id") == qid:
@@ -1520,9 +1985,9 @@ def account_password(request: Request, current: str = Form(""), new: str = Form(
 @app.get("/manifest.webmanifest")
 def pwa_manifest():
     return JSONResponse({
-        "name": "เจอ.AI — GEO Platform",
+        "name": "เจอ.AI — AI SEO",
         "short_name": "เจอ.AI",
-        "description": "ให้แบรนด์คุณโผล่ในคำตอบ AI — วัด Share of Voice + สร้างคอนเทนต์ GEO อัตโนมัติ",
+        "description": "ตรวจความพร้อมของเว็บ วัดการปรากฏในผลค้นเว็บ และสร้างคอนเทนต์ AI SEO",
         "lang": "th",
         "start_url": "/app",
         "scope": "/",
@@ -2634,7 +3099,645 @@ def brand_ai_serp(request: Request, brand_id: int):
     })
 
 
+# ---------- แหล่งอ้างอิงของ AI: ประเภท + สัดส่วน (app/citation_types.py) ----------
+def _citation_profile(brand, rows) -> dict:
+    """ข้อมูลที่ใช้จัดประเภทของแบรนด์นี้: โดเมน · เพจโซเชียล · คู่แข่ง (ที่ลูกค้าตั้ง หรือที่ระบบเดาถ้ายังไม่เคยตั้ง)"""
+    apex = site_health.host_of(geo_content._site_url(brand))
+    own = ai_visibility.brand_social_urls(brand)
+    ht = db.host_types()
+    saved = brand["competitors"] if "competitors" in brand.keys() else None
+    if saved is None:
+        comps, guessed = citation_types.suggest_competitors(rows, apex, own, ht), True
+    else:
+        comps, guessed = citation_types.parse_domains(saved), False
+    return {"apex": apex, "own": own, "competitors": comps, "competitors_guessed": guessed, "host_types": ht}
+
+
+def citation_summary(brand_id: int, days: int = citation_types.WINDOW_DAYS) -> dict:
+    """สัดส่วนประเภทแหล่งอ้างอิงในช่วง N วันล่าสุด — ดึงรายงานเก่าเข้าตารางก่อน (ไม่เสียค่า API)"""
+    brand = db.get_brand(brand_id)
+    db.backfill_citations(brand_id)
+    since = (_dt.datetime.now() - _dt.timedelta(days=days)).isoformat(timespec="seconds")
+    rows = [dict(r) for r in db.list_citations(brand_id, since)]
+    prof = _citation_profile(brand, rows)
+    s = citation_types.summarize(rows, prof["apex"], prof["own"], prof["competitors"], prof["host_types"])
+    return {**s, "days": days, "since": since, "profile": prof}
+
+
+def refresh_citations(brand_id: int) -> dict:
+    """ขั้น citations ของ Autopilot: ดึงรายงานเก่า + ให้ LLM จัดประเภทโดเมนที่ยังเดาอยู่ (ครั้งเดียวต่อโดเมน)"""
+    s = citation_summary(brand_id)
+    got = citation_types.llm_classify(s["guessed"]) if s["guessed"] else {}
+    for host, t in got.items():
+        db.set_host_type(host, t, "llm")
+    if got:
+        s = citation_summary(brand_id)
+    s["classified"] = len(got)
+    return s
+
+
+def refresh_patterns(brand_id: int) -> dict:
+    """ขั้น patterns ของ Autopilot: อ่านหน้าที่ AI อ้างบ่อย → การ์ดรูปแบบต่อประเภท (เดือนละครั้ง · ข้อมูลน้อย = ข้าม)"""
+    s = citation_summary(brand_id)
+    if not s.get("enough"):
+        return {"skip": "ข้าม — ข้อมูลแหล่งอ้างอิงยังน้อย"}
+    brand = db.get_brand(brand_id)
+    cards = cited_patterns.build(s, market=(brand["market"] or "") if brand else "")
+    if not cards:
+        return {"skip": "ข้าม — ยังไม่มีหน้าที่ AI อ้างให้อ่าน"}
+    db.add_pattern_cards(brand_id, cards)
+    return {"pages": sum((c.get("stats") or {}).get("pages", 0) for c in cards),
+            "cards": sum(1 for c in cards if not c.get("skipped"))}
+
+
+def _pattern_hint(brand_id: int) -> str:
+    try:
+        last = db.last_pattern_cards(brand_id)
+        return cited_patterns.writing_hint(last["cards"]) if last else ""
+    except Exception:
+        return ""
+
+
+def _offsite_link(brand, question: str) -> str:
+    """ลิงก์กลับเว็บลูกค้า: บทความที่เผยแพร่แล้วของคำถามนี้ (ล่าสุด) ไม่มีก็หน้าแรก"""
+    qids = {r["id"] for r in db.list_questions(brand["id"]) if r["question"] == question}
+    for item in db.list_content(brand["id"]):
+        if item["status"] == "published" and item["question_id"] in qids:
+            return geo_content.content_url(brand, item)
+    return geo_content._site_url(brand)
+
+
+def run_offsite(brand_id: int, llm=None, now: _dt.datetime | None = None) -> dict:
+    """ขั้น offsite ของ Autopilot: เขียนแคปชันโซเชียลตามแผนเดือน → คิว "พร้อมโพสต์" + แจ้งเจ้าของ
+    (ยังไม่มีสิทธิ์โพสต์แทนลูกค้า → ลูกค้าคัดลอกไปโพสต์เอง แล้ววางลิงก์โพสต์กลับมา)"""
+    now = now or _dt.datetime.now()
+    brand = db.get_brand(brand_id)
+    if "autopilot_content" in brand.keys() and brand["autopilot_content"] == 0:
+        return {"skip": "ตั้งไว้วัดอย่างเดียว"}
+    s, plan = brand_channel_plan(brand_id)
+    if not plan.get("ready"):
+        return {"skip": "ข้าม — ยังไม่มีแผนช่องทาง"}
+    since = (now - _dt.timedelta(days=offsite_content.WINDOW_DAYS)).isoformat(timespec="seconds")
+    n = offsite_content.to_make(plan, len(db.list_offsite_posts(brand_id, since=since)))
+    if n <= 0:
+        return {"skip": "ครบตามแผนเดือนนี้แล้ว" if offsite_content.wanted(plan) else "แผนเดือนนี้ไม่มีโพสต์โซเชียล"}
+    done = {r["question"] for r in db.list_offsite_posts(brand_id)}
+    qs = offsite_content.pick_questions(plan, done, n)
+    if not qs:
+        return {"skip": "โพสต์ครบทุกคำถามในแผนแล้ว"}
+    last = db.last_pattern_cards(brand_id)
+    card = next((c for c in (last or {}).get("cards") or [] if c.get("type") == citation_types.SOCIAL), None)
+    b = _brand_grounded(brand)
+    facts = "\n".join(x for x in ((b["facts"] if "facts" in b.keys() else "") or "",
+                                   ((b["site_context"] if "site_context" in b.keys() else "") or "")[:2000]) if x)
+    pending = db.list_offsite_posts(brand_id, status="ready")
+    due = offsite_content.schedule(len(qs), now, max((r["due_at"] for r in pending if r["due_at"]), default=None))
+    made = []
+    for q, when in zip(qs, due):
+        link = _offsite_link(brand, q)
+        res = offsite_content.write(dict(b), q, link, facts, card, s["profile"]["competitors"], llm=llm)
+        db.add_offsite_post(brand_id, offsite_content.DEFAULT_CHANNEL, q, res["text"], link, res["source"], when)
+        made.append(res["source"])
+    db.add_notification(brand["tenant_id"], f"📣 {brand['name']}: โพสต์ใหม่ {len(made)} ชิ้นพร้อมให้คัดลอกไปโพสต์",
+                        f"/brands/{brand_id}/offsite", "offsite")
+    return {"made": len(made), "llm": made.count("llm")}
+
+
+def send_review_requests(brand_id: int, limit: int | None = None, send=None, now: _dt.datetime | None = None) -> dict:
+    """ส่งอีเมลชวนรีวิวให้รายชื่อที่ยินยอมและยังไม่เคยขอ · ต่อรอบ/ต่อวันมีเพดาน · ต้องมีลิงก์รีวิวและ SMTP
+    send(to, subject, text, unsub_url, from_name) สำหรับเทสต์ — ปกติใช้ mailer.send_plain"""
+    now = now or _dt.datetime.now()
+    brand = db.get_brand(brand_id)
+    url = brand["review_url"] if "review_url" in brand.keys() else None
+    if not url or not review_requests.valid_review_url(url):
+        return {"skip": "ยังไม่ได้ใส่ลิงก์หน้ารีวิว"}
+    if send is None:
+        if not mailer.config():
+            return {"skip": "ยังไม่ได้ตั้งค่าอีเมลของระบบ"}
+        send = lambda to, subj, text, unsub, name: mailer.send_plain(to, subj, text, unsub_url=unsub, from_name=name)
+    counts = db.review_contact_counts(brand_id)
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+    n = review_requests.batch_size(db.review_sent_since(brand_id, day), counts["pending"],
+                                   per_run=limit or review_requests.PER_RUN)
+    if n <= 0:
+        return {"skip": "ไม่มีรายชื่อที่ยังไม่ได้ขอรีวิว" if not counts["pending"] else "ครบเพดานของวันนี้แล้ว"}
+    sent = failed = 0
+    for ct_ in db.list_review_contacts(brand_id, "pending", n):
+        unsub = f"{mailer._base_url()}/ru/{ct_['token']}"
+        subject, text = review_requests.message(brand["name"], ct_["name"] or "", url, unsub)
+        try:
+            send(ct_["email"], subject, text, unsub, brand["name"])
+            db.set_review_contact(ct_["id"], "sent", at=now.isoformat(timespec="seconds"))   # นาฬิกาเดียวกับเพดานรายวัน
+            sent += 1
+        except Exception as e:
+            db.set_review_contact(ct_["id"], "failed", redact(e)[:200])
+            failed += 1
+    return {"sent": sent, "failed": failed}
+
+
+def run_reviews(brand_id: int) -> dict:
+    """ขั้น reviews ของ Autopilot: ส่งเฉพาะเมื่อเจ้าของเปิด "ส่งอัตโนมัติ" ไว้"""
+    brand = db.get_brand(brand_id)
+    if not ("review_auto" in brand.keys() and brand["review_auto"]):
+        return {"skip": "ปิดการส่งอัตโนมัติไว้"}
+    return send_review_requests(brand_id)
+
+
+def brand_channel_plan(brand_id: int) -> tuple[dict, dict]:
+    """(ผลสรุปแหล่งอ้างอิง, แผนช่องทางของเดือน) — งบชิ้นงานไม่เกินโควตาคอนเทนต์ของแพ็กเกจเจ้าของแบรนด์"""
+    s = citation_summary(brand_id)
+    brand = db.get_brand(brand_id)
+    tenant = db.get_tenant(brand["tenant_id"]) if brand else None
+    budget = channel_plan.budget_for(billing.plan_of(tenant).get("content_month") if tenant else None)
+    return s, channel_plan.make(s, budget)
+
+
+@app.get("/brands/{brand_id}/citations")
+def brand_citations(request: Request, brand_id: int):
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    s, plan = brand_channel_plan(brand_id)
+    prof = s["profile"]
+    return templates.TemplateResponse(request, "citations.html", {
+        "brand": brand, "s": s, "cplan": plan,
+        "round_n": channel_plan.content_count(plan, brand["autopilot_content"] if "autopilot_content" in brand.keys() else None), "types": [t for t in s["types"] if t["links"]],
+        "all_types": citation_types.TYPES, "global_types": citation_types.GLOBAL_TYPES,
+        "competitors": prof["competitors"], "competitors_guessed": prof["competitors_guessed"],
+        "social_urls": brand["social_urls"] if "social_urls" in brand.keys() else "",
+        "is_admin": _is_admin(request), "saved": request.query_params.get("saved"),
+        "patterns": db.last_pattern_cards(brand_id), "patterns_running": brand_id in _patterns_running,
+        "patterns_queued": request.query_params.get("patterns"),
+    })
+
+
+_patterns_running: set = set()
+PATTERNS_MANUAL_HOURS = 24          # กดอ่านใหม่เองได้วันละครั้ง (เสียค่า AI ทุกครั้ง)
+
+
+def _patterns_worker(brand_id: int):
+    try:
+        refresh_patterns(brand_id)
+    except Exception:
+        pass
+    finally:
+        _patterns_running.discard(brand_id)
+
+
+@app.post("/brands/{brand_id}/citations/patterns", dependencies=[Depends(_csrf.require_csrf)])
+def run_patterns_now(request: Request, brand_id: int):
+    """อ่านหน้าที่ AI อ้างใหม่ตอนนี้ (เบื้องหลัง) · วันละครั้ง · ข้อมูลน้อย = ไม่ทำ"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/citations"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    last = db.last_pattern_cards(brand_id)
+    age = autopilot._age_hours(last["created_at"], _dt.datetime.now()) if last else None
+    if brand_id in _patterns_running or (age is not None and age < PATTERNS_MANUAL_HOURS):
+        return _redirect(f"/brands/{brand_id}/citations?patterns=wait#patterns")
+    if not citation_summary(brand_id).get("enough"):
+        return _redirect(f"/brands/{brand_id}/citations?patterns=few#patterns")
+    import threading
+    _patterns_running.add(brand_id)
+    threading.Thread(target=_patterns_worker, args=(brand_id,), daemon=True).start()
+    return _redirect(f"/brands/{brand_id}/citations?patterns=started#patterns")
+
+
+@app.get("/brands/{brand_id}/offsite")
+def brand_offsite(request: Request, brand_id: int):
+    """คิวโพสต์นอกเว็บ: คัดลอกไปโพสต์ → วางลิงก์โพสต์กลับมา (นับเป็น "อ้างเรา" เมื่อ AI อ้าง)"""
+    from . import social_connect
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    _s, plan = brand_channel_plan(brand_id)
+    since = (_dt.datetime.now() - _dt.timedelta(days=offsite_content.WINDOW_DAYS)).isoformat(timespec="seconds")
+    return templates.TemplateResponse(request, "offsite.html", {
+        "brand": brand, "ready": db.list_offsite_posts(brand_id, status="ready"),
+        "posted": list(reversed(db.list_offsite_posts(brand_id, status="posted")))[:20],
+        "wanted": offsite_content.wanted(plan), "made_month": len(db.list_offsite_posts(brand_id, since=since)),
+        "plan_ready": plan.get("ready"), "channels": offsite_content.CHANNELS,
+        "msg": request.query_params.get("msg"),
+        "auto": social_connect.active_channels(brand_id),
+        "approved": db.list_offsite_posts(brand_id, status="approved"),
+    })
+
+
+def _offsite_post_for(request: Request, brand_id: int, post_id: int):
+    if not _brand_for(request, brand_id):
+        return None
+    p = db.get_offsite_post(post_id)
+    return p if p and p["brand_id"] == brand_id else None
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/posted", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_mark_posted(request: Request, brand_id: int, post_id: int, post_url: str = Form(""), channel: str = Form("")):
+    """ลูกค้าโพสต์แล้ว → วางลิงก์โพสต์ · ลิงก์ต้องเป็นของช่องทางนั้นและระบุโพสต์ได้"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/offsite"):
+        return blk
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p:
+        return _redirect("/login")
+    ch = channel if channel in offsite_content.CHANNELS else p["channel"]
+    url = (post_url or "").strip()[:1000]
+    if not offsite_content.valid_post_url(url, ch):
+        return _redirect(f"/brands/{brand_id}/offsite?msg=badurl#p{post_id}")
+    if ch != p["channel"]:
+        with db.get_conn() as c:
+            c.execute(db.q("UPDATE offsite_posts SET channel=? WHERE id=?"), (ch, post_id))
+    db.set_offsite_post(post_id, "posted", url)
+    return _redirect(f"/brands/{brand_id}/offsite?msg=posted")
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/skip", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_skip(request: Request, brand_id: int, post_id: int):
+    if blk := _managed_block(request, f"/brands/{brand_id}/offsite"):
+        return blk
+    if not _offsite_post_for(request, brand_id, post_id):
+        return _redirect("/login")
+    db.set_offsite_post(post_id, "skipped")
+    return _redirect(f"/brands/{brand_id}/offsite?msg=skipped")
+
+
+# ---------- เชื่อมเพจ/โปรไฟล์ของลูกค้า แล้วโพสต์ให้อัตโนมัติ (app/social_connect.py) ----------
+# เจ้าของเชื่อม/ยกเลิก/อนุมัติได้แม้อยู่ในโหมดทีมดูแล — เป็นการยินยอมของเจ้าของบัญชีเอง (เหมือนให้สิทธิ์ตัวแทน)
+def _who_owner(request: Request) -> str:
+    return ("staff:" if _is_admin(request) else "owner:") + (request.session.get("email") or str(_tid(request)))
+
+
+@app.get("/brands/{brand_id}/channels")
+def brand_channels_page(request: Request, brand_id: int):
+    from . import social_connect as SC
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    return templates.TemplateResponse(request, "brand_channels.html", {
+        "brand": brand, "conns": SC.connections(brand_id), "avail": SC.available(), "labels": SC.CHANNELS,
+        "choices": SC.public_choices(brand_id), "msg": request.query_params.get("msg"), "err": request.query_params.get("err"),
+        "approved": db.list_offsite_posts(brand_id, status="approved"),
+    })
+
+
+@app.post("/brands/{brand_id}/channels/{kind}/start", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_start(request: Request, brand_id: int, kind: str):
+    from . import social_connect as SC
+    if not _brand_for(request, brand_id) or kind not in ("meta", "google"):
+        return _redirect("/login")
+    if not SC.available()[kind]:
+        return _redirect(f"/brands/{brand_id}/channels?err=noapp")
+    state = SC.new_state()
+    request.session["oauth_connect"] = {"state": state, "brand": brand_id, "kind": kind, "at": int(time.time())}
+    return RedirectResponse(SC.auth_url(kind, state), status_code=303)
+
+
+@app.get("/connect/{kind}/callback")
+def connect_callback(request: Request, kind: str, code: str = "", state: str = "", error: str = ""):
+    """Meta/Google ส่งกลับมาที่นี่ (ต้องตรงกับ Redirect URI ที่ลงทะเบียนไว้) · ตรวจ state กับ session ก่อนทุกครั้ง"""
+    from . import social_connect as SC
+    pend = request.session.pop("oauth_connect", None) or {}
+    bid = pend.get("brand")
+    if (kind not in ("meta", "google") or not state or not secrets.compare_digest(str(pend.get("state") or ""), state)
+            or pend.get("kind") != kind or int(time.time()) - int(pend.get("at") or 0) > 1800):
+        return _redirect(f"/brands/{bid}/channels?err=state" if bid else "/app")
+    if not _brand_for(request, bid):
+        return _redirect("/login")
+    if error or not code:
+        return _redirect(f"/brands/{bid}/channels?err=denied")
+    try:
+        if kind == "meta":
+            pages = SC.meta_candidates(code)
+            if not pages:
+                return _redirect(f"/brands/{bid}/channels?err=nopages")
+            SC.stash(bid, "meta", pages)
+        else:
+            g = SC.google_candidates(code)
+            if not g["locations"]:
+                return _redirect(f"/brands/{bid}/channels?err=nolocations")
+            SC.stash(bid, "google", g)
+    except Exception as e:
+        logging.getLogger("geo.connect").warning("connect %s brand %s: %s", kind, bid, type(e).__name__)
+        return _redirect(f"/brands/{bid}/channels?err=exchange")
+    return _redirect(f"/brands/{bid}/channels#choose")
+
+
+@app.post("/brands/{brand_id}/channels/meta/choose", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_choose_meta(request: Request, brand_id: int, page_id: str = Form(""), with_ig: str = Form("")):
+    from . import social_connect as SC
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    try:
+        SC.choose_meta(brand_id, page_id.strip(), bool(with_ig), _who_owner(request))
+    except SC.PublishError:
+        return _redirect(f"/brands/{brand_id}/channels?err=expired")
+    return _redirect(f"/brands/{brand_id}/channels?msg=connected")
+
+
+@app.post("/brands/{brand_id}/channels/google/choose", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_choose_google(request: Request, brand_id: int, location: str = Form("")):
+    from . import social_connect as SC
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    try:
+        SC.choose_google(brand_id, location.strip(), _who_owner(request))
+    except SC.PublishError:
+        return _redirect(f"/brands/{brand_id}/channels?err=expired")
+    return _redirect(f"/brands/{brand_id}/channels?msg=connected")
+
+
+@app.post("/brands/{brand_id}/channels/{channel}/disconnect", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_disconnect(request: Request, brand_id: int, channel: str):
+    from . import social_connect as SC
+    if not _brand_for(request, brand_id) or channel not in SC.CHANNELS:
+        return _redirect("/login")
+    db.delete_brand_channel(brand_id, channel)
+    return _redirect(f"/brands/{brand_id}/channels?msg=disconnected")
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/approve", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_approve(request: Request, brand_id: int, post_id: int, channel: str = Form("")):
+    """อนุมัติให้ระบบโพสต์เองเมื่อถึงวันที่ควรโพสต์ — ต้องเชื่อมช่องทางนั้นแล้ว"""
+    from . import social_connect as SC
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p or p["status"] not in ("ready", "approved"):
+        return _redirect("/login" if not p else f"/brands/{brand_id}/offsite")
+    if channel not in SC.active_channels(brand_id):
+        return _redirect(f"/brands/{brand_id}/offsite?msg=noconn#p{post_id}")
+    db.approve_offsite_post(post_id, channel, _who_owner(request))
+    return _redirect(f"/brands/{brand_id}/offsite?msg=approved#p{post_id}")
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/unapprove", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_unapprove(request: Request, brand_id: int, post_id: int):
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p:
+        return _redirect("/login")
+    if p["status"] == "approved":
+        db.unapprove_offsite_post(post_id)
+    return _redirect(f"/brands/{brand_id}/offsite?msg=unapproved#p{post_id}")
+
+
+def _kit_sample(brand_id: int, brand) -> dict:
+    """ข้อความตัวอย่างบนการ์ดในหน้าชุดแบรนด์: โพสต์ล่าสุดที่รออยู่ · ไม่มี = ชื่อแบรนด์"""
+    from . import brand_kit as BK
+    posts = db.list_offsite_posts(brand_id, status="ready") or db.list_offsite_posts(brand_id, status="approved")
+    if posts:
+        p = posts[0]
+        return BK.card_text(p["text"], p["question"] or "")
+    return {"title": brand["name"], "bullets": []}
+
+
+@app.get("/brands/{brand_id}/brand-kit")
+def brand_kit_page(request: Request, brand_id: int):
+    """ชุดแบรนด์ (โลโก้ สี ฟอนต์) ที่ใช้ทำการ์ดรูปโพสต์อัตโนมัติ · ครั้งแรกดึงจากเว็บของแบรนด์ให้เอง"""
+    from . import brand_kit as BK
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    kit = BK.ensure(brand)
+    brand = db.get_brand(brand_id)
+    raw = json.loads(brand["brand_kit"] or "{}") if brand["brand_kit"] else {}
+    sample = _kit_sample(brand_id, brand)
+    photo = raw.get("photo") or ""                    # รูปหน้าแรกที่เก็บไว้ตอนดึงจากเว็บ (ไม่ดึงเว็บซ้ำทุกครั้งที่เปิดหน้า)
+    previews = [(t, label, BK.card_html(kit, brand["name"], brand["domain"] or "", sample, t, kit["logo"] or None, photo or None))
+                for t, label in BK.TEMPLATES.items() if t != "photo" or photo]
+    return templates.TemplateResponse(request, "brand_kit.html", {
+        "brand": brand, "kit": kit, "palette": raw.get("palette") or [], "logo_from": raw.get("logo_from") or "",
+        "source": raw.get("source") or "",
+        "previews": previews, "fonts": BK.FONTS, "msg": request.query_params.get("msg"),
+    })
+
+
+@app.post("/brands/{brand_id}/brand-kit", dependencies=[Depends(_csrf.require_csrf)])
+def brand_kit_save(request: Request, brand_id: int, logo: str = Form(""), primary: str = Form(""),
+                   accent: str = Form(""), font: str = Form("")):
+    from . import brand_kit as BK
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/login")
+    old = json.loads(brand["brand_kit"] or "{}") if brand["brand_kit"] else {}
+    kit = BK.clean({"logo": logo, "primary": primary, "accent": accent, "font": font})
+    kit["palette"] = old.get("palette") or []
+    kit["photo"] = old.get("photo") or ""
+    kit["logo_from"] = old.get("logo_from") if kit["logo"] == old.get("logo") else ("manual" if kit["logo"] else "")
+    db.set_brand_kit(brand_id, json.dumps(kit, ensure_ascii=False))
+    db.clear_offsite_images(brand_id)
+    return _redirect(f"/brands/{brand_id}/brand-kit?msg=saved")
+
+
+@app.post("/brands/{brand_id}/brand-kit/detect", dependencies=[Depends(_csrf.require_csrf)])
+def brand_kit_detect(request: Request, brand_id: int):
+    """ดึงจากเว็บใหม่ (ทับค่าที่แก้เอง)"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/login")
+    db.set_brand_kit(brand_id, None)
+    db.clear_offsite_images(brand_id)
+    return _redirect(f"/brands/{brand_id}/brand-kit?msg=detected")
+
+
+@app.get("/brands/{brand_id}/offsite/{post_id}/card", response_class=HTMLResponse)
+def offsite_card_preview(request: Request, brand_id: int, post_id: int):
+    """ตัวอย่างการ์ดรูปของโพสต์นี้ (หน้าตาเดียวกับที่จะโพสต์) · รูปที่ทำแล้ว = แสดงรูปนั้น"""
+    from . import brand_kit as BK
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p:
+        return HTMLResponse("", status_code=404)
+    import html as _h
+    if p["image_url"]:
+        inner = f"<img src='{_h.escape(p['image_url'], quote=True)}' style='width:100%;height:100%;display:block'>"
+    else:
+        brand = db.get_brand(brand_id)
+        kit = BK.ensure(brand)
+        photo = BK.post_photo(db.get_brand(brand_id), p)
+        tpl = BK.pick_template(p["id"], bool(photo))
+        card = BK.card_html(kit, brand["name"], brand["domain"] or "", BK.card_text(p["text"], p["question"] or ""),
+                            tpl, kit["logo"] or None, photo or None)
+        inner = (f"<iframe srcdoc=\"{_h.escape(card, quote=True)}\" sandbox='' scrolling='no' "
+                 "style='width:1080px;height:1080px;border:0;transform-origin:0 0' id='c'></iframe>")
+    # ย่อการ์ด 1080×1080 ให้พอดีหน้าจอ (ตัวการ์ดอยู่ใน iframe sandbox ไม่รันสคริปต์)
+    return HTMLResponse("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                        "<style>body{margin:0;background:#e5e7eb;display:flex;align-items:center;justify-content:center;height:100vh}"
+                        "#w{width:min(92vw,92vh);height:min(92vw,92vh);overflow:hidden;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);background:#fff}</style>"
+                        f"</head><body><div id='w'>{inner}</div><script>(function(){{var w=document.getElementById('w'),c=document.getElementById('c');"
+                        "function f(){if(c)c.style.transform='scale('+(w.clientWidth/1080)+')';}f();addEventListener('resize',f);})();</script></body></html>")
+
+
+@app.get("/admin/settings/social")
+def admin_social_apps(request: Request):
+    """ข้อมูลแอป Meta / Google สำหรับให้ลูกค้าเชื่อมเพจ + Redirect URI ที่ต้องลงทะเบียน (ส่งให้คนยื่นขอสิทธิ์)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import social_connect as SC, marketing
+    return templates.TemplateResponse(request, "admin_social.html", {
+        "meta_redirect": SC.redirect_uri("meta"), "google_redirect": SC.redirect_uri("google"),
+        "meta_app_id": db.get_setting("fb_app_id") or "", "meta_has_secret": bool(marketing.fb_app()),
+        "meta_config_id": db.get_setting("meta_config_id") or "", "google_client_id": db.get_setting("google_oauth_client_id") or "",
+        "google_has_secret": bool(SC.google_app()), "scopes": SC.META_SCOPES, "google_scope": SC.GOOGLE_SCOPE,
+        "saved": request.query_params.get("saved"),
+    })
+
+
+@app.post("/admin/settings/social", dependencies=[Depends(_csrf.require_csrf)])
+def admin_social_apps_save(request: Request, meta_app_id: str = Form(""), meta_app_secret: str = Form(""), meta_config_id: str = Form(""),
+                           google_client_id: str = Form(""), google_client_secret: str = Form("")):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import social_connect as SC
+    if meta_app_id.strip():
+        db.set_setting("fb_app_id", meta_app_id.strip()[:40])
+    if meta_app_secret.strip():
+        db.set_setting("fb_app_secret", wp_client.encrypt(meta_app_secret.strip()))
+    SC.save_google_app(google_client_id, google_client_secret, meta_config_id)
+    return _redirect("/admin/settings/social?saved=1")
+
+
+@app.get("/brands/{brand_id}/reviews")
+def brand_reviews(request: Request, brand_id: int):
+    """ขอรีวิวจากลูกค้าตัวจริง: ลิงก์หน้ารีวิว · รายชื่อที่ยินยอม · ส่งอีเมลชวนรีวิว"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    url = (brand["review_url"] if "review_url" in brand.keys() else None) or ""
+    subject, text = review_requests.message(brand["name"], "", url or "https://g.page/r/…/review", f"{mailer._base_url()}/ru/…")
+    return templates.TemplateResponse(request, "reviews.html", {
+        "brand": brand, "review_url": url, "auto": bool(brand["review_auto"]) if "review_auto" in brand.keys() else False,
+        "counts": db.review_contact_counts(brand_id), "contacts": list(reversed(db.list_review_contacts(brand_id, limit=500)))[:100],
+        "mask": review_requests.mask, "preview_subject": subject, "preview_text": text,
+        "smtp": bool(mailer.config()), "per_run": review_requests.PER_RUN, "daily": review_requests.DAILY,
+        "msg": request.query_params.get("msg"), "n": request.query_params.get("n"),
+        "skip_texts": ("ยังไม่ได้ใส่ลิงก์หน้ารีวิว", "ยังไม่ได้ตั้งค่าอีเมลของระบบ", "ไม่มีรายชื่อที่ยังไม่ได้ขอรีวิว", "ครบเพดานของวันนี้แล้ว"),
+    })
+
+
+@app.post("/brands/{brand_id}/reviews/settings", dependencies=[Depends(_csrf.require_csrf)])
+def save_review_settings(request: Request, brand_id: int, review_url: str = Form(""), auto: str = Form("")):
+    if blk := _managed_block(request, f"/brands/{brand_id}/reviews"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    url = review_url.strip()
+    if url and not review_requests.valid_review_url(url):
+        return _redirect(f"/brands/{brand_id}/reviews?msg=badurl")
+    db.set_brand_reviews(brand_id, url, bool(auto) and bool(url))
+    return _redirect(f"/brands/{brand_id}/reviews?msg=saved")
+
+
+@app.post("/brands/{brand_id}/reviews/contacts", dependencies=[Depends(_csrf.require_csrf)])
+def add_review_contacts(request: Request, brand_id: int, contacts: str = Form(""), consent_source: str = Form(""),
+                        consent_ok: str = Form("")):
+    """เพิ่มรายชื่อ — ต้องติ๊กยืนยันความยินยอม และบอกว่าได้ความยินยอมมาจากไหน (PDPA)"""
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    src = consent_source.strip()
+    if not consent_ok or len(src) < 5:
+        return _redirect(f"/brands/{brand_id}/reviews?msg=consent")
+    rows, _bad = review_requests.parse_contacts(contacts)
+    added = db.add_review_contacts(brand_id, rows, src)
+    return _redirect(f"/brands/{brand_id}/reviews?msg=added&n={added}")
+
+
+@app.post("/brands/{brand_id}/reviews/send", dependencies=[Depends(_csrf.require_csrf)])
+def send_reviews_now(request: Request, brand_id: int):
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    res = send_review_requests(brand_id)
+    if res.get("skip"):
+        return _redirect(f"/brands/{brand_id}/reviews?msg=skip&n={quote(res['skip'])}")
+    return _redirect(f"/brands/{brand_id}/reviews?msg=sent&n={res['sent']}")
+
+
+@app.post("/brands/{brand_id}/reviews/contacts/{contact_id}/delete", dependencies=[Depends(_csrf.require_csrf)])
+def delete_review_contact(request: Request, brand_id: int, contact_id: int):
+    """ลบรายชื่อออกถาวร (สิทธิ์ขอลบข้อมูลตาม PDPA)"""
+    # ลูกค้า managed ทำเองได้: รายชื่อและความยินยอม (PDPA) เป็นของเจ้าของแบรนด์ ทีมหรือตัวแทนยืนยันแทนไม่ได้
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    db.delete_review_contact(brand_id, contact_id)
+    return _redirect(f"/brands/{brand_id}/reviews?msg=deleted")
+
+
+@app.get("/ru/{token}")
+def review_unsub_page(request: Request, token: str):
+    c = db.review_contact_by_token(token)
+    if not c:
+        return _redirect("/")
+    brand = db.get_brand(c["brand_id"])
+    return templates.TemplateResponse(request, "review_unsub.html", {"brand_name": brand["name"] if brand else "",
+                                                                     "token": token, "done": c["status"] == "unsubscribed"})
+
+
+@app.post("/ru/{token}")
+def review_unsub_do(request: Request, token: str):
+    """เลิกรับ — คลิกเดียวจากกล่องจดหมาย (RFC 8058) หรือปุ่มในหน้า"""
+    c = db.review_contact_by_token(token)
+    if not c:
+        return _redirect("/")
+    db.unsubscribe_review_contact(token)
+    brand = db.get_brand(c["brand_id"])
+    return templates.TemplateResponse(request, "review_unsub.html", {"brand_name": brand["name"] if brand else "",
+                                                                     "token": token, "done": True})
+
+
+@app.post("/brands/{brand_id}/citations/profile", dependencies=[Depends(_csrf.require_csrf)])
+def save_citation_profile(request: Request, brand_id: int, social_urls: str = Form(""),
+                          competitors: str = Form(""), auto_competitors: str = Form("")):
+    """เพจโซเชียลของแบรนด์ + คู่แข่ง · ติ๊ก "ให้ระบบเดา" = ล้างรายชื่อที่ตั้งไว้"""
+    if blk := _managed_block(request, f"/brands/{brand_id}/citations"):
+        return blk
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    social = "\n".join(citation_types.parse_urls(social_urls))[:2000]
+    comps = None if auto_competitors else "\n".join(citation_types.parse_domains(competitors))[:2000]
+    db.set_brand_citation_profile(brand_id, social, comps)
+    return _redirect(f"/brands/{brand_id}/citations?saved=1")
+
+
+@app.post("/brands/{brand_id}/citations/host-type", dependencies=[Depends(_csrf.require_csrf)])
+def save_host_type(request: Request, brand_id: int, host: str = Form(...), type: str = Form(...)):
+    """แอดมินแก้ประเภทของโดเมน — มีผลกับทุกแบรนด์ และ LLM เขียนทับไม่ได้"""
+    if not _is_admin(request) or not _brand_for(request, brand_id):
+        return _redirect("/login")
+    h = site_health.host_of(host)
+    if h and type in citation_types.GLOBAL_TYPES:
+        db.set_host_type(h, type, "admin")
+    return _redirect(f"/brands/{brand_id}/citations?saved=1")
+
+
 # ---------- รายงานสรุป + ส่งออกไฟล์ ----------
+@app.get("/brands/{brand_id}/publishing")
+def brand_publishing(request: Request, brand_id: int, notice: str = ""):
+    """stage 16: คำขอเผยแพร่ (ประตูตรวจ สถานะจริงจากปลายทาง คืนเวอร์ชัน) + ผลรายเดือนแยก 4 หมวด"""
+    from . import publishing, retention
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    if not publishing.on():
+        return Response("ไม่พบหน้า", status_code=404)
+    reqs = [{**r, "checks": json.loads(r["checks_json"] or "[]"), "title": (db.get_content(r["content_id"]) or {"title": "—"})["title"]}
+            for r in publishing.list_brand(brand_id)]
+    return templates.TemplateResponse(request, "brand_publishing.html", {"brand": brand, "reqs": reqs, "P": publishing, "rv": retention.review(brand_id),
+                                                                         "notice": notice})
+
+
+@app.post("/brands/{brand_id}/publishing/{rid}/{action}", dependencies=[Depends(_csrf.require_csrf)])
+def brand_publishing_action(request: Request, brand_id: int, rid: int, action: str):
+    from . import publishing
+    brand = _brand_for(request, brand_id)
+    r = publishing.get(rid) if publishing.on() else None
+    if not brand or not r or r["brand_id"] != brand_id:
+        return _redirect("/app" if _tid(request) else "/login")
+    who = request.session.get("email") or "customer"
+    if action == "reconcile":
+        st, msg = publishing.reconcile(rid)
+    elif action == "rollback":
+        st, msg = publishing.rollback(rid, who)
+    else:
+        st, msg = r["status"], "ไม่รู้จักคำสั่ง"
+    return _redirect(f"/brands/{brand_id}/publishing?notice=" + quote(f"{publishing.STATES.get(st, st)} — {msg}"))
+
+
 @app.get("/brands/{brand_id}/report")
 def brand_report(request: Request, brand_id: int):
     brand = _brand_for(request, brand_id)
@@ -2716,7 +3819,12 @@ def brand_chat_clear(request: Request, brand_id: int):
 def _autopilot_content(brand, n: int, mode: str) -> list:
     """เขียนคอนเทนต์ให้คำถามที่ยังไม่มีคอนเทนต์ (critical) สูงสุด n ชิ้น แล้วเผยแพร่ตามโหมด — เคารพโควตาแพ็กเกจ"""
     gaps = db.get_content_gaps(brand["id"])
-    todo = [g for g in gaps["gaps"] if g["level"] == "critical"][:n]
+    try:
+        plan = brand_channel_plan(brand["id"])[1]
+    except Exception:
+        plan = {"ready": False}
+    # มีแผน = คำถามที่ AI ใช้เว็บธุรกิจ/คู่แข่งตอบตอนไม่มีเรามากสุดก่อน · ไม่มีแผน = ลำดับเดิม
+    todo = channel_plan.order_gaps([g for g in gaps["gaps"] if g["level"] == "critical"], plan)[:n]
     tenant = db.get_tenant(brand["tenant_id"])
     if not todo:
         # ไม่มีข้อที่ยังไม่มีคอนเทนต์ → กติกาเดียวกับ auto รายสัปดาห์: ปิดครบจริง = คิดคำถามใหม่เพิ่ม, ไม่งั้นบอกว่าติดอะไร
@@ -2728,6 +3836,10 @@ def _autopilot_content(brand, n: int, mode: str) -> list:
     conn = db.get_wp_connection(brand["id"])
     site = geo_content._site_url(brand)
     b = _brand_grounded(brand)
+    hint = _pattern_hint(brand["id"])        # ลักษณะหน้าที่ AI อ้าง (ระยะ 3) → ตัวเขียนบทความใช้เป็นแนว
+    if hint:
+        b = dict(b)
+        b["cited_pattern"] = hint
     made = []
     for g in todo:
         ok, msg = billing.check(tenant, "content")
@@ -2735,7 +3847,8 @@ def _autopilot_content(brand, n: int, mode: str) -> list:
             made.append({"question": g["question"], "status": "quota", "msg": msg})
             break
         lang = g["lang"] or "th"
-        data = geo_content.generate_content(b, g["question"], lang, geo_content.pick_ctype(g["question"]))
+        ctype = channel_plan.ctype_for(g["question"], plan, geo_content.pick_ctype(g["question"]))
+        data = geo_content.generate_content(b, g["question"], lang, ctype)
         cid = db.create_content_item(brand["id"], g["question_id"], lang, data["title"], data["meta_title"],
                                      data["meta_desc"], data["body_md"], data["schema_json"], "autopilot")
         if b["auto_image"]:
@@ -2764,7 +3877,7 @@ def _autopilot_report(brand, log) -> str:
         return f"ไม่ได้ส่งอีเมล — อีเมลเจ้าของแบรนด์ ({tenant['email'] if tenant else '-'}) ยังเป็นที่อยู่สมมติ แก้ที่แผงผู้ดูแล → ลูกค้า"
     lang = db.row_lang(tenant)                            # ภาษาของลูกค้า (อีเมล + PDF)
     t = lambda x, **kw: _i18n.tr(x, lang, **kw)
-    vals = campaigns.values_for(rep, tenant["name"] or "", BASE_URL, lang)
+    vals = campaigns.values_for(rep, tenant["name"] or "", _public_base(), lang)
     subject = campaigns.render_body(t("Autopilot รายสัปดาห์ — {brand}"), vals)
     body_md = campaigns.render_body(t(campaigns.DEFAULT_BODY), vals)
     done = [s for s in log["steps"] if s["status"] == "ok" and s["step"] not in ("report", "notify")]
@@ -2775,7 +3888,7 @@ def _autopilot_report(brand, log) -> str:
                             report.to_pdf(report.render_html(rep, pdf=True, lang=lang)), "application/pdf"))
     except Exception:
         pass
-    mailer.send(tenant["email"], subject, mailer.wrap_html(subject, wp_client.md_to_html(body_md), t("Autopilot ของ เจอ.AI · {url}", url=f"{BASE_URL}/brands/{brand['id']}/autopilot"), lang=lang),
+    mailer.send(tenant["email"], subject, mailer.wrap_html(subject, wp_client.md_to_html(body_md), t("Autopilot ของ เจอ.AI · {url}", url=f"{_public_base()}/brands/{brand['id']}/autopilot"), lang=lang),
                 body_md, attachments)
     db.add_email_log(None, tenant["id"], tenant["email"], brand["id"], True, "")
     return f"ส่งอีเมลรายงานถึง {tenant['email']}" + (" พร้อม PDF" if attachments else "")
@@ -2790,6 +3903,10 @@ def _autopilot_notify(brand, log) -> bool:
 @office.track("delivery", lambda brand_id: f"รอบ Autopilot แบรนด์ #{brand_id}")
 def run_autopilot(brand_id: int) -> dict:
     """รอบ Autopilot ของแบรนด์ — ต่อสายทุกขั้นเข้ากับฟังก์ชันจริง แล้วเก็บ log"""
+    from . import delivery
+    allowed, forced_mode, why = delivery.autopilot_gate(brand_id)          # stage 15: พื้นที่งานยังไม่พร้อม = ไม่วิ่ง · ไม่ได้รับอนุญาตเผยแพร่ = ร่างเท่านั้น
+    if not allowed:
+        return {"ok": True, "errors": 0, "skipped": True, "summary": "ข้าม: " + why, "steps": []}
     brand = dict(db.get_brand(brand_id))
     last = {
         "sov": brand.get("last_run_at"),
@@ -2799,15 +3916,23 @@ def run_autopilot(brand_id: int) -> dict:
         "speed": (db.last_pagespeed(brand_id) or {}).get("checked_at") if db.last_pagespeed(brand_id) else None,
         "ai": (db.last_ai_visibility(brand_id) or {}).get("checked_at") if db.last_ai_visibility(brand_id) else None,
         "aiserp": (db.last_ai_serp(brand_id) or {}).get("checked_at") if db.last_ai_serp(brand_id) else None,
+        "patterns": (db.last_pattern_cards(brand_id) or {}).get("created_at"),
     }
     actions = {
         "sov": geo_worker.run_for_brand, "rank": geo_worker.check_rank_for_brand, "gsc": run_gsc_sync,
         "health": lambda bid: run_health_check(bid, notify_tenant=None), "speed": run_pagespeed,
-        "ai": run_ai_visibility, "aiserp": run_ai_serp,
-        "content": _autopilot_content, "report": _autopilot_report, "notify": _autopilot_notify,
+        "ai": run_ai_visibility, "aiserp": run_ai_serp, "citations": refresh_citations,
+        "plan": lambda bid: brand_channel_plan(bid)[1],
+        "patterns": refresh_patterns,
+        "content": _autopilot_content, "offsite": run_offsite, "reviews": run_reviews, "report": _autopilot_report, "notify": _autopilot_notify,
     }
-    n = brand.get("autopilot_content") if brand.get("autopilot_content") is not None else 1
-    log = autopilot.run(brand, actions, last, content_n=int(n), mode=brand.get("autopilot_mode") or "draft")
+    # มีแผนช่องทาง (ข้อมูลพอ) = จำนวนบทความต่อรอบตามแผน · ลูกค้าตั้ง 0 = วัดอย่างเดียวเสมอ
+    try:
+        plan = brand_channel_plan(brand_id)[1]
+    except Exception:
+        plan = {"ready": False}
+    n = channel_plan.content_count(plan, brand.get("autopilot_content"))
+    log = autopilot.run(brand, actions, last, content_n=int(n), mode=forced_mode or brand.get("autopilot_mode") or "draft")
     db.add_autopilot_run(brand_id, log)
     return log
 
@@ -2978,6 +4103,9 @@ def _fix_all_worker(brand_id: int, tenant_id: int, publish_drafts: bool):
                     _attach_image(brand, it["id"], question)
                 fixed += 1
                 do_pub = (it["status"] == "published") or publish_drafts
+                from . import publishing
+                if publishing.on():
+                    do_pub = False                 # stage 16: เขียนใหม่แล้ว = เวอร์ชันใหม่ ต้องผ่านประตูและอนุมัติก่อนขึ้นจริง
                 if do_pub:
                     if conn:
                         _publish_item(db.get_content(it["id"]), conn, brand, status="publish")
@@ -2989,7 +4117,7 @@ def _fix_all_worker(brand_id: int, tenant_id: int, publish_drafts: bool):
                 pass
         db.add_notification(
             tenant_id,
-            f"🔧 ซ่อม AEO เสร็จแล้ว — ปรับปรุง {fixed} ชิ้น" + (f" · เผยแพร่ {published} ชิ้น" if published else ""),
+            f"🔧 ซ่อม AI SEO เสร็จแล้ว — ปรับปรุง {fixed} ชิ้น" + (f" · เผยแพร่ {published} ชิ้น" if published else ""),
             f"/brands/{brand_id}/content", "info")
     finally:
         _fixing_brands.discard(brand_id)
@@ -3054,7 +4182,7 @@ def view_content(request: Request, content_id: int):
         request, "content.html",
         {"item": item, "brand": brand, "wp": db.get_wp_connection(item["brand_id"]), "notice": None,
          "aeo": geo_content.aeo_report_item(item),
-         "hosted_url": f"{geo_content._site_url(brand)}/geo/{item['id']}"},
+         "hosted_url": f"{geo_content._site_url(brand)}/geo/{item['id']}", "dest": _publish_dest(item["brand_id"])},
     )
 
 
@@ -3197,6 +4325,15 @@ def sync_wp(request: Request, brand_id: int):
         {"brand": brand, "wp": db.get_wp_connection(brand_id), "notice": notice})
 
 
+def _publish_dest(brand_id: int) -> str | None:
+    """ปลายทางเผยแพร่ตามจริง (stage 16) — ให้หน้าคอนเทนต์บอกถูกว่ากดแล้วจะเกิดอะไร"""
+    from . import publishing
+    try:
+        return publishing.destination(brand_id) if publishing.on() else None
+    except Exception:
+        return None
+
+
 @app.post("/content/{content_id}/publish")
 def publish_content(request: Request, content_id: int, status: str = Form("draft")):
     if blk := _managed_block(request, f"/content/{content_id}"):
@@ -3209,7 +4346,13 @@ def publish_content(request: Request, content_id: int, status: str = Form("draft
         return _redirect("/app" if _tid(request) else "/login")
     wp_status = "publish" if status == "publish" else "draft"  # validate
     conn = db.get_wp_connection(item["brand_id"])
-    if not conn:
+    from . import publishing
+    if publishing.on() and wp_status == "publish":   # stage 16: ผ่านประตู → อนุมัติผูกเวอร์ชัน → ส่ง → ปลายทางยืนยัน
+        own = item["brand_id"] in [b["id"] for b in db.list_brands(_tid(request) or 0)]
+        st, msg = publishing.publish_now(content_id, request.session.get("email") or "customer", "customer" if own else "staff")
+        item = db.get_content(content_id)
+        notice = {"ok": st == "published", "msg": f"{publishing.STATES.get(st, st)} — {msg}"}
+    elif not conn:
         # เว็บ dev (ไม่มี WP) → เผยแพร่ = ขึ้นหน้า hosted ของแพลตฟอร์ม
         if wp_status == "publish":
             site = geo_content._site_url(brand)
@@ -3228,7 +4371,7 @@ def publish_content(request: Request, content_id: int, status: str = Form("draft
         request, "content.html",
         {"item": item, "brand": brand, "wp": conn, "notice": notice,
          "aeo": geo_content.aeo_report_item(item),
-         "hosted_url": f"{geo_content._site_url(brand)}/geo/{item['id']}"},
+         "hosted_url": f"{geo_content._site_url(brand)}/geo/{item['id']}", "dest": _publish_dest(item["brand_id"])},
     )
 
 
@@ -3280,7 +4423,7 @@ def embed_js(key: str):
   }}
   _injectSchema({org_json});
 {faq_block}
-  /* เจอ.AI GEO Embed — {brand['name']} | อัปเดตอัตโนมัติ */
+  /* เจอ.AI Embed — {brand['name']} | อัปเดตอัตโนมัติ */
 }})();"""
     return Response(js, media_type="application/javascript",
                     headers={"Cache-Control": "public, max-age=3600"})
@@ -3456,14 +4599,14 @@ def self_geo_article(request: Request, cid: int):
 
 # หน้าในโดเมนของเจอ.AI ที่ไม่ควรถูกค้นเจอ (หลังบ้าน · แอปลูกค้า · ลิงก์ลับที่มี token)
 SELF_DISALLOW = ("/admin", "/app$", "/app/", "/brands", "/account", "/upgrade", "/notifications", "/q/", "/contract", "/bill/",
-                 "/doc/", "/audit/", "/u/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/")
+                 "/doc/", "/audit/", "/u/", "/ru/", "/p/", "/partner/", "/e/", "/chat/", "/pay", "/preview/", "/s/", "/agent/", "/join/", "/meet/")
 
 
 def _self_summary() -> str:
     """คำสรุปเจอ.AI ใน llms.txt — สร้างสดจากระบบ (ราคา Pro · AI ที่วัดได้จริง) ไม่ให้ AI จำข้อความเก่า"""
     live = _ai_live()
     ais = live["text"] if live["n"] else "ผู้ช่วย AI"
-    return (f"เอเจนซี่ GEO/AEO สำหรับธุรกิจไทย — ทีมเจอ.AI ถาม {ais} และ Google AI ด้วยคำถามแบบที่ลูกค้าของคุณถามจริงทุกสัปดาห์ "
+    return (f"เอเจนซี่ AI SEO สำหรับธุรกิจไทย — ทีมเจอ.AI ถาม {ais} และ Google AI ด้วยคำถามแบบที่ลูกค้าของคุณถามจริงทุกสัปดาห์ "
             f"แล้วแก้เว็บและเขียนคำตอบลงเว็บของคุณให้ จนกว่า AI จะหยิบไปแนะนำ · เริ่มจากตรวจเว็บฟรี คุยกัน 30 นาที "
             f"แล้วส่งข้อเสนอตามขอบเขตงาน เริ่มต้น {billing.PLANS['pro']['price']:,} บาท/เดือน (ยังไม่รวม VAT) · "
             "ไม่รับประกันอันดับหรือการถูกแนะนำ รายงานผลจริงทุกเดือน · เอเจนซี่และฟรีแลนซ์ร่วมเป็นพันธมิตรได้")
@@ -3474,7 +4617,14 @@ def _self_pages(base: str) -> list:
     alts = {L.HTML_LANG[c]: base + L.PATHS[c] for c in L.LANGS}
     alts["x-default"] = base + "/"
     home = [{"loc": base + L.PATHS[c], "alternates": alts} for c in L.LANGS]
-    return home + [{"loc": base + "/audit"}, {"loc": base + "/partners"}, {"loc": base + "/geo"}]
+    extra = []
+    try:                                               # stage 03: หน้าใหม่เข้า sitemap เมื่อเปิด marketing_v2 จริงเท่านั้น (บริการ: เมื่อยืนยันขอบเขตแล้ว)
+        from . import flags as _fl, service_pages as _sp
+        if _fl.enabled("marketing_v2"):
+            extra = [{"loc": base + p} for p in _sp.PATHS if _sp.SCOPE_STATUS == "confirmed" or not p.startswith("/services")]
+    except Exception:
+        extra = []
+    return home + [{"loc": base + "/audit"}, {"loc": base + "/partners"}, {"loc": base + "/geo"}] + extra + [{"loc": base + p} for p in ("/privacy", "/terms")]
 
 
 @app.api_route("/llms.txt", methods=["GET", "HEAD"])
@@ -3505,6 +4655,8 @@ def self_sitemap():
 @app.api_route("/robots.txt", methods=["GET", "HEAD"])
 def self_robots():
     """robots.txt ของโดเมนแพลตฟอร์ม — เปิดให้บอท AI และชี้ sitemap · กันหลังบ้าน/แอปลูกค้า/ลิงก์ลับ ไม่ให้ถูกค้นเจอ"""
+    if SITE_NOINDEX:                                   # ยกเว้นบอทของ Meta เฉพาะหน้านโยบาย + หน้าแรก: App Review ดึง URL เหล่านี้ไปตรวจ
+        return PlainTextResponse(NOINDEX_ROBOTS, headers={"Cache-Control": "public, max-age=300"})
     b = _self_brand()
     if b:
         return PlainTextResponse(geo_content.robots_snippet(b, own_site=True, disallow=SELF_DISALLOW),
@@ -3615,6 +4767,14 @@ def admin_confirm_payment(request: Request, pid: int):
     return _redirect("/admin")
 
 
+@app.get("/admin/guide")
+def admin_guide(request: Request):
+    """คู่มือการใช้งานทุกโมดูล — สรุป ทำอะไร/ใครทำ/ทำเพื่ออะไร/ได้อะไร + ปุ่มเปิดวิดีโอบนหน้าจริง (?guide=1)"""
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    return templates.TemplateResponse(request, "admin_guide.html", {"guides": _guide.index()})
+
+
 @app.get("/admin")
 def admin_home(request: Request):
     if not _is_admin(request):
@@ -3703,6 +4863,7 @@ def admin_set_plan(request: Request, tid: int, plan: str = Form(...)):
 def _settings_ctx(request: Request, saved=False, error=None):
     ppid, ppname = _promptpay_config()
     from . import followup as _fu
+    own = staff.is_owner(_staff_row(request))
     return {
         "followup_on": _fu.enabled(),
         "sms": sms.public_config(), "sms_balance": sms.balance() if sms.config() else "",
@@ -3734,10 +4895,186 @@ def _settings_ctx(request: Request, saved=False, error=None):
         "llm_tasks": ai_client.TASKS, "llm_choices": ai_client.MODEL_CHOICES,
         "llm_status": {t: ai_client.task_status(t) for t in ai_client.TASKS},
         # เฟส 2: LINE OA + ข้อมูลบริษัทบนใบเสนอราคา/สัญญา
-        "line": line_oa.public_config(), "company": _company(), "public_base": _public_base(), "prospect": prospecting.public_config(),
+        "line": {**line_oa.public_config(), **({} if own else {"link_code": ""})},      # รหัสผูกเจ้าของ: ใครพิมพ์ในแชตก็สั่งงาน CEO ได้ → เห็นเฉพาะเจ้าของ
+        "line_staff": line_oa.staff_view(_staff_row(request)["id"]) if own else None, "company": _company(), "public_base": _public_base(), "prospect": prospecting.public_config(),
+        "pool": __import__("app.agent_pool", fromlist=["public_config"]).public_config(),
         "stripe": stripe_pay.public_config(),
+        "domain": {"saved": __import__("app.site_url", fromlist=["saved"]).saved(), "active": __import__("app.site_url", fromlist=["canonical"]).canonical(), "own": own,
+                   "env_host": __import__("app.site_url", fromlist=["host_of"]).host_of(__import__("app.site_url", fromlist=["env_base"]).env_base())},
         "saved": saved, "error": error,
     }
+
+
+def _c360_guard(request: Request):
+    """stage 09: flag ปิด = 404 · ต้องเป็นทีมงาน (middleware ตรวจสิทธิ์รายหมวดแล้ว) → คืนแถวทีมงาน"""
+    from fastapi import HTTPException
+    from . import c360
+    if not c360.enabled():
+        raise HTTPException(status_code=404)
+    t = getattr(request.state, "staff", None)
+    if t is None:
+        raise HTTPException(status_code=404)
+    return t
+
+
+@app.get("/admin/today")
+def admin_today(request: Request):
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    t = _c360_guard(request)
+    from . import c360
+    return templates.TemplateResponse(request, "admin_today.html", {"sections": c360.today(t), "t": t, "role": staff.role_label(t),
+                                                                     "scoped": c360.scoped(t), "now": db.now()[:16].replace("T", " ")})
+
+
+@app.get("/admin/c360")
+def admin_c360_search(request: Request, q: str = ""):
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    _c360_guard(request)
+    from . import c360
+    k = c360.account_key((q or "").strip())
+    return _redirect(f"/admin/c360/{quote(k)}" if k else "/admin/today")
+
+
+@app.get("/admin/c360/{key}")
+def admin_c360(request: Request, key: str, notice: str = ""):
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    t = _c360_guard(request)
+    from . import c360, appointments as ap
+    v = c360.view(c360.account_key(key), t)
+    if v is None:                                          # ไม่มี หรือมองไม่เห็น — ตอบเหมือนกัน ไม่บอกว่ามีลีดนี้อยู่
+        return templates.TemplateResponse(request, "admin_c360.html", {"v": None, "key": key, "notice": notice, "AP": ap}, status_code=404)
+    return templates.TemplateResponse(request, "admin_c360.html", {"v": v, "key": v["key"], "notice": notice, "AP": ap, "t": t,
+                                                                    "staff_list": [s_ for s_ in db.list_staff() if not s_["disabled"]]})
+
+
+@app.post("/admin/c360/{key}/assign", dependencies=[Depends(_csrf.require_csrf)])
+def admin_c360_assign(request: Request, key: str, lead_id: int = Form(0), owner: str = Form(""), expected: int = Form(0)):
+    if not _is_admin(request):
+        return _redirect("/login")
+    t = _c360_guard(request)
+    from . import c360
+    lead = db.get_lead(lead_id)
+    if not lead or c360.account_key(lead["domain"]) != c360.account_key(key) or not c360.lead_visible(t, lead):
+        return _redirect(f"/admin/c360/{quote(key)}?notice={quote('ไม่พบลีดนี้')}")
+    if owner == "me":
+        new = t["id"]
+    elif owner == "none":
+        new = None
+    elif owner.isdigit() and not c360.scoped(t) and any(s_["id"] == int(owner) and not s_["disabled"] for s_ in db.list_staff()):
+        new = int(owner)                                   # ฝ่ายขายมอบหมายได้แค่ตัวเอง/ปล่อยคืน · หัวหน้าเลือกคนได้
+    else:
+        return _redirect(f"/admin/c360/{quote(key)}?notice={quote('มอบหมายแบบนี้ไม่ได้')}")
+    if c360.scoped(t) and new is None and lead["owner_staff_id"] != t["id"]:
+        return _redirect(f"/admin/c360/{quote(key)}?notice={quote('ปล่อยคืนได้เฉพาะลีดของตัวเอง')}")
+    ok = c360.assign(lead_id, new, expected or None, request.session.get("email") or "staff")
+    msg = "มอบหมายแล้ว" if ok else "มีคนเปลี่ยนผู้รับผิดชอบก่อนหน้า โหลดหน้าใหม่แล้วลองอีกครั้ง"
+    return _redirect(f"/admin/c360/{quote(key)}?notice={quote(msg)}")
+
+
+@app.get("/admin/staff/identity")
+def admin_identity(request: Request):
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    _c360_guard(request)
+    from . import c360
+    return templates.TemplateResponse(request, "admin_identity.html", {"r": c360.identity_report()})
+
+
+@app.get("/admin/appointments")
+def admin_appointments(request: Request, notice: str = "", saved: int = 0):
+    """stage 06A-2: นัดคุยทั้งหมด (รอยืนยันก่อน) + ตั้งช่องเวลาที่เปิดให้ลูกค้าเลือก"""
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    from . import appointments as ap, line_plan
+    return templates.TemplateResponse(request, "admin_appointments.html", {
+        "AP": ap, "rows": ap.list_upcoming(), "cfg": ap.config(), "preview": ap.slots(limit=8), "notice": notice, "saved": saved,
+        "errors": {}, "flag_on": _flags.enabled("line_appointments"), "line_ready": line_plan.ready()})
+
+
+@app.post("/admin/appointments/settings", dependencies=[Depends(_csrf.require_csrf)])
+async def admin_appointments_settings(request: Request):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import appointments as ap, line_plan
+    form = await request.form()
+    c, err = ap.validate_config({**dict(form), "days": form.getlist("days")})
+    if err:
+        return templates.TemplateResponse(request, "admin_appointments.html", {
+            "AP": ap, "rows": ap.list_upcoming(), "cfg": c, "preview": [], "notice": "", "saved": 0, "errors": err,
+            "flag_on": _flags.enabled("line_appointments"), "line_ready": line_plan.ready()}, status_code=422)
+    ap.save_config(c)
+    return _redirect("/admin/appointments?saved=1")
+
+
+@app.get("/admin/jobs")
+def admin_jobs(request: Request, status: str = "", notice: str = ""):
+    """stage 10: คิวงานถาวร — สถานะ งานที่ล้ม (dead-letter) จุดหยุด งบวันนี้ outbox ทดสอบ"""
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    from . import jobs, ai_tests
+    st = status if status in jobs.STATUS_LABEL else ""
+    return templates.TemplateResponse(request, "admin_jobs.html", {
+        "on": jobs.enabled(), "jobs": jobs.list_jobs(st or None, 100), "counts": jobs.counts(), "status": st, "J": jobs,
+        "pauses": jobs.pauses(), "budget": jobs.budget_used("ai_usd"), "outbox": jobs.outbox_list(20), "notice": notice,
+        "ai_live": ai_tests.live(), "est": ai_tests.estimate(),
+        "schema": db.list_schema_versions()})
+
+
+@app.post("/admin/jobs/{job_id}/retry", dependencies=[Depends(_csrf.require_csrf)])
+def admin_job_retry(request: Request, job_id: int):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import jobs
+    ok = jobs.retry(job_id)
+    if ok:
+        jobs.kick()
+    return _redirect(f"/admin/jobs?notice={quote('สั่งงาน #%d ใหม่แล้ว' % job_id if ok else 'สั่งใหม่ได้เฉพาะงานที่ล้ม')}")
+
+
+@app.post("/admin/jobs/{job_id}/cancel", dependencies=[Depends(_csrf.require_csrf)])
+def admin_job_cancel(request: Request, job_id: int):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import jobs
+    r = jobs.cancel(job_id, request.session.get("email") or "admin")
+    msg = {"cancelled": "ยกเลิกแล้ว", "requested": "ขอให้หยุดแล้ว (งานกำลังทำอยู่ จะหยุดก่อนทำผลภายนอก)", "noop": "ยกเลิกไม่ได้ (เสร็จไปแล้ว)"}[r]
+    return _redirect(f"/admin/jobs?notice={quote(f'งาน #{job_id}: {msg}')}")
+
+
+@app.post("/admin/jobs/ai-live", dependencies=[Depends(_csrf.require_csrf)])
+def admin_jobs_ai_live(request: Request, on: str = Form("")):
+    """stage 04C: สวิตช์ทดสอบ AI แบบเสียเงิน (ค่าเริ่มต้นปิด) — มีผลกับเส้นทางคิวงานเท่านั้น"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import ai_tests
+    ai_tests.set_live(on == "1")
+    return _redirect(f"/admin/jobs?notice={quote('เปิดการทดสอบ AI แบบเสียเงินแล้ว' if on == '1' else 'ปิดการทดสอบ AI แบบเสียเงินแล้ว')}")
+
+
+@app.post("/admin/jobs/pause", dependencies=[Depends(_csrf.require_csrf)])
+def admin_jobs_pause(request: Request, scope: str = Form(""), key: str = Form(""), on: str = Form(""), reason: str = Form("")):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import jobs
+    if scope not in jobs.PAUSE_SCOPES or (scope == "workflow" and key not in jobs.HANDLERS) or (scope in ("channel", "account") and not key.strip()):
+        return _redirect(f"/admin/jobs?notice={quote('จุดหยุดไม่ถูกต้อง')}")
+    jobs.set_pause(scope, key.strip()[:80], on == "1", reason, request.session.get("email") or "admin")
+    return _redirect(f"/admin/jobs?notice={quote(('หยุด' if on == '1' else 'เปิด') + ' ' + scope + ':' + (key or '*') + ' แล้ว')}")
+
+
+@app.get("/admin/analytics")
+def admin_analytics(request: Request, days: int = 30):
+    """stage 08B: funnel ภายในจาก analytics_events (อ่านอย่างเดียว)"""
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    labels = {"audit_started": "เริ่มตรวจเว็บ", "audit_completed": "ตรวจเสร็จ (รวมบางส่วน/ล้ม)", "business_context_confirmed": "ยืนยันข้อมูลธุรกิจ",
+              "evidence_opened": "เปิดดูหลักฐาน", "plan_requested": "ขอแผน", "booking_link_clicked": "กดคุยต่อใน LINE",
+              "meeting_booked": "นัดคุยสำเร็จ"}
+    return templates.TemplateResponse(request, "admin_analytics.html",
+                                      {"f": _an.funnel(max(1, min(days, 365))), "labels": labels, "on": _an.enabled()})
 
 
 @app.get("/admin/settings")
@@ -3828,23 +5165,61 @@ def admin_settings_llm(request: Request, task: str = Form(""), model: str = Form
 
 
 @app.post("/admin/settings/line")
-def admin_settings_line(request: Request, token: str = Form(""), secret: str = Form(""), unlink: str = Form(""), bot_name: str = Form("")):
+def admin_settings_line(request: Request, token: str = Form(""), secret: str = Form(""), unlink: str = Form(""), bot_name: str = Form(""),
+                        oa_id: str | None = Form(None), owner_uid: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
+    if owner_uid.strip() and (not staff.is_owner(_staff_row(request)) or not line_oa.set_owner_by_id(owner_uid)):
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="ผูกเจ้าของไม่สำเร็จ: ต้องเป็นบัญชีเจ้าของ และ User ID ต้องขึ้นต้นด้วย U ตามด้วยอักขระ 32 ตัว"))
+    if unlink and not staff.is_owner(_staff_row(request)):
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="ยกเลิกการผูกเจ้าของได้เฉพาะเจ้าของ"))
     if unlink:
         db.set_setting("line_owner_user_id", "")
     else:
         line_oa.save_config(token, secret)
         db.set_setting("line_bot_name", bot_name.strip()[:60])
+        if oa_id is not None and not line_oa.save_oa_id(oa_id):
+            return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="LINE ID ของ OA ต้องเป็นแบบ @jorai (ตัวอักษรอังกฤษ ตัวเลข . _ -)"))
+        if not db.get_setting("line_oa_id") and line_oa.available() and not line_oa.send_only():
+            line_oa.fetch_basic_id(force=True)            # ใช้ OA ที่เชื่อมอยู่: ถาม LINE ID จาก LINE ให้เลย (อ่านอย่างเดียว)
     return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
+
+
+@app.post("/admin/settings/line-staff", dependencies=[Depends(_csrf.require_csrf)])
+def admin_settings_line_staff(request: Request, tid: int = Form(...), act: str = Form("add"), uid: str = Form("")):
+    """ทีมงานที่รับแจ้งเตือนทาง LINE เพิ่มจากเจ้าของ — เพิ่ม/เอาออก (เจ้าของเท่านั้น)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    if not staff.is_owner(_staff_row(request)):
+        err = "เพิ่มหรือเอาผู้รับแจ้งเตือนออกได้เฉพาะเจ้าของ"
+    elif act == "remove":
+        line_oa.unlink_staff(tid); err = ""
+    else:
+        err = line_oa.invite_staff(tid, uid)
+    return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=not err, error=err or None))
+
+
+@app.post("/admin/settings/line-scan-sample", dependencies=[Depends(_csrf.require_csrf)])
+def admin_settings_line_scan_sample(request: Request):
+    """ส่งการ์ดตัวอย่าง 3 ใบ (ต้อนรับ · รายงาน · รับเรื่อง) เข้า LINE เจ้าของ ให้เห็นหน้าตาจริงในแชต"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import line_scan
+    msg = line_scan.send_samples()
+    ok = msg.startswith("ส่งการ์ดตัวอย่าง")
+    ctx = _settings_ctx(request, saved=False, error=None if ok else msg)
+    ctx["scan_msg"] = msg
+    return templates.TemplateResponse(request, "admin_settings.html", ctx)
 
 
 @app.post("/admin/settings/prospect")
 def admin_settings_prospect(request: Request, segments: str = Form(""), daily: str = Form("10"), enabled: str = Form(""), followup_on: str = Form(""), cs_on: str = Form(""),
-                            maps: str = Form("")):
+                            maps: str = Form(""), pool_on: str = Form(""), pool_daily: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
     prospecting.save_config(segments, daily, bool(enabled), maps=bool(maps) if prospecting.maps_available() else None)
+    from . import agent_pool as _pool
+    _pool.save_config(bool(pool_on), pool_daily)
     from . import followup as _fu
     _fu.set_enabled(bool(followup_on))
     from . import success as _cs
@@ -3997,11 +5372,12 @@ def admin_skill_save(request: Request, name: str, text: str = Form("")):
 
 
 @app.post("/admin/settings/stripe")
-def admin_settings_stripe(request: Request, secret: str = Form(""), whsec: str = Form("")):
+def admin_settings_stripe(request: Request, secret: str = Form(""), whsec: str = Form(""), catalog_live: str = Form("")):
     """บันทึกคีย์ · ถ้าใส่ secret key แล้วยังไม่มี webhook secret → ตั้ง webhook ให้เองทันที"""
     if not _is_admin(request):
         return _redirect("/login")
     stripe_pay.save_config(secret, whsec)
+    db.set_setting("stripe_catalog_live", "1" if catalog_live == "1" else "")   # ใบแคตตาล็อกจ่ายบัตรในโหมด live (test เปิดเสมอ)
     error = None
     if stripe_pay.available() and not stripe_pay.webhook_secret():
         try:
@@ -4022,28 +5398,68 @@ def admin_settings_stripe_webhook(request: Request):
         return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error=f"ตั้ง webhook ไม่สำเร็จ: {redact(e)[:160]}"))
 
 
+@app.post("/admin/settings/domain", dependencies=[Depends(_csrf.require_csrf)])
+def admin_settings_domain(request: Request, domain: str = Form("")):
+    """โดเมนหลักของระบบ — เจ้าของเท่านั้น (เปลี่ยนแล้วลิงก์ทุกจุดและการพาจากโดเมนเดิมเปลี่ยนตาม)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import site_url
+    if not staff.is_owner(_staff_row(request)):
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="เปลี่ยนโดเมนได้เฉพาะเจ้าของ"))
+    note = site_url.save(domain)
+    if note.startswith("ใส่แค่"):
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error=f"ยังไม่ได้บันทึก · {note}"))
+    return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
+
+
 @app.post("/admin/settings/company")
 def admin_settings_company(request: Request, name: str = Form(""), address: str = Form(""), tax_id: str = Form(""),
                            signer: str = Form(""), contract_reviewed: str = Form(""), phone: str = Form(""), email: str = Form(""),
-                           branch: str = Form(""), vat: str = Form("")):
+                           branch: str = Form(""), vat: str = Form(""), name_en: str = Form(""), address_en: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
     from . import accounting
     tax_digits = "".join(ch for ch in tax_id if ch.isdigit())
-    if tax_digits and not accounting.valid_tax_id(tax_digits):
-        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="เลขประจำตัวผู้เสียภาษีของบริษัทไม่ถูกต้อง (13 หลัก)"))
-    if vat and not tax_digits:
-        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="เปิด VAT ต้องใส่เลขประจำตัวผู้เสียภาษี 13 หลักก่อน"))
+    bad = ("เลขประจำตัวผู้เสียภาษีของบริษัทไม่ถูกต้อง (13 หลัก)" if tax_digits and not accounting.valid_tax_id(tax_digits)
+           else "เปิด VAT ต้องใส่เลขประจำตัวผู้เสียภาษี 13 หลักก่อน" if vat and not tax_digits else "")
+    if bad:                                                                          # ยังไม่บันทึก แต่คืนค่าที่พิมพ์ไว้ให้แก้ต่อ
+        ctx = _settings_ctx(request, error=f"ยังไม่ได้บันทึก · {bad}")
+        ctx["company"] = {**ctx["company"], "unsaved": True, "name": name, "address": address, "tax_id": tax_id, "branch": branch, "vat": bool(vat), "phone": phone,
+                          "email": email, "signer": signer, "contract_reviewed": bool(contract_reviewed), "name_en": name_en, "address_en": address_en}
+        return templates.TemplateResponse(request, "admin_settings.html", ctx)
     tax_id = tax_digits
     db.set_setting("company_branch", branch.strip()[:60] or "สำนักงานใหญ่")
     db.set_setting("company_vat", "1" if vat else "0")
     db.set_setting("company_name", name.strip()[:160])
     db.set_setting("company_address", address.strip()[:300])
+    db.set_setting("company_name_en", name_en.strip()[:160])
+    db.set_setting("company_address_en", address_en.strip()[:300])
     db.set_setting("company_tax_id", tax_id.strip()[:20])
     db.set_setting("company_signer", signer.strip()[:160])
     db.set_setting("company_phone", phone.strip()[:40])                 # ท้ายอีเมลถึงลูกค้า
     db.set_setting("company_email", email.strip()[:120])
     db.set_setting("contract_reviewed", "1" if contract_reviewed else "0")
+    return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
+
+
+@app.post("/admin/settings/company/signature", dependencies=[Depends(_csrf.require_csrf)])
+async def admin_settings_signature(request: Request, signature: UploadFile = File(None), remove: str = Form("")):
+    """ลายเซ็น/ตราบริษัทสำหรับใบเสนอราคา PDF แบบบริษัท — เก็บเป็น data URI (Gotenberg ไม่มีเน็ต ต้องฝังในเอกสาร)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    import base64
+    if remove:
+        db.set_setting("company_signature", "")
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
+    data = await signature.read() if signature is not None else b""
+    if not data:
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="เลือกไฟล์ลายเซ็นก่อน"))
+    if len(data) > 300 * 1024:
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="ไฟล์ลายเซ็นใหญ่เกิน 300 KB"))
+    mime = "image/png" if data.startswith(b"\x89PNG\r\n\x1a\n") else ("image/jpeg" if data.startswith(b"\xff\xd8\xff") else "")
+    if not mime:
+        return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, error="รองรับเฉพาะ PNG หรือ JPG"))
+    db.set_setting("company_signature", f"data:{mime};base64," + base64.b64encode(data).decode())
     return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
 
 
@@ -4092,7 +5508,7 @@ def admin_email_test(request: Request, host: str = Form(""), port: str = Form(""
     try:
         mailer.send(to, "ทดสอบ SMTP จาก เจอ.AI",
                     mailer.wrap_html("SMTP ใช้งานได้", "<p>ถ้าคุณได้รับอีเมลนี้ แปลว่าการตั้งค่า SMTP ถูกต้อง แคมเปญและ Autopilot จะส่งรายงานผ่านช่องทางนี้</p>",
-                                     f"ส่งจาก {BASE_URL}/admin/email"))
+                                     f"ส่งจาก {_public_base()}/admin/email"))
         notice = {"ok": True, "msg": f"ส่งอีเมลทดสอบถึง {to} แล้ว — เช็คกล่องจดหมาย (และ Spam)"}
         db.add_email_log(None, me["id"], to, None, True, "")
     except Exception as e:
@@ -4123,7 +5539,7 @@ def admin_email_send_now(request: Request, cid: int):
     camp = db.get_campaign(cid)
     if not camp:
         return _redirect("/admin/email")
-    res = campaigns.send_campaign(dict(camp), BASE_URL)
+    res = campaigns.send_campaign(dict(camp), _public_base())
     msg = f"ส่ง \"{res['campaign']}\" แล้ว {res['sent']}/{res['recipients']} ฉบับ" + (f" · ล้ม {res['failed']}: {'; '.join(res['errors'])}" if res["failed"] else "") \
           + (f" · รอบถัดไป {res['next_at'].replace('T', ' ')}" if res.get("next_at") else " · แคมเปญครั้งเดียว — จบแล้ว")
     return templates.TemplateResponse(request, "admin_email.html", _email_ctx(request, {"ok": res["failed"] == 0, "msg": msg}))
@@ -4208,7 +5624,7 @@ def admin_lead_deep(request: Request, lead_id: int, ai: str = Form("")):
     if not lead:
         return _redirect("/admin/leads")
     if ai:
-        st = deep_audit.start(lead_id, ai=True, force_ai=True)
+        st = deep_audit.start(lead_id, ai=True, force_ai=True, reason="staff")
         note = "เริ่มถาม AI 20 คำถามแล้ว (ราว 3 นาที ≈ ฿40)" if st == "started" else "กำลังทำอยู่แล้ว"
     else:
         db.update_lead(lead_id, deep_json=None)
@@ -4244,12 +5660,19 @@ def partners_apply(request: Request, name: str = Form(""), company: str = Form("
     return templates.TemplateResponse(request, "partners.html", _partner_public_ctx(done=True))
 
 
+def _deliv_partner(pid: int) -> list:
+    """stage 15: พันธมิตรเห็นเฉพาะสถานะ/ขั้นถัดไปของลูกค้าที่ตัวเองแนะนำ"""
+    from . import delivery
+    return delivery.partner_rows(pid) if delivery.on() else []
+
+
 def _partner_dash(request: Request, p, notice: str = "", error: str = ""):
     from . import partners
     st = partners.stats(p)
     return templates.TemplateResponse(request, "partner_dash.html", {"p": dict(p), "st": st, "ref_url": partners.ref_url(p) if p["code"] else "",
                                       "notice": notice, "error": error, "cst": partners.CSTATUS_TH, "lst": leads.STATUS_LABEL,
-                                      "pct": partners.pct(), "months": partners.months()})
+                                      "pct": partners.pct(), "months": partners.months(),
+                                      "deliv": _deliv_partner(p["id"])})
 
 
 @app.get("/partner/{token}")
@@ -4257,6 +5680,9 @@ def partner_dashboard(request: Request, token: str, notice: str = ""):
     p = db.find_partner(token=token)
     if not p or p["status"] not in ("active", "paused"):
         return _redirect("/partners")
+    from . import agents
+    if agents.is_agent(p) and agents.on(request):         # ตัวแทนขาย → แดชบอร์ดตัวแทน
+        return _redirect(f"/agent/{token}")
     return _partner_dash(request, p, notice)
 
 
@@ -4270,6 +5696,53 @@ def partner_client(request: Request, token: str, website: str = Form(""), email:
     if err:
         return _partner_dash(request, p, error=err)
     return _redirect(f"/partner/{token}?notice=รับชื่อลูกค้าแล้ว — ตรวจเว็บและทีมขายจะติดต่อพร้อมบอกว่าคุณแนะนำมา")
+
+
+# ---------- ตัวแทนดูแลแบรนด์ (ระยะ 6): เจ้าของให้สิทธิ์ด้วยรหัสตัวแทน · ถอนได้ทุกเมื่อ · ทุกการกระทำบันทึกไว้ ----------
+PARTNER_ACTIONS = {"facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว"}
+
+
+@app.get("/brands/{brand_id}/partner")
+def brand_partner_page(request: Request, brand_id: int, msg: str = ""):
+    """เจ้าของแบรนด์: ให้/ถอนสิทธิ์ตัวแทน และดูว่าตัวแทนทำอะไรไปบ้าง
+    ตัวแทนที่ปิดการขายลูกค้ารายนี้ = ขึ้นชื่อให้กดยืนยันได้เลย · ตัวแทนคนอื่น = ใส่รหัสตัวแทน"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    current = db.partners_of_brand(brand_id)
+    own = db.owner_agent_of_tenant(brand["tenant_id"])
+    if own and any(x["id"] == own["id"] for x in current):
+        own = None
+    return templates.TemplateResponse(request, "brand_partner.html", {
+        "brand": brand, "partners": current, "log": db.partner_actions(brand_id), "suggest": own,
+        "labels": PARTNER_ACTIONS, "msg": msg if msg in ("granted", "already", "nocode", "revoked") else ""})
+
+
+@app.post("/brands/{brand_id}/partner/grant", dependencies=[Depends(_csrf.require_csrf)])
+def brand_partner_grant(request: Request, brand_id: int, code: str = Form(""), suggested: str = Form("")):
+    """ให้สิทธิ์ได้เฉพาะตัวแทนขาย (kind=agent) ที่ active · ปุ่มยืนยันรับได้แค่ตัวแทนที่ปิดการขายลูกค้ารายนี้จริง"""
+    # ลูกค้า managed ทำเองได้: การให้/ถอนสิทธิ์ตัวแทนเป็นการตัดสินใจของเจ้าของแบรนด์ ไม่ใช่งานตั้งค่า
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/login")
+    p = None
+    if suggested:
+        own = db.owner_agent_of_tenant(brand["tenant_id"])
+        p = own if own and str(own["id"]) == suggested.strip() else None
+    elif (code or "").strip():
+        p = db.find_partner(code=code.strip()[:40])
+    if not p or p["status"] != "active" or (p["kind"] if "kind" in p.keys() else "") != "agent":
+        return _redirect(f"/brands/{brand_id}/partner?msg=nocode")
+    return _redirect(f"/brands/{brand_id}/partner?msg=" + ("granted" if db.grant_brand_partner(brand_id, p["id"]) else "already"))
+
+
+@app.post("/brands/{brand_id}/partner/{partner_id}/revoke", dependencies=[Depends(_csrf.require_csrf)])
+def brand_partner_revoke(request: Request, brand_id: int, partner_id: int):
+    # ลูกค้า managed ทำเองได้: การให้/ถอนสิทธิ์ตัวแทนเป็นการตัดสินใจของเจ้าของแบรนด์ ไม่ใช่งานตั้งค่า
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    db.revoke_brand_partner(brand_id, partner_id)
+    return _redirect(f"/brands/{brand_id}/partner?msg=revoked")
 
 
 @app.get("/partner/{token}/unsubscribe")
@@ -4337,7 +5810,15 @@ def admin_salesbot(request: Request, notice: str = ""):
     from . import salesbot
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
-    return templates.TemplateResponse(request, "admin_salesbot.html", {"chats": salesbot.recent(150), "s7": salesbot.stats(7), "notice": notice,
+    from . import agents as _ag, c360
+    see_agents = not c360.scoped(_staff_row(request))     # ฝ่ายขายภายในไม่เห็นแชตจากหน้า sale page ของตัวแทน (ของใครของมัน)
+    chats = salesbot.recent(150, agents=see_agents)
+    agent_names = {}
+    for pid in {c["partner_id"] for c in chats if c["partner_id"]}:
+        p = db.get_partner(pid)
+        agent_names[pid] = _ag.name_of(p) if p else f"#{pid}"
+    return templates.TemplateResponse(request, "admin_salesbot.html", {"chats": chats, "s7": salesbot.stats(7, agents=see_agents), "notice": notice,
+                                      "agent_names": agent_names,
                                       "on": {ch: salesbot.enabled(ch) for ch in ("line", "web", "email")}, "facts": salesbot.knowledge()})
 
 
@@ -4434,7 +5915,8 @@ def admin_partners(request: Request, notice: str = ""):
     from . import partners
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
-    ps = [dict(p) for p in db.list_partners()]
+    from . import agents as _ag
+    ps = [dict(p) for p in db.list_partners() if not (_ag.on(request) and _ag.is_agent(p))]   # ตัวแทนขายอยู่หน้า /admin/sales-agents
     for p in ps:
         st = partners.stats(p)
         p.update(n_leads=st["leads"], n_won=st["won"], due=st["approved"], pending=st["pending"], paid=st["paid"])
@@ -4868,8 +6350,258 @@ def admin_tasks(request: Request, notice: str = ""):
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
     from . import orchestrator
-    return templates.TemplateResponse(request, "admin_tasks.html", {"tasks": db.list_tasks(None, None, 100), "names": orchestrator.NAME, "notice": notice,
-                                                                    "paused": execs.paused()})
+    from . import agent_policy as AP
+    ctx = {"tasks": db.list_tasks(None, None, 100), "names": orchestrator.NAME, "notice": notice, "paused": execs.paused(), "policy": AP.on()}
+    if AP.on():                                    # stage 14: ที่มา ระดับ ผลการตัดสิน (ปิดข้อมูลส่วนตัวแล้ว) · กฎประจำ · สั่งใหม่
+        ctx.update(AP=AP, actions=AP.recent(80), rules={n: AP.standing_rule(n) for n in sorted(AP.STANDING_ELIGIBLE)},
+                   attempts={t["id"]: AP.attempts(t["id"]) for t in ctx["tasks"]}, prio=AP.priorities(), capacity=AP.capacity())
+    return templates.TemplateResponse(request, "admin_tasks.html", ctx)
+
+
+@app.post("/admin/tasks/{tid}/approve", dependencies=[Depends(_csrf.require_csrf)])
+def admin_tasks_approve(request: Request, tid: int):
+    """stage 14: อนุมัติงานที่แจกแบบผูกงาน+ข้อมูล+id (ใช้ครั้งเดียว ภายใน 24 ชม.) แล้วสั่งทำ"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import agent_policy as AP, orchestrator
+    t = db.get_task(tid)
+    if not AP.on() or not t or t["status"] != "blocked":
+        return _redirect("/admin/tasks?notice=" + quote("งานนี้ไม่ได้รออนุมัติ"))
+    AP.approve_task(tid, request.session.get("email") or "owner")
+    orchestrator.dispatch([tid], notify=False)
+    return _redirect("/admin/tasks?notice=" + quote(f"อนุมัติงาน #{tid} แล้ว กำลังทำ"))
+
+
+@app.post("/admin/tasks/{tid}/retry", dependencies=[Depends(_csrf.require_csrf)])
+def admin_tasks_retry(request: Request, tid: int):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import agent_policy as AP, orchestrator
+    t = db.get_task(tid)
+    if not AP.on() or not t or t["status"] not in ("failed", "skipped", "denied", "held"):
+        return _redirect("/admin/tasks?notice=" + quote("งานนี้สั่งใหม่ไม่ได้"))
+    if AP.attempts(tid) > AP.MAX_RETRIES:
+        return _redirect("/admin/tasks?notice=" + quote(f"ลองครบ {AP.MAX_RETRIES + 1} ครั้งแล้ว — ต้องดูสาเหตุก่อน"))
+    db.update_task(tid, status="queued", result="สั่งใหม่")
+    orchestrator.dispatch([tid], notify=False)
+    return _redirect("/admin/tasks?notice=" + quote(f"สั่งงาน #{tid} ใหม่แล้ว"))
+
+
+# ---------- stage 17: รายได้ ที่มา ต้นทุน (flag revenue_v2 · สิทธิ์หมวดบัญชี) ----------
+def _rev_period(start: str, end: str):
+    import datetime as _dt
+    t = _dt.date.today()
+    try:
+        s = _dt.date.fromisoformat(start) if start else t.replace(day=1)
+        e = _dt.date.fromisoformat(end) if end else t
+    except ValueError:
+        s, e = t.replace(day=1), t
+    return (s, e) if s <= e else (e, s)
+
+
+@app.get("/admin/revenue")
+def admin_revenue(request: Request, start: str = "", end: str = "", notice: str = "", error: str = ""):
+    from . import revenue as R
+    if not _is_admin(request):
+        return _redirect("/login")
+    if not R.on():
+        return Response("ไม่พบหน้า", status_code=404)
+    s, e = _rev_period(start, end)
+    period = e.strftime("%Y-%m")
+    return templates.TemplateResponse(request, "admin_revenue.html", {
+        "R": R, "s": s, "e": e, "period": period, "fin": R.finance(s, e), "fu": R.funnel(), "att": R.attribution_report(s, e),
+        "cst": R.costs(period), "mg": R.margin(period), "pub": R.public_summary(s, e), "notice": notice, "error": error})
+
+
+@app.post("/admin/revenue/cost", dependencies=[Depends(_csrf.require_csrf)])
+def admin_revenue_cost(request: Request, category: str = Form(""), alloc: str = Form(""), amount_thb: str = Form(""), period: str = Form(""),
+                       basis: str = Form("actual"), note: str = Form("")):
+    from . import revenue as R
+    if not _is_admin(request) or not R.on():
+        return _redirect("/login")
+    try:
+        R.add_cost(category, alloc, float(amount_thb), period=period, basis=basis, note=note, by=request.session.get("email") or "owner")
+    except ValueError as ex:
+        return _redirect("/admin/revenue?error=" + quote(str(ex)))
+    return _redirect("/admin/revenue?notice=" + quote("บันทึกต้นทุนแล้ว"))
+
+
+@app.post("/admin/revenue/adjustment", dependencies=[Depends(_csrf.require_csrf)])
+def admin_revenue_adjustment(request: Request, kind: str = Form("refund"), amount: str = Form(""), receipt_number: str = Form(""), note: str = Form("")):
+    from . import revenue as R
+    if not _is_admin(request) or not R.on():
+        return _redirect("/login")
+    doc = next((d for d in db.list_acct_docs(kind="receipt", limit=100000) if d["number"] == receipt_number.strip()), None)
+    if not doc or doc["status"] == "void":
+        return _redirect("/admin/revenue?error=" + quote("ไม่พบใบเสร็จที่ใช้ได้เลขนี้"))
+    try:
+        rid = R.record_adjustment(kind, float(amount), ref=f"manual:{doc['number']}:{kind}:{amount}", lead_id=doc["lead_id"], receipt_id=doc["id"],
+                                  note=note, by=request.session.get("email") or "owner")
+    except ValueError as ex:
+        return _redirect("/admin/revenue?error=" + quote(str(ex)))
+    return _redirect("/admin/revenue?" + ("notice=" + quote("บันทึกแล้ว") if rid else "error=" + quote("รายการนี้บันทึกไว้แล้ว")))
+
+
+@app.post("/admin/revenue/source/{lead_id}", dependencies=[Depends(_csrf.require_csrf)])
+def admin_revenue_source(request: Request, lead_id: int, source: str = Form("")):
+    from . import revenue as R, analytics
+    if not _is_admin(request) or not R.on() or not db.get_lead(lead_id):
+        return _redirect("/login")
+    v = source if source in analytics.SOURCES else None
+    with db.get_conn() as c:
+        c.execute(db.q("UPDATE leads SET self_reported_source=? WHERE id=?"), (v, lead_id))
+    return _redirect("/admin/revenue?notice=" + quote("บันทึกที่มาที่ลูกค้าบอกแล้ว"))
+
+
+# ---------- stage 15: ส่งมอบตามขอบเขต + พื้นที่งานลูกค้า (flag delivery_v2) ----------
+def _ws_of_tenant(request: Request, wid: int):
+    from . import delivery
+    ws = delivery.get(wid) if delivery.on() else None
+    return ws if (ws and _tid(request) and ws["tenant_id"] == _tid(request)) else None
+
+
+@app.get("/app/delivery")
+def app_delivery(request: Request, notice: str = "", error: str = ""):
+    from . import delivery
+    if not _tid(request):
+        return _redirect("/login")
+    if not delivery.on():
+        return Response("ไม่พบหน้า", status_code=404)
+    views = [delivery.view(w["id"]) for w in delivery.list_all(_tid(request))]
+    return templates.TemplateResponse(request, "app_delivery.html", {"views": views, "D": delivery, "notice": notice, "error": error, "admin": False})
+
+
+@app.post("/app/delivery/{wid}/facts", dependencies=[Depends(_csrf.require_csrf)])
+async def app_delivery_facts(request: Request, wid: int):
+    from . import delivery, business_context as BC
+    ws = _ws_of_tenant(request, wid)
+    if not ws:
+        return _redirect("/app/delivery")
+    form = dict(await request.form())
+    lead = db.get_lead(ws["lead_id"])
+    v, err = BC.validate(form, lead)
+    if err:
+        return _redirect("/app/delivery?error=" + quote(" · ".join(err.values())))
+    cur = delivery.facts(ws)["fields"]
+    if any((cur.get(k) or "") != (v.get(k) or "") for k, _ in BC.FIELDS) or not delivery.facts(ws)["confirmed"]:
+        BC.save(lead, v, "customer")
+    ok, msg = delivery.confirm_facts(wid, form.get("approver") or "")
+    return _redirect("/app/delivery?" + ("notice=" + quote("ยืนยันข้อมูลแล้ว") if ok else "error=" + quote(msg)))
+
+
+@app.post("/app/delivery/{wid}/setup", dependencies=[Depends(_csrf.require_csrf)])
+async def app_delivery_setup(request: Request, wid: int):
+    """ฟอร์มเดียวของลูกค้า: ข้อมูลธุรกิจ + ผู้อนุมัติ + ใครแก้เว็บ · ไม่ผ่าน = แสดงหน้าเดิมพร้อมค่าที่กรอกไว้ (ไม่ต้องกรอกใหม่)"""
+    from . import delivery, business_context as BC
+    ws = _ws_of_tenant(request, wid)
+    if not ws:
+        return _redirect("/app/delivery")
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    lead = db.get_lead(ws["lead_id"])
+    v, err = BC.validate(form, lead)
+    msg = " · ".join(err.values()) if err else ""
+    if not msg:
+        mode = form.get("mode") or "existing_team"
+        if mode == "existing_team" and not (form.get("team_contact") or "").strip():
+            msg = "ระบุชื่อและเบอร์/อีเมลของคนที่ดูแลเว็บ"
+        elif not (form.get("approver") or "").strip():
+            msg = "ระบุผู้อนุมัติงาน"
+    if not msg:
+        cur = delivery.facts(ws)
+        if any((cur["fields"].get(k) or "") != (v.get(k) or "") for k, _ in BC.FIELDS) or not cur["confirmed"]:
+            BC.save(lead, v, "customer")
+        ok, msg = delivery.setup(wid, form.get("approver") or "", form.get("mode") or "existing_team", form.get("team_contact") or "", form.get("publish") == "1")
+        if ok:
+            return _redirect("/app/delivery?notice=" + quote("บันทึกแล้ว — ทีมเจอ.AI จะวัดผลและส่งแผนให้คุณอนุมัติ"))
+    views = [delivery.view(w["id"]) for w in delivery.list_all(_tid(request))]
+    return templates.TemplateResponse(request, "app_delivery.html", {"views": views, "D": delivery, "notice": "", "error": msg, "admin": False,
+                                                                     "prefill": {wid: form}}, status_code=400)
+
+
+@app.post("/app/delivery/{wid}/access", dependencies=[Depends(_csrf.require_csrf)])
+def app_delivery_access(request: Request, wid: int, mode: str = Form(""), team_contact: str = Form(""), publish: str = Form("")):
+    from . import delivery
+    if not _ws_of_tenant(request, wid):
+        return _redirect("/app/delivery")
+    ok, msg = delivery.set_access(wid, mode, team_contact, publish_allowed=publish == "1")
+    return _redirect("/app/delivery?" + ("notice=" + quote("บันทึกสิทธิ์เข้าถึงแล้ว") if ok else "error=" + quote(msg)))
+
+
+@app.post("/app/delivery/{wid}/approve-plan", dependencies=[Depends(_csrf.require_csrf)])
+def app_delivery_approve(request: Request, wid: int):
+    from . import delivery
+    ws = _ws_of_tenant(request, wid)
+    if not ws:
+        return _redirect("/app/delivery")
+    ok, msg = delivery.approve_plan(wid, ws.get("approver") or request.session.get("email") or "customer")
+    return _redirect("/app/delivery?" + ("notice=" + quote("อนุมัติแผนแล้ว") if ok else "error=" + quote(msg)))
+
+
+@app.post("/app/delivery/items/{iid}/accept", dependencies=[Depends(_csrf.require_csrf)])
+def app_delivery_accept(request: Request, iid: int):
+    from . import delivery
+    it = delivery.item(iid) if delivery.on() else None
+    if not it or not _ws_of_tenant(request, it["workspace_id"]):
+        return _redirect("/app/delivery")
+    ok, msg = delivery.move(iid, "accept", "ลูกค้ารับงาน")
+    return _redirect("/app/delivery?" + ("notice=" + quote("รับงานแล้ว") if ok else "error=" + quote(msg)))
+
+
+@app.get("/admin/delivery")
+def admin_delivery(request: Request, notice: str = "", error: str = ""):
+    from . import delivery
+    if not _is_admin(request):
+        return _redirect("/login")
+    if not delivery.on():
+        return Response("ไม่พบหน้า", status_code=404)
+    views = [delivery.view(w["id"]) for w in delivery.list_all()]
+    return templates.TemplateResponse(request, "app_delivery.html", {"views": views, "D": delivery, "notice": notice, "error": error, "admin": True,
+                                                                     "can_edit": staff.allowed(getattr(request.state, "staff", None), "/admin/delivery/items/0/start", "POST"),
+                                                                     "offers": delivery.offer_drafts()})
+
+
+@app.post("/admin/delivery/items/{iid}/{action}", dependencies=[Depends(_csrf.require_csrf)])
+def admin_delivery_item(request: Request, iid: int, action: str, note: str = Form("")):
+    from . import delivery
+    if not _is_admin(request) or not delivery.on():
+        return _redirect("/login")
+    ok, msg = delivery.move(iid, action, note)
+    return _redirect("/admin/delivery?" + ("notice=" + quote("อัปเดตงานแล้ว") if ok else "error=" + quote(msg)))
+
+
+@app.post("/admin/delivery/{wid}/{action}", dependencies=[Depends(_csrf.require_csrf)])
+def admin_delivery_ws(request: Request, wid: int, action: str, reason: str = Form(""), version: int = Form(0)):
+    from . import delivery
+    if not _is_admin(request) or not delivery.on() or not delivery.get(wid):
+        return _redirect("/login")
+    ok, msg = True, ""
+    if action == "prepare":
+        ok, msg = delivery.prepare(wid)
+    elif action == "baseline":
+        delivery.take_baseline(wid)
+    elif action == "plan":
+        ok, msg = delivery.plan(wid)
+    elif action == "accept-scope":
+        ok = delivery.accept_scope(wid, version, request.session.get("email") or "owner")
+        msg = "" if ok else "ยอมรับขอบเขตเวอร์ชันนี้ไม่ได้"
+    elif action == "block":
+        delivery.set_blocked(wid, reason or "ติดปัญหา")
+    elif action == "unblock":
+        delivery.set_blocked(wid, "")
+    elif action == "cancel":
+        delivery.cancel(wid, reason)
+    else:
+        ok, msg = False, "ไม่รู้จักคำสั่ง"
+    return _redirect("/admin/delivery?" + ("notice=" + quote("บันทึกแล้ว") if ok else "error=" + quote(msg)))
+
+
+@app.post("/admin/tasks/rules", dependencies=[Depends(_csrf.require_csrf)])
+def admin_tasks_rules(request: Request, tool: str = Form(""), on: str = Form("")):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import agent_policy as AP
+    ok, err = AP.set_standing_rule(tool, on == "1")
+    return _redirect("/admin/tasks?notice=" + quote(err if not ok else (f"เปิดกฎประจำ {tool} แล้ว — เอเจนต์ทำงานนี้ได้โดยไม่ต้องอนุมัติทีละงาน" if on == "1" else f"ปิดกฎประจำ {tool} แล้ว")))
 
 
 @app.post("/admin/tasks/plan")
@@ -4948,3 +6680,15 @@ app.include_router(_crm_router)
 # ---------- ทีมงานและสิทธิ์ /admin/staff (app/staff_web.py · กฎสิทธิ์ app/staff.py) ----------
 from .staff_web import router as _staff_router   # noqa: E402
 app.include_router(_staff_router)
+
+# ---------- หน้าเว็บสาธารณะชุดใหม่ หลัง flag marketing_v2 (app/marketing_web.py · เทมเพลต app/templates/mk/) ----------
+from .marketing_web import router as _mk_router   # noqa: E402
+app.include_router(_mk_router)
+
+# ---------- หน้านโยบาย /privacy /terms /data-deletion (app/legal.py) — เปิดเสมอ ไม่ขึ้นกับ flag ----------
+from .legal import router as _legal_router   # noqa: E402
+app.include_router(_legal_router)
+
+# ---------- ตัวแทนขายอิสระ หลัง flag sales_agents (app/agents_web.py · logic app/agents.py) ----------
+from .agents_web import router as _agents_router   # noqa: E402
+app.include_router(_agents_router)

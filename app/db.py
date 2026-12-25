@@ -114,6 +114,85 @@ def _tables() -> list[str]:
             searches INTEGER NOT NULL DEFAULT 0,
             report TEXT
         )""",
+        # ลิงก์ที่ AI อ้างอิง 1 แถวต่อ 1 ลิงก์ (app/citation_types.py) — ประเภทจัดตอนอ่าน ไม่เก็บ
+        # เพื่อให้แก้คู่แข่ง/เพจโซเชียล/ประเภทโดเมนแล้วรายงานย้อนหลังเปลี่ยนตาม
+        f"""CREATE TABLE IF NOT EXISTS citations (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            source TEXT NOT NULL,
+            engine TEXT NOT NULL,
+            question_id INTEGER,
+            question TEXT,
+            checked_at TEXT NOT NULL,
+            url TEXT NOT NULL,
+            host TEXT NOT NULL
+        )""",
+        # ประเภทของโดเมน ใช้ร่วมทุกแบรนด์ · source = llm | admin
+        """CREATE TABLE IF NOT EXISTS host_types (
+            host TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            source TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        # การ์ดรูปแบบการเขียนของหน้าที่ AI อ้าง (เดือนละครั้งต่อแบรนด์) · cards = JSON ลักษณะ+ตัวเลข ไม่มีข้อความต้นฉบับ
+        f"""CREATE TABLE IF NOT EXISTS pattern_cards (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            cards TEXT NOT NULL
+        )""",
+        # โพสต์นอกเว็บของแบรนด์ลูกค้า (ระยะ 4) · status ready → posted (มี post_url) / skipped
+        f"""CREATE TABLE IF NOT EXISTS offsite_posts (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            channel TEXT NOT NULL,
+            question TEXT,
+            text TEXT NOT NULL,
+            link TEXT,
+            source TEXT,
+            status TEXT NOT NULL DEFAULT 'ready',
+            due_at TEXT,
+            created_at TEXT NOT NULL,
+            posted_at TEXT,
+            post_url TEXT
+        )""",
+        # บัญชีโซเชียลที่ลูกค้าเชื่อมให้ระบบโพสต์แทน (app/social_connect.py) · token เข้ารหัส · status active / expired
+        f"""CREATE TABLE IF NOT EXISTS brand_channels (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            channel TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            account_name TEXT,
+            token_enc TEXT NOT NULL,
+            extra TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            last_error TEXT,
+            connected_by TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        # ตัวเลือกเพจ/โปรไฟล์ที่ได้จาก OAuth รอเจ้าของเลือก (เข้ารหัส · ใช้ครั้งเดียว · อายุสั้น)
+        f"""CREATE TABLE IF NOT EXISTS channel_pending (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            data_enc TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        # รายชื่อลูกค้าของแบรนด์ที่ยินยอมรับข้อความ (ระยะ 5 ขอรีวิว) · status pending → sent / unsubscribed
+        f"""CREATE TABLE IF NOT EXISTS review_contacts (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            name TEXT,
+            email TEXT NOT NULL,
+            consent_source TEXT NOT NULL,
+            consent_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            token TEXT NOT NULL UNIQUE,
+            sent_at TEXT,
+            error TEXT,
+            created_at TEXT NOT NULL
+        )""",
         f"""CREATE TABLE IF NOT EXISTS chat_messages (
             id {_PK},
             brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
@@ -273,6 +352,23 @@ def _tables() -> list[str]:
             activated_at TEXT,
             payout TEXT,
             notes TEXT
+        )""",
+        # ต้องอยู่หลังตาราง partners (Postgres ตรวจ REFERENCES ตอน CREATE) — ตัวแทนที่เจ้าของแบรนด์ให้สิทธิ์ดูแล (ระยะ 6) · revoked_at = ถอนแล้ว
+        f"""CREATE TABLE IF NOT EXISTS brand_partners (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+            granted_at TEXT NOT NULL,
+            revoked_at TEXT
+        )""",
+        # ทุกการกระทำของตัวแทนบนแบรนด์ลูกค้า — เจ้าของแบรนด์ดูย้อนหลังได้
+        f"""CREATE TABLE IF NOT EXISTS partner_actions (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
+            action TEXT NOT NULL,
+            detail TEXT,
+            created_at TEXT NOT NULL
         )""",
         f"""CREATE TABLE IF NOT EXISTS partner_commissions (
             id {_PK},
@@ -454,6 +550,316 @@ def _tables() -> list[str]:
             api_key TEXT,
             created_at TEXT NOT NULL
         )""",
+        # LINE ส่ง event ซ้ำได้ (redelivery) — จำ webhookEventId ที่ทำไปแล้ว กันตอบ/ตรวจซ้ำ
+        """CREATE TABLE IF NOT EXISTS line_events_seen (
+            event_id TEXT PRIMARY KEY,
+            seen_at TEXT NOT NULL
+        )""",
+        f"""CREATE TABLE IF NOT EXISTS plan_requests (
+            id {_PK},
+            lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+            idem_key TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            role TEXT,
+            contact_channel TEXT NOT NULL,
+            contact_value TEXT NOT NULL,
+            desired_window TEXT,
+            web_readiness TEXT,
+            budget TEXT,
+            message TEXT,
+            consents_json TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'stored',
+            ip TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        # stage 04B: ข้อมูลธุรกิจที่ลูกค้ายืนยัน — เก็บทุกเวอร์ชัน ไม่แก้ทับ (DATA_CONTRACTS §1)
+        f"""CREATE TABLE IF NOT EXISTS business_contexts (
+            id {_PK},
+            lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL,
+            updated_by TEXT NOT NULL,
+            fields_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (lead_id, version)
+        )""",
+        # stage 06A-2: นัดคุย (DATA_CONTRACTS §6) — แยกจากสถานะดีล · version + history ทุกครั้งที่เปลี่ยน · นัดสำเร็จ = ทีมยืนยันเท่านั้น
+        f"""CREATE TABLE IF NOT EXISTS appointments (
+            id {_PK},
+            lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+            plan_id INTEGER,
+            line_user_id TEXT,
+            status TEXT NOT NULL,
+            slot_start TEXT,
+            duration_min INTEGER NOT NULL DEFAULT 30,
+            timezone TEXT NOT NULL DEFAULT 'Asia/Bangkok',
+            format TEXT NOT NULL DEFAULT 'video',
+            version INTEGER NOT NULL DEFAULT 1,
+            history_json TEXT NOT NULL DEFAULT '[]',
+            confirmed_by TEXT,
+            confirmed_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        """CREATE INDEX IF NOT EXISTS ix_appointments_slot ON appointments(slot_start, status)""",
+        # stage 18: lease ของตัวตั้งเวลา (กันหลายโปรเซสวิ่งรอบเดียวกัน)
+        """CREATE TABLE IF NOT EXISTS scheduler_leases (
+            name TEXT PRIMARY KEY,
+            owner TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        # stage 17: คืนเงิน/ลดหนี้ (กันซ้ำด้วย ref) และต้นทุนที่กรอกเอง (จริง/ประมาณ) — ไม่แก้เอกสารบัญชีเดิม
+        f"""CREATE TABLE IF NOT EXISTS finance_adjustments (
+            id {_PK},
+            kind TEXT NOT NULL,
+            amount REAL NOT NULL,
+            ref TEXT NOT NULL UNIQUE,
+            lead_id INTEGER,
+            quote_id INTEGER,
+            receipt_id INTEGER,
+            note TEXT,
+            created_by TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        f"""CREATE TABLE IF NOT EXISTS cost_entries (
+            id {_PK},
+            category TEXT NOT NULL,
+            alloc TEXT NOT NULL,
+            amount_thb REAL NOT NULL,
+            period TEXT NOT NULL,
+            basis TEXT NOT NULL,
+            note TEXT,
+            lead_id INTEGER,
+            created_by TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        # stage 16: คำขอเผยแพร่ — อนุมัติผูกเนื้อหา/ปลายทาง/เวอร์ชัน · ต้องยืนยันจากปลายทาง · เก็บเวอร์ชันที่เผยแพร่ไว้คืนได้
+        f"""CREATE TABLE IF NOT EXISTS publish_requests (
+            id {_PK},
+            content_id INTEGER NOT NULL,
+            brand_id INTEGER NOT NULL,
+            destination TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            idem_key TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL,
+            checks_json TEXT,
+            approval_id INTEGER,
+            prior_request_id INTEGER,
+            remote_id TEXT,
+            remote_link TEXT,
+            published_snapshot_json TEXT,
+            error TEXT,
+            requested_by TEXT,
+            reviewed_by TEXT,
+            approved_by TEXT,
+            published_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        """CREATE INDEX IF NOT EXISTS ix_publish_requests_content ON publish_requests(content_id, status)""",
+        # stage 15: พื้นที่งานส่งมอบต่อแบรนด์ · ขอบเขตมีเวอร์ชัน · งานแต่ละชิ้น (ไม่แตะสิทธิ์แพ็กเกจเดิม)
+        f"""CREATE TABLE IF NOT EXISTS delivery_workspaces (
+            id {_PK},
+            brand_id INTEGER NOT NULL UNIQUE,
+            tenant_id INTEGER,
+            lead_id INTEGER,
+            quote_id INTEGER,
+            state TEXT NOT NULL,
+            approver TEXT,
+            facts_version INTEGER,
+            facts_hash TEXT,
+            access_json TEXT,
+            publish_allowed INTEGER NOT NULL DEFAULT 0,
+            baseline_json TEXT,
+            baseline_at TEXT,
+            plan_approved_at TEXT,
+            plan_approved_by TEXT,
+            blocked_reason TEXT,
+            cancelled_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        f"""CREATE TABLE IF NOT EXISTS delivery_scopes (
+            id {_PK},
+            workspace_id INTEGER NOT NULL,
+            version INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            scope_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            accepted_at TEXT,
+            accepted_by TEXT,
+            UNIQUE(workspace_id, version)
+        )""",
+        f"""CREATE TABLE IF NOT EXISTS delivery_items (
+            id {_PK},
+            workspace_id INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            target TEXT,
+            evidence_json TEXT,
+            owner TEXT NOT NULL,
+            acceptance TEXT,
+            status TEXT NOT NULL,
+            depends_on INTEGER,
+            facts_hash TEXT,
+            scope_version INTEGER,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        """CREATE INDEX IF NOT EXISTS ix_delivery_items_ws ON delivery_items(workspace_id, status)""",
+        # stage 14: บันทึกทุกครั้งที่เอเจนต์ขอทำงาน — ใครขอ ระดับอำนาจ ผลการตัดสิน เหตุผล (ข้อมูลส่วนตัวถูกปิดก่อนบันทึก)
+        f"""CREATE TABLE IF NOT EXISTS agent_actions (
+            id {_PK},
+            created_at TEXT NOT NULL,
+            source TEXT NOT NULL,
+            actor TEXT,
+            tool TEXT NOT NULL,
+            level TEXT,
+            lead_id INTEGER,
+            task_id INTEGER,
+            args_redacted TEXT,
+            args_hash TEXT,
+            decision TEXT NOT NULL,
+            reason TEXT,
+            approval_id INTEGER,
+            cost_est REAL NOT NULL DEFAULT 0,
+            status TEXT,
+            result TEXT,
+            finished_at TEXT
+        )""",
+        """CREATE INDEX IF NOT EXISTS ix_agent_actions_tool ON agent_actions(tool, args_hash, created_at)""",
+        # stage 04C: คำตอบ AI ที่จ่ายแล้วต่องาน — งานเดิมที่ทำซ้ำหลังเครื่องล่มใช้ของเดิม ไม่จ่ายซ้ำ
+        """CREATE TABLE IF NOT EXISTS ai_answer_cache (
+            cache_key TEXT PRIMARY KEY,
+            job_key TEXT NOT NULL,
+            response_json TEXT NOT NULL,
+            cost_usd REAL NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )""",
+        # stage 10: คิวงานถาวร — at-least-once + lease + idempotency (ผลภายนอกต้อง idempotent เอง ผ่าน outbox)
+        f"""CREATE TABLE IF NOT EXISTS jobs (
+            id {_PK},
+            kind TEXT NOT NULL,
+            idem_key TEXT NOT NULL UNIQUE,
+            payload_json TEXT NOT NULL DEFAULT '{{}}',
+            lead_id INTEGER,
+            channel TEXT,
+            status TEXT NOT NULL DEFAULT 'queued',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 5,
+            available_at TEXT NOT NULL,
+            lease_owner TEXT,
+            lease_until TEXT,
+            cancel_requested INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            note TEXT,
+            result_json TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            finished_at TEXT
+        )""",
+        """CREATE INDEX IF NOT EXISTS ix_jobs_due ON jobs(status, available_at)""",
+        # จุดหยุด: global (kill switch) / workflow (kind) / channel / account (lead) — เช็กทั้งตอนเข้าคิวและตอนจะทำ
+        """CREATE TABLE IF NOT EXISTS job_pauses (
+            scope TEXT NOT NULL,
+            key TEXT NOT NULL,
+            reason TEXT,
+            created_by TEXT,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (scope, key)
+        )""",
+        # การอนุมัติแบบผูกกับการกระทำเป๊ะ ๆ: เปลี่ยนเนื้อหา/ผู้รับ/ช่องทาง = ใช้ไม่ได้ · ใช้ได้ครั้งเดียว · หมดอายุ
+        f"""CREATE TABLE IF NOT EXISTS approvals (
+            id {_PK},
+            action TEXT NOT NULL,
+            lead_id INTEGER,
+            recipient_hash TEXT,
+            channel TEXT,
+            content_hash TEXT NOT NULL,
+            content_version INTEGER NOT NULL DEFAULT 1,
+            evidence_ref TEXT,
+            max_cost REAL NOT NULL DEFAULT 0,
+            policy TEXT NOT NULL,
+            approver TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'granted',
+            expires_at TEXT NOT NULL,
+            consumed_at TEXT,
+            consumed_job_id INTEGER,
+            created_at TEXT NOT NULL
+        )""",
+        # จองงบก่อนเรียกบริการที่เสียเงิน → ปิดยอดด้วยค่าจริง / คืนเมื่อล้ม
+        f"""CREATE TABLE IF NOT EXISTS budget_reservations (
+            id {_PK},
+            budget_key TEXT NOT NULL,
+            day TEXT NOT NULL,
+            amount REAL NOT NULL,
+            actual REAL,
+            status TEXT NOT NULL DEFAULT 'reserved',
+            job_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        # outbox ผลภายนอก — stage 10 เป็นโหมดทดสอบเท่านั้น (บันทึก ไม่ส่งจริง) · idem_key กันผลซ้ำเมื่องานถูกทำซ้ำ
+        f"""CREATE TABLE IF NOT EXISTS outbox (
+            id {_PK},
+            idem_key TEXT NOT NULL UNIQUE,
+            job_id INTEGER,
+            lead_id INTEGER,
+            channel TEXT NOT NULL,
+            recipient_hash TEXT,
+            content_hash TEXT NOT NULL,
+            preview TEXT,
+            mode TEXT NOT NULL DEFAULT 'test',
+            status TEXT NOT NULL DEFAULT 'recorded',
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS schema_migrations (
+            version TEXT PRIMARY KEY,
+            applied_at TEXT NOT NULL
+        )""",
+        # stage 08B: เหตุการณ์ funnel ภายใน — ไม่มี IP/UA/token/URL/ข้อมูลติดต่อ · lead_id ใช้ภายในเท่านั้น
+        f"""CREATE TABLE IF NOT EXISTS analytics_events (
+            id {_PK},
+            created_at TEXT NOT NULL,
+            name TEXT NOT NULL,
+            origin TEXT NOT NULL,
+            lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+            source TEXT NOT NULL,
+            utm_source TEXT,
+            props_json TEXT NOT NULL DEFAULT '{{}}'
+        )""",
+        # stage 05-full: ประวัติเวอร์ชันรายงาน — เพิ่มอย่างเดียว · บันทึกเมื่อผลวัดเปลี่ยน (fingerprint) · ข้อมูลดิบเดิมใน leads ไม่แตะ
+        f"""CREATE TABLE IF NOT EXISTS report_versions (
+            id {_PK},
+            lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL,
+            fingerprint TEXT NOT NULL,
+            summary_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (lead_id, version),
+            UNIQUE (lead_id, fingerprint)
+        )""",
+        # stage 06A-1: รหัสสั้นใช้ครั้งเดียว ผูกแชต LINE OA กับรายงาน (ไม่ส่ง token รายงานเข้า LINE)
+        """CREATE TABLE IF NOT EXISTS line_plan_codes (
+            code TEXT PRIMARY KEY,
+            lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            used_by TEXT
+        )""",
+        # สถานะคุยต่อใน LINE ต่อผู้ใช้ 1 คน: คำถามข้อไหน · คำขอแผนไหน · บอทพักอยู่ไหม (คนในทีมตอบเอง)
+        """CREATE TABLE IF NOT EXISTS line_plan_sessions (
+            user_id TEXT PRIMARY KEY,
+            lead_id INTEGER,
+            plan_id INTEGER,
+            step TEXT,
+            paused_until TEXT,
+            fails INTEGER NOT NULL DEFAULT 0,
+            fail_at TEXT,
+            updated_at TEXT NOT NULL
+        )""",
     ]
 
 
@@ -528,6 +934,7 @@ def init_db() -> None:
         _ensure_column(c, "leads", "src", "TEXT")                      # ช่องทางที่ลีดมา (line, fb, article, direct, line_chat, prospect)
         _ensure_column(c, "leads", "deep_json", "TEXT")                # รายงานเต็มชั้น 1: ไต่เว็บ 100 หน้า + อันดับ Google
         _ensure_column(c, "leads", "deep_ai_json", "TEXT")             # รายงานเต็มชั้น 2: 20 คำถาม AI
+        _ensure_column(c, "leads", "snapshot_json", "TEXT")            # stage 04A: สถานะตรวจเว็บแบบเร็วทีละขั้น (เพิ่มอย่างเดียว)
         for col in ("buyer_name", "buyer_tax_id", "buyer_branch", "buyer_address"):   # ข้อมูลออกใบเสร็จ/ใบกำกับภาษีของผู้ซื้อ
             _ensure_column(c, "quotes", col, "TEXT")
         _ensure_column(c, "quotes", "vat_pct", "REAL DEFAULT 0")             # VAT ที่บวกเพิ่มจากราคา ณ วันออกใบ (ราคาไม่รวม VAT · 0 = ไม่บวก)
@@ -554,9 +961,32 @@ def init_db() -> None:
         for col, ddl in (("deal_value", "INTEGER"), ("next_action", "TEXT"), ("next_at", "TEXT"), ("next_kind", "TEXT"), ("next_alerted_at", "TEXT")):
             _ensure_column(c, "leads", col, ddl)
         _ensure_column(c, "contacts", "lead_id", "INTEGER")
-        _ensure_column(c, "leads", "audit_by", "INTEGER")             # บัญชีที่ล็อกอินกดตรวจเว็บฟรีครั้งล่าสุด (นับเพดานต่อบัญชี) · NULL = คนทั่วไป นับต่อ IP
+        _ensure_column(c, "leads", "audit_by", "INTEGER")
+        _ensure_column(c, "leads", "owner_staff_id", "INTEGER")
+        _ensure_column(c, "leads", "self_reported_source", "TEXT")       # stage 17: ลูกค้าบอกเองว่ารู้จักเราจากไหน (ทีมกรอก)
+        _ensure_column(c, "agent_tasks", "approval_id", "INTEGER")      # stage 14: การอนุมัติที่ผูกกับงานนี้ (ตรงทุกช่อง ใช้ครั้งเดียว)
+        _ensure_column(c, "leads", "opp_override", "TEXT")              # stage 11: ขั้นที่ทีมตั้งเอง (nurture) · NULL = คำนวณจากข้อมูล
+        _ensure_column(c, "leads", "lost_reason", "TEXT")               # stage 11: เหตุผลที่ไม่ได้ดีล/รอจังหวะ
         # ค้นเว็บไม่สำเร็จ ≠ ไม่โผล่: แถวที่ค้นพลาดติด error=1 และไม่นับใน SoV · questions_total = ข้อที่วัดได้จริง
         _ensure_column(c, "run_results", "error", "INTEGER DEFAULT 0")
+        # แหล่งอ้างอิงของ AI (app/citation_types.py): เพจโซเชียลของแบรนด์ (นับเป็น "เรา") · คู่แข่ง (NULL = ให้ระบบเดา)
+        _ensure_column(c, "brands", "social_urls", "TEXT")
+        _ensure_column(c, "brands", "competitors", "TEXT")
+        _ensure_column(c, "brands", "review_url", "TEXT")
+        _ensure_column(c, "brands", "review_auto", "INTEGER DEFAULT 0")
+        _ensure_column(c, "brands", "brand_kit", "TEXT")            # ชุดแบรนด์ (JSON: โลโก้ สี ฟอนต์) สำหรับการ์ดโพสต์
+        # โพสต์อัตโนมัติ: approved = เจ้าของ/ตัวแทนอนุมัติแล้ว รอถึงเวลา · error = โพสต์ไม่สำเร็จครั้งล่าสุด (กลับเป็น ready)
+        _ensure_column(c, "offsite_posts", "approved_at", "TEXT")
+        _ensure_column(c, "offsite_posts", "approved_by", "TEXT")
+        _ensure_column(c, "offsite_posts", "error", "TEXT")
+        _ensure_column(c, "offsite_posts", "image_url", "TEXT")
+        c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_brand_channels_bc ON brand_channels(brand_id, channel)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_citations_brand ON citations(brand_id, checked_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_pattern_cards_brand ON pattern_cards(brand_id, created_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_offsite_posts_brand ON offsite_posts(brand_id, status, due_at)"))
+        c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_review_contacts_email ON review_contacts(brand_id, email)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_brand_partners_partner ON brand_partners(partner_id, revoked_at)"))
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_partner_actions_brand ON partner_actions(brand_id, created_at)"))
         _ensure_column(c, "monitoring_runs", "questions_failed", "INTEGER DEFAULT 0")
         c.execute(f"""CREATE TABLE IF NOT EXISTS lead_contacts (
             id {_PK}, lead_id INTEGER NOT NULL, name TEXT, role TEXT, phone TEXT, email TEXT, line_id TEXT, note TEXT, created_at TEXT NOT NULL)""")
@@ -569,12 +999,110 @@ def init_db() -> None:
         # ประวัติการแก้ไข (app/staff_audit.py): ทำอะไร · กับแถวไหน (ตาราง:id) · ค่าก่อน→หลัง (JSON) · ฟอร์มที่ส่ง (ซ่อนรหัส) · ok/error/denied
         for col in ("action", "target", "target_label", "changes", "form", "status"):
             _ensure_column(c, "staff_log", col, "TEXT")
+        # ตัวแทนขาย (app/agents.py · flag sales_agents): พาร์ตเนอร์ kind='agent' + หน้า sale page + ทีม 1 ชั้น · เพิ่มอย่างเดียว
+        for col, ddl in (("team_lead_id", "INTEGER"), ("is_team_lead", "INTEGER DEFAULT 0"), ("slug", "TEXT"), ("invite_code", "TEXT"),
+                         ("display_name", "TEXT"), ("line_id", "TEXT"), ("photo", "TEXT"), ("photo_pending", "TEXT"),
+                         ("bio", "TEXT"), ("bio_pending", "TEXT"), ("bio_status", "TEXT"), ("template", "TEXT"), ("industries", "TEXT"),
+                         ("photo_orig", "TEXT"), ("photo_ai", "TEXT"), ("photo_ai_status", "TEXT"),
+                         ("gate_waived", "INTEGER DEFAULT 0"), ("line_uid", "TEXT"), ("line_link_code", "TEXT"),
+                         ("payout_enc", "TEXT"), ("payout_at", "TEXT"), ("meet_json", "TEXT"), ("closing_pilot", "INTEGER DEFAULT 0"),
+                         ("welcome_seen_at", "TEXT"), ("password_hash", "TEXT"), ("password_temp", "INTEGER DEFAULT 0")):   # password_hash = bcrypt ไม่อยู่ใน PARTNER_FIELDS (แก้ผ่าน agents.set_password เท่านั้น)                     # ข้อมูลรับเงินของตัวแทน (เข้ารหัส)                                  # ผู้ดูแลเปิดหน้าให้โดยไม่ต้องรอบทบังคับ   # รูปที่อัปโหลด · รูปที่ AI แต่ง (หน้าเดิม) · สถานะ
+            _ensure_column(c, "partners", col, ddl)
+        _ensure_column(c, "sales_chats", "partner_id", "INTEGER")
+        for col, ddl in (("agent_follow_at", "TEXT"), ("agent_lost_reason", "TEXT"), ("agent_call_json", "TEXT"), ("agent_follow_json", "TEXT"), ("agent_prep_json", "TEXT")):   # ตัวแทนปิดการขายเอง: วันกลับมาคุย (รอจังหวะ) · เหตุผลไม่ได้ดีล
+            _ensure_column(c, "leads", col, ddl)
+        for col, ddl in (("catalog", "TEXT"), ("languages", "TEXT"), ("promo_id", "INTEGER"), ("promo_label", "TEXT"),
+                         ("agent_id", "INTEGER"), ("approval", "TEXT"), ("approved_by", "TEXT"), ("approved_at", "TEXT"), ("work_plan", "TEXT"), ("handoff_json", "TEXT")):
+            _ensure_column(c, "quotes", col, ddl)     # ใบจากแคตตาล็อกตาม Bible (ราคาต่อภาษา · 1/2/4 งวด) · ตัวแทนที่ออก · การอนุมัติก่อนส่ง
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_help (
+            id {_PK},
+            created_at TEXT NOT NULL,
+            partner_id INTEGER NOT NULL,
+            lead_id INTEGER,
+            kind TEXT NOT NULL,
+            body TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            answer TEXT,
+            answered_by TEXT,
+            answered_at TEXT
+        )""")                                          # ตัวแทนขอความช่วยเหลือจากทีม (SLA 4 ชม. ทำการ)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_meetings (
+            id {_PK},
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            token TEXT NOT NULL UNIQUE,
+            lead_id INTEGER NOT NULL,
+            partner_id INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'offered',
+            offered_json TEXT,
+            slot_start TEXT,
+            duration_min INTEGER NOT NULL DEFAULT 30,
+            format TEXT NOT NULL DEFAULT 'video',
+            url TEXT,
+            contact_name TEXT,
+            consent_at TEXT,
+            consent_text TEXT,
+            booked_by TEXT,
+            confirmed_at TEXT,
+            cancelled_by TEXT,
+            reason TEXT,
+            reminded_24h TEXT,
+            reminded_1h TEXT,
+            nudged_at TEXT
+        )""")                                          # นัดคุยของตัวแทนแต่ละคน (คนละปฏิทินกับ appointments ของทีม)
+        c.execute("CREATE INDEX IF NOT EXISTS ix_agent_meetings_lead ON agent_meetings(lead_id)")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_agent_meetings_partner ON agent_meetings(partner_id, status)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS promos (
+            id {_PK}, created_at TEXT NOT NULL, label TEXT NOT NULL, pct REAL NOT NULL, cycles TEXT, starts_on TEXT, ends_on TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1, created_by TEXT)""")    # โปรที่เจ้าของเปิด (มีวันหมดเขตเสมอ) — ตัวแทนเลือกได้ ตั้งเองไม่ได้
+        _ensure_column(c, "leads", "agent_status", "TEXT")
+        for col in ("industry", "pool_at", "pool_claimed_at"):          # กองลีดให้ตัวแทน (agent_pool): กลุ่มธุรกิจ · เข้ากองเมื่อ · รับเมื่อ
+            _ensure_column(c, "leads", col, "TEXT")                # สถานะที่ตัวแทนอัปเดตเอง (แยกจากสถานะดีลของทีม)        # แชตจากหน้า sale page ของตัวแทนคนไหน (แยกของใครของมัน)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS commission_lines (
+            id {_PK}, created_at TEXT NOT NULL, receipt_id INTEGER NOT NULL, lead_id INTEGER, partner_id INTEGER NOT NULL,
+            level INTEGER NOT NULL, base REAL NOT NULL DEFAULT 0, pct REAL NOT NULL DEFAULT 0, amount REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending', eligible_at TEXT, paid_at TEXT, wht REAL, note TEXT)""")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_commission_lines ON commission_lines(receipt_id, partner_id, level)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_contract_accepts (
+            id {_PK}, partner_id INTEGER NOT NULL, version INTEGER NOT NULL, text_sha TEXT NOT NULL, accepted_at TEXT NOT NULL,
+            ip TEXT, ua TEXT)""")                                     # หลักฐานการยอมรับสัญญาตัวแทน: ฉบับไหน เมื่อไหร่ จากที่ไหน
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_agent_contract_accepts ON agent_contract_accepts(partner_id, version)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS academy_lessons (
+            id {_PK}, created_at TEXT NOT NULL, module INTEGER NOT NULL, ord INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL,
+            video_url TEXT, summary TEXT, quiz_json TEXT, required INTEGER NOT NULL DEFAULT 0, published INTEGER NOT NULL DEFAULT 1)""")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS academy_progress (
+            id {_PK}, partner_id INTEGER NOT NULL, lesson_id INTEGER NOT NULL, passed INTEGER NOT NULL DEFAULT 0, score INTEGER, at TEXT NOT NULL)""")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_academy_progress ON academy_progress(partner_id, lesson_id)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS academy_exams (
+            id {_PK}, partner_id INTEGER NOT NULL, scenario TEXT NOT NULL, objections_json TEXT, transcript_json TEXT,
+            status TEXT NOT NULL DEFAULT 'running', score INTEGER, passed INTEGER NOT NULL DEFAULT 0, breakdown_json TEXT, critical_json TEXT,
+            feedback_json TEXT, started_at TEXT NOT NULL, graded_at TEXT)""")             # สอบปลายทาง Roleplay: บทสนทนาเก็บฝั่งเซิร์ฟเวอร์ · ผ่าน = 70+ และไม่มีข้อห้ามร้ายแรง
+        c.execute("CREATE INDEX IF NOT EXISTS ix_academy_exams_partner ON academy_exams(partner_id, status)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_assets (
+            id {_PK}, created_at TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'text', body TEXT, url TEXT,
+            active INTEGER NOT NULL DEFAULT 1)""")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_login_tokens (
+            id {_PK}, partner_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, via TEXT, created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL, used_at TEXT)""")                   # ลิงก์เข้าสู่ระบบตัวแทนใช้ครั้งเดียว (เก็บเฉพาะ hash)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_login_fails (
+            id {_PK}, partner_id INTEGER NOT NULL, created_at TEXT NOT NULL)""")   # กรอกอีเมลผิดตอนเข้าด้วยลิงก์เดิม (จำกัดครั้ง/ชม.)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_slugs (
+            id {_PK}, slug TEXT NOT NULL UNIQUE, partner_id INTEGER NOT NULL, created_at TEXT NOT NULL)""")  # ชื่อลิงก์เก่าของตัวแทน → พาไปลิงก์ใหม่ (ไม่ให้คนอื่นเอาไปใช้)
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_replies (
+            id {_PK}, chat_id INTEGER NOT NULL, partner_id INTEGER NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL)""")  # ตัวแทนตอบแชตจากแดชบอร์ด
+        c.execute("CREATE INDEX IF NOT EXISTS ix_agent_replies_chat ON agent_replies(chat_id)")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS agent_ai_log (
+            id {_PK}, partner_id INTEGER NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL)""")
         # สร้าง embed_key ให้แบรนด์เก่าที่ยังไม่มี
         import secrets as _s
         rows = c.execute(q("SELECT id FROM brands WHERE embed_key IS NULL")).fetchall()
         for row in rows:
             c.execute(q("UPDATE brands SET embed_key=? WHERE id=?"),
                       (_s.token_urlsafe(16), row["id"]))
+    try:
+        record_schema_versions()                          # stage 10: บันทึกว่าโครงสร้างแต่ละขั้นถูกสร้างแล้ว (ไม่มีผลกับข้อมูล)
+    except Exception:
+        pass
 
 
 # ---- tenants ----
@@ -1078,6 +1606,7 @@ def add_ai_visibility(brand_id: int, res: dict) -> None:
             (brand_id, res["checked_at"], res["asked"], res["cited"], res["named"],
              res["rate"], res.get("cost_usd") or 0.0, _j.dumps(res, ensure_ascii=False)),
         )
+    record_citations(brand_id, "ai", res)
 
 
 def ai_cost_30d(brand_id: int) -> float:
@@ -1281,6 +1810,358 @@ def add_ai_serp(brand_id: int, res: dict) -> None:
              (ov.get("cited") or 0) + (ov.get("named") or 0), (md.get("cited") or 0) + (md.get("named") or 0),
              res.get("searches") or 0, _j.dumps(res, ensure_ascii=False)),
         )
+    record_citations(brand_id, "aiserp", res)
+
+
+# ---- แหล่งอ้างอิงของ AI (app/citation_types.py) ----
+def record_citations(brand_id: int, source: str, report: dict) -> int:
+    """บันทึกลิงก์ที่ AI อ้างจากรายงาน 1 รอบ — ลบของรอบเดียวกัน (brand+source+checked_at) ก่อน จึงเรียกซ้ำได้
+    ล้มแล้วไม่ทำให้การบันทึกรายงานหลักพัง (รายงานยังอยู่ ดึงย้อนหลังได้)"""
+    from . import citation_types as ct
+    try:
+        rows = ct.rows_from_report(source, report)
+        at = (report or {}).get("checked_at")
+        with get_conn() as c:
+            if at:
+                c.execute(q("DELETE FROM citations WHERE brand_id=? AND source=? AND checked_at=?"), (brand_id, source, at))
+            for r in rows:
+                c.execute(q("INSERT INTO citations(brand_id,source,engine,question_id,question,checked_at,url,host)"
+                            " VALUES(?,?,?,?,?,?,?,?)"),
+                          (brand_id, source, r["engine"], r["question_id"], r["question"], r["checked_at"], r["url"], r["host"]))
+        return len(rows)
+    except Exception:
+        return 0
+
+
+def backfill_citations(brand_id: int) -> int:
+    """ดึงลิงก์จากรายงานเก่าที่ยังไม่อยู่ในตาราง citations (รายงานก่อนมีฟีเจอร์นี้) — ไม่ถาม AI ใหม่ ไม่เสียเงิน"""
+    import json as _j
+    with get_conn() as c:
+        have = {(r["source"], r["checked_at"]) for r in c.execute(
+            q("SELECT DISTINCT source, checked_at FROM citations WHERE brand_id=?"), (brand_id,)).fetchall()}
+        reports = [("ai", r) for r in c.execute(q("SELECT checked_at, report FROM ai_visibility WHERE brand_id=?"), (brand_id,)).fetchall()]
+        reports += [("aiserp", r) for r in c.execute(q("SELECT checked_at, report FROM ai_serp_checks WHERE brand_id=?"), (brand_id,)).fetchall()]
+    n = 0
+    for source, r in reports:
+        if (source, r["checked_at"]) in have or not r["report"]:
+            continue
+        try:
+            n += record_citations(brand_id, source, _j.loads(r["report"]))
+        except Exception:
+            continue
+    return n
+
+
+def list_citations(brand_id: int, since: str | None = None) -> list:
+    with get_conn() as c:
+        if since:
+            return c.execute(q("SELECT source, engine, question_id, question, checked_at, url, host FROM citations"
+                               " WHERE brand_id=? AND checked_at>=? ORDER BY checked_at"), (brand_id, since)).fetchall()
+        return c.execute(q("SELECT source, engine, question_id, question, checked_at, url, host FROM citations"
+                           " WHERE brand_id=? ORDER BY checked_at"), (brand_id,)).fetchall()
+
+
+def host_types() -> dict:
+    with get_conn() as c:
+        return {r["host"]: r["type"] for r in c.execute("SELECT host, type FROM host_types").fetchall()}
+
+
+def set_host_type(host: str, type_: str, source: str = "admin") -> None:
+    """ตั้งประเภทของโดเมน (ใช้ทุกแบรนด์) — ค่าที่แอดมินตั้งไม่ถูก LLM เขียนทับ"""
+    host = (host or "").strip().lower()
+    if not host:
+        return
+    with get_conn() as c:
+        cur = c.execute(q("SELECT source FROM host_types WHERE host=?"), (host,)).fetchone()
+        if cur and cur["source"] == "admin" and source != "admin":
+            return
+        if cur:
+            c.execute(q("UPDATE host_types SET type=?, source=?, updated_at=? WHERE host=?"), (type_, source, now(), host))
+        else:
+            c.execute(q("INSERT INTO host_types(host,type,source,updated_at) VALUES(?,?,?,?)"), (host, type_, source, now()))
+
+
+def set_brand_citation_profile(brand_id: int, social_urls: str, competitors: str | None) -> None:
+    """เพจโซเชียลของแบรนด์ + รายชื่อคู่แข่ง · competitors None = กลับไปให้ระบบเดา"""
+    with get_conn() as c:
+        c.execute(q("UPDATE brands SET social_urls=?, competitors=? WHERE id=?"), (social_urls or None, competitors, brand_id))
+
+
+def add_pattern_cards(brand_id: int, cards: list) -> None:
+    """บันทึกการ์ดรอบใหม่ · เก็บแค่ 3 รอบล่าสุดต่อแบรนด์"""
+    import json as _json
+    with get_conn() as c:
+        c.execute(q("INSERT INTO pattern_cards(brand_id, created_at, cards) VALUES(?,?,?)"),
+                  (brand_id, now(), _json.dumps(cards, ensure_ascii=False)))
+        old = c.execute(q("SELECT id FROM pattern_cards WHERE brand_id=? ORDER BY id DESC"), (brand_id,)).fetchall()[3:]
+        for r in old:
+            c.execute(q("DELETE FROM pattern_cards WHERE id=?"), (r["id"],))
+
+
+def last_pattern_cards(brand_id: int):
+    """{created_at, cards} ของรอบล่าสุด หรือ None"""
+    import json as _json
+    with get_conn() as c:
+        r = c.execute(q("SELECT created_at, cards FROM pattern_cards WHERE brand_id=? ORDER BY id DESC LIMIT 1"),
+                      (brand_id,)).fetchone()
+    if not r:
+        return None
+    try:
+        return {"created_at": r["created_at"], "cards": _json.loads(r["cards"])}
+    except Exception:
+        return None
+
+
+def add_offsite_post(brand_id: int, channel: str, question: str, text: str, link: str, source: str, due_at: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("INSERT INTO offsite_posts(brand_id,channel,question,text,link,source,status,due_at,created_at) "
+                           "VALUES(?,?,?,?,?,?,'ready',?,?) RETURNING id"),
+                         (brand_id, channel, question, text, link, source, due_at, now())).fetchone()["id"]
+
+
+def list_offsite_posts(brand_id: int, status: str | None = None, since: str | None = None):
+    sql, args = "SELECT * FROM offsite_posts WHERE brand_id=?", [brand_id]
+    if status:
+        sql, args = sql + " AND status=?", args + [status]
+    if since:
+        sql, args = sql + " AND created_at>=?", args + [since]
+    with get_conn() as c:
+        return c.execute(q(sql + " ORDER BY COALESCE(due_at, created_at), id"), tuple(args)).fetchall()
+
+
+def get_offsite_post(post_id: int):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM offsite_posts WHERE id=?"), (post_id,)).fetchone()
+
+
+def set_offsite_post(post_id: int, status: str, post_url: str | None = None, text: str | None = None) -> None:
+    with get_conn() as c:
+        if text is not None:
+            c.execute(q("UPDATE offsite_posts SET text=? WHERE id=?"), (text, post_id))
+        c.execute(q("UPDATE offsite_posts SET status=?, post_url=?, posted_at=? WHERE id=?"),
+                  (status, post_url, now() if status == "posted" else None, post_id))
+
+
+def approve_offsite_post(post_id: int, channel: str, by: str) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET status='approved', channel=?, approved_at=?, approved_by=?, error=NULL WHERE id=?"),
+                  (channel, now(), by, post_id))
+
+
+def unapprove_offsite_post(post_id: int, error: str | None = None) -> None:
+    """กลับเป็น ready (ยกเลิกอนุมัติ หรือโพสต์ไม่สำเร็จ — error บอกเหตุ)"""
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET status='ready', approved_at=NULL, approved_by=NULL, error=? WHERE id=?"),
+                  (error, post_id))
+
+
+def due_approved_posts(before: str, limit: int = 10):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM offsite_posts WHERE status='approved' AND (due_at IS NULL OR due_at<=?) "
+                           "ORDER BY due_at, id LIMIT ?"), (before, limit)).fetchall()
+
+
+def set_brand_kit(brand_id: int, kit_json: str | None) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brands SET brand_kit=? WHERE id=?"), (kit_json, brand_id))
+
+
+def clear_offsite_images(brand_id: int) -> None:
+    """ชุดแบรนด์เปลี่ยน → ทิ้งการ์ดที่ทำไว้ของโพสต์ที่ยังไม่ได้โพสต์ ให้ทำใหม่ด้วยค่าใหม่"""
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET image_url=NULL WHERE brand_id=? AND status IN ('ready','approved')"), (brand_id,))
+
+
+def set_offsite_image(post_id: int, url: str) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET image_url=? WHERE id=?"), (url, post_id))
+
+
+def save_brand_channel(brand_id: int, channel: str, account_id: str, account_name: str, token_enc: str,
+                       extra: str | None, by: str) -> None:
+    """เชื่อมใหม่ทับของเดิม (หนึ่งแบรนด์ หนึ่งบัญชีต่อช่องทาง)"""
+    with get_conn() as c:
+        c.execute(q("DELETE FROM brand_channels WHERE brand_id=? AND channel=?"), (brand_id, channel))
+        c.execute(q("INSERT INTO brand_channels(brand_id,channel,account_id,account_name,token_enc,extra,status,connected_by,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,'active',?,?,?)"),
+                  (brand_id, channel, account_id, account_name, token_enc, extra, by, now(), now()))
+
+
+def list_brand_channels(brand_id: int):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM brand_channels WHERE brand_id=? ORDER BY channel"), (brand_id,)).fetchall()
+
+
+def get_brand_channel(brand_id: int, channel: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM brand_channels WHERE brand_id=? AND channel=?"), (brand_id, channel)).fetchone()
+
+
+def set_brand_channel_status(brand_id: int, channel: str, status: str, error: str | None = None, token_enc: str | None = None) -> None:
+    with get_conn() as c:
+        if token_enc:
+            c.execute(q("UPDATE brand_channels SET token_enc=? WHERE brand_id=? AND channel=?"), (token_enc, brand_id, channel))
+        c.execute(q("UPDATE brand_channels SET status=?, last_error=?, updated_at=? WHERE brand_id=? AND channel=?"),
+                  (status, error, now(), brand_id, channel))
+
+
+def delete_brand_channel(brand_id: int, channel: str) -> None:
+    """ยกเลิกการเชื่อม: ลบโทเคน · โพสต์ที่อนุมัติไว้ทางช่องทางนี้กลับเป็น ready"""
+    with get_conn() as c:
+        c.execute(q("DELETE FROM brand_channels WHERE brand_id=? AND channel=?"), (brand_id, channel))
+        c.execute(q("UPDATE offsite_posts SET status='ready', approved_at=NULL, approved_by=NULL WHERE brand_id=? AND channel=? AND status='approved'"),
+                  (brand_id, channel))
+
+
+def put_channel_pending(brand_id: int, kind: str, data_enc: str) -> int:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM channel_pending WHERE brand_id=? AND kind=?"), (brand_id, kind))
+        return c.execute(q("INSERT INTO channel_pending(brand_id,kind,data_enc,created_at) VALUES(?,?,?,?) RETURNING id"),
+                         (brand_id, kind, data_enc, now())).fetchone()["id"]
+
+
+def get_channel_pending(brand_id: int, kind: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM channel_pending WHERE brand_id=? AND kind=?"), (brand_id, kind)).fetchone()
+
+
+def drop_channel_pending(brand_id: int, kind: str) -> None:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM channel_pending WHERE brand_id=? AND kind=?"), (brand_id, kind))
+
+
+def offsite_post_urls(brand_id: int) -> list[str]:
+    """ลิงก์โพสต์ที่ลูกค้าโพสต์แล้ว — นับเป็น "อ้างเรา" เมื่อ AI อ้าง"""
+    with get_conn() as c:
+        return [r["post_url"] for r in c.execute(
+            q("SELECT post_url FROM offsite_posts WHERE brand_id=? AND status='posted' AND post_url IS NOT NULL"),
+            (brand_id,)).fetchall()]
+
+
+def add_review_contacts(brand_id: int, rows: list, consent_source: str) -> int:
+    """เพิ่มรายชื่อที่ยินยอมแล้ว · อีเมลที่มีอยู่แล้ว (รวมคนที่เลิกรับ) ไม่เพิ่มซ้ำ ไม่ปลุกคนที่เลิกรับ · คืนจำนวนที่เพิ่ม"""
+    import secrets as _sec
+    added = 0
+    with get_conn() as c:
+        have = {r["email"] for r in c.execute(q("SELECT email FROM review_contacts WHERE brand_id=?"), (brand_id,)).fetchall()}
+        for r in rows:
+            if r["email"] in have:
+                continue
+            c.execute(q("INSERT INTO review_contacts(brand_id,name,email,consent_source,consent_at,status,token,created_at) "
+                        "VALUES(?,?,?,?,?,'pending',?,?)"),
+                      (brand_id, r.get("name") or None, r["email"], consent_source[:300], now(), _sec.token_urlsafe(18), now()))
+            have.add(r["email"])
+            added += 1
+    return added
+
+
+def review_contact_counts(brand_id: int) -> dict:
+    with get_conn() as c:
+        rows = c.execute(q("SELECT status, COUNT(*) n FROM review_contacts WHERE brand_id=? GROUP BY status"), (brand_id,)).fetchall()
+    out = {"pending": 0, "sent": 0, "unsubscribed": 0, "failed": 0}
+    out.update({r["status"]: r["n"] for r in rows})
+    return out
+
+
+def list_review_contacts(brand_id: int, status: str | None = None, limit: int = 200):
+    sql, args = "SELECT * FROM review_contacts WHERE brand_id=?", [brand_id]
+    if status:
+        sql, args = sql + " AND status=?", args + [status]
+    with get_conn() as c:
+        return c.execute(q(sql + " ORDER BY id LIMIT ?"), tuple(args + [limit])).fetchall()
+
+
+def review_sent_since(brand_id: int, since: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("SELECT COUNT(*) n FROM review_contacts WHERE brand_id=? AND sent_at>=?"), (brand_id, since)).fetchone()["n"]
+
+
+def set_review_contact(contact_id: int, status: str, error: str | None = None, at: str | None = None) -> None:
+    with get_conn() as c:
+        if status == "sent":
+            c.execute(q("UPDATE review_contacts SET status=?, error=?, sent_at=? WHERE id=?"), (status, error, at or now(), contact_id))
+        else:
+            c.execute(q("UPDATE review_contacts SET status=?, error=? WHERE id=?"), (status, error, contact_id))
+
+
+def review_contact_by_token(token: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM review_contacts WHERE token=?"), (token,)).fetchone()
+
+
+def unsubscribe_review_contact(token: str) -> bool:
+    with get_conn() as c:
+        r = c.execute(q("UPDATE review_contacts SET status='unsubscribed' WHERE token=?"), (token,))
+        return (r.rowcount or 0) > 0
+
+
+def delete_review_contact(brand_id: int, contact_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM review_contacts WHERE id=? AND brand_id=?"), (contact_id, brand_id))
+
+
+def set_brand_reviews(brand_id: int, review_url: str | None, auto: bool) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brands SET review_url=?, review_auto=? WHERE id=?"), (review_url or None, 1 if auto else 0, brand_id))
+
+
+def grant_brand_partner(brand_id: int, partner_id: int) -> bool:
+    """ให้สิทธิ์ตัวแทนดูแลแบรนด์ · มีสิทธิ์อยู่แล้ว = ไม่ทำซ้ำ (คืน False)"""
+    with get_conn() as c:
+        if c.execute(q("SELECT 1 FROM brand_partners WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                     (brand_id, partner_id)).fetchone():
+            return False
+        c.execute(q("INSERT INTO brand_partners(brand_id, partner_id, granted_at) VALUES(?,?,?)"), (brand_id, partner_id, now()))
+        return True
+
+
+def revoke_brand_partner(brand_id: int, partner_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brand_partners SET revoked_at=? WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                  (now(), brand_id, partner_id))
+
+
+def brand_partner_ok(brand_id: int, partner_id: int) -> bool:
+    with get_conn() as c:
+        return bool(c.execute(q("SELECT 1 FROM brand_partners WHERE brand_id=? AND partner_id=? AND revoked_at IS NULL"),
+                              (brand_id, partner_id)).fetchone())
+
+
+def partners_of_brand(brand_id: int):
+    """ตัวแทนที่มีสิทธิ์อยู่ตอนนี้"""
+    with get_conn() as c:
+        return c.execute(q("SELECT p.id, p.name, p.company, p.display_name, p.code, p.email, bp.granted_at FROM brand_partners bp "
+                           "JOIN partners p ON p.id=bp.partner_id WHERE bp.brand_id=? AND bp.revoked_at IS NULL ORDER BY bp.id"),
+                         (brand_id,)).fetchall()
+
+
+def brands_of_partner(partner_id: int):
+    """แบรนด์ที่ตัวแทนดูแลอยู่ (สิทธิ์ยังไม่ถูกถอน)"""
+    with get_conn() as c:
+        return c.execute(q("SELECT b.id, b.name, b.domain, bp.granted_at FROM brand_partners bp JOIN brands b ON b.id=bp.brand_id "
+                           "WHERE bp.partner_id=? AND bp.revoked_at IS NULL ORDER BY b.name"), (partner_id,)).fetchall()
+
+
+def owner_agent_of_tenant(tenant_id: int):
+    """ตัวแทนขายที่ปิดการขายลูกค้ารายนี้ (ใบเสนอราคาที่จ่ายแล้วล่าสุด) · ยัง active เท่านั้น · ไม่มี = None"""
+    with get_conn() as c:
+        return c.execute(q("SELECT p.* FROM quotes qt LEFT JOIN leads l ON l.id=qt.lead_id "
+                           "JOIN partners p ON p.id=COALESCE(qt.agent_id, l.partner_id) "
+                           "WHERE qt.tenant_id=? AND qt.status='paid' AND p.kind='agent' AND p.status='active' "
+                           "ORDER BY qt.id DESC LIMIT 1"), (tenant_id,)).fetchone()
+
+
+def log_partner_action(brand_id: int, partner_id: int, action: str, detail: str = "") -> None:
+    with get_conn() as c:
+        c.execute(q("INSERT INTO partner_actions(brand_id, partner_id, action, detail, created_at) VALUES(?,?,?,?,?)"),
+                  (brand_id, partner_id, action, (detail or "")[:300], now()))
+
+
+def partner_actions(brand_id: int, limit: int = 50):
+    with get_conn() as c:
+        return c.execute(q("SELECT a.*, p.name AS partner_name, p.company AS partner_company, p.display_name AS partner_display FROM partner_actions a "
+                           "JOIN partners p ON p.id=a.partner_id WHERE a.brand_id=? ORDER BY a.id DESC LIMIT ?"),
+                         (brand_id, limit)).fetchall()
 
 
 def last_ai_serp(brand_id: int):
@@ -1409,7 +2290,7 @@ def get_sov_impact(brand_id: int):
 
 
 def get_content_gaps(brand_id: int):
-    """หา 'ช่องว่าง' คอนเทนต์: คำถามที่แบรนด์ยังไม่โผล่ใน AI จาก run ล่าสุด
+    """หา 'ช่องว่าง' คอนเทนต์: คำถามที่แบรนด์ยังไม่ปรากฏในผลค้นเว็บ (SoV = web_search_presence ไม่ใช่ AI) จาก run ล่าสุด
     จัดระดับ: critical (ไม่มีคอนเทนต์) > draft (มีร่าง) > stale (เผยแพร่แล้วยังไม่โผล่) > unmeasured
     คืน dict: has_run, last_run_at, gaps[], critical, total_gaps, q_total
     """
@@ -1465,8 +2346,10 @@ def get_content_gaps(brand_id: int):
 
 # ---- ลูกค้าเป้าหมาย (leads) + การตัดสินใจของผู้บริหารเอเจนต์ ----
 LEAD_FIELDS = {"name", "email", "contact", "consent", "status", "score", "audit_json", "audit_at", "token", "notes", "ip", "site_url", "domain",
-               "line_user_id", "package", "monthly_thb", "last_contacted_at", "unsub_at", "src", "deep_json", "deep_ai_json", "call_json", "exp_arm", "partner_id", "email_src", "lang",
-               "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by"}
+               "line_user_id", "package", "monthly_thb", "last_contacted_at", "unsub_at", "src", "deep_json", "deep_ai_json", "call_json", "exp_arm", "partner_id", "email_src", "lang", "snapshot_json",
+               "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by", "agent_status",
+               "agent_follow_at", "agent_lost_reason", "agent_call_json", "agent_follow_json", "agent_prep_json",
+               "industry", "pool_at", "pool_claimed_at"}
 
 
 def add_lead(site_url: str, domain: str, source: str = "audit", name: str = "", email: str = "", contact: str = "",
@@ -1614,6 +2497,208 @@ def get_lead_by_line_user(uid: str):
         return c.execute(q("SELECT * FROM leads WHERE line_user_id=? ORDER BY id DESC LIMIT 1"), (uid,)).fetchone()
 
 
+def claim_line_event(event_id: str) -> bool:
+    """True = event นี้ยังไม่เคยทำ (จองไว้แล้ว) · False = เคยรับแล้ว ให้ข้าม · ไม่มี id = ทำได้เสมอ"""
+    if not event_id:
+        return True
+    with get_conn() as c:
+        cur = c.execute(q("INSERT INTO line_events_seen(event_id, seen_at) VALUES(?,?) ON CONFLICT (event_id) DO NOTHING"),
+                        (event_id, now()))
+        return (cur.rowcount or 0) > 0
+
+
+# ---- คำขอแผน (stage 06) · idem_key กันกดส่งซ้ำ ----
+PLAN_REQUEST_FIELDS = ("name", "role", "contact_channel", "contact_value", "desired_window", "web_readiness", "budget", "message", "consents_json", "ip")
+
+
+def add_plan_request(lead_id: int, idem_key: str, **f) -> tuple[int, bool]:
+    """คืน (id, สร้างใหม่ไหม) · idem_key เดิม = คืนแถวเดิม ไม่สร้างซ้ำ"""
+    cols = [k for k in PLAN_REQUEST_FIELDS if k in f]
+    with get_conn() as c:
+        row = c.execute(q(f"INSERT INTO plan_requests(lead_id,idem_key,{','.join(cols)},status,created_at) "
+                          f"VALUES(?,?,{','.join('?' * len(cols))},'stored',?) ON CONFLICT (idem_key) DO NOTHING RETURNING id"),
+                        (lead_id, idem_key, *[f[k] for k in cols], now())).fetchone()
+        if row:
+            return row["id"], True
+        old = c.execute(q("SELECT id, lead_id FROM plan_requests WHERE idem_key=?"), (idem_key,)).fetchone()
+        if not old or old["lead_id"] != lead_id:
+            raise ValueError("idem_key ถูกใช้กับรายงานอื่น")
+        return old["id"], False
+
+
+def update_plan_request(pid: int, **f) -> None:
+    cols = [k for k in ("contact_channel", "contact_value", "desired_window", "web_readiness", "consents_json", "status") if k in f]
+    if not cols:
+        return
+    with get_conn() as c:
+        c.execute(q(f"UPDATE plan_requests SET {', '.join(k + '=?' for k in cols)} WHERE id=?"), (*[f[k] for k in cols], pid))
+
+
+def get_plan_request(pid: int):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM plan_requests WHERE id=?"), (pid,)).fetchone()
+
+
+# ---- ข้อมูลธุรกิจ (stage 04B) · เพิ่มเวอร์ชันใหม่เสมอ ----
+def latest_business_context(lead_id: int):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM business_contexts WHERE lead_id=? ORDER BY version DESC LIMIT 1"), (lead_id,)).fetchone()
+
+
+def count_business_contexts(lead_id: int) -> int:
+    with get_conn() as c:
+        return c.execute(q("SELECT COUNT(*) AS n FROM business_contexts WHERE lead_id=?"), (lead_id,)).fetchone()["n"]
+
+
+def add_business_context(lead_id: int, updated_by: str, fields_json: str) -> int:
+    """คืนเลขเวอร์ชันใหม่ · ชนกันพร้อมกัน (UNIQUE lead_id+version) = ลองเลขถัดไป"""
+    last = None
+    for _ in range(3):
+        try:
+            with get_conn() as c:                        # error ใน with = rollback ทั้งก้อน แล้วลองใหม่ด้วย connection ใหม่
+                row = c.execute(q("SELECT COALESCE(MAX(version), 0) AS v FROM business_contexts WHERE lead_id=?"), (lead_id,)).fetchone()
+                ver = (row["v"] or 0) + 1
+                c.execute(q("INSERT INTO business_contexts(lead_id, version, updated_by, fields_json, created_at) VALUES(?,?,?,?,?)"),
+                          (lead_id, ver, updated_by, fields_json, now()))
+            return ver
+        except Exception as e:
+            last = e
+    raise RuntimeError(f"บันทึกข้อมูลธุรกิจไม่สำเร็จ ({type(last).__name__})")
+
+
+# ---- schema_migrations (stage 10): บันทึกว่าโครงสร้างของแต่ละขั้นถูกสร้างแล้ว (สร้างเองทั้งหมดใน init_db) ----
+SCHEMA_VERSIONS = ("2026-11-14-04a-snapshot", "2026-11-15-06-plan-requests", "2026-11-15-04b-business-contexts",
+                   "2026-11-15-06a1-line-plan", "2026-11-15-05-report-versions", "2026-11-15-08b-analytics", "2026-11-15-10-jobs", "2026-11-16-06a2-appointments", "2026-11-16-09-lead-owner", "2026-11-16-11-opportunity", "2026-11-16-04c-ai-answer-cache", "2026-11-16-14-agent-actions", "2026-11-16-15-delivery", "2026-11-16-16-publish-requests", "2026-11-16-17-revenue", "2026-11-16-18-scheduler-lease")
+
+
+def record_schema_versions() -> None:
+    with get_conn() as c:
+        for v in SCHEMA_VERSIONS:
+            if not c.execute(q("SELECT 1 FROM schema_migrations WHERE version=?"), (v,)).fetchone():
+                c.execute(q("INSERT INTO schema_migrations(version, applied_at) VALUES(?,?)"), (v, now()))
+
+
+def list_schema_versions():
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM schema_migrations ORDER BY version")).fetchall()
+
+
+# ---- เหตุการณ์ funnel ภายใน (stage 08B) ----
+def add_analytics_event(name: str, origin: str, lead_id, source: str, utm_source, props_json: str) -> None:
+    with get_conn() as c:
+        c.execute(q("INSERT INTO analytics_events(created_at, name, origin, lead_id, source, utm_source, props_json) VALUES(?,?,?,?,?,?,?)"),
+                  (now(), name, origin, lead_id, source, utm_source, props_json))
+
+
+def analytics_source_of(lead_id: int) -> str | None:
+    """ที่มาของลีด = ของ audit_started ครั้งแรก"""
+    with get_conn() as c:
+        r = c.execute(q("SELECT source FROM analytics_events WHERE lead_id=? AND name='audit_started' ORDER BY id LIMIT 1"), (lead_id,)).fetchone()
+    return r["source"] if r else None
+
+
+def analytics_recent(name: str, lead_id: int, props_json: str, since: str) -> bool:
+    with get_conn() as c:
+        return c.execute(q("SELECT 1 FROM analytics_events WHERE name=? AND lead_id=? AND props_json=? AND created_at>=? LIMIT 1"),
+                         (name, lead_id, props_json, since)).fetchone() is not None
+
+
+def analytics_count_since(lead_id: int, since: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("SELECT COUNT(*) AS n FROM analytics_events WHERE lead_id=? AND created_at>=?"), (lead_id, since)).fetchone()["n"]
+
+
+def list_analytics_events(limit: int = 50):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM analytics_events ORDER BY id DESC LIMIT ?"), (limit,)).fetchall()
+
+
+def analytics_summary(since: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT name, source, COUNT(*) AS n, COUNT(DISTINCT lead_id) AS leads FROM analytics_events "
+                           "WHERE created_at>=? GROUP BY name, source"), (since,)).fetchall()
+
+
+# ---- ประวัติเวอร์ชันรายงาน (stage 05-full) ----
+def list_report_versions(lead_id: int, limit: int = 20):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM report_versions WHERE lead_id=? ORDER BY version DESC LIMIT ?"), (lead_id, limit)).fetchall()
+
+
+def add_report_version(lead_id: int, fingerprint: str, summary_json: str, cap: int = 100) -> int | None:
+    """คืนเลขเวอร์ชันใหม่ · fingerprint เดิม (ผลวัดไม่เปลี่ยน) หรือครบเพดาน = None · ชนกันพร้อมกัน = ลองใหม่"""
+    for _ in range(3):
+        try:
+            with get_conn() as c:
+                if c.execute(q("SELECT 1 FROM report_versions WHERE lead_id=? AND fingerprint=?"), (lead_id, fingerprint)).fetchone():
+                    return None
+                row = c.execute(q("SELECT COALESCE(MAX(version), 0) AS v, COUNT(*) AS n FROM report_versions WHERE lead_id=?"), (lead_id,)).fetchone()
+                if (row["n"] or 0) >= cap:
+                    return None
+                ver = (row["v"] or 0) + 1
+                c.execute(q("INSERT INTO report_versions(lead_id, version, fingerprint, summary_json, created_at) VALUES(?,?,?,?,?)"),
+                          (lead_id, ver, fingerprint, summary_json, now()))
+            return ver
+        except Exception:
+            continue
+    return None
+
+
+# ---- LINE: รหัสใช้ครั้งเดียว + สถานะแชต (stage 06A-1) ----
+def active_line_code(lead_id: int, at: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM line_plan_codes WHERE lead_id=? AND used_at IS NULL AND expires_at>=? ORDER BY created_at DESC LIMIT 1"),
+                         (lead_id, at)).fetchone()
+
+
+def add_line_code(code: str, lead_id: int, expires_at: str) -> None:
+    with get_conn() as c:
+        c.execute(q("INSERT INTO line_plan_codes(code, lead_id, created_at, expires_at) VALUES(?,?,?,?)"), (code, lead_id, now(), expires_at))
+
+
+def get_line_code(code: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM line_plan_codes WHERE code=?"), (code,)).fetchone()
+
+
+def redeem_line_code(code: str, user_id: str, at: str) -> int | None:
+    """ใช้รหัสได้ครั้งเดียว (ทำในคำสั่งเดียว กันสองคนใช้พร้อมกัน) · คืน lead_id หรือ None"""
+    with get_conn() as c:
+        row = c.execute(q("UPDATE line_plan_codes SET used_at=?, used_by=? WHERE code=? AND used_at IS NULL AND expires_at>=? RETURNING lead_id"),
+                        (at, user_id, code, at)).fetchone()
+        return row["lead_id"] if row else None
+
+
+def get_line_session(user_id: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM line_plan_sessions WHERE user_id=?"), (user_id,)).fetchone()
+
+
+def save_line_session(user_id: str, **f) -> None:
+    cols = [k for k in ("lead_id", "plan_id", "step", "paused_until", "fails", "fail_at") if k in f]
+    vals = [f[k] for k in cols]
+    with get_conn() as c:
+        c.execute(q(f"INSERT INTO line_plan_sessions(user_id,{''.join(k + ',' for k in cols)}updated_at) VALUES(?,{'?,' * len(cols)}?) "
+                    f"ON CONFLICT (user_id) DO UPDATE SET {''.join(k + '=excluded.' + k + ',' for k in cols)}updated_at=excluded.updated_at"),
+                  (user_id, *vals, now()))
+
+
+def line_users_of_lead(lead_id: int) -> list[str]:
+    """บัญชี LINE ที่คุยเรื่องลีดนี้ (ผูกตรงกับลีด + ที่มาจากรหัสในรายงาน)"""
+    with get_conn() as c:
+        rows = c.execute(q("SELECT user_id FROM line_plan_sessions WHERE lead_id=?"), (lead_id,)).fetchall()
+        lead = c.execute(q("SELECT line_user_id FROM leads WHERE id=?"), (lead_id,)).fetchone()
+    out = [r["user_id"] for r in rows]
+    if lead and lead["line_user_id"] and lead["line_user_id"] not in out:
+        out.append(lead["line_user_id"])
+    return out
+
+
+def list_plan_requests(lead_id: int, limit: int = 20):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM plan_requests WHERE lead_id=? ORDER BY id DESC LIMIT ?"), (lead_id, limit)).fetchall()
+
+
 def count_line_audits_since(uid: str, since_ts: str) -> int:
     with get_conn() as c:
         return c.execute(q("SELECT COUNT(*) AS n FROM leads WHERE line_user_id=? AND audit_at >= ?"), (uid, since_ts)).fetchone()["n"]
@@ -1626,7 +2711,8 @@ QUOTE_FIELDS = {"status", "sent_at", "viewed_at", "accepted_at", "accepted_name"
                 "buyer_name", "buyer_tax_id", "buyer_branch", "buyer_address",
                 "cycle", "period_total", "net", "setup_price", "first_total",        # เปลี่ยนรอบบิลก่อนยืนยัน
                 "package", "price", "discount_pct", "setup", "vat_pct",                          # เจ้าของสั่งปรับใบเดิม
-                "custom_price", "custom_setup", "custom_year", "custom_label", "scope_json"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
+                "custom_price", "custom_setup", "custom_year", "custom_label", "scope_json",
+                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at", "work_plan", "handoff_json"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
 
 
 def add_quote(lead_id: int, number: str, token: str, package: str, price: int, discount_pct: float, net: int,
@@ -1811,7 +2897,7 @@ if __name__ == "__main__":
 
 
 # ---- งานที่ CEO แจกให้เอเจนต์ (orchestrator) ----
-TASK_FIELDS = {"status", "started_at", "finished_at", "result"}
+TASK_FIELDS = {"status", "started_at", "finished_at", "result", "approval_id"}
 
 
 def add_task(agent: str, kind: str, title: str, reason: str, args: dict, created_by: str = "ceo") -> int:
@@ -1932,8 +3018,11 @@ def leads_with_arm(prefix: str):
 
 
 # ---------- ฝ่ายพันธมิตร ----------
-PARTNER_FIELDS = {"status", "kind", "name", "company", "email", "phone", "website", "domain", "clients", "code", "touches",
-                  "last_contacted_at", "replied_at", "applied_at", "activated_at", "payout", "notes", "source", "lang"}
+PARTNER_FIELDS = {"closing_pilot", "status", "kind", "name", "company", "email", "phone", "website", "domain", "clients", "code", "touches",
+                  "last_contacted_at", "replied_at", "applied_at", "activated_at", "payout", "notes", "source", "lang",
+                  # ตัวแทนขาย (app/agents.py)
+                  "team_lead_id", "is_team_lead", "slug", "invite_code", "display_name", "line_id", "photo", "photo_pending",
+                  "bio", "bio_pending", "bio_status", "template", "industries", "photo_orig", "photo_ai", "photo_ai_status", "gate_waived", "line_uid", "line_link_code", "payout_enc", "payout_at", "meet_json", "welcome_seen_at"}
 
 
 def add_partner(**f) -> int:

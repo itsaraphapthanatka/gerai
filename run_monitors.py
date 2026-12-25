@@ -214,11 +214,24 @@ def main():
     ap.add_argument("--followup", action="store_true", help="SDR: ติดตามผลลีดที่ทักแล้วเงียบ (วันที่ 3 · 7 · 14) หยุดเมื่อตอบ/ขอไม่รับ")
     ap.add_argument("--cmo", action="store_true", help="ฝ่ายการตลาด: เผยแพร่คอนเทนต์ของเจอ.AI ที่ผ่าน QA → เสนอโพสต์ LINE/Facebook → เคสศึกษา")
     ap.add_argument("--autopilot", action="store_true", help="รอบ Autopilot ให้แบรนด์ที่เปิดไว้ (วัดทุกตัว → เขียนคอนเทนต์ → รายงาน)")
+    ap.add_argument("--jobs", action="store_true", help="คิวงานถาวร (stage 10): ทำงานที่ถึงเวลา · flag durable_jobs ปิด = ไม่ทำอะไร · รันซ้อนกับ autorun ได้")
     ap.add_argument("--crm", action="store_true", help="CRM: เตือนเจ้าของ (กระดิ่ง + LINE · อีเมลเฉพาะนัดประชุม) เมื่องานถัดไปของดีลถึงกำหนดภายใน 15 นาทีหรือเลยกำหนด")
     args = ap.parse_args()
     db.init_db()
+    if args.jobs:
+        from app import jobs
+        res = jobs.run_once(limit=20)
+        if res:
+            print(f"jobs · {datetime.datetime.now().isoformat(timespec='minutes')} " + ", ".join(f"#{j}:{r}" for j, r in res))
+        return
     if args.crm:
-        from app import crm
+        from app import agent_meet, crm
+        try:                                               # เตือนนัดของตัวแทนขายก่อน 24 ชม./1 ชม. (flag agent_closing ปิด = ไม่ทำอะไร)
+            m = agent_meet.run_reminders()
+            if any(m.values()):
+                print(f"agent-meet · เตือนก่อน 24 ชม. {m['h24']} · ก่อน 1 ชม. {m['h1']} · ให้บันทึกผล {m['after']}")
+        except Exception as e:
+            print(f"agent-meet · ล้ม: {type(e).__name__}")
         res = crm.run_reminders()
         if res["n"]:                                       # เงียบเมื่อไม่มีอะไรถึงกำหนด (รันทุก 15 นาที — log ไม่บวม)
             print(f"crm · {datetime.datetime.now().isoformat(timespec='minutes')} เตือน {res['n']} รายการ: "
@@ -292,7 +305,7 @@ def main():
         return
     if args.digest:
         from app import execs
-        res = execs.morning_digest(os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud"))
+        res = execs.morning_digest(__import__("app.site_url", fromlist=["base"]).base())
         print(res["text"])
         print(f"digest · ข้อเสนอรอ {res['pending']} · ส่งอีเมล {len(res['sent_to'])} ฉบับ" + (" (" + ", ".join(res["sent_to"]) + ")" if res["sent_to"] else " — ไม่มีแอดมินที่อีเมลใช้ได้จริง"))
         return
@@ -302,7 +315,7 @@ def main():
         if not mailer.config():
             print("email · ยังไม่ได้ตั้งค่า SMTP (admin → อีเมล) — ข้าม")
             return
-        res = campaigns.send_due(os.getenv("GEO_BASE_URL", "https://geo.appreview.cloud"))
+        res = campaigns.send_due(__import__("app.site_url", fromlist=["base"]).base())
         print(f"email · แคมเปญถึงกำหนด {len(res)} รายการ")
         for r in res:
             print(f"  {r['campaign']}: ส่ง {r['sent']}/{r['recipients']}" + (f" · ล้ม {r['failed']} ({'; '.join(r['errors'])})" if r["failed"] else "")
