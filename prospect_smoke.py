@@ -24,7 +24,8 @@ P.RUN_INLINE = True
 # ---- กรองโดเมน ----
 assert PR.apex("sub.shop.co.th") == "shop.co.th" and PR.apex("a.b.com") == "b.com" and PR.apex("m.facebook.com") == "facebook.com"
 assert PR.is_business_site("example.co.th") and PR.is_business_site("lawfirm.com")
-for bad in ("facebook.com", "www.pantip.com", "m.facebook.com", "dmsc.go.th", "chula.ac.th", "shopee.co.th", "ddproperty.com", "1.2.3.4", "redcross.or.th"):
+for bad in ("facebook.com", "www.pantip.com", "m.facebook.com", "dmsc.go.th", "chula.ac.th", "shopee.co.th", "ddproperty.com", "1.2.3.4", "redcross.or.th",
+            "lawzana.com", "dataforthai.com", "www.lawyerthailand.biz", "kitjalawoffice.lawsiam.com", "topclinic.in.th", "thdata.co"):
     assert not PR.is_business_site(bad), bad
 qs = PR.next_queries(3); assert len(qs) == 3 and all("กรุงเทพ" in q for q in qs) and len(set(qs)) == 3
 qs2 = PR.next_queries(3); assert qs2 != qs                                  # หมุนต่อ ไม่ค้นซ้ำ
