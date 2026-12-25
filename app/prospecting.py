@@ -42,6 +42,11 @@ BLOCK_HOSTS = {
     "play.google.com", "amazon.com", "aliexpress.com", "alibaba.com", "quora.com", "reddit.com", "yelp.com", "foursquare.com",
     "thaifranchisecenter.com", "smeleader.com", "brandage.com", "marketingoops.com", "techsauce.co", "longtunman.com",
     "bing.com", "yahoo.com", "duckduckgo.com", "webstagram.one", "picuki.com",
+    # ไดเรกทอรี/รวมรายชื่อ · จัดอันดับ "Top 10" · พอร์ทัลอสังหา · ตลาดกลาง · บอร์ดงาน · ข่าว — ไม่ใช่ธุรกิจเดียวที่ทักขายได้ (เจอในกองลีดตัวแทน)
+    "lawzana.com", "dataforthai.com", "lawyerthailand.biz", "lawsiam.com", "siamhrm.com", "findthaiweb.com", "thdata.co", "worldorgs.com",
+    "thairanked.com", "top10inthailand.com", "top10thai.com", "topbestbrand.com", "topfivethailand.com", "topclinic.in.th",
+    "thaihometown.com", "lazudi.com", "fazwaz.co.th", "nayoo.co", "easyoffices.com", "petmap.co", "hdmall.co.th", "fastwork.co",
+    "jobtopgun.com", "lemon8-app.com", "thethaiger.com",
 }
 BLOCK_SUFFIXES = (".go.th", ".ac.th", ".or.th", ".mi.th", ".net.th", ".gov", ".edu", ".org")
 
