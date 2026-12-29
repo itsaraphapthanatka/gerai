@@ -2728,7 +2728,29 @@ def run_ai_visibility(brand_id: int) -> dict:
                                       db.published_question_ids(brand_id))
     res = ai_visibility.check_brand(brand, qs)
     db.add_ai_visibility(brand_id, res)
+    try:
+        _alert_ai_engines(brand, res)
+    except Exception as e:                    # แจ้งเตือนพลาดต้องไม่ทำให้ผลวัดที่จ่ายเงินไปแล้วล้มตาม
+        print("ai engine alert:", type(e).__name__)
     return res
+
+
+def _alert_ai_engines(brand, res: dict) -> None:
+    """AI เจ้าใดล้มทุกข้อทั้งรอบ = คีย์/เครดิต/รุ่นโมเดลมีปัญหา ไม่ใช่เรื่องของแบรนด์ → แจ้งแอดมิน
+    คีย์ใช้ร่วมกันทุกแบรนด์ จึงเตือนครั้งเดียวต่อเจ้า และเตือนซ้ำถ้ารอบสัปดาห์ถัดไปยังล้ม · ตอบได้เมื่อไรล้างสถานะ
+    (พบ ธ.ค. 2026: ChatGPT ล้ม 3 สัปดาห์ติดโดยไม่มีใครรู้)"""
+    errs = ai_visibility.engine_errors(res.get("rows"))
+    for spec in ai_visibility.ENGINES.values():
+        label, key = spec["label"], f"ai_down:{spec['label']}"
+        d, prev = errs.get(label), db.get_setting(key)
+        if d and d["all"]:
+            if prev and _days_since(prev) < 6:            # รอบสัปดาห์ห่างกัน 7 วันลบไม่กี่วินาที — ใช้ 7 จะเตือนเว้นสัปดาห์
+                continue
+            db.notify_admins(f"🔴 ถาม {label} ไม่สำเร็จทุกข้อ ({d['n']} ข้อ) — {d['reason'][:200]}", f"/brands/{brand['id']}/ai", "warn")
+            db.set_setting(key, db.now())
+        elif prev and any(r.get("status") not in (ai_visibility.SKIP, ai_visibility.ERROR) and r.get("engine") in ai_visibility.ENGINES
+                          and ai_visibility.ENGINES[r["engine"]]["label"] == label for r in res.get("rows") or []):
+            db.set_setting(key, "")
 
 
 UPTIME_REMIND_DAYS = 7    # ล่มค้างนานเท่านี้ เตือนซ้ำหนึ่งครั้ง กันเรื่องหล่นหาย
@@ -2864,7 +2886,7 @@ def brand_ai_history(request: Request, brand_id: int):
     if not brand:
         return _redirect("/app" if _tid(request) else "/login")
     h = ai_visibility.history([r["report"] for r in db.list_ai_visibility(brand_id, 200)], geo_content._site_url(brand))
-    return templates.TemplateResponse(request, "ai_history.html", {"brand": brand, "h": h})
+    return templates.TemplateResponse(request, "ai_history.html", {"brand": brand, "h": h, "staff_view": _is_admin(request)})
 
 
 @app.get("/brands/{brand_id}/ai")
@@ -2896,6 +2918,7 @@ def brand_ai(request: Request, brand_id: int):
              if e in available or (by.get(e) or {}).get("asked") or (by.get(e) or {}).get("errors")}
     return templates.TemplateResponse(request, "ai.html", {
         "brand": brand, "report": report, "matrix": matrix, "rivals": rivals,
+        "engine_errors": ai_visibility.engine_errors((report or {}).get("rows")) if _is_admin(request) else {},   # ข้อความดิบ — ทีมงานเท่านั้น
         "engines": shown,
         "hidden": [spec["label"] for e, spec in ai_visibility.ENGINES.items() if e not in shown],
         "ai_live": _ai_live(fresh=True),

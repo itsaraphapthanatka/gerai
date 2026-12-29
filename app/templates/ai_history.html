@@ -39,7 +39,8 @@
     {% for r in h.rounds %}
     <tr><td>{{ r.at }}</td><td>{% if r.answered %}{{ r.hits }}/{{ r.answered }}{% else %}–{% endif %}</td>
       <td>{% for label, v in r.engines.items() %}{{ label }} {{ v[0] }}/{{ v[1] }}{{ ' · ' if not loop.last }}{% endfor %}</td>
-      <td class="muted" style="font-size:12px">{% if r.failed %}{{ _("เรียกไม่สำเร็จ {n} ข้อ", n=r.failed) }} {% endif %}{% if r.unusable %}{{ _("ไม่ได้คำตอบที่ใช้วัดได้ {n} ข้อ", n=r.unusable) }}{% endif %}</td></tr>
+      <td class="muted" style="font-size:12px">{% if r.failed %}{{ _("เรียกไม่สำเร็จ {n} ข้อ", n=r.failed) }} {% endif %}{% if r.unusable %}{{ _("ไม่ได้คำตอบที่ใช้วัดได้ {n} ข้อ", n=r.unusable) }}{% endif %}
+        {%- if staff_view %}{% for label, d in r.errors.items() %}<div style="overflow-wrap:anywhere">{{ label }}: {{ d.reason }}</div>{% endfor %}{% endif %}</td></tr>
     {% endfor %}
   </table>
 </div>
