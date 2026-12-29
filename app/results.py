@@ -64,11 +64,19 @@ def _hits(rows) -> int:
     return sum(1 for r in rows if r.get("cited") is True or r.get("named") is True or r.get("status") in ("cited", "named"))
 
 
+def answered(rows) -> list:
+    """เฉพาะข้อที่ AI ตอบจริง — ข้อที่เรียกไม่สำเร็จ/ข้าม/ไม่ได้ค้นเว็บ ไม่ใช่ "ไม่แนะนำ" จึงห้ามอยู่ในตัวหาร"""
+    return [r for r in rows if r.get("status") not in ("skip", "error", "unsearched", "no_answer")]
+
+
 def visibility(bid: int) -> dict:
     """แนวโน้มรายสัปดาห์ (เก่า → ใหม่): ถาม AI จริงกี่ครั้ง ถูกแนะนำกี่ครั้ง + AI Overview"""
     series = []
     for r in reversed(db.list_ai_visibility(bid, STALL_WEEKS + 4)):
-        rows = [x for x in _rows(r["report"]) if x.get("status") != "skip"]
+        raw = _rows(r["report"])
+        rows = answered(raw)
+        if raw and not rows:                                          # รอบที่ไม่ได้คำตอบเลย = ไม่ได้วัด ไม่ใช่ 0
+            continue
         series.append({"at": str(r["checked_at"])[:10], "asked": len(rows) or (r["asked"] or 0), "hits": _hits(rows) if rows else (r["cited"] or 0) + (r["named"] or 0)})
     serp = []
     for r in reversed(db.list_ai_serp(bid, STALL_WEEKS + 4)):

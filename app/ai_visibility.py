@@ -686,3 +686,39 @@ def summarize(rows: list, checked_at: str, apex: str = "") -> dict:
         "tokens_out": sum((r.get("usage") or {}).get("out", 0) for r in rows),
         "searches": sum((r.get("usage") or {}).get("searches", 0) for r in rows),
     }
+
+
+def history(reports, apex: str = "") -> dict:
+    """รวมผลถาม AI ทุกรอบเป็นรายคำถาม — แต่ละรอบหมุนถามไม่เกิน MAX_Q ข้อ รอบล่าสุดรอบเดียวจึงบอกไม่ได้ว่า AI เคยแนะนำข้อไหนบ้าง
+    reports = report JSON ใหม่ → เก่า · นับเฉพาะคำตอบที่ตัดสินได้ (เกณฑ์เดียวกับ summarize)"""
+    apex = host_of(apex)
+    rounds, qs = [], {}
+    for rep in reports:
+        try:
+            data = json.loads(rep) if isinstance(rep, str) else (rep or {})
+        except ValueError:
+            continue
+        rows = [r for r in data.get("rows") or [] if r.get("status") != SKIP]
+        if not rows:
+            continue
+        at = str(data.get("checked_at") or rows[0].get("checked_at") or "")[:10]
+        rd = {"at": at, "answered": 0, "hits": 0, "engines": {}, "failed": sum(1 for r in rows if r.get("status") == ERROR),
+              "unusable": sum(1 for r in rows if r.get("status") in (UNSEARCHED, NO_ANSWER))}
+        for r in rows:
+            if r.get("status") not in (CITED, NAMED, ABSENT):
+                continue
+            hit = r["status"] != ABSENT
+            label = ENGINES.get(r.get("engine"), {}).get("label") or r.get("engine") or "AI"
+            e = rd["engines"].setdefault(label, [0, 0])
+            e[0] += hit; e[1] += 1
+            rd["hits"] += hit; rd["answered"] += 1
+            q = qs.setdefault(r.get("question") or "", {"question": r.get("question") or "", "answered": 0, "last_at": at, "hits": []})
+            q["answered"] += 1
+            if hit:
+                own = [u for u in r.get("citations") or [] if re.match(r"https?://", u, re.I)
+                       and apex and (host_of(u) == apex or host_of(u).endswith("." + apex))]
+                q["hits"].append({"at": at, "engine": label, "status": r["status"], "answer": (r.get("answer") or "").strip(), "own_links": own})
+        rounds.append(rd)
+    won = sorted((q for q in qs.values() if q["hits"]), key=lambda q: (len(q["hits"]), q["hits"][0]["at"]), reverse=True)
+    return {"rounds": rounds, "won": won, "lost": [q for q in qs.values() if not q["hits"]],
+            "hits": sum(r["hits"] for r in rounds), "answered": sum(r["answered"] for r in rounds)}
