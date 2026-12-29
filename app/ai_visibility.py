@@ -69,7 +69,7 @@ OPENROUTER = {"label": "OpenRouter", "db_key": "ai_key_openrouter", "env": "OPEN
 # slug บน OpenRouter — Gemini ต้องเป็น 3.x เพราะ 2.5 ไม่อยู่ในรายชื่อที่รองรับ native search
 OR_MODELS = {
     "claude":     os.getenv("GEO_OR_MODEL_CLAUDE", "anthropic/claude-opus-5.5"),
-    "chatgpt":    os.getenv("GEO_OR_MODEL_OPENAI", "openai/gpt-5"),
+    "chatgpt":    os.getenv("GEO_OR_MODEL_OPENAI", "openai/gpt-6.2-sol"),
     "perplexity": os.getenv("GEO_OR_MODEL_PPLX", "perplexity/sonar"),
     "gemini":     os.getenv("GEO_OR_MODEL_GEMINI", "google/gemini-3-flash"),
 }
@@ -368,6 +368,9 @@ _DEFAULT_PRICES = {
         "claude-haiku-4-5":  {"in": 1.00, "out": 5.00,  "search": 10.0},
     },
     "chatgpt": {   # web search $10/1k สำหรับ reasoning model + token ของผลค้นคิดตามโมเดล
+        "gpt-6.2-sol":   {"in": 2.00, "out": 10.00, "search": 10.0},   # 6.x: ราคา ณ 29 ธ.ค. 2026
+        "gpt-6.1-terra": {"in": 1.00, "out": 5.00,  "search": 10.0},
+        "gpt-6-luna":    {"in": 0.10, "out": 0.50,  "search": 10.0},
         "gpt-5":      {"in": 1.25, "out": 10.00, "search": 10.0},
         "gpt-5-mini": {"in": 0.25, "out": 2.00,  "search": 10.0},
         "gpt-5-nano": {"in": 0.05, "out": 0.40,  "search": 10.0},
@@ -416,7 +419,8 @@ def estimate_cost(engine: str, model: str, usage: dict) -> float:
 # และแก้ env ง่ายกว่ารอ deploy ใหม่เวลาผู้ให้บริการขยับชื่อโมเดล
 MODELS = {
     "claude":     os.getenv("GEO_AI_MODEL_CLAUDE", "claude-opus-5-5"),
-    "chatgpt":    os.getenv("GEO_AI_MODEL_OPENAI", "gpt-5"),
+    # gpt-5 ถูกปิด 11 ธ.ค. 2026 — OpenAI ให้ใช้ 6.2-sol แทน (developers.openai.com/api/docs/deprecations)
+    "chatgpt":    os.getenv("GEO_AI_MODEL_OPENAI", "gpt-6.2-sol"),
     # Agent API ใช้ชื่อแบบ provider/model — preset (fast/low/...) ใช้โมเดล OpenAI จึงไม่ใช้ เพราะเราวัด "Perplexity"
     "perplexity": os.getenv("GEO_AI_MODEL_PPLX", "perplexity/sonar"),
     # 2.5-flash ถูกปิดสำหรับคีย์ใหม่ (404 "no longer available to new users" 4 ต.ค. 2026) Google ชี้ให้ใช้ 3.8
@@ -568,7 +572,7 @@ def ask(engine: str, question: str) -> dict:
         # Use /v1/responses") ถ้าไม่เก็บ คนต้องยิงซ้ำด้วยมือเพื่อรู้ว่าต้องแก้อะไร
         body = ""
         try:
-            body = (e.response.text or "")[:300].replace("\n", " ")   # HTTPStatusError
+            body = redact(e.response.text or "")[:300].replace("\n", " ")   # HTTPStatusError
         except Exception:
             pass
         return {"ok": False, "skip": False, "text": "", "citations": [], "via": via,
@@ -688,6 +692,21 @@ def summarize(rows: list, checked_at: str, apex: str = "") -> dict:
     }
 
 
+def engine_errors(rows) -> dict:
+    """{ชื่อเจ้า: {"n": จำนวนที่ล้ม, "all": ล้มทุกข้อ, "reason": ข้อความจริงจากผู้ให้บริการ}} — ข้อความดิบ ให้ทีมงานเห็นเท่านั้น"""
+    out, asked = {}, {}
+    for r in rows or []:
+        if r.get("status") == SKIP:
+            continue
+        e = r.get("engine") or ""
+        asked[e] = asked.get(e, 0) + 1
+        if r.get("status") == ERROR:
+            d = out.setdefault(e, {"n": 0, "reason": ""})
+            d["n"] += 1
+            d["reason"] = d["reason"] or redact(r.get("reason") or "")[:400]
+    return {ENGINES.get(e, {}).get("label") or e or "AI": {**d, "all": d["n"] == asked[e]} for e, d in out.items()}
+
+
 def history(reports, apex: str = "") -> dict:
     """รวมผลถาม AI ทุกรอบเป็นรายคำถาม — แต่ละรอบหมุนถามไม่เกิน MAX_Q ข้อ รอบล่าสุดรอบเดียวจึงบอกไม่ได้ว่า AI เคยแนะนำข้อไหนบ้าง
     reports = report JSON ใหม่ → เก่า · นับเฉพาะคำตอบที่ตัดสินได้ (เกณฑ์เดียวกับ summarize)"""
@@ -702,7 +721,7 @@ def history(reports, apex: str = "") -> dict:
         if not rows:
             continue
         at = str(data.get("checked_at") or rows[0].get("checked_at") or "")[:10]
-        rd = {"at": at, "answered": 0, "hits": 0, "engines": {}, "failed": sum(1 for r in rows if r.get("status") == ERROR),
+        rd = {"at": at, "answered": 0, "hits": 0, "engines": {}, "errors": engine_errors(rows), "failed": sum(1 for r in rows if r.get("status") == ERROR),
               "unusable": sum(1 for r in rows if r.get("status") in (UNSEARCHED, NO_ANSWER))}
         for r in rows:
             if r.get("status") not in (CITED, NAMED, ABSENT):
