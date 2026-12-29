@@ -339,6 +339,7 @@ window.addEventListener('pageshow',function(){
   document.querySelectorAll('form[aria-busy=true]').forEach(unbusy);
 });
 </script>
+{% include "_pw_eye.html" %}
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}</script>
 </body>
 </html>

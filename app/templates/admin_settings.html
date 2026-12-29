@@ -360,11 +360,6 @@
 </div>
 
 <style>
-  .keyrow { display:flex; align-items:center; gap:6px; }
-  .keyrow input { flex:1; min-width:0; }
-  .eye { flex:0 0 auto; background:rgba(148,151,169,0.12); color:var(--ink); border:0; border-radius:10px;
-         padding:0 11px; height:40px; font-size:16px; line-height:1; cursor:pointer; }
-  .eye:hover { background:rgba(148,151,169,0.22); filter:none; }
   .keymask { font-size:11.5px; color:var(--cool); margin:4px 0 0; }
   .keymask code { font-size:11.5px; letter-spacing:.5px; }
   .ui-in > form { max-width:680px; }
@@ -379,22 +374,4 @@
   #models button { background:#fff; color:var(--ink); border-color:var(--border); padding:8px 16px; font-size:13px; }
   @media (max-width:700px) { #models form { grid-template-columns:minmax(0,1fr) auto; } #models form label { grid-column:1 / -1; } .st-qr { width:100%; } }
 </style>
-<script>
-// ปุ่มตาเปิด/ปิดดูค่าในช่องคีย์ก่อนกดบันทึก — ช่อง password ซ่อนสิ่งที่วางลงไป
-// ทำให้เช็คไม่ได้ว่าวางครบหรือติดช่องว่าง/ตัวอักษรเกินมา ซึ่งเป็นสาเหตุหลักที่คีย์ "ใส่แล้วไม่ทำงาน"
-document.querySelectorAll('input[type="password"]').forEach(function (inp) {
-  var row = document.createElement('div'); row.className = 'keyrow';
-  inp.parentNode.insertBefore(row, inp); row.appendChild(inp);
-  var btn = document.createElement('button');
-  btn.type = 'button'; btn.className = 'eye'; btn.textContent = '\u{1F441}'; btn.title = 'แสดง/ซ่อนคีย์';
-  btn.setAttribute('aria-label', 'แสดงหรือซ่อนคีย์'); btn.setAttribute('aria-pressed', 'false');
-  btn.addEventListener('click', function () {
-    var show = inp.type === 'password';
-    inp.type = show ? 'text' : 'password';
-    btn.textContent = show ? '\u{1F648}' : '\u{1F441}';
-    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
-  });
-  row.appendChild(btn);
-});
-</script>
 {% endblock %}
