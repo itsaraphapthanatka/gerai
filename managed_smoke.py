@@ -63,7 +63,7 @@ inv_token = "tok" + "x" * 20
 inv = db.add_acct_doc(kind="invoice", number="INV-0001", token=inv_token, lead_id=lid, tenant_id=t["id"], subtotal=4900, total=4900, status="open")
 
 B = f"/brands/{bid}"
-VIEWS = ["/app", B, B + "/questions", B + "/monitor", B + "/content", f"/content/{cid}", B + "/wp", B + "/ai", B + "/ai-serp",
+VIEWS = ["/app", B, B + "/questions", B + "/monitor", B + "/content", f"/content/{cid}", B + "/wp", B + "/ai", B + "/ai/history", B + "/ai-serp",
          B + "/rank", B + "/speed", B + "/health", B + "/gsc", B + "/impact", B + "/progress", B + "/report", f"/runs/{rid}",
          B + "/autopilot", B + "/assets", B + "/chat", "/notifications", "/upgrade", "/account/password"]
 # ฟอร์ม/ลิงก์ที่ลูกค้า managed ต้องไม่เห็น (action ของ route ที่เปลี่ยนข้อมูล)

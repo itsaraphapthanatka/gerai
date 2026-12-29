@@ -19,9 +19,7 @@ def data(c: dict, month: int) -> dict:
     vis = results.visibility(b["id"])
     row = db.last_ai_visibility(b["id"])
     eng: dict[str, list] = {}
-    for r in results._rows(row["report"]) if row else []:
-        if r.get("status") == "skip":
-            continue
+    for r in results.answered(results._rows(row["report"])) if row else []:
         e = eng.setdefault((ai_visibility.ENGINES.get(r.get("engine")) or {}).get("label") or "AI", [0, 0])
         e[0] += results._hits([r])
         e[1] += 1

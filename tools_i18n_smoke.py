@@ -141,13 +141,13 @@ db.add_autopilot_run(bid, log)
 assert any(s["detail"] == "เพิ่งทำเมื่อ 3 ชม.ก่อน" for s in log["steps"]), log["steps"]
 
 PAGES = {
-    "content": f"/content/{cid}", "ai": f"/brands/{bid}/ai", "aiserp": f"/brands/{bid}/ai-serp?saved=1", "rank": f"/brands/{bid}/rank",
+    "content": f"/content/{cid}", "ai": f"/brands/{bid}/ai", "ai_history": f"/brands/{bid}/ai/history", "aiserp": f"/brands/{bid}/ai-serp?saved=1", "rank": f"/brands/{bid}/rank",
     "speed": f"/brands/{bid}/speed", "health": f"/brands/{bid}/health", "gsc": f"/brands/{bid}/gsc", "impact": f"/brands/{bid}/impact",
     "progress": f"/brands/{bid}/progress", "run": f"/runs/{runs[1]}", "autopilot": f"/brands/{bid}/autopilot?saved=1",
     "assets": f"/brands/{bid}/assets?saved=1", "report": f"/brands/{bid}/report",
 }
 # ข้อความไทยเดิมที่ต้องยังอยู่ในหน้า lang=th
-TH_MARK = {"content": "ความพร้อม AI SEO", "ai": "การมองเห็นบน AI", "aiserp": "AI Overview พูดถึงเรา", "rank": "อันดับเฉลี่ย",
+TH_MARK = {"ai_history": "คำถามที่ AI เคยแนะนำเรา", "content": "ความพร้อม AI SEO", "ai": "การมองเห็นบน AI", "aiserp": "AI Overview พูดถึงเรา", "rank": "อันดับเฉลี่ย",
            "speed": "ข้อมูลผู้ใช้จริง (Chrome UX Report)", "health": "ผลตรวจด้านล่างเชื่อไม่ได้", "gsc": "หน้าคอนเทนต์รายหน้า",
            "impact": "ผลกระทบ SoV", "progress": "รายคำถาม: ก่อน → หลัง", "run": "รายงานการมองเห็นบน AI", "autopilot": "ประวัติการรัน",
            "assets": "ชุดติดตั้ง on-site", "report": "รายงาน AI SEO รายเดือน"}

@@ -2857,6 +2857,16 @@ def run_brand_ai(request: Request, brand_id: int):
     return _redirect(f"/brands/{brand_id}/ai?running=1")
 
 
+@app.get("/brands/{brand_id}/ai/history")
+def brand_ai_history(request: Request, brand_id: int):
+    """ผลถาม AI ทุกรอบที่เก็บไว้ (อ่านอย่างเดียว ไม่ถามใหม่ ไม่มีค่าใช้จ่าย)"""
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    h = ai_visibility.history([r["report"] for r in db.list_ai_visibility(brand_id, 200)], geo_content._site_url(brand))
+    return templates.TemplateResponse(request, "ai_history.html", {"brand": brand, "h": h})
+
+
 @app.get("/brands/{brand_id}/ai")
 def brand_ai(request: Request, brand_id: int):
     brand = _brand_for(request, brand_id)

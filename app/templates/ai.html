@@ -4,6 +4,7 @@
 {% from "_managed.html" import note, contacts with context %}
 <p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a></p>
 <h1>{{ _("การมองเห็นบน AI") }}</h1>
+<p><a class="link" href="/brands/{{ brand['id'] }}/ai/history">{{ _("ดูประวัติคำตอบ AI ทุกรอบ") }} →</a></p>
 <p class="muted">{{ brand['name'] }} · {{ brand['domain'] }} — {% if ai_live.n %}{{ _("ถาม {engines} ด้วยคำถามเป้าหมายจริง แล้วดูว่าแบรนด์ถูกเอ่ยถึงหรือถูกอ้างอิงไหม", engines=ai_live.text) }}{% else %}{{ _("ถามผู้ช่วย AI ด้วยคำถามเป้าหมายจริง แล้วดูว่าแบรนด์ถูกเอ่ยถึงหรือถูกอ้างอิงไหม") }}{% endif %}</p>
 
 {# ต่างจาก SoV: ตัวนั้นถาม search engine ว่าโดเมนโผล่ไหม ตัวนี้ถามผู้ช่วย AI ตรง ๆ

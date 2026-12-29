@@ -34,7 +34,7 @@
     <div class="muted" style="font-size:11px;margin-top:2px">{{ last_run['started_at'][:10] }}</div>
   </div>
   <div style="flex:1;min-width:160px">
-    <div class="muted" style="font-size:12px">{{ _("พบแบรนด์ใน AI") }}</div>
+    <div class="muted" style="font-size:12px">{{ _("โผล่ในผลค้นหาเว็บ") }}</div>
     <div style="font-size:22px;font-weight:700;margin:4px 0">{{ _("{hits}/{total} คำถาม", hits=last_run['brand_hits'], total=last_run['questions_total']) }}</div>
     <div class="muted" style="font-size:12px">{{ _("สถานะ: {status}", status=(RUN_ST.get(last_run['status'], last_run['status']) if ui_lang() != 'th' else last_run['status'])) }}</div>
   </div>

@@ -100,7 +100,7 @@
   "ไม่สามารถกู้คืนได้": {"en": "This can't be undone.", "zh": "此操作无法恢复。", "ja": "元に戻せません。", "ko": "되돌릴 수 없습니다."},
   "ลบแบรนด์": {"en": "Delete brand", "zh": "删除品牌", "ja": "ブランドを削除", "ko": "브랜드 삭제"},
   "Share of Voice ล่าสุด": {"en": "Latest Share of Voice", "zh": "最新 Share of Voice", "ja": "最新の Share of Voice", "ko": "최근 Share of Voice"},
-  "พบแบรนด์ใน AI": {"en": "Brand found in AI", "zh": "在 AI 中出现", "ja": "AI での登場", "ko": "AI에서 발견됨"},
+  "โผล่ในผลค้นหาเว็บ": {"en": "Found in web search results", "zh": "出现在网页搜索结果中", "ja": "ウェブ検索結果に表示", "ko": "웹 검색 결과에 노출"},
   "{hits}/{total} คำถาม": {"en": "{hits}/{total} questions", "zh": "{hits}/{total} 个问题", "ja": "{hits}/{total} 件の質問", "ko": "{hits}/{total}개 질문"},
   "สถานะ: {status}": {"en": "Status: {status}", "zh": "状态：{status}", "ja": "ステータス：{status}", "ko": "상태: {status}"},
   "ดูรายงาน →": {"en": "View report →", "zh": "查看报告 →", "ja": "レポートを見る →", "ko": "보고서 보기 →"},
