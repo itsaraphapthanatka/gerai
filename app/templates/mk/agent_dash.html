@@ -411,6 +411,18 @@
     <h2>{{ cb.name }}</h2>
     <p class="mk-small mk-muted" style="margin:0">{{ cb.domain }} · โพสต์รอโพสต์ {{ cb.posts|length }} · โพสต์แล้ว {{ cb.posted }} · ส่งคำขอรีวิวแล้ว {{ cb.reviews_sent }}{% if p.status != 'active' %} · บัญชีพักอยู่ ดูได้อย่างเดียว{% endif %}</p>
   </div>
+  <div class="ag-box" id="connect">
+    <h2>เชื่อมเพจของลูกค้า</h2>
+    {% if cb.clink.conns %}<p class="mk-small" style="margin:0 0 8px">{% for lb, nm, ok in cb.clink.conns %}<span style="color:{{ '#7ee2a8' if ok else '#ff8a6c' }}">{{ lb }}: {{ nm }}{{ '' if ok else ' (หมดอายุ)' }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% else %}<p class="mk-small mk-muted" style="margin:0 0 8px">ยังไม่ได้เชื่อมเพจ — ระบบยังโพสต์อัตโนมัติให้ไม่ได้</p>{% endif %}
+    <p class="mk-small mk-muted">กดปุ่มเดียว ระบบส่งลิงก์เชื่อมเพจพร้อมวิดีโอสอนเข้า LINE ของลูกค้า ลูกค้ากดลิงก์ ล็อกอิน Facebook ของเขาเอง แล้วเลือกเพจ ใช้เวลาประมาณ 1 นาที คุณไม่ต้องขอรหัสผ่านหรือสิทธิ์เพจจากลูกค้า และระบบแจ้งคุณทาง LINE เมื่อลูกค้าเชื่อมเสร็จ</p>
+    {% if p.status == 'active' %}<form method="post" action="{{ base }}/care/{{ cb.id }}/connect-link" style="margin:0 0 8px">{{ csrf_input(request) }}
+      <button class="mk-btn mk-btn-primary" type="submit">{% if cb.clink.line_targets %}ส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้า{% else %}สร้างลิงก์เชื่อมเพจ{% endif %}</button>
+      <span class="mk-small mk-muted">{% if cb.clink.line_targets %}LINE ลูกค้า {{ cb.clink.line_targets }} บัญชี{% else %}ระบบยังไม่มี LINE ของลูกค้า — ได้ลิงก์ไปแชร์เอง{% endif %}</span></form>{% endif %}
+    {% if cb.clink.url %}<p class="mk-small mk-muted" style="margin:0">ลิงก์ล่าสุด: {% if cb.clink.state == 'used' %}ลูกค้าเชื่อมแล้ว{% elif cb.clink.opened_at %}ลูกค้าเปิดลิงก์แล้ว {{ cb.clink.opened_at[:16]|replace('T', ' ') }}{% elif cb.clink.sent_at %}ส่งเข้า LINE แล้ว {{ cb.clink.sent_at[:16]|replace('T', ' ') }}{% else %}ยังไม่ได้ส่ง{% endif %} · หมดอายุ {{ cb.clink.expires_at[:10] }}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input class="ag-in" readonly value="{{ cb.clink.url }}" onclick="this.select()" style="flex:1;min-width:220px">
+      <a class="mk-btn mk-btn-primary" href="{{ cb.clink.share }}" target="_blank" rel="noopener">แชร์ทาง LINE</a></div>{% endif %}
+  </div>
   <div class="ag-box" id="posts">
     <h2>โพสต์นอกเว็บที่รอโพสต์</h2>
     <p class="mk-small mk-muted">{% if cb.auto %}อนุมัติให้ระบบโพสต์ผ่านเพจที่เจ้าของเชื่อมไว้ หรือ{% endif %}คัดลอกไปโพสต์บนเพจของลูกค้า แล้ววางลิงก์โพสต์กลับมา ระบบจะนับเป็นแหล่งที่ AI อ้างอิงได้</p>

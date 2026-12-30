@@ -3408,7 +3408,106 @@ def brand_channels_page(request: Request, brand_id: int):
         "brand": brand, "conns": SC.connections(brand_id), "avail": SC.available(), "labels": SC.CHANNELS,
         "choices": SC.public_choices(brand_id), "msg": request.query_params.get("msg"), "err": request.query_params.get("err"),
         "approved": db.list_offsite_posts(brand_id, status="approved"),
+        "clink": _clink_view(brand), "lsent": request.query_params.get("lsent"),
     })
+
+
+def _clink_view(brand) -> dict | None:
+    """ลิงก์เชื่อมเพจล่าสุดของแบรนด์ + ลิงก์แชร์ LINE · จำนวนบัญชี LINE ลูกค้าที่ระบบส่งถึงได้"""
+    from . import connect_link as CL, line_oa
+    v = CL.latest(brand["id"]) or {}
+    if v.get("url"):
+        v["share"] = CL.share_url(CL.invite_text(brand["name"], v["url"], CL.video_url()))
+    v["line_targets"] = len(db.line_users_of_brand(brand["id"])) if line_oa.config() else 0
+    return v
+
+
+@app.post("/brands/{brand_id}/channels/link/send", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_link_send(request: Request, brand_id: int):
+    """ปุ่มเดียว: สร้างลิงก์เชื่อมเพจ แล้วส่งเข้า LINE ลูกค้าแบรนด์นี้ (ไม่มี LINE = ได้ลิงก์ไปแชร์เอง)"""
+    from . import connect_link as CL
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    r = CL.send(brand_id, _who_owner(request))
+    code = str(r["sent"]) if r.get("sent") else (r.get("reason") or "made")
+    return _redirect(f"/brands/{brand_id}/channels?lsent={code}#clink")
+
+
+@app.post("/brands/{brand_id}/channels/link/revoke", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_link_revoke(request: Request, brand_id: int):
+    from . import connect_link as CL
+    if not _brand_for(request, brand_id):
+        return _redirect("/login")
+    CL.revoke(brand_id)
+    return _redirect(f"/brands/{brand_id}/channels?lsent=revoked#clink")
+
+
+# ---------- ลิงก์เชื่อมเพจ: หน้าลูกค้า (ไม่ต้องล็อกอิน · app/connect_link.py) ----------
+def _clink_page(request: Request, token: str, row, **extra):
+    from . import connect_link as CL, social_connect as SC
+    st = CL.state(row)
+    brand = db.get_brand(row["brand_id"]) if row else None
+    ctx = {"token": token, "state": st if brand else "missing", "brand": brand, "video": CL.video_url(), "poster": CL.poster_url(),
+           "days": CL.DAYS, "err": request.query_params.get("err"), "done": request.query_params.get("done")}
+    if brand and st in ("active", "used"):
+        conns = SC.connections(brand["id"])
+        ctx.update(avail=SC.available(), labels=SC.CHANNELS, choices=SC.public_choices(brand["id"]),
+                   conns={ch: {"name": r["account_name"] or r["account_id"], "active": r["status"] == "active"} for ch, r in conns.items()})
+    ctx.update(extra)
+    resp = templates.TemplateResponse(request, "connect_link.html", ctx, status_code=200 if ctx["state"] in ("active", "used") else 410)
+    resp.headers["Referrer-Policy"] = "no-referrer"          # รหัสในลิงก์ไม่หลุดไปเว็บอื่น
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+@app.get("/connect/k/{token}")
+def connect_link_page(request: Request, token: str):
+    from . import connect_link as CL
+    row = CL.lookup(token)
+    if CL.state(row) == "active":
+        CL.opened(row)
+    return _clink_page(request, token, row)
+
+
+@app.post("/connect/k/{token}/{kind}/start", dependencies=[Depends(_csrf.require_csrf)])
+def connect_link_start(request: Request, token: str, kind: str):
+    from . import connect_link as CL, social_connect as SC
+    row = CL.valid(token)
+    if not row or kind not in ("meta", "google"):
+        return _redirect(f"/connect/k/{token}")
+    if not SC.available()[kind]:
+        return _redirect(f"/connect/k/{token}?err=noapp")
+    state = SC.new_state()
+    request.session["oauth_connect"] = {"state": state, "brand": row["brand_id"], "kind": kind, "at": int(time.time()), "link": token}
+    return RedirectResponse(SC.auth_url(kind, state), status_code=303)
+
+
+@app.post("/connect/k/{token}/meta/choose", dependencies=[Depends(_csrf.require_csrf)])
+def connect_link_choose_meta(request: Request, token: str, page_id: str = Form(""), with_ig: str = Form("")):
+    from . import connect_link as CL, social_connect as SC
+    row = CL.valid(token)
+    if not row:
+        return _redirect(f"/connect/k/{token}")
+    try:
+        note = SC.choose_meta(row["brand_id"], page_id.strip(), bool(with_ig), f"link:{row['id']}")
+    except SC.PublishError:
+        return _redirect(f"/connect/k/{token}?err=expired")
+    CL.connected(row, note)
+    return _redirect(f"/connect/k/{token}?done=meta")
+
+
+@app.post("/connect/k/{token}/google/choose", dependencies=[Depends(_csrf.require_csrf)])
+def connect_link_choose_google(request: Request, token: str, location: str = Form("")):
+    from . import connect_link as CL, social_connect as SC
+    row = CL.valid(token)
+    if not row:
+        return _redirect(f"/connect/k/{token}")
+    try:
+        note = SC.choose_google(row["brand_id"], location.strip(), f"link:{row['id']}")
+    except SC.PublishError:
+        return _redirect(f"/connect/k/{token}?err=expired")
+    CL.connected(row, note)
+    return _redirect(f"/connect/k/{token}?done=google")
 
 
 @app.post("/brands/{brand_id}/channels/{kind}/start", dependencies=[Depends(_csrf.require_csrf)])
@@ -3428,29 +3527,34 @@ def connect_callback(request: Request, kind: str, code: str = "", state: str = "
     """Meta/Google ส่งกลับมาที่นี่ (ต้องตรงกับ Redirect URI ที่ลงทะเบียนไว้) · ตรวจ state กับ session ก่อนทุกครั้ง"""
     from . import social_connect as SC
     pend = request.session.pop("oauth_connect", None) or {}
-    bid = pend.get("brand")
+    bid, ltok = pend.get("brand"), pend.get("link")
+    back = f"/connect/k/{ltok}" if ltok else f"/brands/{bid}/channels"          # มาจากลิงก์ลูกค้า → กลับหน้าลิงก์
     if (kind not in ("meta", "google") or not state or not secrets.compare_digest(str(pend.get("state") or ""), state)
             or pend.get("kind") != kind or int(time.time()) - int(pend.get("at") or 0) > 1800):
-        return _redirect(f"/brands/{bid}/channels?err=state" if bid else "/app")
-    if not _brand_for(request, bid):
+        return _redirect(f"{back}?err=state" if bid else "/app")
+    if ltok:
+        from . import connect_link as CL
+        if not CL.valid(ltok, bid):
+            return _redirect(back)
+    elif not _brand_for(request, bid):
         return _redirect("/login")
     if error or not code:
-        return _redirect(f"/brands/{bid}/channels?err=denied")
+        return _redirect(f"{back}?err=denied")
     try:
         if kind == "meta":
             pages = SC.meta_candidates(code)
             if not pages:
-                return _redirect(f"/brands/{bid}/channels?err=nopages")
+                return _redirect(f"{back}?err=nopages")
             SC.stash(bid, "meta", pages)
         else:
             g = SC.google_candidates(code)
             if not g["locations"]:
-                return _redirect(f"/brands/{bid}/channels?err=nolocations")
+                return _redirect(f"{back}?err=nolocations")
             SC.stash(bid, "google", g)
     except Exception as e:
         logging.getLogger("geo.connect").warning("connect %s brand %s: %s", kind, bid, type(e).__name__)
-        return _redirect(f"/brands/{bid}/channels?err=exchange")
-    return _redirect(f"/brands/{bid}/channels#choose")
+        return _redirect(f"{back}?err=exchange")
+    return _redirect(f"{back}#choose")
 
 
 @app.post("/brands/{brand_id}/channels/meta/choose", dependencies=[Depends(_csrf.require_csrf)])

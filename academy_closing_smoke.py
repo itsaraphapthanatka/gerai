@@ -27,7 +27,7 @@ by = lambda raw=False: {l["module"]: l for l in A.lessons(not raw)}
 def set_quiz(ep, qz):
     with db.get_conn() as c:
         c.execute(db.q("UPDATE academy_lessons SET quiz_json=? WHERE id=?"), (json.dumps(qz, ensure_ascii=False), by(True)[ep]["id"]))
-assert len(CF["repairs"]) == 32 and not {r["old"] for r in CF["repairs"]} & {t for e in A.episodes() for q in e["quiz"] for t in (q["q"], q["explain"], *q["options"])}
+assert len(CF["repairs"]) == 39 and not {r["old"] for r in CF["repairs"]} & {t for e in A.episodes() for q in e["quiz"] for t in (q["q"], q["explain"], *q["options"])}
 good = {ep: A.quiz_of(l) for ep, l in by(True).items()}
 for r in CF["repairs"]:
     qz = A.quiz_of(by(True)[r["ep"]])
@@ -50,6 +50,17 @@ db.set_setting("academy_repair", "")
 assert A._repair_academy() == 1 and (by(True)[4]["title"], by(True)[4]["summary"]) == (ep4["title"], ep4["summary"]) and "GEO" not in ep4["title"]
 assert by(True)[5]["title"] == "ชื่อที่ผู้ดูแลตั้งเอง GEO"
 print("repair: old lesson title and summary say AI SEO, admin-set titles kept OK")
+# ตอน 18 ฉบับเดิม (ลูกค้าเชื่อมเพจในหน้าแบรนด์เอง) → ฉบับปุ่มเดียวส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้า
+ep18 = by(True)[18]
+old18 = {r["new"]: r["old"] for r in CF["repairs"] if r["ep"] == 18}
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE academy_lessons SET summary=? WHERE id=?"), (old18[ep18["summary"]], ep18["id"]))
+set_quiz(18, [{**q, "q": old18.get(q["q"], q["q"]), "options": [old18.get(o, o) for o in q["options"]], "explain": old18.get(q["explain"], q["explain"])} for q in A.quiz_of(ep18)])
+assert "เชื่อมเพจให้โพสต์อัตโนมัติ → ล็อกอิน" in by(True)[18]["summary"] and A.quiz_of(by(True)[18])[0]["q"].startswith("ใครต้องเป็นคนกด")
+db.set_setting("academy_repair", "")
+assert A._repair_academy() == 1 and by(True)[18]["summary"] == ep18["summary"] and A.quiz_of(by(True)[18]) == A.quiz_of(ep18)
+assert "ส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้า" in ep18["summary"] and "ส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้า" in A.quiz_of(ep18)[0]["options"][1]
+print("repair: ep18 teaches the one-button connect link sent to the customer's LINE OK")
 
 # ---------- ปิด/เปิด flag ----------
 off = by()

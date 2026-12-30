@@ -511,10 +511,24 @@ def _care_view(b) -> dict:
             "posted": len(db.list_offsite_posts(bid, "posted")), "reviews_sent": db.review_contact_counts(bid)["sent"],
             "auto": [(ch, CHANNELS.get(ch, ch)) for ch in _social_mod().active_channels(bid)],
             "approved": [dict(x) | {"channel_label": CHANNELS.get(x["channel"], x["channel"])} for x in db.list_offsite_posts(bid, "approved")][:20],
-            "log": [dict(a) for a in db.partner_actions(bid, 20)]}
+            "log": [dict(a) for a in db.partner_actions(bid, 20)], "clink": _clink(b)}
 
 
-CARE_LABELS = {"facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว",
+def _clink(b) -> dict:
+    """ลิงก์เชื่อมเพจล่าสุด + ช่องทางที่เชื่อมแล้ว + จำนวน LINE ลูกค้าที่ระบบส่งถึง (ตัวแทนไม่เห็นตัวบัญชี LINE)"""
+    from . import connect_link as CL, line_oa
+    v = CL.latest(b["id"]) or {}
+    if v.get("url"):
+        v["share"] = CL.share_url(CL.invite_text(b["name"], v["url"], CL.video_url()))
+    v["line_targets"] = len(db.line_users_of_brand(b["id"])) if line_oa.config() else 0
+    v["conns"] = [(SC_LABELS.get(r["channel"], r["channel"]), r["account_name"] or r["account_id"], r["status"] == "active") for r in db.list_brand_channels(b["id"])]
+    return v
+
+
+SC_LABELS = {"facebook": "Facebook", "instagram": "Instagram", "gbp": "Google Business Profile"}
+
+
+CARE_LABELS = {"connect_link": "ส่งลิงก์เชื่อมเพจ", "connected": "ลูกค้าเชื่อมเพจแล้ว", "facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว",
                "approve": "อนุมัติโพสต์อัตโนมัติ", "unapprove": "ยกเลิกอนุมัติโพสต์"}
 
 
@@ -587,6 +601,23 @@ def agent_care_review_url(request: Request, token: str, brand_id: int, review_ur
     db.set_brand_reviews(brand_id, url or None, bool(b["review_auto"]) if "review_auto" in b.keys() else False)
     db.log_partner_action(brand_id, p["id"], "review_url", url or "-")
     return _go(f"/agent/{token}/care/{brand_id}", "บันทึกลิงก์หน้ารีวิวแล้ว")
+
+
+@router.post("/agent/{token}/care/{brand_id}/connect-link", dependencies=CSRF)
+def agent_care_connect_link(request: Request, token: str, brand_id: int):
+    """ปุ่มเดียว: ส่งลิงก์เชื่อมเพจ + วิดีโอสอน เข้า LINE ลูกค้าแบรนด์นี้ (ไม่มี LINE = ได้ลิงก์ไปแชร์เอง)"""
+    from . import connect_link as CL
+    p, b = _care_write(request, token, brand_id)
+    r = CL.send(brand_id, f"agent:{p['id']}")
+    if r.get("ok"):
+        db.log_partner_action(brand_id, p["id"], "connect_link", f"ส่ง LINE {r['sent']} บัญชี" if r["sent"] else "สร้างลิงก์")
+    if r.get("sent"):
+        msg = f"ส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้าแล้ว {r['sent']} บัญชี — ระบบแจ้งคุณเมื่อลูกค้าเชื่อมเสร็จ"
+    elif r.get("reason") == "recent":
+        msg = "เพิ่งส่งเข้า LINE ไปไม่ถึง 10 นาที — รอลูกค้าเปิดก่อน"
+    else:
+        msg = "สร้างลิงก์แล้ว แต่ระบบยังไม่มี LINE ของลูกค้า — กด \"แชร์ทาง LINE\" แล้วเลือกแชตของลูกค้า"
+    return _go(f"/agent/{token}/care/{brand_id}#connect", msg)
 
 
 @router.get("/agent/{token}")
