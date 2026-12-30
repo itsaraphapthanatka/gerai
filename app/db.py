@@ -1045,6 +1045,11 @@ def init_db() -> None:
         # ประวัติการแก้ไข (app/staff_audit.py): ทำอะไร · กับแถวไหน (ตาราง:id) · ค่าก่อน→หลัง (JSON) · ฟอร์มที่ส่ง (ซ่อนรหัส) · ok/error/denied
         for col in ("action", "target", "target_label", "changes", "form", "status"):
             _ensure_column(c, "staff_log", col, "TEXT")
+        # ผู้ดูแลของลูกค้า (app/people.py): ตัวแทนหรือพนักงาน + ประวัติการย้าย
+        _ensure_column(c, "tenants", "owner_partner_id", "INTEGER")
+        _ensure_column(c, "tenants", "owner_staff_id", "INTEGER")
+        c.execute(f"""CREATE TABLE IF NOT EXISTS owner_history (
+            id {_PK}, created_at TEXT NOT NULL, tenant_id INTEGER NOT NULL, from_label TEXT, to_label TEXT, reason TEXT, by_who TEXT)""")
         # ตัวแทนขาย (app/agents.py · flag sales_agents): พาร์ตเนอร์ kind='agent' + หน้า sale page + ทีม 1 ชั้น · เพิ่มอย่างเดียว
         for col, ddl in (("team_lead_id", "INTEGER"), ("is_team_lead", "INTEGER DEFAULT 0"), ("slug", "TEXT"), ("invite_code", "TEXT"),
                          ("display_name", "TEXT"), ("line_id", "TEXT"), ("photo", "TEXT"), ("photo_pending", "TEXT"),

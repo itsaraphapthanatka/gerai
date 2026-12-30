@@ -64,9 +64,10 @@ for g in guide.GUIDES:
     assert len(sc["steps"]) == len(g["steps"]), (g["key"], len(sc["steps"]), len(g["steps"]))
 assert set(guide.SCRIPT) == {g["key"] for g in guide.GUIDES}, "บทพูดมีคีย์เกินหรือขาด"
 man = json.loads((guide.AUDIO_DIR / "manifest.json").read_text(encoding="utf-8"))
-missing = [t for t in guide.all_texts() if guide.audio_name(t) not in man or not (guide.AUDIO_DIR / guide.audio_name(t)).exists()]
+missing = [t for t in guide.all_texts(silent=False) if guide.audio_name(t) not in man or not (guide.AUDIO_DIR / guide.audio_name(t)).exists()]
 assert not missing, f"ขาดเสียง {len(missing)} ประโยค — รัน scripts/build_guide_audio.py: {missing[:3]}"
-print("narration audio for", len(set(guide.all_texts())), "lines: ok")
+assert guide.SILENT <= {g["key"] for g in guide.GUIDES}
+print("narration audio for", len(set(guide.all_texts(silent=False))), "lines: ok · ยังไม่อัดเสียง:", ", ".join(sorted(guide.SILENT)))
 
 # selector ต้องอ้างถึงของที่มีในเทมเพลตจริง: id / class ตัวแรกของ selector ต้องพบในเทมเพลตที่เกี่ยว
 tpl = "\n".join(p.read_text(encoding="utf-8") for p in Path("app/templates").glob("*.html") if p.name != "_guide.html")

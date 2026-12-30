@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}แดชบอร์ด — เจอ.AI{% endblock %}
+{% block content %}
+{% import "_ui_admin.html" as ui %}
+{% import "_people.html" as pp %}
+{{ ui.base() }}{{ pp.css() }}
+{% macro n(v) %}{{ "{:,}".format(v|round|int) }}{% endmacro %}
+<style>
+  .page-wrap { max-width: 1200px; }
+  .db-now { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 14px; }
+  .db-now a { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 16px 8px 9px; border-radius: 99px; background: #fff; border: 1px solid #f3c3b1; color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500; }
+  .db-now a:hover { border-color: #D63C14; } .db-now b { min-width: 28px; height: 28px; padding: 0 8px; border-radius: 99px; background: #D63C14; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+  .db-now a.red { border-color: #efb4ae; } .db-now a.red b { background: #B3261E; }
+  .db { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; align-items: start; }
+  .db .card { margin: 0; padding: 18px 20px; } .db .full { grid-column: 1 / -1; }
+  .db .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; } .db .hd a { font-size: 13px; white-space: nowrap; }
+  .db a.v { color: inherit; text-decoration: none; display: block; border-radius: 10px; } .db a.v:hover b { text-decoration: underline; text-underline-offset: 4px; }
+  .db-k { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px 20px; }
+  .db-k span { display: block; font-size: 13px; color: var(--cool); } .db-k b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -.02em; line-height: 1.3; } .db-k small { display: block; font-size: 12.5px; color: var(--cool); line-height: 1.45; }
+  .db .bad, .db-k .bad { color: var(--danger-text); } .db .good { color: var(--green-dark); }
+  .db-bar { height: 10px; border-radius: 5px; background: #f1ece8; overflow: hidden; } .db-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #D63C14; min-width: 2px; } .db-bar i.z { min-width: 0; }
+  .db-tg { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); display: grid; gap: 8px; font-size: 14px; }
+  .db-tg form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 0; } .ui .db-tg input { width: 160px; }
+  .db table { margin: 0; width: 100%; font-size: 14px; } .db th { font-size: 12.5px; font-weight: 500; color: var(--cool); padding: 0 8px 8px 0; background: none; text-align: left; } .db td { padding: 8px 8px 8px 0; border-top: 1px solid var(--border); border-bottom: 0; }
+  .db th.r, .db td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 0; padding-left: 12px; } .db td.bar { width: 42%; } .db td { vertical-align: middle; }
+  .db td a { color: inherit; } .db-l { list-style: none; margin: 14px 0 0; padding: 0; } .db-l li { padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; } .db-l small { display: block; color: var(--cool); font-size: 12.5px; }
+  .db-by { display: flex; flex-wrap: wrap; gap: 8px; } .db-by a { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; text-decoration: none; color: inherit; font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 8px; }
+  @media (max-width: 860px) { .db { grid-template-columns: minmax(0,1fr); } .db .card { padding: 16px; } .db-k { grid-template-columns: 1fr 1fr; } .db-k b { font-size: 21px; } .db td.bar, .db th.bar { display: none; } .db th.r { white-space: normal; vertical-align: bottom; } .db th.r, .db td.r { padding-left: 8px; } .db td:first-child { white-space: nowrap; } .db-now a { font-size: 13.5px; } }
+</style>
+<div class="ui">
+<h1>แดชบอร์ด</h1>
+<p class="muted">{{ d.now.day }} {{ d.month }} เวลา {{ d.now.strftime("%H:%M") }}{% if d.scoped %} · นับเฉพาะลีดที่ยังไม่มีผู้ดูแลและลีดของคุณ{% endif %}</p>
+{% if notice %}<div class="ok-banner" role="status">{{ notice }}</div>{% endif %}{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+
+{% if d.todo %}<div class="db-now" role="group" aria-label="ต้องทำตอนนี้">{% for x in d.todo %}<a href="{{ x.href }}" class="{{ x.tone }}"><b>{{ n(x.n) }}</b>{{ x.label }}</a>{% endfor %}</div>{% endif %}
+
+<div class="db">
+{% if d.money %}{% set m = d.money %}<section class="card full"><div class="hd"><h2>เงิน</h2><a class="link" href="/admin/accounting">ดูทั้งหมด ›</a></div>
+  <div class="db-k">
+    <a class="v" href="/admin/customers"><span>รายได้ประจำต่อเดือน</span><b>฿{{ n(m.mrr) }}</b><small>{% if m.diff is none %}{{ m.active }} ราย · เริ่มเทียบได้เดือนหน้า{% elif m.diff == 0 %}เท่าเดือนก่อน{% else %}<span class="{{ 'good' if m.diff > 0 else 'bad' }}" style="display:inline">{{ "เพิ่ม" if m.diff > 0 else "ลด" }} ฿{{ n(m.diff|abs) }}</span> จากเดือนก่อน{% endif %}</small></a>
+    <a class="v" href="/admin/accounting"><span>รับเงินเดือนนี้</span><b>฿{{ n(m.got) }}</b><small>{{ m.got_n }} ใบเสร็จ</small></a>
+    <a class="v" href="/admin/people?tab=overdue"><span>ค้างชำระ</span><b{% if m.overdue %} class="bad"{% endif %}>฿{{ n(m.overdue) }}</b><small>{{ m.overdue_n }} ใบแจ้งหนี้</small></a>
+    <a class="v" href="/admin/customers?renewing=1"><span>ต่ออายุใน 30 วัน</span><b>฿{{ n(m.renew) }}</b><small>{{ m.renew_n }} ราย</small></a>
+  </div>
+  <div class="db-tg">{% if m.target.value %}<div class="ui-head"><span>เป้ารายได้ประจำเดือน {{ d.month }}: <b>฿{{ n(m.target.value) }}</b></span><b>{{ m.pct }}%</b></div>
+    <div class="db-bar" role="img" aria-label="ถึงเป้าแล้ว {{ m.pct }}%"><i style="width:{{ m.pct }}%"></i></div>{% else %}<span class="muted">ยังไม่มีรายได้ประจำ ระบบจะคิดเป้าให้เมื่อมีลูกค้ารายแรก</span>{% endif %}
+    {% if can_target %}<details class="ui-more"><summary>แก้เป้า</summary><form method="post" action="/admin/dashboard/target">{{ csrf_input(request) }}<input name="target" inputmode="numeric" value="{{ m.manual }}" placeholder="บาทต่อเดือน" aria-label="เป้ารายได้ บาทต่อเดือน"><button class="btn sm" type="submit">บันทึกเป้า</button><small class="muted">เว้นว่าง = รายได้ประจำเดือนก่อน + 10%</small></form></details>{% endif %}</div>
+</section>{% endif %}
+
+{% if d.funnel %}<section class="card full"><div class="hd"><h2>คนที่ตรวจเว็บใน 30 วัน ไปถึงขั้นไหน</h2><a class="link" href="/admin/people?tab=lead">ดูลีด ›</a></div>
+  {% if d.funnel.total %}<table><thead><tr><th>ขั้น</th><th class="bar"></th><th class="r">ทั้งหมด</th><th class="r">หลุดจากขั้นก่อน</th><th class="r">เจ้าของระบบ</th><th class="r">ตัวแทน</th></tr></thead>
+  <tbody>{% for r in d.funnel.rows %}<tr><td>{{ r.label }}</td><td class="bar"><div class="db-bar" title="{{ r.label }} {{ r.n }} คน ({{ r.pct }}%)"><i{% if not r.n %} class="z"{% endif %} style="width:{{ r.pct }}%"></i></div></td>
+    <td class="r"><a href="/admin/people?reach={{ r.key }}"><b>{{ n(r.n) }}</b></a></td><td class="r muted">{{ "%d%%"|format(r.drop) if r.drop is not none else "—" }}</td>
+    <td class="r"><a href="/admin/people?reach={{ r.key }}&amp;side=system">{{ n(r.system) }}</a></td><td class="r"><a href="/admin/people?reach={{ r.key }}&amp;side=agent">{{ n(r.agent) }}</a></td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="ui-empty">ยังไม่มีใครตรวจเว็บใน 30 วันนี้</p>{% endif %}
+</section>{% endif %}
+
+{% if d.sales %}{% set s = d.sales %}<section class="card"><div class="hd"><h2>ทีมขาย</h2><a class="link" href="/admin/teams">ดูทั้งหมด ›</a></div>
+  <div class="db-k"><a class="v" href="/admin/teams"><span>ตัวแทนเคลื่อนไหวใน 7 วัน</span><b>{{ s.active }} <small style="display:inline">จาก {{ s.members }}</small></b></a>
+    {% if s.pool is not none %}<a class="v" href="/admin/people?owner=pool"><span>ลีดรอในพูล</span><b>{{ n(s.pool) }}</b></a>{% endif %}</div>
+  <ul class="db-l">{% for x in s.top %}<li class="ui-head"><a href="{{ x.href }}">{{ loop.index }}. {{ x.name }}</a><span>ปิด {{ x.n }} ราย · ฿{{ n(x.v) }}/เดือน</span></li>{% else %}<li class="muted">เดือนนี้ยังไม่มีตัวแทนปิดการขาย</li>{% endfor %}</ul>
+  {% if s.help %}<h3 style="margin-top:14px">ทีมที่ต้องช่วย</h3><ul class="db-l" style="margin-top:8px">{% for g in s.help %}<li><a href="/admin/teams#t{{ g.id or 0 }}">{{ g.name }}</a><small>{% for x in g.help[:2] %}{{ x.name }}: {{ x.why }}{{ " · " if not loop.last }}{% endfor %}{% if g.help|length > 2 %} และอีก {{ g.help|length - 2 }} คน{% endif %}</small></li>{% endfor %}</ul>{% endif %}
+</section>{% endif %}
+
+{% if d.customers %}{% set c = d.customers %}<section class="card"><div class="hd"><h2>ลูกค้า {{ n(c.n) }} ราย</h2><a class="link" href="/admin/people?tab=customer">ดูทั้งหมด ›</a></div>
+  <div class="db-by">{% for k, s, v in c.by %}<a href="/admin/people?stage={{ k }}">{{ pp.chip(s[0], s[1]) }}{{ n(v) }}</a>{% endfor %}</div>
+  <ul class="db-l"><li class="ui-head"><a href="/admin/results">AI เอ่ยถึงลูกค้าเฉลี่ย</a><b>{{ "%d%%"|format(c.ai) if c.ai is not none else "ยังไม่มีผลวัด" }}</b></li></ul>
+  {% if c.ai is not none %}<p class="muted" style="font-size:12.5px">ส่วนของคำถามที่ AI เอ่ยถึงแบรนด์ในรอบล่าสุด จาก {{ c.ai_n }} รายที่วัดแล้ว</p>{% endif %}
+</section>{% endif %}
+
+{% if d.line %}{% set l = d.line %}<section class="card"><div class="hd"><h2>LINE OA</h2><a class="link" href="/admin/people?line=friend">ดูเพื่อน ›</a></div>
+  <div class="db-k"><a class="v" href="/admin/people?line=friend"><span>เพื่อน</span><b>{{ n(l.friends) }}</b><small>นับตั้งแต่ระบบเริ่มเก็บ</small></a><div><span>เพื่อนใหม่ 7 วัน</span><b>{{ n(l.new) }}</b></div>
+    <a class="v" href="/admin/people?line=blocked"><span>บล็อก 7 วัน</span><b>{{ n(l.blocked) }}</b></a></div>
+  <div class="db-tg">{% if not l.on %}<span class="muted">ยังไม่ได้เชื่อม LINE OA</span>{% elif not l.quota %}<span class="muted">กำลังอ่านโควตาข้อความจาก LINE เปิดหน้านี้อีกครั้งในครู่เดียว</span>
+    {% elif l.quota.limit %}<div class="ui-head"><span>ข้อความที่ส่งเดือนนี้: <b>{{ n(l.quota.used) }}</b> จาก {{ n(l.quota.limit) }}</span><b{% if l.quota.pct >= 80 %} class="bad"{% endif %}>{{ l.quota.pct }}%</b></div><div class="db-bar" role="img" aria-label="ใช้โควตาแล้ว {{ l.quota.pct }}%"><i{% if not l.quota.used %} class="z"{% endif %} style="width:{{ l.quota.pct }}%"></i></div>
+    {% else %}<span>ข้อความที่ส่งเดือนนี้: <b>{{ n(l.quota.used) }}</b> (แพ็กเกจไม่จำกัด)</span>{% endif %}</div>
+</section>{% endif %}
+
+{% if d.academy %}{% set a = d.academy %}<section class="card"><div class="hd"><h2>อคาเดมี่</h2><a class="link" href="/admin/academy">ดูทั้งหมด ›</a></div>
+  <div class="db-k"><div><span>เรียนใน 30 วัน</span><b>{{ a.learning }}</b></div><div><span>สอบผ่านเดือนนี้</span><b>{{ a.passed }}</b></div></div>
+  <ul class="db-l"><li class="ui-head">{% if a.last %}<a href="{{ a.last.href }}">สอบขายล่าสุด: {{ a.last.name }}</a><span>{{ "ผ่าน" if a.last.passed else "ยังไม่ผ่าน" }} {{ a.last.score }} คะแนน</span>{% else %}<span class="muted">ยังไม่มีใครสอบขาย</span>{% endif %}</li></ul>
+</section>{% endif %}
+
+{% if d.system %}{% set y = d.system %}<section class="card"><div class="hd"><h2>ระบบ AI</h2><a class="link" href="/admin/jobs">ดูทั้งหมด ›</a></div>
+  <div class="db-k"><a class="v" href="/admin/jobs"><span>งานในคิว</span><b>{{ n(y.queued) }}</b></a><a class="v" href="/admin/jobs?status=dead"><span>งานที่ล้ม</span><b{% if y.dead %} class="bad"{% endif %}>{{ n(y.dead) }}</b></a><a class="v" href="/admin/decisions"><span>รออนุมัติ</span><b>{{ n(y.waiting) }}</b></a></div>
+  <ul class="db-l">{% for e in y.engines %}<li class="ui-head"><span>{{ e.label }}</span><span class="{{ 'good' if e.on else 'muted' }}">{{ "ใส่คีย์แล้ว" if e.on else "ยังไม่ใส่คีย์" }}</span></li>{% endfor %}</ul>
+</section>{% endif %}
+</div>
+{% if not (d.money or d.funnel or d.sales or d.customers or d.line or d.academy or d.system) %}<div class="card"><p class="ui-empty">บทบาทของคุณยังไม่มีข้อมูลสรุปในหน้านี้ เลือกงานจากเมนูได้เลย</p></div>{% endif %}
+</div>
+{% endblock %}

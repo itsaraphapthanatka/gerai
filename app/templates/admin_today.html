@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}วันนี้ — เจอ.AI{% endblock %}
+{% block title %}งานวันนี้ — เจอ.AI{% endblock %}
 {% block content %}
 {% import "_ui_admin.html" as ui %}
 {{ ui.base() }}
@@ -8,11 +8,11 @@
   .ui .td-sec { margin: 14px 0 0; scroll-margin-top: 70px; } .td-t td { vertical-align: top; } .td-none > div { padding: 10px 0; scroll-margin-top: 70px; } .td-none > div + div { border-top: 1px solid var(--border); }
   @media (max-width: 700px) { .td-t thead { display: none; } .td-t, .td-t tbody { display: block; } .td-t tr { display: grid; gap: 3px; padding: 12px 0; border-top: 1px solid var(--border); } .td-t tr:first-child { border-top: 0; } .td-t td { display: block; border: 0; padding: 0; } .td-t td:has(.td-x), .td-t td[data-l="ที่มา"] { display: none; } .td-t td[data-l]::before { content: attr(data-l) " "; color: var(--cool); font-size: 12.5px; } }
 </style>
-<h1>วันนี้</h1>
+<h1>งานวันนี้</h1>
 <p class="ui-lead">{{ now }} · บทบาท {{ role }}{% if scoped %} · แสดงเฉพาะลีดที่ยังไม่มอบหมายและลีดของคุณ{% endif %}</p>
 <div class="ui">
 {% set busy = sections|selectattr("items")|list %}{% set busy = [] %}{% set idle = [] %}{% for s in sections %}{% set _ = (busy if s["items"] else idle).append(s) %}{% endfor %}
-<form method="get" action="/admin/c360" class="td-go"><input name="q" placeholder="เปิดภาพรวมลูกค้า เช่น example.co.th" aria-label="โดเมนลูกค้า"><button type="submit" class="btn">เปิด</button></form>
+{% if c360_on() %}<form method="get" action="/admin/c360" class="td-go"><input name="q" placeholder="เปิดภาพรวมลูกค้า เช่น example.co.th" aria-label="โดเมนลูกค้า"><button type="submit" class="btn">เปิด</button></form>{% endif %}
 {% if busy %}<div class="ui-chips" aria-label="หมวดที่มีงาน">{% for s in busy %}<a href="#sec-{{ s.key }}">{{ s.title }} <small>{{ s["items"]|length }}</small></a>{% endfor %}</div>{% endif %}
 {% for s in busy %}
 <section class="card td-sec" id="sec-{{ s.key }}">
@@ -21,7 +21,7 @@
     <thead><tr><th>เหตุผล</th><th>ลูกค้า</th><th>ผู้รับผิดชอบ</th><th>กำหนด</th><th>ควรทำ</th><th class="muted">ที่มา</th></tr></thead>
     <tbody data-more="8">{% for i in s['items'] %}<tr>
       <td><b>{{ i.reason }}</b></td>
-      <td>{% if i.domain %}<a href="/admin/c360/{{ i.domain }}">{{ i.domain }}</a>{% else %}<span class="td-x">—</span>{% endif %}</td>
+      <td>{% if i.domain and not c360_on() %}{{ i.domain }}{% elif i.domain %}<a href="/admin/c360/{{ i.domain }}">{{ i.domain }}</a>{% else %}<span class="td-x">—</span>{% endif %}</td>
       <td data-l="ผู้รับผิดชอบ">{{ i.owner }}</td>
       <td data-l="กำหนด"{% if i.due_raw and i.due_raw < now.replace(' ', 'T') %} style="color:#b42318"{% endif %}>{{ i.due or "—" }}</td>
       <td><a class="link" href="{{ i.href }}">{{ i.next }}</a></td>

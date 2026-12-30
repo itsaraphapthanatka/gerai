@@ -101,10 +101,10 @@ print("ค่าเริ่มต้น: ไม่มีแถว = ปิด �
 
 # ---- สวิตช์ที่ /admin ----
 ca, ta = login("admin@example.com", "Site Admin", admin=True)
-r = ca.get("/admin"); assert r.status_code == 200 and 'action="/admin/agency-mode"' in r.text and "เปิดโหมดเอเจนซี" in r.text
+r = ca.get("/admin/accounts"); assert r.status_code == 200 and 'action="/admin/agency-mode"' in r.text and "เปิดโหมดเอเจนซี" in r.text
 c.post("/admin/agency-mode", data={"on": "1"}); assert db.get_setting("agency_mode") == "0", "ลูกค้าสลับโหมดเองไม่ได้"
 ca.post("/admin/agency-mode", data={"on": "1"}); assert db.get_setting("agency_mode") == "1"
-assert "ปิดโหมดเอเจนซี" in ca.get("/admin").text
+assert "ปิดโหมดเอเจนซี" in ca.get("/admin/accounts").text
 print("สวิตช์ /admin: แอดมินสลับได้ · ลูกค้าสลับไม่ได้ OK")
 
 # ---- โหมดเปิด: ทุกหน้าดูผลได้ ครบ 5 ภาษา · ไม่มีปุ่มลงมือทำ · ป้ายแปลแล้ว ----

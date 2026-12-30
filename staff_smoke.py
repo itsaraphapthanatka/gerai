@@ -88,6 +88,7 @@ for p in ("/admin/accounting", "/admin/settings", "/admin/staff", "/admin/market
 assert sc.get("/admin/office/state.json").status_code == 403 and sc.get("/admin/office/state.json").json()["area"] == "agents"
 r = sc.get("/admin")
 assert r.status_code == 200 and 'href="/admin/deals"' in r.text and 'href="/admin/settings"' not in r.text and 'href="/admin/staff"' not in r.text
+r = sc.get("/admin/accounts")
 assert "สร้างบัญชีลูกค้าใหม่" not in r.text and "/admin/tenants/" not in r.text     # หมวดบัญชีผู้ใช้ลูกค้า: ไม่มีสิทธิ์
 assert "แบรนด์ทั้งหมด" in r.text                                                     # หมวดลูกค้าและผลงาน: ดูได้
 assert sc.get(f"/brands/{brand}").status_code == 200                              # ลูกค้าและผลงาน: ดูได้
@@ -223,7 +224,7 @@ print("หน้าประวัติ: กรองได้ทุกแบ�
 
 # ---- เจ้าของเห็นครบ ----
 r = own.get("/admin")
-assert all(f'href="{h}"' in r.text for h in ("/admin/settings", "/admin/staff", "/admin/accounting")) and "สร้างบัญชีลูกค้าใหม่" in r.text
+assert all(f'href="{h}"' in r.text for h in ("/admin/settings", "/admin/staff", "/admin/accounting")) and "สร้างบัญชีลูกค้าใหม่" in own.get("/admin/accounts").text
 # ---- หน้าตรวจเว็บฟรี: เพดานต่อ IP กันบอท · ทีมงานที่ล็อกอินตรวจให้ลูกค้าได้ไม่จำกัด ----
 import datetime as _dt
 import app.leads as L
