@@ -45,7 +45,7 @@ SC._req = fake
 PUSHED = []
 LO.push_messages = lambda uid, msgs: PUSHED.append((uid, msgs)) or True
 LO.push = lambda uid, texts: PUSHED.append((uid, texts)) or True
-LO.notify_staff = lambda text, link: PUSHED.append(("staff", text)) or 1
+LO.notify_staff = lambda text, link, cards=None: PUSHED.append(("staff", text)) or 1
 
 
 def csrf_of(html):

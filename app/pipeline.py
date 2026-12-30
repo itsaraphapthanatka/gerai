@@ -80,11 +80,16 @@ def alert_admins(message: str, link: str, type_: str = "lead", subject: str | No
     db.notify_admins(message, link, type_)
     url = f"{public_base()}{link}"
     try:
-        line_oa.notify_owner(f"{message}\n{url}")
+        from . import line_cards
+        cards = [line_cards.alert(message, url)]
+    except Exception:
+        cards = None                                              # สร้างการ์ดไม่ได้ = ส่งข้อความล้วนแบบเดิม
+    try:
+        line_oa.notify_owner(f"{message}\n{url}", cards)
     except Exception:
         pass
     try:
-        line_oa.notify_staff(f"{message}\n{url}", link)          # ทีมงานที่ผูก LINE และมีสิทธิ์เปิดลิงก์นี้
+        line_oa.notify_staff(f"{message}\n{url}", link, cards)          # ทีมงานที่ผูก LINE และมีสิทธิ์เปิดลิงก์นี้
     except Exception:
         pass
     if subject and mailer.config():
@@ -759,19 +764,19 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
     t = (text or "").strip()
     if t and t == line_oa.link_code():
         line_oa.set_owner(user_id)
-        line_oa.reply(reply_token, ["ผูกบัญชีเจ้าของแล้ว ✓ จากนี้สรุปเช้า lead ใหม่ และข้อเสนอที่รออนุมัติจะส่งมาที่นี่"])
+        line_oa.reply_result(reply_token, "ผูกบัญชีเจ้าของแล้ว", "จากนี้สรุปเช้า ลีดใหม่ และข้อเสนอที่รออนุมัติจะส่งมาที่นี่")
         return "owner_linked"
     if t[:2].upper() == "ST" and t[2:].isdigit():             # รหัสทีมงาน STxxxxxxxx = ผูก LINE รับแจ้งเตือน
         msg = line_oa.link_staff_code(user_id, t)
         if msg:
-            line_oa.reply(reply_token, [msg])
+            _link_reply(reply_token, msg)
             return "staff_linked"
     from . import flags
     if flags.enabled("sales_agents"):                          # ตัวแทนขายพิมพ์รหัส AGxxxxxx = ผูก LINE รับแจ้งเตือน
         from . import agents
         msg = agents.link_line(user_id, t)
         if msg:
-            line_oa.reply(reply_token, [msg])
+            _link_reply(reply_token, msg)
             return "agent_linked"
     if user_id and user_id == line_oa.owner_id():          # เจ้าของพิมพ์ = สั่งงาน CEO
         return owner_command(user_id, t, reply_token)
@@ -810,6 +815,15 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
     return "help"
 
 
+def _link_reply(reply_token: str | None, msg: str) -> None:
+    """ผลการผูก LINE: "หัวข้อ ✓ รายละเอียด" = สำเร็จ · ไม่มี ✓ = ผูกไม่ได้"""
+    head, ok, rest = msg.partition(" ✓ ")
+    if ok:
+        line_oa.reply_result(reply_token, head, rest)
+    else:
+        line_oa.reply_result(reply_token, "ผูก LINE ไม่ได้", msg, "red")
+
+
 OWNER_REPLY_WAIT = 8          # วินาที — งานเสร็จทันใช้ reply (ฟรี) ไม่ทันส่ง "กำลังทำ" แล้ว push ผลตามไป
 
 
@@ -844,11 +858,11 @@ def owner_command(user_id: str, text: str, reply_token: str | None = None) -> st
 def line_site_request(user_id: str, url: str, reply_token: str | None = None) -> str:
     site = leads.normalize_url(url)
     if not site:
-        line_oa.reply(reply_token, ["อ่านที่อยู่เว็บไม่ออก ลองพิมพ์แบบ example.co.th"])
+        line_oa.reply_result(reply_token, "อ่านที่อยู่เว็บไม่ออก", "ลองพิมพ์แบบ example.co.th", "red")
         return "bad_url"
     since = (datetime.datetime.now() - datetime.timedelta(hours=leads.REUSE_AUDIT_HOURS)).isoformat(timespec="seconds")
     if db.count_line_audits_since(user_id, since) >= leads.LINE_AUDITS_PER_USER_PER_DAY:
-        line_oa.reply(reply_token, [f"วันนี้ตรวจครบ {leads.LINE_AUDITS_PER_USER_PER_DAY} เว็บแล้ว พรุ่งนี้ตรวจต่อได้ครับ"])
+        line_oa.reply_result(reply_token, f"วันนี้ตรวจครบ {leads.LINE_AUDITS_PER_USER_PER_DAY} เว็บแล้ว", "พรุ่งนี้ตรวจต่อได้ครับ", "blue")
         return "limit"
     dom = leads.domain_of(site)
     recent = db.find_lead_by_domain(dom)
@@ -867,7 +881,7 @@ def line_site_request(user_id: str, url: str, reply_token: str | None = None) ->
         lid = db.add_lead(site, dom, source="line")
         db.update_lead(lid, line_user_id=user_id, contact="LINE", src="line_chat")
     record(lid, "line", f"ขอตรวจ {dom}", "customer")
-    line_oa.reply(reply_token, [f"รับเรื่องแล้วครับ กำลังตรวจ {dom} ใช้เวลาราวครึ่งนาที เดี๋ยวส่งผลมาที่แชตนี้"])
+    line_oa.reply_result(reply_token, f"กำลังตรวจ {dom}", "รับเรื่องแล้วครับ ใช้เวลาราวครึ่งนาที เดี๋ยวส่งผลมาที่แชตนี้", "blue", "…")
 
     def work():
         try:
@@ -875,7 +889,9 @@ def line_site_request(user_id: str, url: str, reply_token: str | None = None) ->
             from . import line_scan
             line_oa.push_messages(user_id, line_scan.report_messages(db.get_lead(lid)))   # การ์ดรายงาน + ปุ่มขอให้ทีมงานช่วยอธิบาย
         except Exception as e:
-            line_oa.push(user_id, [f"ตรวจ {dom} ไม่สำเร็จ ({type(e).__name__}) ลองใหม่อีกครั้ง หรือเช็กว่าเว็บเปิดได้"])
+            print(f"line-scan · ตรวจ {dom} ล้ม: {type(e).__name__}")
+            from . import line_cards
+            line_oa.push_messages(user_id, [line_cards.result(f"ตรวจ {dom} ไม่สำเร็จ", "ลองส่งที่อยู่เว็บมาใหม่อีกครั้ง หรือเช็กว่าเว็บเปิดได้", "red")])
     _spawn(work)
     return "started"
 

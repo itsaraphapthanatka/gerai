@@ -55,7 +55,7 @@ def pb(uid, data):
 
 
 def texts():
-    return [m.get("text", "") for _, p in sent for m in p.get("messages", [])]
+    return [m.get("text") or m.get("altText", "") for _, p in sent for m in p.get("messages", [])]
 
 
 def quick():

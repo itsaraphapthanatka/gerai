@@ -149,12 +149,12 @@ def _appt_postback(user_id: str, s, kind: str, val: str, reply_token: str | None
     if kind == "appt" and val == "none":
         db.add_lead_event(lid, "wants_call", "ลูกค้าไม่สะดวกช่วงเวลาที่เปิดไว้ (LINE) ขอให้ทีมทักหาเวลา", "customer")
         pipeline.alert_admins(f"📅 ลูกค้าไม่สะดวกเวลาที่เปิดไว้ ขอให้ทักหาเวลา: {lead['domain']}", f"/admin/leads/{lid}#brief", "lead")
-        line_oa.reply(reply_token, ["ได้ครับ ทีมจะทักกลับในแชตนี้เพื่อหาเวลาที่สะดวก"])
+        line_oa.reply_result(reply_token, "รับเรื่องแล้วครับ", "ทีมจะทักกลับในแชตนี้เพื่อหาเวลาที่สะดวก")
         return "appt_none"
     if kind == "appt" and val == "cancel":
         a = AP.active_for_lead(lid)
         if not a or not AP.cancel(a["id"], "customer"):
-            line_oa.reply(reply_token, ["ตอนนี้ไม่มีนัดที่ยกเลิกได้ครับ"])
+            line_oa.reply_result(reply_token, "ตอนนี้ไม่มีนัดที่ยกเลิกได้ครับ", tone="blue")
             return "appt_nothing"
         pipeline.alert_admins(f"📅 ลูกค้ายกเลิกนัด {AP.label(a['slot_start'])}: {lead['domain']}", f"/admin/leads/{lid}#brief", "lead")
         line_oa.reply_messages(reply_token, [_text(f"ยกเลิกนัด {AP.label(a['slot_start'])} แล้วครับ ถ้าต้องการนัดใหม่ กดด้านล่างหรือพิมพ์ \"นัด\" ได้เลย",
@@ -238,7 +238,7 @@ def redeem(user_id: str, code: str, reply_token: str | None) -> str:
     """ลูกค้าส่งรหัสจากรายงานมา · คืนชื่อกิ่ง (ไว้ log/ทดสอบ)"""
     s = db.get_line_session(user_id)
     if _too_many_fails(s):
-        line_oa.reply(reply_token, ["ส่งรหัสไม่ถูกหลายครั้ง ลองใหม่อีกครั้งในอีก 1 ชั่วโมง หรือกดปุ่ม LINE จากหน้ารายงานอีกครั้ง"])
+        line_oa.reply_result(reply_token, "ส่งรหัสไม่ถูกหลายครั้ง", "ลองใหม่อีกครั้งในอีก 1 ชั่วโมง หรือกดปุ่ม LINE จากหน้ารายงานอีกครั้ง", "red")
         return "code_locked"
     row = db.get_line_code(code)
     if row and row["used_by"] == user_id:                      # ส่งรหัสเดิมซ้ำจากบัญชีเดิม → ส่งสรุปให้อีกครั้ง ไม่สร้างคำขอซ้ำ
@@ -249,7 +249,7 @@ def redeem(user_id: str, code: str, reply_token: str | None) -> str:
     lead_id = db.redeem_line_code(code, user_id, _iso(_now()))
     if not lead_id:
         _fail(user_id, s)
-        line_oa.reply(reply_token, ["รหัสนี้หมดอายุหรือถูกใช้ไปแล้ว กลับไปที่หน้ารายงานแล้วกดปุ่ม \"คุยต่อใน LINE\" อีกครั้งได้เลยครับ"])
+        line_oa.reply_result(reply_token, "รหัสนี้หมดอายุหรือถูกใช้ไปแล้ว", "กลับไปที่หน้ารายงานแล้วกดปุ่ม \"คุยต่อใน LINE\" อีกครั้งได้เลยครับ", "red")
         return "code_invalid"
     lead = db.get_lead(lead_id)
     if not lead:
@@ -308,7 +308,7 @@ def postback(user_id: str, data: str, reply_token: str | None) -> str:
         return "ask_phone"
     if kind == "call" and val == "0":
         db.save_line_session(user_id, step="done")
-        line_oa.reply(reply_token, ["ได้ครับ ทีมจะทักกลับในแชตนี้"])
+        line_oa.reply_result(reply_token, "ได้ครับ", "ทีมจะทักกลับในแชตนี้")
         return "call_cancelled"
     return "postback_ignored"
 
@@ -342,7 +342,7 @@ def text(user_id: str, t: str, reply_token: str | None) -> str | None:
                 from . import pipeline
                 pipeline.alert_admins(f"📞 ลูกค้าขอให้โทรหา: {lead['domain']} (ขอผ่าน LINE)", f"/admin/leads/{lead['id']}#brief", "lead")
             db.save_line_session(user_id, step="done")
-            line_oa.reply(reply_token, ["รับเบอร์แล้วครับ ทีมจะโทรหาภายใน 1 วันทำการ"])
+            line_oa.reply_result(reply_token, "รับเบอร์แล้วครับ", "ทีมจะโทรหาภายใน 1 วันทำการ")
             return "phone_saved"
         if len(digits) >= 4:
             line_oa.reply_messages(reply_token, [_text("เบอร์ดูไม่ครบ ลองพิมพ์ใหม่แบบ 081 234 5678 ครับ", [("คุยในแชตต่อ", "jp:call:0")])])
@@ -361,5 +361,5 @@ def stop(user_id: str, s, reply_token: str | None) -> str:
         db.add_lead_event(s["lead_id"], "line", "ลูกค้าขอให้หยุดติดต่อเรื่องคำขอแผน (ผ่าน LINE)", "customer")
         from . import pipeline
         pipeline.alert_admins("⛔ ลูกค้าขอให้หยุดติดต่อเรื่องคำขอแผน (ผ่าน LINE)", f"/admin/leads/{s['lead_id']}#brief", "lead")
-    line_oa.reply(reply_token, ["รับทราบครับ เราจะไม่ติดต่อเรื่องคำขอนี้อีก ถ้าเปลี่ยนใจ ทักมาในแชตนี้ได้ทุกเมื่อ"])
+    line_oa.reply_result(reply_token, "รับทราบครับ", "เราจะไม่ติดต่อเรื่องคำขอนี้อีก ถ้าเปลี่ยนใจ ทักมาในแชตนี้ได้ทุกเมื่อ")
     return "stopped"

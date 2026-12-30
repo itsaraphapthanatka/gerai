@@ -17,7 +17,7 @@
     <form method="post" action="/admin/appointments/{{ a['id'] }}/complete">{{ csrf_input(request) }}<button type="submit" class="btn ghost sm">คุยแล้ว</button></form>
     <form method="post" action="/admin/appointments/{{ a['id'] }}/no-show">{{ csrf_input(request) }}<button type="submit" class="btn ghost sm">ลูกค้าไม่มา</button></form>{% endif %}
   </div>
-  {% if a['status'] == 'confirmed' %}<details style="margin-top:6px"><summary class="muted">ข้อความยืนยันสำหรับคัดลอกไปส่งใน LINE OA Manager</summary>
+  {% if a['status'] == 'confirmed' %}<details style="margin-top:6px"><summary class="muted">ข้อความยืนยันสำหรับคัดลอก (ใช้เมื่อระบบส่งเองไม่ได้)</summary>
     <textarea readonly rows="3" style="width:100%">{{ AP.message_text('confirmed', a) }}</textarea></details>{% endif %}
   <details style="margin-top:4px"><summary class="muted">ประวัติ</summary>
     {% for h in AP.history(a) %}<div class="muted" style="font-size:12px">{{ h.at[:16].replace('T',' ') }} · {{ AP.STATUS_LABEL.get(h['from'], h['from'] or '—') }} → {{ AP.STATUS_LABEL.get(h.to, h.to) }}{% if h.slot %} · {{ AP.label(h.slot) }}{% endif %} · {{ h.by }}{% if h.reason %} · {{ h.reason }}{% endif %}</div>{% endfor %}</details>

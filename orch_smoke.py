@@ -13,7 +13,7 @@ from app.main import app
 db.init_db()
 P.RUN_INLINE = True; O.RUN_INLINE = True; CC.RUN_INLINE = True
 C.FETCH = lambda u: ""
-notified = []; LO.notify_owner = lambda t: notified.append(t) or True
+notified = []; LO.notify_owner = lambda t, cards=None: notified.append(t) or True
 S.in_hours = lambda now=None: True
 REPORT = json.dumps({"checks": [{"key": "csr", "status": "fail"}]})
 ago = lambda d: (dt.datetime.now() - dt.timedelta(days=d)).isoformat(timespec="seconds")

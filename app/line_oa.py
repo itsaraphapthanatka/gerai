@@ -265,9 +265,25 @@ def push_many(targets: list[tuple[str, str]], messages: list[dict]) -> tuple[lis
     return [n for (_, n), ok in zip(targets, res) if ok], [n for (_, n), ok in zip(targets, res) if not ok]
 
 
-def notify_staff(text: str, link: str | None) -> int:
-    """ข้อความเดียวกับที่ส่งเจ้าของ ถึงทีมงานที่เปิดลิงก์นั้นได้ · คืนจำนวนที่ส่งได้"""
-    return len(push_many(staff_targets(link), _messages([("[sandbox] " if send_only() else "") + text]))[0])
+def _notice(text: str, cards: list[dict] | None) -> tuple[list[dict], list[dict]]:
+    """(การ์ด, ข้อความล้วนสำรอง) · sandbox ติดป้ายทั้งคู่"""
+    from . import line_cards
+    plain = _messages([("[sandbox] " if send_only() else "") + text])
+    return ([line_cards.sandboxed(m) for m in cards] if send_only() else list(cards)) if cards else [], plain
+
+
+def notify_staff(text: str, link: str | None, cards: list[dict] | None = None) -> int:
+    """เรื่องเดียวกับที่ส่งเจ้าของ ถึงทีมงานที่เปิดลิงก์นั้นได้ · การ์ดส่งไม่ผ่าน = ข้อความล้วน · คืนจำนวนที่ส่งได้"""
+    targets = staff_targets(link)
+    rich, plain = _notice(text, cards)
+
+    def one(t):
+        return bool(rich and push_messages(t[0], rich)) or push_messages(t[0], plain)
+    if not targets:
+        return 0
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=len(targets)) as ex:
+        return sum(ex.map(one, targets))
 
 
 def public_config() -> dict:
@@ -362,9 +378,19 @@ def broadcast(texts: list[str]) -> bool:
     return _post("/message/broadcast", {"messages": _messages(texts)})
 
 
-def notify_owner(text: str) -> bool:
+def notify_owner(text: str, cards: list[dict] | None = None) -> bool:
+    """cards = การ์ดของเรื่องนี้ (line_cards) · ส่งการ์ดไม่ผ่าน = ข้อความล้วน"""
     oid = owner_id()
-    return push(oid, [("[sandbox] " if send_only() else "") + text]) if oid else False
+    if not oid:
+        return False
+    rich, plain = _notice(text, cards)
+    return bool(rich and push_messages(oid, rich)) or push_messages(oid, plain)
+
+
+def reply_result(reply_token: str | None, title: str, text: str = "", tone: str = "green", mark: str = "") -> bool:
+    """ตอบในแชตด้วยการ์ดยืนยันผล (T7)"""
+    from . import line_cards
+    return reply_messages(reply_token, [line_cards.result(title, text, tone, mark=mark)])
 
 
 def parse_events(body: dict) -> list[dict]:

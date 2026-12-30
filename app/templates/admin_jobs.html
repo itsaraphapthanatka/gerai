@@ -30,7 +30,7 @@
 </table></div>
 </div>
 {% call ui.fold("jobs-how", "คิวงานทำงานอย่างไร", "การทำซ้ำ การกันส่งซ้ำ และโครงสร้างฐานข้อมูล", "", False, False) %}
-<p class="muted" style="line-height:1.75">รับประกันแบบ at-least-once: งานอาจถูกทำซ้ำเมื่อเครื่องล่ม ผลภายนอกจึงต้องผ่าน outbox ที่กันซ้ำ · งานส่งข้อความภายนอกยังปิด (มีแค่ outbox ทดสอบ ไม่ส่งจริง)</p>
+<p class="muted" style="line-height:1.75">รับประกันแบบ at-least-once: งานอาจถูกทำซ้ำเมื่อเครื่องล่ม ผลภายนอกจึงต้องผ่าน outbox ที่กันซ้ำ · ข้อความนัดคุยส่งเข้า LINE ลูกค้าจริงผ่านคิวนี้</p>
 <p class="muted" style="margin-top:10px;overflow-wrap:anywhere">โครงสร้างฐานข้อมูลที่บันทึกแล้ว: {% for v in schema %}<code>{{ v.version }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p>
 {% endcall %}
 </section>
@@ -68,7 +68,7 @@
 
 <section class="ui-panel" id="tab-outbox" role="tabpanel" aria-labelledby="tb-outbox">
 <div class="card">
-<h2>Outbox (โหมดทดสอบ · ไม่ส่งจริง)</h2>
+<h2>Outbox (บันทึกข้อความที่ส่งผ่านคิวงาน)</h2>
 <div class="ui-scroll"><table><thead><tr><th>#</th><th>งาน</th><th>ช่องทาง</th><th>ข้อความ (200 ตัวแรก)</th><th>เมื่อ</th></tr></thead>
   <tbody>{% for o in outbox %}<tr><td>{{ o.id }}</td><td>{{ o.job_id }}</td><td>{{ o.channel }}</td><td>{{ o.preview }}</td><td class="muted">{{ o.created_at }}</td></tr>
   {% else %}<tr><td colspan="5" class="muted">ว่าง</td></tr>{% endfor %}</tbody></table></div>

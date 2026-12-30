@@ -9,94 +9,15 @@ import datetime as dt
 import re
 
 from . import appointments as AP, db
+# ชิ้นส่วนและแม่แบบการ์ดอยู่ที่ line_cards (ชุดกลางของทั้งระบบ) · ชื่อเดิมยังใช้ผ่านโมดูลนี้ได้ (L._t, L._btn ...)
+from .line_cards import (CREAM, FAINT, INK, LINE_, ORANGE, SOFT, TEXT, TONES, WHITE, _box, _brand, _btn, _flex, _pb, _pill, _steps, _t, _uri,  # noqa: F401
+                         base_card as card, result as _note, stat_row)
 
-# สีตามแบรนด์ · ตัวหนังสือบนพื้นสีทุกคู่อ่านออก (อย่างน้อย 4.5:1)
-INK, ORANGE, CREAM, LINE_ = "#16110E", "#D63C14", "#FBF6F1", "#EDE4DB"
-TEXT, SOFT, WHITE, FAINT = "#1F1813", "#75685D", "#FFFFFF", "#B9ABA0"
-TONES = {"orange": ("#D63C14", "#FFF0EA"), "green": ("#14734A", "#E8F6EE"), "blue": ("#1F5FBF", "#EAF2FD"), "red": ("#B3261E", "#FDECEA"), "plum": ("#7A3E9D", "#F5ECFA")}
 KINDS = {"follow": ("ติดตาม", "orange"), "meet": ("นัดคุย", "blue"), "handoff": ("ใบส่งต่อ", "green"), "nurture": ("กลับไปคุย", "plum")}
 MAX_ITEMS = 5
 
 
-# ---------------------------------------------------------------- ชิ้นส่วนการ์ด
-def _t(text, size="sm", color=TEXT, bold=False, **k) -> dict:
-    return {"type": "text", "text": str(text) or " ", "size": size, "color": color, "wrap": True, **({"weight": "bold"} if bold else {}), **k}
-
-
-def _box(layout: str, contents: list, **k) -> dict:
-    return {"type": "box", "layout": layout, "contents": contents, **k}
-
-
-def _uri(label: str, url: str) -> dict:
-    return {"type": "uri", "label": label[:20], "uri": url}
-
-
-def _pb(label: str, data: str) -> dict:
-    return {"type": "postback", "label": label[:20], "data": data, "displayText": label}
-
-
-def _btn(label: str, action: dict, main: bool = False, color: str = ORANGE) -> dict:
-    return _box("vertical", [_t(label, "sm", WHITE if main else TEXT, True, align="center", wrap=False, adjustMode="shrink-to-fit")], action=action,
-                cornerRadius="12px", paddingTop="11px", paddingBottom="11px", paddingStart="6px", paddingEnd="6px", flex=1,
-                **({"backgroundColor": color} if main else {"backgroundColor": WHITE, "borderWidth": "1px", "borderColor": "#DCCFC3"}))
-
-
-def _pill(text: str, tone: str) -> dict:
-    fg, bg = TONES[tone]
-    return _box("vertical", [_t(text, "xs", fg, True, wrap=False)], backgroundColor=bg, cornerRadius="20px", paddingTop="4px", paddingBottom="4px",
-                paddingStart="10px", paddingEnd="10px", flex=0)
-
-
-def _steps(labels: list[str], at: int, color: str, done: set[int] | None = None) -> dict:
-    """แถบขั้น: ทำแล้ว = ✓ · ขั้นนี้ = วงใหญ่ · ที่เหลือ = จาง · done = ลำดับที่ทำจริง (ไม่ใส่ = ทุกขั้นก่อนหน้า)"""
-    ticked = set(range(at)) if done is None else done
-    cells = []
-    for i, lb in enumerate(labels):
-        on, ok = i == at, i in ticked and i != at
-        size = "26px" if on else "20px"
-        dot = _box("vertical", [_t("✓" if ok else lb, "xxs", WHITE if on or ok else SOFT, True, align="center", wrap=False)], width=size, height=size, cornerRadius="13px",
-                   justifyContent="center", backgroundColor=color if on else "#8C7B6E" if ok else LINE_)
-        cells.append(dot)
-        if i < len(labels) - 1:
-            cells.append(_box("vertical", [_box("vertical", [{"type": "filler"}], height="3px", cornerRadius="2px", backgroundColor=FAINT if i < at else LINE_)], flex=1, justifyContent="center"))
-    return _box("horizontal", cells, alignItems="center", spacing="xs")
-
-
-def _brand(right: str, on_color: bool = False) -> dict:
-    return _box("horizontal", [_box("vertical", [{"type": "filler"}], width="8px", height="8px", cornerRadius="4px", backgroundColor=WHITE if on_color else "#FF5A33", flex=0),
-                               _t("เจอ.AI", "sm", WHITE, True, flex=0, wrap=False), _t(right, "xs", WHITE if on_color else FAINT, align="end", wrap=False)], alignItems="center", spacing="sm")
-
-
-def _flex(alt: str, bubble: dict) -> dict:
-    return {"type": "flex", "altText": alt[:390], "contents": bubble}
-
-
 # ---------------------------------------------------------------- การ์ดเรื่องด่วน
-def card(text: str, *, title: str, tag: str = "แจ้งเตือน", tone: str = "orange", who: str = "", big: str = "", sub: str = "", body: str = "", buttons: list[dict] | None = None,
-         steps: tuple[list[str], int, str] | None = None) -> dict:
-    """หัวสีตามเรื่อง → ชื่อดีล/เวลาตัวใหญ่ → รายละเอียด → ปุ่ม · text = ข้อความบนแถบแจ้งเตือนของมือถือ"""
-    fg, bg = TONES[tone]
-    head = _box("vertical", [_brand(tag, tone in ("green", "red")), _t(title, "xl", WHITE, True, margin="lg")], backgroundColor=fg if tone in ("green", "red") else INK, paddingAll="20px")
-    if tone not in ("green", "red"):
-        head["contents"].append(_box("vertical", [{"type": "filler"}], height="4px", width="44px", cornerRadius="2px", backgroundColor="#FF5A33" if tone == "orange" else "#6AA5FF", margin="md"))
-    rows = []
-    if who:
-        rows.append(_t(who, "lg", TEXT, True))
-    if big:
-        rows.append(_box("vertical", [_t(big, "xxl", fg, True)] + ([_t(sub, "sm", TEXT)] if sub else []), backgroundColor=bg, cornerRadius="14px", paddingAll="16px"))
-    elif sub:
-        rows.append(_t(sub, "sm", SOFT))
-    if steps:
-        labels, at, cap = steps
-        rows.append(_box("vertical", [_steps([str(i + 1) for i in range(len(labels))], at, fg), _t(cap, "xs", SOFT)], spacing="sm", margin="lg"))
-    if body:
-        rows.append(_t(body, "sm", TEXT))
-    b = {"type": "bubble", "size": "mega", "header": head, "body": _box("vertical", rows or [_t(text)], spacing="md", paddingAll="20px", backgroundColor=WHITE)}
-    if buttons:
-        b["footer"] = _box("horizontal" if len(buttons) < 3 else "vertical", buttons[:3], spacing="sm", paddingStart="20px", paddingEnd="20px", paddingBottom="20px", paddingTop="0px", backgroundColor=WHITE)
-    return _flex(text, b)
-
-
 def link(p, label: str, path: str = "", main: bool = False, tone: str = "orange") -> dict:
     return _btn(label, _uri(label, page(p, path)), main, TONES[tone][0])
 
@@ -114,7 +35,7 @@ ANCHORS = {"chats": "เปิดแชต", "follow": "ดูรอบติด
 
 def simple_card(p, text: str, subject: str, anchor: str) -> dict:
     label = ANCHORS.get(anchor) or ("เปิดดีล" if anchor.startswith("lead") else "เปิดแดชบอร์ด")
-    return card(text, title=subject.removeprefix("เจอ.AI: "), body=re.sub(r"^[^\w]+", "", text), buttons=[link(p, label, "#" + anchor, True)])
+    return card(text, title=subject.removeprefix("เจอ.AI: "), tone="plum", body=re.sub(r"^[^\w]+", "", text), buttons=[link(p, label, "#" + anchor, True)])
 
 
 # ---------------------------------------------------------------- ส่ง
@@ -208,10 +129,8 @@ def digest(p, xs: list[dict], today: dt.date, sample: bool = False) -> dict:
     from . import agents as A
     n = len(xs)
     stats = [(KINDS[k][0], sum(x["kind"] == k for x in xs)) for k in ("meet", "follow", "handoff", "nurture")]
-    cols = [_box("vertical", [_t(c, "xxl", WHITE, True, align="center"), _t(nm, "xs", FAINT, align="center", wrap=False)], flex=1, backgroundColor="#2A211B", cornerRadius="12px", paddingTop="8px",
-                 paddingBottom="10px") for nm, c in stats if c]
     head = _box("vertical", [_brand(_day(today)), _t(f"สวัสดี {A.name_of(p)}", "sm", FAINT, margin="xl", wrap=False), _t(f"วันนี้มี {n} เรื่องรอคุณ", "xxl", WHITE, True),
-                             _box("horizontal", cols, spacing="sm", margin="lg")], backgroundColor=INK, paddingAll="20px", paddingTop="18px")
+                             stat_row([(nm, c) for nm, c in stats if c])], backgroundColor=INK, paddingAll="20px", paddingTop="18px")
     body = [_row(p, x) for x in xs[:MAX_ITEMS]]
     if sample:
         body.insert(0, _t("ข้อความทดสอบ · ชื่อและเวลาเป็นตัวอย่างสมมติ", "xs", SOFT, align="center"))
@@ -253,13 +172,6 @@ def daily(now: dt.datetime | None = None) -> dict:
 
 
 # ---------------------------------------------------------------- ปุ่มในแชต
-def _note(title: str, text: str, tone: str = "green", extra: list[dict] | None = None) -> dict:
-    fg, bg = TONES[tone]
-    mark = _box("vertical", [_t("✓" if tone == "green" else "!", "lg", WHITE, True, align="center")], width="36px", height="36px", cornerRadius="18px", backgroundColor=fg, justifyContent="center", flex=0)
-    return _flex(f"{title} {text}", {"type": "bubble", "size": "mega", "body": _box("vertical", [
-        _box("horizontal", [mark, _box("vertical", [_t(title, "md", TEXT, True), _t(text, "xs", SOFT)], spacing="xs")], spacing="md", alignItems="center"), *(extra or [])], paddingAll="18px", backgroundColor=bg)})
-
-
 def draft_messages(name: str, step: int, text: str, ref: str) -> list[dict]:
     """ข้อความล้วนก่อน (แตะค้างคัดลอกได้ทุกรุ่น) ตามด้วยการ์ดปุ่ม"""
     copy = {"type": "clipboard", "label": "คัดลอกข้อความ", "clipboardText": text[:1000]}
