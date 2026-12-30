@@ -141,6 +141,7 @@ from app.main import app
 cl = TestClient(app)
 cl.post("/login", data={"email": "own@test.local", "password": "pw"})
 r = cl.get("/admin/results"); assert r.status_code == 200 and "Shop" in r.text and "ขยับขึ้น" in r.text and "หน้าทำเล × ประเภท 22 เขต" in r.text, r.text[:400]
+assert f'href="/brands/{bid}/ai/history"' in r.text and cl.get(f"/brands/{bid}/ai/history").status_code == 200, "การ์ดแบรนด์ต้องมีทางเข้าหน้าประวัติคำตอบ AI"
 r = cl.post("/admin/results/task", data={"bid": str(bid), "title": "เพิ่ม FAQ schema", "check_kind": "contains", "check_url": "shop.co.th/th/faq", "check_text": "FAQPage"}, follow_redirects=False)
 assert r.status_code in (302, 303)
 nt = [t for t in db.list_result_tasks(bid) if t["title"] == "เพิ่ม FAQ schema"][0]
