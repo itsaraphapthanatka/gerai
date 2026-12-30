@@ -55,7 +55,9 @@ def _agent(request: Request, token: str, api: bool = False):
     if request.session.get(A.SESSION_KEY) != p["id"]:
         if api:
             raise HTTPException(status_code=401, detail="เข้าสู่ระบบก่อน")
-        raise HTTPException(status_code=303, headers={"Location": "/agent/login"})   # หลุดจากระบบ/ยังไม่เข้า = หน้าเข้าสู่ระบบหน้าเดียว
+        from . import line_login
+        back = "?next=" + quote(request.url.path) if request.method == "GET" and line_login.on() else ""     # เข้าด้วย LINE แล้วกลับมาหน้าที่กดจากการ์ด
+        raise HTTPException(status_code=303, headers={"Location": "/agent/login" + back})   # หลุดจากระบบ/ยังไม่เข้า = หน้าเข้าสู่ระบบหน้าเดียว
     if A.welcome_due(p) and not _WELCOME_OK.fullmatch(f"{request.method} {request.url.path}"):
         # ยังไม่ได้ดูวิดีโอต้อนรับจนจบ: เปิดได้แค่หน้าแดชบอร์ด (ซึ่งมีหน้าต่างวิดีโอบังคับดู) · อย่างอื่นกลับไปดูให้จบก่อน
         if api:
@@ -225,12 +227,15 @@ def _sign_in(request: Request, p):
 
 
 @router.get("/agent/login")
-def agent_login_page(request: Request, other: str = "", link: str = ""):
+def agent_login_page(request: Request, other: str = "", link: str = "", email: str = "", next: str = ""):
     """หน้าเข้าสู่ระบบ: อีเมล + รหัสผ่าน (เข้าได้ทุกเครื่อง) · ?link=1 = ขอลิงก์ทางอีเมล (ลืม/ยังไม่ตั้งรหัส)
     เบราว์เซอร์ที่เคยเข้าแล้วออกจากระบบ = กรอกแค่อีเมลก็เข้าได้"""
     _need(request)
+    from . import line_login
     if other:
         request.session.pop(KNOWN_KEY, None)
+    if line_login.on() and not (other or link or email) or line_login.agent_email_off():
+        return _render(request, "mk/agent_login.html", {"state": "line", "next": next[:300], "email_off": line_login.agent_email_off()})
     if link:
         return _render(request, "mk/agent_login.html", {"state": "link"})
     p = _known(request)
@@ -1249,7 +1254,7 @@ def _is_error(note: str) -> bool:
         ("ไม่พบ", "ไม่ใช่", "ไม่รู้จัก", "ใส่", "กรอก", "เลือก", "ต้อง", "ตั้งชื่อ", "ส่วนลดต้อง", "วันหมดเขตต้อง", "วันเริ่มต้อง"))
 
 
-def _agents_page(request: Request, notice: str = "", login_link: dict | None = None, temp_pw: dict | None = None):
+def _agents_page(request: Request, notice: str = "", login_link: dict | None = None, temp_pw: dict | None = None, line_invite: dict | None = None):
     rows = []
     names = {}
     ags = A.list_agents()
@@ -1258,15 +1263,21 @@ def _agents_page(request: Request, notice: str = "", login_link: dict | None = N
     for a in ags:
         rows.append({"a": a, "name": A.name_of(a), "lead": names.get(A._get(a, "team_lead_id")), "gate": A.gate_passed(a["id"]),
                      "leads": len(A.own_leads(a)), "tot": A.totals(a["id"]), "chats": A.chat_count(a["id"]),
-                     "contract": bool(A.contract_accepted(a["id"]))})
+                     "contract": bool(A.contract_accepted(a["id"])),
+                     "signin": "LINE" if A._get(a, "line_uid") else "อีเมล" if A.has_password(a) or A.has_signed_in(a["id"]) else "ยังไม่เคย"})
     rows.sort(key=lambda r: r["a"]["status"] != "applied")          # รออนุมัติขึ้นก่อน
     leads_ = [] if _scoped(request) else [l for l in db.list_leads(None, 5000) if l["partner_id"] and l["partner_id"] in names]
     return _render(request, "admin_sales_agents.html", {"rows": rows, "reviews": A.pending_reviews(), "s": A.settings(), "notice": notice, "notice_bad": _is_error(notice),
                                                         "heads": [a for a in ags if A._get(a, "is_team_lead")], "names": names,
                                                         "agent_leads": leads_, "lines": A.lines()[:200], "lst": A.LINE_STATUS_TH,
-                                                        "login_link": login_link, "temp_pw": temp_pw, "contract": A.contract(), "contract_closing": A.contract(closing=True), "closing": A.closing_on(), "rollout": _rollout(request),
+                                                        "login_link": login_link, "temp_pw": temp_pw, "line_invite": line_invite, "line_stats": _line_stats(), "contract": A.contract(), "contract_closing": A.contract(closing=True), "closing": A.closing_on(), "rollout": _rollout(request),
                                                         "promos": _promos(), "cat_cycles": _cat_cycles(), **_case_ctx(request), "help_rows": _help_rows(request),
                                                         "contract_count": sum(1 for r in rows if r["contract"])})
+
+
+def _line_stats() -> dict:
+    from . import line_login
+    return line_login.agent_stats()
 
 
 def _rollout(request: Request) -> dict | None:
@@ -1412,6 +1423,18 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
             return _go("/admin/sales-agents", "ตั้งรหัสชั่วคราวไม่ได้: ตัวแทนยังไม่ได้อนุมัติ ถูกพัก หรือไม่มีอีเมล")
         return _agents_page(request, "", temp_pw={"name": A.name_of(p), "email": p["email"], "pw": pw,
                                                     "url": f"{partners._base()}/agent/login"})   # แสดงครั้งเดียวในหน้า ไม่ใส่ใน URL
+    elif action in ("line-invite", "line-invite-all", "email-off", "email-on"):
+        from . import line_login as LL, staff
+        from .main import _staff_row
+        if not LL.on():
+            return _go("/admin/sales-agents", "ยังไม่ได้เปิด LINE Login (ตั้งค่า → LINE และ SMS → LINE Login)")
+        if action == "line-invite":
+            if not A._can_login(p):
+                return _go("/admin/sales-agents", "ตัวแทนนี้ยังไม่ได้อนุมัติหรือถูกปิดไว้")
+            return _agents_page(request, "", line_invite=LL.admin_invite(p, who))   # แสดงในหน้า ไม่ใส่ใน URL
+        if not staff.is_owner(_staff_row(request)):
+            return _go("/admin/sales-agents", "ชวนทุกคนและปิดการเข้าด้วยอีเมลได้เฉพาะเจ้าของ")
+        note = LL.invite_all(who) if action == "line-invite-all" else LL.set_agent_email_off(action == "email-off")
     elif action == "login-link" and p:
         url = A.issue_login(p["id"], who)
         if not url:

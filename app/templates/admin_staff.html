@@ -54,6 +54,7 @@
   <summary>
     <div class="st-who"><b>{{ t['name'] or t['email'] }}{% if m.me %} <span class="muted" style="font-weight:400">(คุณ)</span>{% endif %}</b><span>{{ t['email'] }}</span></div>
     {% if t['disabled'] %}<span class="pill st-pill-off">ปิดบัญชีแล้ว</span>{% endif %}
+    {% if m.line %}<span class="pill ok">เข้าด้วย LINE</span>{% endif %}
     <span class="pill admin">{{ m.role_label }}</span>
     <span class="st-meta">{{ 'ล่าสุด ' ~ t['last_seen'][:16].replace('T', ' ') if t['last_seen'] else 'ยังไม่มีการใช้งาน' }}</span>
   </summary>

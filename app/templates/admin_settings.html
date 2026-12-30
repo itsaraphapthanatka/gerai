@@ -179,6 +179,27 @@
   </div>
 {% endcall %}
 
+{% call ui.fold("line-login", "LINE Login", "เข้าระบบด้วย LINE · ผูก LINE แตะเดียว · ปลดล็อกรายงานตรวจเว็บ", line_login.status, line_login.on, (line_check is not none) or request.url.path == "/admin/settings/line-login") %}
+  {% if line_check %}<div class="{{ 'ok-banner' if line_check.ok else 'err' }}" role="status">{{ line_check.msg }}</div>{% endif %}
+  <form method="post" action="/admin/settings/line-login#line-login">{{ csrf_input(request) }}
+    <label for="ll-id">Channel ID ของ LINE Login</label>
+    <input id="ll-id" type="text" name="channel_id" inputmode="numeric" value="{{ line_login.id }}" placeholder="ตัวเลขจากแท็บ Basic settings" maxlength="20" autocomplete="off">
+    <label for="ll-sec" style="margin-top:12px">Channel secret ของ LINE Login {% if line_login.secret_set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
+    <input id="ll-sec" type="password" name="secret" placeholder="{{ 'ตั้งค่าแล้ว เว้นว่างเพื่อคงเดิม' if line_login.secret_set else 'วางจากแท็บ Basic settings' }}" autocomplete="off">
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:14px"><input type="checkbox" name="login_on" value="1" style="width:auto;margin-top:4px"{% if line_login.on %} checked{% endif %}> <span><b>เปิดปุ่มเข้าด้วย LINE</b><br><span class="muted" style="font-size:12.5px">ตัวแทนและทีมงานเห็นปุ่มที่หน้าเข้าสู่ระบบ อีเมลยังใช้ได้</span></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:10px"><input type="checkbox" name="gate" value="1" style="width:auto;margin-top:4px"{% if line_login.gate %} checked{% endif %}> <span><b>ให้ปลดล็อกรายงานตรวจเว็บฉบับเต็มด้วย LINE หรืออีเมล</b><br><span class="muted" style="font-size:12.5px">คนตรวจเว็บใหม่เห็นสรุปและเรื่องที่ควรแก้ก่อน รายงานเก่าไม่ถูกล็อก · ดูตัวอย่าง: เปิดลิงก์รายงานใดก็ได้แล้วเติม <code>?lock=1</code></span></span></label>
+    <div style="margin-top:14px"><button type="submit">บันทึก LINE Login</button></div>
+  </form>
+  {% if line_login.ready %}<form method="post" action="/admin/settings/line-login/test" style="margin-top:10px">{{ csrf_input(request) }}<button type="submit" class="btn ghost">ทดสอบกับ LINE ของฉัน</button></form>{% endif %}
+  <div class="muted" style="font-size:12.5px;line-height:1.8;margin-top:14px">
+    1. LINE Developers → เลือก <b>provider เดียวกับ LINE OA</b> → Create a new channel → <b>LINE Login</b> → App types เลือก <b>Web app</b><br>
+    2. แท็บ LINE Login → Callback URL ใส่ <code>{{ line_login.callback }}</code><br>
+    3. แท็บ Basic settings → <b>Linked LINE Official Account</b> เลือก OA ของเจอ.AI (ทำให้หน้าอนุญาตมีช่องเพิ่มเพื่อน)<br>
+    4. กด <b>Developing</b> ด้านบนให้เป็น <b>Published</b> ไม่อย่างนั้นคนอื่นจะเข้าไม่ได้<br>
+    5. วาง Channel ID และ secret ด้านบน บันทึก แล้วกดทดสอบก่อนเปิดปุ่ม · ทีมงานเปิดใช้ของตัวเองที่ <a class="link" href="/admin/my-line">เข้าด้วย LINE ของฉัน</a>
+  </div>
+{% endcall %}
+
 {% call ui.fold("sms", "SMS (ThaiBulkSMS)", "ช่องทางสำรองเมื่อไม่มีอีเมลหรือ LINE", "พร้อมส่ง" if sms.ready else "ยังไม่ตั้ง", sms.ready, sms_test|default("")|length > 0) %}
   <p class="muted" style="font-size:12.5px;margin-top:0">ช่องทางสุดท้ายถึงลีดที่มีแต่เบอร์มือถือ (ไม่มีอีเมล/LINE) · ส่งเฉพาะ 08:00–20:00 นอกเวลาค้างไว้ส่งรอบถัดไป · ทุกข้อความมีลิงก์ไม่รับ · สมัครและสร้าง API key ที่ thaibulksms.com → Developer (ชื่อผู้ส่งต้องลงทะเบียนในบัญชีก่อน)</p>
   {% if sms_test %}<div class="ok-banner" style="margin-bottom:10px;{{ '' if sms_test.startswith('✓') else 'background:var(--danger-subtle);color:var(--danger-text)' }}">{{ sms_test }}</div>{% endif %}

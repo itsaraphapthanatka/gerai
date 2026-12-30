@@ -1,0 +1,294 @@
+"""เส้นทางของ LINE Login: ไป LINE → กลับที่ /auth/line/callback → เข้าระบบ / ผูก LINE / ปลดล็อกรายงาน (ตรรกะอยู่ที่ app/line_login.py)"""
+from __future__ import annotations
+
+import re
+import time
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+
+from . import agents as A, db, line_login as LL, pipeline, staff
+from .agents_web import _go, _render, _sign_in
+from .csrf import require_csrf
+
+router = APIRouter()
+CSRF = [Depends(require_csrf)]
+NOSTORE = {"Cache-Control": "no-store"}
+CONFIRM_MIN = 30                                       # ยืนยันรหัสผ่านหนึ่งครั้งใช้ได้กี่นาที
+
+
+def _need() -> None:
+    if not LL.on():
+        raise HTTPException(status_code=404)
+
+
+def _page(request: Request, state: str, status: int = 200, **ctx):
+    resp = _render(request, "mk/line_login.html", {"state": state, "agents_on": A.on(request), "email_off": LL.agent_email_off(), **ctx}, status)
+    resp.headers.update(NOSTORE)
+    return resp
+
+
+def _leave(request: Request, kind: str, safe: bool = False, **ctx) -> RedirectResponse:
+    try:
+        return RedirectResponse(LL.begin(request.session, kind, safe=safe, **ctx), status_code=303, headers=NOSTORE)
+    except LL.LoginError:
+        raise HTTPException(status_code=404)
+
+
+def safe_next(url: str, prefix: str) -> str:
+    """ไปต่อได้เฉพาะหน้าในเว็บเราใต้ prefix เท่านั้น"""
+    url = (url or "")[:300]
+    ok = re.fullmatch(r"/[A-Za-z0-9_\-./]*(\?[A-Za-z0-9_\-.=&%]*)?(#[A-Za-z0-9_\-]*)?", url)
+    return url if ok and "//" not in url and ".." not in url and (url == prefix or url.startswith(prefix + "/")) else ""
+
+
+# ---------------------------------------------------------------- เข้าระบบ
+@router.post("/auth/line/start", dependencies=CSRF)
+def line_start(request: Request, kind: str = Form("main"), next: str = Form(""), safe: str = Form("")):
+    _need()
+    if kind not in ("agent", "main"):
+        raise HTTPException(status_code=404)
+    return _leave(request, kind, bool(safe), next=next[:300])
+
+
+@router.get("/auth/line/callback")
+def line_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    try:
+        who = LL.finish(request.session, code, state, error)
+    except LL.LoginError as e:
+        return _page(request, "error", 400, code=e.code, kind=e.kind)
+    kind, ctx = who["kind"], who["ctx"]
+    if kind == "test":
+        ok, msg = LL.check_result(who)
+        request.session["line_login_check"] = {"ok": ok, "msg": msg}
+        return _go("/admin/settings#line-login")
+    if kind == "report":
+        lead = db.get_lead_by_token(ctx.get("token") or "")
+        if not lead:
+            return _go("/audit")
+        LL.unlock_report(lead, who)
+        return _go(f"/audit/{lead['token']}?line={'add' if who['friend'] is False else 'ok'}")
+    if kind == "staff_link":
+        return _staff_linked(request, ctx, who)
+    if kind == "invite":
+        p = LL.invite_partner(ctx.get("tok") or "")
+        if not p:
+            return _page(request, "invite_bad", 400)
+        err = LL.link_agent(p, who["uid"], who["name"])
+        if err:
+            return _page(request, "stop", 409, title="ผูก LINE ไม่ได้", text=err)
+        LL.use_invite(ctx["tok"])
+        return _enter_agent(request, p)
+    if kind == "agent_link":
+        p = db.get_partner(ctx.get("pid") or 0)
+        if not p or request.session.get(A.SESSION_KEY) != p["id"]:
+            return _go("/agent/login")
+        err = LL.link_agent(p, who["uid"], who["name"])
+        return _go(f"/agent/{p['token']}/settings#notify", err or "ผูก LINE แล้ว ครั้งหน้ากด \"เข้าสู่ระบบด้วย LINE\" ได้เลย")
+    # เข้าระบบ: หน้าเข้าสู่ระบบหลัก = ทีมงานก่อน แล้วตัวแทน · หน้าตัวแทน = ตัวแทนเท่านั้น
+    if kind == "main":
+        t = LL.staff_for(who["uid"])
+        if t:
+            from .main import _open_session
+            _open_session(request, t, via="line")
+            return _go(safe_next(ctx.get("next") or "", "/admin") or "/admin")
+    if not A.on(request):
+        return _page(request, "unknown", 404, name=who["name"], kind=kind)
+    p, why = LL.agent_for(who["uid"])
+    if p:
+        return _enter_agent(request, p, ctx.get("next") or "")
+    if why == "unknown":
+        cur = db.get_partner(request.session.get(A.SESSION_KEY) or 0) if kind == "agent" else None
+        if A._can_login(cur) and not A._get(cur, "line_uid"):       # เพิ่งเข้าแบบเดิมในเบราว์เซอร์นี้ และยังไม่เคยผูก = ผูกให้เลย
+            err = LL.link_agent(cur, who["uid"], who["name"])
+            return _enter_agent(request, cur) if not err else _page(request, "stop", 409, title="ผูก LINE ไม่ได้", text=err)
+        return _page(request, "unknown", 404, name=who["name"], kind=kind)
+    if why == "duplicate":
+        return _page(request, "stop", 409, title="เข้าไม่ได้: LINE นี้ผูกกับตัวแทนมากกว่าหนึ่งคน", text="เราแจ้งผู้ดูแลให้แล้ว ทักผู้ดูแลทาง LINE เพื่อเลือกบัญชีที่ถูกต้อง")
+    return _page(request, "stop", 403, title="บัญชีตัวแทนนี้ใช้งานไม่ได้", text="บัญชียังไม่ได้รับอนุมัติหรือถูกปิด ทักผู้ดูแลทาง LINE")
+
+
+def _enter_agent(request: Request, p, next: str = "") -> RedirectResponse:
+    from . import partners
+    _sign_in(request, p)
+    partners._record(p["id"], "เข้าสู่ระบบด้วย LINE")
+    return _go(safe_next(next, f"/agent/{p['token']}") or f"/agent/{p['token']}")
+
+
+# ---------------------------------------------------------------- ลิงก์ผูก LINE ของตัวแทน
+@router.post("/auth/line/request", dependencies=CSRF)
+def line_request(request: Request, email: str = Form("")):
+    """ไม่รู้จัก LINE นี้ → ส่งลิงก์ผูก LINE ไปที่อีเมลที่สมัคร · ข้อความเดียวกันทุกกรณี ไม่บอกว่ามีอีเมลนี้ไหม"""
+    _need()
+    if not A.on(request):
+        raise HTTPException(status_code=404)
+    A.request_login(email, to_line=True)
+    return _page(request, "sent")
+
+
+@router.get("/auth/line/invite/{tok}")
+def line_invite(request: Request, tok: str):
+    _need()
+    p = LL.invite_partner(tok)
+    return _page(request, "invite", name=A.name_of(p), tok=tok) if p else _page(request, "invite_bad", 404)
+
+
+@router.post("/auth/line/invite/{tok}", dependencies=CSRF)
+def line_invite_go(request: Request, tok: str):
+    _need()
+    if not LL.invite_partner(tok):
+        return _page(request, "invite_bad", 404)
+    return _leave(request, "invite", tok=tok)
+
+
+@router.post("/agent/{token}/line-connect", dependencies=CSRF)
+def agent_line_connect(request: Request, token: str):
+    from .agents_web import _agent
+    _need()
+    p = _agent(request, token)
+    return _leave(request, "agent_link", pid=p["id"])
+
+
+# ---------------------------------------------------------------- ทีมงาน: เปิดเข้าหลังบ้านด้วย LINE ของตัวเอง
+def _me(request: Request):
+    t = db.get_tenant(request.session.get("tenant_id") or 0) if request.session.get("is_admin") else None
+    if not staff.is_staff(t):
+        raise HTTPException(status_code=303, headers={"Location": "/login"})
+    return t
+
+
+def _password_ok(request: Request, t, password: str) -> str:
+    """"" = ถูก · นับครั้งผิดร่วมกับหน้าเข้าสู่ระบบ กันเดารหัสจากเครื่องที่เข้าค้างไว้"""
+    from . import security
+    from .main import verify_pw
+    ip = security.client_ip(request)
+    if security.login_wait(ip, t["email"]):
+        return "ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่"
+    if not verify_pw(password, t["password_hash"]):
+        security.login_failed(ip, t["email"])
+        return "รหัสผ่านไม่ถูกต้อง"
+    security.login_ok(ip, t["email"])
+    return ""
+
+
+def _my_line(request: Request, t, error: str = "", notice: str = "", status: int = 200):
+    from .main import templates
+    return templates.TemplateResponse(request, "admin_my_line.html", {"on": LL.on(), "row": db.line_staff_identities().get(t["id"]), "error": error,
+                                                                       "notice": notice, "minutes": CONFIRM_MIN}, status_code=status)
+
+
+@router.get("/admin/my-line")
+def my_line(request: Request, done: str = ""):
+    return _my_line(request, _me(request), notice="เปิดแล้ว ครั้งหน้ากด \"เข้าด้วย LINE\" ที่หน้าเข้าสู่ระบบได้เลย" if done == "1" else "")
+
+
+@router.post("/admin/my-line", dependencies=CSRF)
+def my_line_save(request: Request, act: str = Form("on"), password: str = Form("")):
+    t = _me(request)
+    if act == "off":                                      # ปิดได้เสมอ แม้ LINE Login ถูกปิดทั้งระบบอยู่
+        db.set_line_staff(None, t["id"])
+        return _my_line(request, t, notice="ปิดการเข้าด้วย LINE ของคุณแล้ว")
+    _need()
+    err = _password_ok(request, t, password)
+    if err:
+        return _my_line(request, t, error=err, status=400)
+    return _leave(request, "staff_link", tid=t["id"], at=int(time.time()))
+
+
+def _staff_linked(request: Request, ctx: dict, who: dict):
+    t = _me(request)
+    if t["id"] != ctx.get("tid"):
+        raise HTTPException(status_code=403)
+    err = LL.link_staff(t["id"], who["uid"])
+    if err:
+        return _my_line(request, t, error=err, status=409)
+    db.log_staff(t["id"], "LINE", "/admin/my-line")
+    return _go("/admin/my-line?done=1")
+
+
+# ---------------------------------------------------------------- เข้าด้วย LINE แล้วทำเรื่องเงิน/สิทธิ์ = ยืนยันรหัสผ่านก่อน
+SENSITIVE = ("finance", "staff", "settings", "accounts", "partners.payouts")
+
+
+class NeedPassword(Exception):
+    pass
+
+
+def check_step_up(request: Request, area: str | None) -> None:
+    s = request.session
+    if (area in SENSITIVE and s.get("auth_via") == "line" and request.method not in ("GET", "HEAD", "OPTIONS")
+            and int(time.time()) - int(s.get("pw_at") or 0) > CONFIRM_MIN * 60):
+        raise NeedPassword()
+
+
+def ask_password(request: Request):
+    if request.headers.get("x-requested-with") == "fetch" or "application/json" in request.headers.get("accept", ""):
+        return JSONResponse({"ok": False, "error": "confirm_password", "url": "/admin/confirm-password"}, status_code=403)
+    from urllib.parse import quote, urlsplit
+    back = safe_next(urlsplit(request.headers.get("referer") or "").path, "/admin") or "/admin"
+    return RedirectResponse("/admin/confirm-password?next=" + quote(back), status_code=303)
+
+
+def _confirm(request: Request, next: str, error: str = "", status: int = 200):
+    from .main import templates
+    return templates.TemplateResponse(request, "admin_confirm_password.html", {"next": safe_next(next, "/admin") or "/admin", "error": error, "minutes": CONFIRM_MIN},
+                                      status_code=status)
+
+
+@router.get("/admin/confirm-password")
+def confirm_page(request: Request, next: str = "/admin"):
+    _me(request)
+    return _confirm(request, next)
+
+
+@router.post("/admin/confirm-password", dependencies=CSRF)
+def confirm_save(request: Request, password: str = Form(""), next: str = Form("/admin")):
+    err = _password_ok(request, _me(request), password)
+    if err:
+        return _confirm(request, next, err, 400)
+    request.session["pw_at"] = int(time.time())
+    return _go(safe_next(next, "/admin") or "/admin")
+
+
+# ---------------------------------------------------------------- ตั้งค่า
+@router.post("/admin/settings/line-login", dependencies=CSRF)
+def settings_save(request: Request, channel_id: str = Form(""), secret: str = Form(""), login_on: str = Form(""), gate: str = Form("")):
+    from . import flags
+    from .main import _settings_ctx, templates
+    _me(request)
+    err = LL.save_config(channel_id, secret)
+    if not err and (login_on or gate) and not LL.config():
+        err = "ใส่ Channel ID และ Channel secret ก่อนเปิดใช้"
+    if not err:
+        flags.set_enabled("line_login", bool(login_on))
+        flags.set_enabled("line_report_gate", bool(login_on and gate))
+        if login_on and gate:
+            LL.gate_since()
+    return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=not err, error=err or None), status_code=400 if err else 200)
+
+
+@router.post("/admin/settings/line-login/test", dependencies=CSRF)
+def settings_test(request: Request):
+    _me(request)
+    if not LL.config():
+        return _go("/admin/settings#line-login")
+    return _leave(request, "test")
+
+
+# ---------------------------------------------------------------- รายงานตรวจเว็บ
+@router.post("/audit/{token}/line-unlock", dependencies=CSRF)
+def report_unlock(request: Request, token: str):
+    _need()
+    lead = db.get_lead_by_token(token)
+    if not lead:
+        return _go("/audit")
+    return _leave(request, "report", token=token)
+
+
+@router.get("/audit/{token}/unlock-state")
+def report_unlock_state(token: str):
+    """หน้าคอมพิวเตอร์ถามว่ามือถือปลดล็อกแล้วหรือยัง"""
+    lead = db.get_lead_by_token(token)
+    if not lead:
+        raise HTTPException(status_code=404)
+    return JSONResponse({"open": bool(lead["unlocked_at"])}, headers=NOSTORE)

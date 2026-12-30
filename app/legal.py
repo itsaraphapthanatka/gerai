@@ -8,7 +8,7 @@ from . import accounting
 
 router = APIRouter()
 
-EFFECTIVE = {"th": "21 ธันวาคม 2569", "en": "21 December 2026"}      # เปลี่ยนวันที่ทุกครั้งที่แก้เนื้อหา
+EFFECTIVE = {"th": "30 ธันวาคม 2569", "en": "30 December 2026"}      # เปลี่ยนวันที่ทุกครั้งที่แก้เนื้อหา
 LANGS = ("th", "en")
 PAGES = ("privacy", "terms", "data-deletion")
 TITLES = {
@@ -62,6 +62,7 @@ def _privacy(s: dict, lang: str) -> list:
                 "Billing data: the name, address and tax ID you give us for quotes and tax invoices, payment slips you upload, and Stripe customer IDs. We do not store card numbers; Stripe handles card payments.",
                 "Brand data: the brands, website addresses, questions, content and reports you create in the app, and messages you send to the in-app assistant.",
                 "Contacts you give us: when you ask for a free website check, a call back or chat with us, we store your name, email, phone or LINE ID, your message, the consent you gave, and the IP address of the request.",
+                "LINE sign-in: when you sign in or unlock a report with LINE, LINE gives us your LINE user ID, display name, profile picture and whether you have added our LINE Official Account. We use them to sign you in, send what you asked for and answer you. We never receive your LINE password or read your other chats.",
                 "Your customers' contacts: names and emails you upload to send review requests, with the consent source and date you record.",
                 "Sales agents: identity, bank and tax details needed to pay commission. These are stored encrypted and shown masked.",
                 "Connected accounts: when you connect a WordPress site, Google Search Console, a LINE Official Account, or (once available) a Facebook Page, Instagram account or Google Business Profile, we store the access keys or tokens encrypted.",
@@ -111,6 +112,7 @@ def _privacy(s: dict, lang: str) -> list:
             "ข้อมูลการชำระเงิน: ชื่อ ที่อยู่ และเลขประจำตัวผู้เสียภาษีที่คุณให้สำหรับใบเสนอราคาและใบกำกับภาษี สลิปที่คุณอัปโหลด และรหัสลูกค้าของ Stripe เราไม่เก็บเลขบัตร การชำระด้วยบัตรทำผ่าน Stripe",
             "ข้อมูลแบรนด์: แบรนด์ เว็บไซต์ คำถาม คอนเทนต์ และรายงานที่คุณสร้างในระบบ รวมถึงข้อความที่คุณพิมพ์คุยกับผู้ช่วยในระบบ",
             "ข้อมูลติดต่อที่คุณให้เรา: เมื่อขอตรวจเว็บฟรี ขอให้โทรกลับ หรือแชตกับเรา เราเก็บชื่อ อีเมล เบอร์โทรหรือ LINE ID ข้อความ ความยินยอมที่คุณให้ และ IP ของคำขอ",
+            "เข้าด้วย LINE: เมื่อคุณเข้าสู่ระบบหรือเปิดรายงานด้วย LINE เราได้รับรหัสผู้ใช้ LINE ชื่อที่แสดง รูปโปรไฟล์ และสถานะว่าเพิ่ม LINE Official Account ของเราเป็นเพื่อนหรือไม่ ใช้เพื่อเข้าระบบ ส่งสิ่งที่คุณขอ และตอบคำถาม เราไม่ได้รับรหัสผ่าน LINE และไม่อ่านแชตอื่นของคุณ",
             "รายชื่อลูกค้าของคุณ: ชื่อและอีเมลที่คุณอัปโหลดเพื่อส่งคำขอรีวิว พร้อมที่มาและวันที่ของความยินยอมที่คุณบันทึก",
             "ตัวแทนขาย: ข้อมูลตัวตน บัญชีธนาคาร และภาษีที่จำเป็นต่อการจ่ายค่าคอมมิชชัน เก็บแบบเข้ารหัสและแสดงแบบปิดบางส่วน",
             "บัญชีที่เชื่อมต่อ: เมื่อคุณเชื่อมเว็บ WordPress, Google Search Console, LINE Official Account หรือ (เมื่อเปิดให้ใช้) เพจ Facebook บัญชี Instagram และ Google Business Profile เราเก็บคีย์หรือโทเคนสำหรับเข้าถึงแบบเข้ารหัส",

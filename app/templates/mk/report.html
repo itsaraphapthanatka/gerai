@@ -45,8 +45,11 @@
 {% set st = vm.story %}
 {% set dparts = lead["domain"].rsplit(".", 1) %}
 <div class="jr-progress" aria-hidden="true"></div>
-{% set rail_items = [("#h-rp", "ผลตรวจ")] + ([("#summary", "สิ่งที่เราเห็น")] if st.seen else []) + [("#opportunity", "โอกาส"), ("#actions", "สิ่งที่ควรทำก่อน"), ("#lanes", "ตัวเลข 4 ด้าน"), ("#plan", "ขอแผนแก้")] %}
+{% set rail_items = [("#h-rp", "ผลตรวจ")] + ([("#summary", "สิ่งที่เราเห็น")] if st.seen else []) + [("#opportunity", "โอกาส"), ("#actions", "สิ่งที่ควรทำก่อน"), (("#unlock", "รายงานเต็ม") if locked else ("#lanes", "ตัวเลข 4 ด้าน")), ("#plan", "ขอแผนแก้")] %}
 {{ jr.rail(rail_items, "ส่วนของรายงาน") }}
+{% if line_note %}<div class="mk-wrap" style="padding-top:16px"><div class="mk-card" role="status" id="line-note" style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between">
+  {% if line_note == "add" and line_add %}<span><b>เปิดรายงานเต็มให้แล้ว</b> เพิ่มเพื่อน LINE ของเจอ.AI เพื่อรับรายงานและคำแนะนำในแชต</span>{{ ui.button("เพิ่มเพื่อน", href=line_add) }}
+  {% else %}<span><b>{{ "ส่งรายงานเข้า LINE แล้ว ✓" if lead["line_report_at"] else "เปิดรายงานเต็มให้แล้ว ✓" }}</b> รายงานฉบับเต็มอยู่ด้านล่าง</span>{% endif %}</div></div>{% endif %}
 {# หัวรายงาน: บอกผลเป็นภาษาธุรกิจก่อน (อิงตัวเลขที่วัดได้รอบนี้เท่านั้น) · ตัวเลขดิบอยู่ด้านล่างและในรายงานฉบับเต็ม #}
 <section class="mk-hero rp-hero jr-hero" aria-labelledby="h-rp">
   <div class="mk-wrap">
@@ -66,7 +69,7 @@
       <p class="rp-lede">{{ st.sub }}</p>
       <div class="rp-acts">
         {% if plan_on and not plan %}{{ ui.button("ขอแผนแก้ฟรีจากทีมเจอ.AI", href="#plan") }}{% endif %}
-        <a class="mk-btn mk-btn-text ghost" href="/audit/{{ lead['token'] }}?view=full">ดูรายงานฉบับเต็ม →</a>
+        <a class="mk-btn mk-btn-text ghost" href="{{ '#unlock' if locked else '/audit/' ~ lead['token'] ~ '?view=full' }}">ดูรายงานฉบับเต็ม →</a>
       </div>
       <p class="rp-meta">ตรวจเมื่อ {{ vm.audit_at or "—" }}{% if vm.identity and vm.identity.pages_checked %} · อ่านได้ {{ vm.identity.pages_checked }} หน้า{% if vm.identity.pages_failed %} (เปิดไม่ได้ {{ vm.identity.pages_failed }} หน้า){% endif %}{% endif %}{% if vm.summary %} · สถานะรายงาน: {{ vm.summary.status_label }}{% endif %} · ข้อมูล ณ วันที่ตรวจ ใช้ประกอบการตัดสินใจ ไม่ใช่การรับประกันอันดับหรือผลลัพธ์</p>
       {% if snap and snap.state == "partial" %}<p class="rp-note mk-small" role="note">ตรวจได้บางส่วน: หมดเวลาก่อนตรวจครบ ส่วนที่ไม่ได้ตรวจไม่นับเป็นไม่ผ่าน · {% for s in snap.steps if s.state == "skipped" %}{{ s.label }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
@@ -200,10 +203,11 @@
   {% else %}
   {{ ui.empty("ยังสรุปสิ่งที่ควรทำไม่ได้", "ต้องตรวจเว็บได้ก่อน ลองตรวจใหม่เมื่อเว็บเปิดได้", "ตรวจใหม่", "/audit") }}
   {% endif %}
-  <p class="mk-small"><a href="/audit/{{ lead['token'] }}?view=full">ดูตารางรายละเอียดทั้งหมด (อันดับ คำถาม AI ปัญหารายหน้า)</a></p>
+  <p class="mk-small"{% if locked %} hidden{% endif %}><a href="/audit/{{ lead['token'] }}?view=full">ดูตารางรายละเอียดทั้งหมด (อันดับ คำถาม AI ปัญหารายหน้า)</a></p>
   </div>
 </section>
 
+{% if locked %}{% include "mk/_report_lock.html" %}{% else %}
 {% if vm.draft %}
 {# ตัวอย่างประกอบ 1 ชิ้น — สร้างจากข้อมูลธุรกิจเท่านั้น ไม่ใช่ข้อความพร้อมใช้ #}
 <section class="mk-wrap mk-stack" style="gap:12px;padding-bottom:24px" id="draft" aria-labelledby="h-draft">
@@ -310,6 +314,8 @@
   </details>
   {% endif %}
 </section>
+
+{% endif %}{# locked #}
 
 <section class="mk-section jr-close" id="plan" aria-labelledby="h-plan">
 <span class="jr-mark" aria-hidden="true">เจอ.AI</span>

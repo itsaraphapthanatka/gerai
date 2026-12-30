@@ -366,8 +366,7 @@ def gallery() -> list[dict]:
         ("result_error", "T7", "ยืนยันผล: ไม่สำเร็จ", "รหัสหมดอายุ อ่านเว็บไม่ออก", result("รหัสนี้ใช้ไม่ได้แล้ว", "กลับไปที่หน้ารายงาน แล้วกดปุ่มคุยต่อใน LINE อีกครั้ง", "red")),
         ("welcome", "T8", "ต้อนรับเพื่อนใหม่ (ใช้อยู่)", "ส่งทันทีที่เพิ่มเพื่อน", scan[0]),
         ("connect", "T8", "เชิญเชื่อมเพจ (ใช้อยู่)", "ส่งลิงก์เชื่อมเพจให้ลูกค้า", connect_invite("คลินิกตัวอย่าง", u, "", 7)),
-        ("agent_login", "T8", "ชวนตัวแทนใช้ LINE Login", "เตรียมไว้ใช้รอบ 2", invite("สำหรับตัวแทน", "เข้าแดชบอร์ดด้วย LINE แตะเดียว", ["แตะปุ่มด้านล่าง", "กดอนุญาตใน LINE", "เข้าแดชบอร์ดได้เลย ไม่ต้องจำรหัสผ่าน"],
-            image="hero-agent.png", tone="plum", buttons=[b("เข้าด้วย LINE", True)])),
+        ("agent_login", "T8", "ชวนตัวแทนใช้ LINE Login", "ปุ่มชวนตัวแทนทุกคนในหน้าตัวแทนขาย", agent_login_invite(u)),
     ]
     return [{"key": k, "code": c, "name": n, "use": use, "message": m} for k, c, n, use, m in g]
 
@@ -407,3 +406,8 @@ def connect_invite(brand: str, link: str, video: str, days: int) -> dict:
     return invite("เชื่อมเพจ", brand, ["กดปุ่ม \"เชื่อมเพจ\" ด้านล่าง", "ล็อกอิน Facebook ของคุณ แล้วกดอนุญาต", "เลือกเพจของแบรนด์ เสร็จแล้ว"], lead="ให้เจอ.AI โพสต์ Facebook / Instagram ให้อัตโนมัติ",
                   image="hero-connect.png", note=f"ใช้เวลาประมาณ 1 นาที · ลิงก์ใช้ได้ {days} วัน · ระบบโพสต์เฉพาะโพสต์ที่อนุมัติแล้ว และยกเลิกได้ทุกเมื่อ", buttons=btns,
                   text=f"[เชื่อมเพจ] {brand} · ให้เจอ.AI โพสต์อัตโนมัติ")
+
+
+def agent_login_invite(url: str) -> dict:
+    return invite("สำหรับตัวแทน", "เข้าแดชบอร์ดด้วย LINE แตะเดียว", ["แตะปุ่มด้านล่าง", "กดปุ่มเขียว \"เข้าสู่ระบบด้วย LINE\"", "เข้าแดชบอร์ดได้เลย ไม่ต้องจำรหัสผ่าน"],
+                  image="hero-agent.png", tone="plum", buttons=[btn_url("เปิดแดชบอร์ด", url, True)])

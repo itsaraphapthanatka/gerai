@@ -1546,7 +1546,8 @@ def line_code(p) -> str:
 
 def line_info(p) -> dict:
     from . import line_oa
-    return {"on": bool(line_oa.config()), "linked": bool(_get(p, "line_uid")), "code": line_code(p), "oa": line_oa.oa_id(fetch=False)}
+    from . import line_login
+    return {"login": line_login.on(), "only": line_login.agent_email_off(), "on": bool(line_oa.config()), "linked": bool(_get(p, "line_uid")), "code": line_code(p), "oa": line_oa.oa_id(fetch=False)}
 
 
 def link_line(user_id: str, text: str) -> str | None:
@@ -1556,6 +1557,8 @@ def link_line(user_id: str, text: str) -> str | None:
         return None
     for p in db.list_partners():
         if is_agent(p) and _get(p, "line_link_code") == t and p["status"] == "active":
+            if any(x["id"] != p["id"] and _can_login(x) for x in db.partners_by_line(user_id) if is_agent(x)):
+                return "LINE นี้ผูกกับตัวแทนอีกคนอยู่แล้ว ให้เลิกผูกบัญชีเดิมก่อน หรือติดต่อผู้ดูแล"
             db.update_partner(p["id"], line_uid=user_id, line_link_code=f"AG{secrets.randbelow(900000) + 100000}")   # รหัสใช้ได้ครั้งเดียว
             from . import partners
             partners._record(p["id"], "ผูก LINE รับแจ้งเตือนแล้ว")
@@ -1564,6 +1567,9 @@ def link_line(user_id: str, text: str) -> str | None:
 
 
 def unlink_line(p) -> str:
+    from . import line_login
+    if line_login.agent_email_off():
+        return "เลิกผูกไม่ได้ เพราะ LINE เป็นทางเดียวที่ใช้เข้าระบบ ถ้าเปลี่ยนเครื่องหรือบัญชี ให้กด \"เปลี่ยน LINE\""
     db.update_partner(p["id"], line_uid=None)
     return "เลิกผูก LINE แล้ว"
 
@@ -2415,13 +2421,15 @@ def _can_login(p) -> bool:
     return is_agent(p) and p["status"] in ("active", "paused")
 
 
-def _new_login(p, via: str, minutes: int) -> str:
+def _new_login(p, via: str, minutes: int, to_line: bool = False) -> str:
     tok = secrets.token_urlsafe(32)
     exp = (dt.datetime.now() + dt.timedelta(minutes=minutes)).isoformat(timespec="seconds")
     with db.get_conn() as c:
         c.execute(db.q("INSERT INTO agent_login_tokens(partner_id,token_hash,via,created_at,expires_at) VALUES(?,?,?,?,?)"),
                   (p["id"], _hash(tok), via, db.now(), exp))
-    from . import partners
+    from . import line_login, partners
+    if to_line or line_login.agent_email_off():                             # ปิดการเข้าด้วยอีเมลแล้ว = ทุกลิงก์กลายเป็นลิงก์ผูก LINE
+        return line_login.new_invite(p["id"], via, minutes)
     return f"{partners._base()}/agent/login/{tok}?openExternalBrowser=1"     # กดจาก LINE = เปิดในเบราว์เซอร์หลัก ที่เดียวกับปุ่มแจ้งเตือน
 
 
@@ -2430,7 +2438,24 @@ def clean_email(email: str) -> str:
     return re.sub("[\u0E00-\u0E7F\\s\u200B-\u200D\uFEFF]", "", email or "").lower()
 
 
-def request_login(email: str) -> str:
+def mail_line_invite(p, url: str, valid: str) -> bool:
+    """อีเมลลิงก์ผูก LINE ถึงตัวแทน · คืน False = ส่งไม่ได้ (ไม่มี SMTP/อีเมลใช้ไม่ได้)"""
+    from . import mailer
+    if not (mailer.config() and mailer.is_deliverable(p["email"])):
+        return False
+    text = (f"สวัสดีครับ {name_of(p)}\n\nเข้าแดชบอร์ดตัวแทนเจอ.AI ด้วย LINE ได้แล้ว ไม่ต้องจำรหัสผ่าน\n1. กดลิงก์ด้านล่าง\n2. กดปุ่ม \"ผูก LINE\" แล้วกดอนุญาต\n\n"
+            f"{url}\n\nลิงก์นี้เป็นของคุณคนเดียว ใช้ได้ครั้งเดียว ภายใน {valid} อย่าส่งต่อ คนที่เปิดลิงก์จะเข้าบัญชีของคุณด้วย LINE ของเขาได้")
+    MAILS.append((p["email"], url))
+    import html as _html
+    try:
+        mailer.send(p["email"], "ผูก LINE เพื่อเข้าแดชบอร์ดตัวแทนเจอ.AI",
+                    mailer.wrap_html("ผูก LINE กับบัญชีตัวแทน", "<p>" + _html.escape(text).replace("\n", "<br>") + "</p>"), text=text)
+    except Exception:
+        return False
+    return True
+
+
+def request_login(email: str, to_line: bool = False) -> str:
     """ตัวแทนขอลิงก์เข้าสู่ระบบทางอีเมล · คืนสถานะภายใน (sent|unknown|limited|nomail) — หน้าเว็บแสดงข้อความเดียวกันทุกกรณี (ไม่บอกว่ามีอีเมลนี้ไหม)"""
     from . import mailer
     email = clean_email(email)
@@ -2445,7 +2470,11 @@ def request_login(email: str) -> str:
         return "limited"
     if not (mailer.config() and mailer.is_deliverable(p["email"])):
         return "nomail"
-    url = _new_login(p, "email", LOGIN_TTL_MIN)
+    from . import line_login
+    to_line = to_line or line_login.agent_email_off()
+    url = _new_login(p, "email", LOGIN_TTL_MIN, to_line)
+    if to_line:
+        return "sent" if mail_line_invite(p, url, f"{LOGIN_TTL_MIN} นาที") else "nomail"
     text = (f"สวัสดีครับ {name_of(p)}\n\nกดลิงก์นี้เพื่อเข้าแดชบอร์ดตัวแทนเจอ.AI (ใช้ได้ครั้งเดียว ภายใน {LOGIN_TTL_MIN} นาที):\n{url}\n\n"
             "ถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร ลิงก์จะหมดอายุเอง")
     MAILS.append((p["email"], url))
@@ -2456,6 +2485,11 @@ def request_login(email: str) -> str:
     except Exception:
         return "nomail"
     return "sent"
+
+
+def has_signed_in(pid: int) -> bool:
+    with db.get_conn() as c:
+        return bool(c.execute(db.q("SELECT 1 FROM agent_login_tokens WHERE partner_id=? AND used_at IS NOT NULL LIMIT 1"), (pid,)).fetchone())
 
 
 def issue_login(pid: int, who: str) -> str | None:
@@ -2473,7 +2507,8 @@ def issue_login(pid: int, who: str) -> str | None:
 
 
 def _login_row(tok: str):
-    if not tok or len(tok) < 20:
+    from . import line_login
+    if not tok or len(tok) < 20 or line_login.agent_email_off():             # ปิดการเข้าด้วยอีเมล = ลิงก์เดิมที่ค้างอยู่ใช้ไม่ได้ด้วย
         return None
     with db.get_conn() as c:
         r = c.execute(db.q("SELECT * FROM agent_login_tokens WHERE token_hash=?"), (_hash(tok),)).fetchone()
@@ -2484,6 +2519,7 @@ def _login_row(tok: str):
 
 # ---------- เข้าด้วยลิงก์เดิม + อีเมลที่สมัคร (ไม่ต้องขอลิงก์ใหม่) ----------
 REUSE_DAYS = 30                    # ลิงก์เข้าสู่ระบบที่ใช้ไปแล้ว/หมดอายุ ยังใช้คู่กับอีเมลได้กี่วันนับจากวันที่ออก
+EMAIL_OFF = "ปิดการเข้าด้วยอีเมลแล้ว กดปุ่ม \"เข้าสู่ระบบด้วย LINE\" แทน"
 EMAIL_FAIL_MAX = 5                 # กรอกอีเมลผิดได้กี่ครั้งต่อชั่วโมงต่อตัวแทน แล้วล็อก
 
 
@@ -2491,7 +2527,8 @@ def link_partner(tok: str):
     """ลิงก์เข้าสู่ระบบที่ใช้ไปแล้วหรือหมดอายุ → ตัวแทนเจ้าของลิงก์ (ให้กรอกอีเมลเข้าต่อ) · ต้องไม่มีลิงก์ที่ใหม่กว่าซึ่งเจ้าตัวเปิดใช้แล้ว
     (ผู้ดูแลเผลอออกลิงก์ใหม่แต่ยังไม่มีใครเปิด = ลิงก์เดิมยังใช้คู่อีเมลได้ · เปิดลิงก์ใหม่แล้ว = ลิงก์ใหม่กลายเป็นลิงก์เดิม)
     และออกไม่เกิน REUSE_DAYS วัน"""
-    if not tok or len(tok) < 20:
+    from . import line_login
+    if not tok or len(tok) < 20 or line_login.agent_email_off():             # ปิดการเข้าด้วยอีเมล = ลิงก์เดิมที่ค้างอยู่ใช้ไม่ได้ด้วย
         return None
     with db.get_conn() as c:
         r = c.execute(db.q("SELECT * FROM agent_login_tokens WHERE token_hash=?"), (_hash(tok),)).fetchone()
@@ -2519,6 +2556,9 @@ def email_login(p, email: str, via: str) -> str:
     import hmac
     if not _can_login(p):
         return "บัญชีตัวแทนนี้ใช้งานไม่ได้ ติดต่อผู้ดูแลทาง LINE"
+    from . import line_login
+    if line_login.agent_email_off():
+        return EMAIL_OFF
     if email_fails_left(p) <= 0:
         return "กรอกอีเมลผิดหลายครั้งเกินไป ลองใหม่ในอีก 1 ชั่วโมง หรือขอลิงก์จากผู้ดูแลทาง LINE"
     if clean_email(email) and hmac.compare_digest(clean_email(email), clean_email(p["email"])):
@@ -2583,7 +2623,8 @@ def issue_temp_password(pid: int, who: str) -> str | None:
     เข้าด้วยรหัสนี้แล้วต้องตั้งรหัสของตัวเองก่อน · แสดงครั้งเดียว ไม่เก็บตัวรหัส"""
     import secrets
     p = db.get_partner(pid)
-    if not _can_login(p) or "@" not in (p["email"] or ""):
+    from . import line_login
+    if not _can_login(p) or "@" not in (p["email"] or "") or line_login.agent_email_off():
         return None
     abc = "abcdefghjkmnpqrstuvwxyz23456789"                  # ไม่มี 0/o 1/l/i ที่อ่านสับสน
     pw = "-".join("".join(secrets.choice(abc) for _ in range(4)) for _ in range(3))
@@ -2599,7 +2640,9 @@ def password_login(email: str, pw: str, ip: str):
     """อีเมล + รหัสผ่าน → (ตัวแทน, "") หรือ (None, ข้อความ) · ข้อความเดียวกันไม่ว่าไม่มีอีเมลนี้/ยังไม่ตั้งรหัส/รหัสผิด
     กันเดา: ต่อ IP (security) + ต่อตัวแทน (agent_login_fails ใช้ร่วมกับการกรอกอีเมลผิด)"""
     global _DUMMY_HASH
-    from . import security
+    from . import line_login, security
+    if line_login.agent_email_off():
+        return None, EMAIL_OFF
     email = clean_email(email)
     key = "agent:" + email
     if security.login_wait(ip, key):

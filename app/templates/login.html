@@ -90,6 +90,9 @@
 
     {% if error %}<div class="err">{{ error|tr }}</div>{% endif %}
 
+    {% if line_login_on() %}{% from "_line_btn.html" import line_btn with context %}
+    {{ line_btn(request, "/auth/line/start", {"kind": "main"}, _("เข้าด้วย LINE")) }}
+    <div style="display:flex;align-items:center;gap:12px;color:var(--stone);font-size:13px;margin:18px 0"><span style="flex:1;height:1px;background:var(--hairline)"></span>{{ _("หรือใช้อีเมล") }}<span style="flex:1;height:1px;background:var(--hairline)"></span></div>{% endif %}
     <form method="post" action="/login">
       <div class="field">
         <label for="email">{{ _("อีเมล") }}</label>

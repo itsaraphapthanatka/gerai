@@ -1,0 +1,45 @@
+{# การ์ดปลดล็อกรายงานเต็ม · ส่วนที่ล็อกไม่ถูกส่งมาที่เบราว์เซอร์ เส้นเบลอเป็นแค่ลาย #}
+{% from "_line_btn.html" import line_btn with context %}
+<section class="mk-section" id="unlock" aria-labelledby="h-unlock" style="position:relative;overflow:hidden">
+  <style>
+    .rl-ghost{position:absolute;inset:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;padding:32px;filter:blur(7px);opacity:.55;pointer-events:none}
+    .rl-ghost i{display:block;border-radius:16px;background:linear-gradient(#d8d2ca 0 0) 18px 22px/55% 14px no-repeat,linear-gradient(#e6e1da 0 0) 18px 50px/80% 9px no-repeat,linear-gradient(#e6e1da 0 0) 18px 68px/70% 9px no-repeat,#f6f3ef;min-height:120px}
+    .rl-card{position:relative;max-width:760px;margin-inline:auto;background:#fff;color:#1a1512;border-radius:22px;padding:clamp(22px,4vw,38px);box-shadow:0 24px 70px rgba(20,12,8,.22);display:grid;gap:18px}
+    .rl-card h2{color:#1a1512;margin:0}
+    .rl-card p{margin:0;color:#4d453f}
+    .rl-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;color:#1a1512}
+    .rl-list li{padding-left:26px;position:relative}
+    .rl-list li::before{content:"✓";position:absolute;left:0;color:#14734a;font-weight:700}
+    .rl-main{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:center}
+    .rl-qr{display:none;text-align:center;font-size:13px;color:#4d453f}
+    .rl-qr img{width:148px;height:148px;display:block;margin:0 auto 6px;border:1px solid #e6e1da;border-radius:12px;padding:6px;background:#fff}
+    .rl-card details summary{cursor:pointer;color:#4d453f;text-decoration:underline;text-underline-offset:3px;font-size:14px}
+    .rl-mail{display:grid;gap:12px;margin-top:14px}
+    .rl-card .mk-field label,.rl-card .rp-check{color:#1a1512}
+    @media (min-width:760px) and (hover:hover){.rl-main{grid-template-columns:minmax(0,1fr) 170px}.rl-qr{display:block}}
+  </style>
+  <div class="rl-ghost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="mk-wrap"><div class="rl-card">
+    <div class="rl-main">
+      <div style="display:grid;gap:16px">
+        <h2 class="rp-h2" id="h-unlock">รับรายงานฉบับเต็มทาง LINE</h2>
+        <ul class="rl-list"><li>ตารางผลตรวจทุกข้อ พร้อมหลักฐาน</li><li>ตัวเลขทั้ง 4 ด้าน และวิธีวัด</li>{% if vm.has_draft %}<li>ตัวอย่างชื่อหน้าและคำอธิบายที่ปรับแล้ว</li>{% endif %}{% if vm.has_ai %}<li>คำถามที่ใช้ทดสอบ AI และผลรายข้อ</li>{% endif %}{% if vm.has_comp %}<li>ผลเทียบกับคู่แข่ง</li>{% endif %}</ul>
+        {{ line_btn(request, "/audit/" ~ lead["token"] ~ "/line-unlock", {}, "รับรายงานทาง LINE") }}
+        <p class="mk-small">ไม่ต้องกรอกฟอร์ม เปิดรายงานเต็มในหน้านี้ทันที และส่งเข้า LINE ของคุณ เราใช้ชื่อและบัญชี LINE เพื่อส่งรายงานนี้และตอบคำถามเท่านั้น <a href="/privacy">นโยบายความเป็นส่วนตัว</a></p>
+      </div>
+      {% if unlock_qr %}<div class="rl-qr"><img src="{{ unlock_qr }}" alt="QR เปิดรายงานนี้บนมือถือ">สแกนเปิดบนมือถือ แล้วกดปุ่ม LINE ที่นั่น หน้านี้จะเปิดให้เอง</div>{% endif %}
+    </div>
+    <details{% if unlock_error %} open{% endif %}><summary>ไม่ใช้ LINE ขอทางอีเมลแทน</summary>
+      <form method="post" action="/audit/{{ lead['token'] }}/contact#unlock" class="rl-mail">
+        <input class="mk-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="unlock" value="1">
+        {% if unlock_error %}<div class="mk-card" role="alert" style="border-color:var(--mk-down)">{{ unlock_error }}</div>{% endif %}
+        {{ ui.field("u-email", "อีเมล", name="email", type="email", required=True, autocomplete="email") }}
+        <label class="rp-check"><input type="checkbox" name="consent" value="1" required> <span>ยินยอมให้เจอ.AI ติดต่อกลับเรื่องผลตรวจนี้ และเก็บอีเมลไว้เพื่อการนี้เท่านั้น</span></label>
+        <div>{{ ui.button("เปิดรายงานเต็ม", type="submit", kind="secondary") }}</div>
+      </form></details>
+  </div></div>
+  {% if not lead["unlocked_at"] %}<script>
+  (function(){var n=0,t=setInterval(function(){if(++n>150)return clearInterval(t);if(document.hidden)return;
+    fetch('/audit/{{ lead["token"] }}/unlock-state',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){if(d.open){clearInterval(t);location.href='/audit/{{ lead["token"] }}?line=ok'}}).catch(function(){})},4000)})();
+  </script>{% endif %}
+</section>

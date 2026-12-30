@@ -33,7 +33,8 @@ def staff_page(request: Request):
     if not request.session.get("is_admin"):
         return RedirectResponse("/login", status_code=303)
     rows = db.list_staff()
-    team = [{"t": t, "role": staff.role_key(t), "role_label": staff.role_label(t), "perms": staff.perms(t),
+    by_line = db.line_staff_identities()
+    team = [{"t": t, "line": t["id"] in by_line, "role": staff.role_key(t), "role_label": staff.role_label(t), "perms": staff.perms(t),
              "me": t["id"] == request.session.get("tenant_id")} for t in rows]
     return _m().templates.TemplateResponse(request, "admin_staff.html", {
         "team": team, "areas": staff.AREAS, "subs": staff.SUBS_OF, "subareas": staff.SUBAREAS, "roles": staff.ROLES, "levels": staff.LEVEL_LABEL,
