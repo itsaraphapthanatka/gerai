@@ -294,7 +294,7 @@ def mark(appt_id: int, to: str, staff: str) -> tuple[bool, str]:
     return True, "ok"
 
 
-# ---------- ข้อความที่ระบบส่งเอง → คิวงาน + outbox โหมดทดสอบ ----------
+# ---------- ข้อความที่ระบบส่งเอง → คิวงาน + outbox แล้วส่งเข้า LINE ของลูกค้าจริง ----------
 MSG_OFFSET = {"confirmed": None, "cancelled": None, "reminder_24h": dt.timedelta(hours=24), "reminder_1h": dt.timedelta(hours=1)}
 
 
@@ -330,7 +330,7 @@ def _queue_messages(a, kinds: tuple) -> list:
 
 
 def handle_message(job, worker: str) -> dict:
-    """handler ของคิวงาน: ตรวจตอนจะทำว่านัดยังเป็นเวอร์ชันเดิมและสถานะเหมาะ · ลูกค้าขอหยุดแล้ว = ยกเลิก · เขียน outbox ทดสอบ (ไม่ส่งจริง)"""
+    """handler ของคิวงาน: ตรวจตอนจะทำว่านัดยังเป็นเวอร์ชันเดิมและสถานะเหมาะ · ลูกค้าขอหยุดแล้ว = ยกเลิก · บันทึก outbox แล้ว push เข้า LINE (ส่งครั้งเดียวต่อ idem_key)"""
     from . import jobs
     p = json.loads(job["payload_json"] or "{}")
     a = get(int(p.get("appt_id") or 0))
@@ -348,6 +348,17 @@ def handle_message(job, worker: str) -> dict:
         raise jobs.Cancelled("ลูกค้าขอให้หยุดติดต่อใน LINE")
     if not a["line_user_id"]:
         raise jobs.Cancelled("นัดนี้ไม่ได้มาจาก LINE")
+    if db.line_blocked(a["line_user_id"]):
+        raise jobs.Cancelled("ลูกค้าบล็อก LINE OA แล้ว")
+    from . import line_oa
+    text = message_text(kind, a)
+    live = line_oa.available()                                  # ยังไม่ตั้งค่า LINE OA = บันทึกอย่างเดียวเหมือนเดิม
     oid, created = jobs.outbox_put(f"appt:{a['id']}:v{p.get('version')}:{kind}", job_id=job["id"], channel="line",
-                                   content=message_text(kind, a), lead_id=a["lead_id"], recipient=a["line_user_id"])
-    return {"outbox_id": oid, "created": created}
+                                   content=text, lead_id=a["lead_id"], recipient=a["line_user_id"], mode="line" if live else "test")
+    row = jobs.outbox_get(oid)
+    if row["mode"] != "line" or row["status"] == "sent":
+        return {"outbox_id": oid, "created": created, "sent": row["status"] == "sent"}
+    if not line_oa.push(a["line_user_id"], [text]):
+        raise RuntimeError("ส่ง LINE ไม่สำเร็จ จะลองใหม่")         # คิวงานลองซ้ำ · outbox เดิมยังไม่ sent จึงส่งใหม่ได้ ไม่ซ้ำ
+    jobs.outbox_mark_sent(oid)
+    return {"outbox_id": oid, "created": created, "sent": True}

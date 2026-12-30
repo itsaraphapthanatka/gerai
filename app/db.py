@@ -866,6 +866,14 @@ def _tables() -> list[str]:
             used_at TEXT,
             used_by TEXT
         )""",
+        # เป็นเพื่อน OA อยู่ไหม (follow/unfollow จาก webhook) · บล็อกแล้ว = ไม่ push อีก ให้ช่องทางอื่นทำงานแทน
+        """CREATE TABLE IF NOT EXISTS line_friends (
+            user_id TEXT PRIMARY KEY,
+            is_friend INTEGER NOT NULL DEFAULT 1,
+            followed_at TEXT,
+            blocked_at TEXT,
+            updated_at TEXT NOT NULL
+        )""",
         # สถานะคุยต่อใน LINE ต่อผู้ใช้ 1 คน: คำถามข้อไหน · คำขอแผนไหน · บอทพักอยู่ไหม (คนในทีมตอบเอง)
         """CREATE TABLE IF NOT EXISTS line_plan_sessions (
             user_id TEXT PRIMARY KEY,
@@ -2732,6 +2740,35 @@ def redeem_line_code(code: str, user_id: str, at: str) -> int | None:
         row = c.execute(q("UPDATE line_plan_codes SET used_at=?, used_by=? WHERE code=? AND used_at IS NULL AND expires_at>=? RETURNING lead_id"),
                         (at, user_id, code, at)).fetchone()
         return row["lead_id"] if row else None
+
+
+def set_line_friend(user_id: str, friend: bool) -> None:
+    """follow = เป็นเพื่อน (ล้างวันบล็อก) · unfollow = บล็อก/ลบเพื่อน"""
+    if not user_id:
+        return
+    t = now()
+    with get_conn() as c:
+        c.execute(q("INSERT INTO line_friends(user_id, is_friend, followed_at, blocked_at, updated_at) VALUES(?,?,?,?,?) "
+                    "ON CONFLICT (user_id) DO UPDATE SET is_friend=excluded.is_friend, "
+                    "followed_at=COALESCE(excluded.followed_at, line_friends.followed_at), blocked_at=excluded.blocked_at, updated_at=excluded.updated_at"),
+                  (user_id, 1 if friend else 0, t if friend else None, None if friend else t, t))
+
+
+def line_blocked(user_id: str) -> bool:
+    """บล็อก OA อยู่ไหม · ไม่เคยเห็น follow/unfollow = ถือว่าเป็นเพื่อน"""
+    if not user_id:
+        return False
+    with get_conn() as c:
+        r = c.execute(q("SELECT is_friend FROM line_friends WHERE user_id=?"), (user_id,)).fetchone()
+    return bool(r) and not r["is_friend"]
+
+
+def leads_of_line_user(user_id: str) -> list[int]:
+    """ลีดที่ผูกกับ LINE นี้ (ตรง + ผ่านรหัสในรายงาน)"""
+    with get_conn() as c:
+        a = c.execute(q("SELECT id FROM leads WHERE line_user_id=?"), (user_id,)).fetchall()
+        b = c.execute(q("SELECT lead_id FROM line_plan_sessions WHERE user_id=? AND lead_id IS NOT NULL"), (user_id,)).fetchall()
+    return sorted({r["id"] for r in a} | {r["lead_id"] for r in b})
 
 
 def get_line_session(user_id: str):
