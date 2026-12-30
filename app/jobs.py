@@ -365,16 +365,27 @@ def revoke(approval_id: int) -> bool:
         return (cur.rowcount or 0) == 1
 
 
-# ---------- outbox (โหมดทดสอบเท่านั้น) ----------
-def outbox_put(idem_key: str, *, job_id: int, channel: str, content: str, lead_id: int | None = None, recipient: str | None = None) -> tuple[int, bool]:
-    """บันทึกผลภายนอกที่ "จะ" ส่ง · idem_key เดิม = ไม่สร้างซ้ำ · stage 10 ไม่มีตัวส่งจริง (mode='test')"""
+# ---------- outbox ----------
+def outbox_put(idem_key: str, *, job_id: int, channel: str, content: str, lead_id: int | None = None, recipient: str | None = None,
+               mode: str = "test") -> tuple[int, bool]:
+    """บันทึกผลภายนอกที่ "จะ" ส่ง · idem_key เดิม = ไม่สร้างซ้ำ · mode='test' = บันทึกอย่างเดียว · mode อื่น = ผู้เรียกส่งจริงแล้วเรียก outbox_mark_sent"""
     with db.get_conn() as c:
         row = c.execute(db.q("INSERT INTO outbox(idem_key, job_id, lead_id, channel, recipient_hash, content_hash, preview, mode, created_at) "
-                             "VALUES(?,?,?,?,?,?,?,'test',?) ON CONFLICT (idem_key) DO NOTHING RETURNING id"),
-                        (idem_key, job_id, lead_id, channel, _hash(recipient) if recipient else None, _hash(content), content[:200], db.now())).fetchone()
+                             "VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT (idem_key) DO NOTHING RETURNING id"),
+                        (idem_key, job_id, lead_id, channel, _hash(recipient) if recipient else None, _hash(content), content[:200], mode, db.now())).fetchone()
         if row:
             return row["id"], True
         return c.execute(db.q("SELECT id FROM outbox WHERE idem_key=?"), (idem_key,)).fetchone()["id"], False
+
+
+def outbox_get(oid: int):
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM outbox WHERE id=?"), (oid,)).fetchone()
+
+
+def outbox_mark_sent(oid: int) -> None:
+    with db.get_conn() as c:
+        c.execute(db.q("UPDATE outbox SET status='sent' WHERE id=?"), (oid,))
 
 
 def outbox_list(limit: int = 50):

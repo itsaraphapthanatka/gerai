@@ -1,4 +1,4 @@
-"""ทดสอบ stage 06A-2: เลือกเวลานัดใน LINE · เลื่อน · ยกเลิก · ทีมยืนยัน = นัดสำเร็จ · เตือนผ่านคิวงาน (outbox ทดสอบ ไม่ส่งจริง)
+"""ทดสอบ stage 06A-2: เลือกเวลานัดใน LINE · เลื่อน · ยกเลิก · ทีมยืนยัน = นัดสำเร็จ · เตือนผ่านคิวงาน (ส่งเข้า LINE จริงครั้งเดียวต่อข้อความ)
 ไม่ยิงเครือข่าย (แทน line_oa._post ด้วยตัวเก็บข้อความ) · DB ชั่วคราว"""
 import os, re, json, tempfile, threading, datetime as dt
 os.environ.pop("DATABASE_URL", None)
@@ -154,11 +154,14 @@ jobs_ = [j for j in J.list_jobs() if j["kind"] == "appt_message"]
 kinds = {json.loads(j["payload_json"])["kind"]: j for j in jobs_}
 assert "confirmed" in kinds and kinds["confirmed"]["status"] == "succeeded"
 ob = J.outbox_list()
-assert len(ob) == 1 and ob[0]["mode"] == "test" and "ยืนยันนัดคุย" in ob[0]["preview"] and ob[0]["recipient_hash"] != "Ua"
+assert len(ob) == 1 and ob[0]["mode"] == "line" and ob[0]["status"] == "sent" and "ยืนยันนัดคุย" in ob[0]["preview"] and ob[0]["recipient_hash"] != "Ua"
 for k in ("reminder_24h", "reminder_1h"):
     if k in kinds:
         assert kinds[k]["status"] == "queued" and kinds[k]["available_at"] > db.now()   # เตือนตั้งเวลาไว้ ยังไม่ถึง
-assert all(p.endswith("/reply") for p, _ in sent)                                        # ไม่มีการ push จริงเลย
+pushes = [pl for p, pl in sent if p.endswith("/push")]
+assert len(pushes) == 1 and pushes[0]["to"] == "Ua" and "ยืนยันนัดคุย" in pushes[0]["messages"][0]["text"]   # ลูกค้าได้ข้อความยืนยันนัดจริงใน LINE
+# งานเดิมถูกทำซ้ำ (at-least-once) → ไม่ส่งซ้ำ
+assert AP.handle_message(J.get(kinds["confirmed"]["id"]), "w")["sent"] and len([1 for p, _ in sent if p.endswith("/push")]) == 1
 r = c = TestClient(app)
 html = c.get(f"/audit/{lead['token']}").text
 
@@ -188,7 +191,8 @@ a2 = AP.active_for_lead(lid)
 assert AP.confirm(a2["id"], "owner", a2["version"])[0]
 n_ob = len(J.outbox_list())
 assert AP.cancel(a2["id"], "owner", "ทีมติดธุระ")
-assert len(J.outbox_list()) == n_ob + 1 and "ถูกยกเลิก" in J.outbox_list()[0]["preview"]
+assert len(J.outbox_list()) == n_ob + 1 and "ถูกยกเลิก" in J.outbox_list()[0]["preview"] and J.outbox_list()[0]["status"] == "sent"
+assert "ถูกยกเลิก" in [pl for p, pl in sent if p.endswith("/push")][-1]["messages"][0]["text"]
 assert db.get_lead(lid)["next_kind"] is None
 
 # ---------- ขอไม่รับหลังยืนยัน → เตือนถูกยกเลิก ----------
@@ -227,6 +231,25 @@ assert 'data-step="meeting_confirmed"' in cu.get(f"/audit/{db.get_lead(lid)['tok
 # ---------- ลูกค้าขอหยุดติดต่อ → ปุ่มนัดไม่ทำงาน ----------
 assert LP.text("Ua", "หยุดติดต่อ", "r17") == "stopped"
 assert LP.postback("Ua", "jp:appt:pick", "r18") == "postback_ignored"
+
+# ---------- ลูกค้าบล็อก OA → บันทึก · ไม่ push · กลับมาเป็นเพื่อน = ส่งได้อีก ----------
+def wh(t, uid, eid): return pipeline.handle_line_webhook({"events": [{"type": t, "source": {"userId": uid}, "replyToken": "rt", "webhookEventId": eid}]})
+assert wh("unfollow", "Ua", "uf1") == ["unfollow"] and db.line_blocked("Ua")
+assert any("บล็อก LINE OA" in (e["note"] or "") for e in db.list_lead_events(lid, 50))
+n_push = len([1 for p, _ in sent if p.endswith("/push")])
+assert LO.push("Ua", ["ทดสอบ"]) is False and LO.push_messages("Ua", [{"type": "text", "text": "x"}]) is False
+assert len([1 for p, _ in sent if p.endswith("/push")]) == n_push                        # ไม่ยิง LINE หาคนที่บล็อก
+assert wh("follow", "Ua", "f1") == ["follow"] and not db.line_blocked("Ua") and LO.push("Ua", ["กลับมาแล้ว"])
+assert not db.line_blocked("Unever")                                                     # ไม่เคยเห็น event = ถือว่าเป็นเพื่อน
+
+# ---------- ใบเสนอราคาที่ไปทาง LINE ไม่บอกให้ "ตอบอีเมลนี้" ----------
+qq = pipeline.create_quote(db.get_lead(lid), "pro")
+qq = db.list_quotes(lid)[0]
+n_push = len([1 for p, _ in sent if p.endswith("/push")])
+assert "LINE" in pipeline.send_quote(qq)
+qtext = [pl for p, pl in sent if p.endswith("/push")][-1]["messages"][0]["text"]
+assert len([1 for p, _ in sent if p.endswith("/push")]) == n_push + 1 and qq["number"] in qtext
+assert "ตอบอีเมลนี้" not in qtext and "ในแชตนี้" in qtext, qtext
 
 # ---------- หน้ารวม + flag ปิด ----------
 page = adm.get("/admin/appointments").text

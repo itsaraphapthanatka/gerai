@@ -375,9 +375,11 @@ def step(c: dict, now: dt.datetime) -> list[str]:
             _record(c, "cs_renewal", f"ปี {year} · ต่ออายุ {renew_on} · {_send(c, s, h, t, l)}")
             try:
                 from . import pipeline
-                pipeline.alert_admins(f"📅 {c['lead']['domain']} รายปีจะต่ออายุ {renew_on} — ส่งอีเมลแจ้งลูกค้าแล้ว ควรโทรคุยผลทั้งปีก่อนวันตัด")
+                pipeline.alert_admins(f"📅 {c['lead']['domain']} รายปีจะต่ออายุ {renew_on} — ส่งอีเมลแจ้งลูกค้าแล้ว ควรโทรคุยผลทั้งปีก่อนวันตัด",
+                                      f"/admin/leads/{c['lead']['id']}", "lead")
             except Exception:
-                pass
+                import logging
+                logging.getLogger(__name__).exception("แจ้งแอดมินเรื่องต่ออายุรายปีไม่สำเร็จ")
             out.append(f"renewal:{year}")
     return out
 

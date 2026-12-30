@@ -327,15 +327,23 @@ def reply_messages(reply_token: str | None, messages: list[dict]) -> bool:
     return _post("/message/reply", {"replyToken": reply_token, "messages": messages[:5]})
 
 
+def _blocked(user_id: str) -> bool:
+    try:
+        return db.line_blocked(user_id)
+    except Exception:
+        return False
+
+
 def push(user_id: str, texts: list[str]) -> bool:
-    if not user_id:
+    """บล็อก OA แล้ว = ไม่ส่ง (คืน False ให้ผู้เรียกใช้ช่องทางอื่น เช่น อีเมล)"""
+    if not user_id or _blocked(user_id):
         return False
     return _post("/message/push", {"to": user_id, "messages": _messages(texts)})
 
 
 def push_messages(user_id: str, messages: list[dict]) -> bool:
     """ส่งการ์ด (Flex) หรือหลายแบบถึงคนเดียว · หลายการ์ดในครั้งเดียวนับโควตาเป็น 1 ข้อความ"""
-    if not user_id or not messages:
+    if not user_id or not messages or _blocked(user_id):
         return False
     return _post("/message/push", {"to": user_id, "messages": messages[:5]})
 

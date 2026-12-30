@@ -64,6 +64,16 @@ assert any("รายงานเดือนที่ 1" in m[1] and "/report" 
 assert S.step(c, c["paid_at"] + dt.timedelta(days=27)) == []
 assert S.step(c, c["paid_at"] + dt.timedelta(days=55, hours=1)) == ["report:2"]
 print("report: วันที่ 25 · ครั้งเดียวต่อเดือน · เดือนที่ 2 OK")
+# ---- รายปีใกล้ต่ออายุ → แจ้งแอดมินจริง (เดิมเรียก alert_admins ขาด link จึงไม่เคยถึง) ----
+_alerts = []
+def _alert(message, link, type_="lead", subject=None): _alerts.append((message, link))
+_real_alert, _real_yearly = P.alert_admins, S._yearly
+P.alert_admins, S._yearly = _alert, (lambda c: True)
+acts = S.step(c, c["paid_at"] + dt.timedelta(days=362))
+assert "renewal:1" in acts, acts
+assert _alerts and "รายปีจะต่ออายุ" in _alerts[-1][0] and _alerts[-1][1] == f"/admin/leads/{lid}", _alerts
+P.alert_admins, S._yearly = _real_alert, _real_yearly
+print("renewal: รายปีใกล้ต่ออายุ → แจ้งแอดมินพร้อมลิงก์ลีด OK")
 
 # ---- แผนฟรี = เสี่ยงหลุด · รอบรายวัน · หน้าแอดมิน ----
 lid2, q2 = customer("shop-b.co.th", "owner@shop-b.co.th")

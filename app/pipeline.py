@@ -218,6 +218,17 @@ def send_channel(lead) -> str:
     return ""
 
 
+# ประโยคที่เขียนไว้สำหรับอีเมล → ฉบับที่ใช้ในแชต LINE (ไม่ให้ลูกค้าใน LINE ถูกบอกให้ "ตอบอีเมลนี้")
+_EMAIL_TO_CHAT = {"มีคำถามตอบอีเมลนี้ได้เลยครับ": "มีคำถามพิมพ์ถามในแชตนี้ได้เลยครับ"}
+
+
+def _for_chat(body: str, lang: str) -> str:
+    t = _tl(lang)
+    for src, chat in _EMAIL_TO_CHAT.items():
+        body = body.replace(t(src), t(chat))
+    return body
+
+
 def _send_text(lead, subject: str, body: str, plain: bool = False) -> str:
     """ส่งถึงลูกค้าทางที่มี: อีเมลที่ส่งได้ก่อน → LINE → ไม่มี (คืน '' ให้คนส่งเอง)
     plain = อีเมลทัก/ติดตามผล: ข้อความธรรมดาแบบคนพิมพ์ + หัวจดหมายเลิกรับคลิกเดียว (ไม่ให้ตกแท็บโปรโมชัน)
@@ -242,7 +253,7 @@ def _send_text(lead, subject: str, body: str, plain: bool = False) -> str:
         return f"ส่งอีเมลถึง {lead['email']} แล้ว"
     if only == "email":
         return ""
-    if only in (None, "line") and lead["line_user_id"] and line_oa.push(lead["line_user_id"], [body[:4900]]):
+    if only in (None, "line") and lead["line_user_id"] and line_oa.push(lead["line_user_id"], [_for_chat(body, lang)[:4900]]):
         return "ส่งทาง LINE แล้ว"
     if only == "line":
         return ""
@@ -876,7 +887,14 @@ def handle_line_webhook(body: dict) -> list[str]:
         if not db.claim_line_event(ev.get("event_id") or ""):
             out.append("duplicate")                       # LINE ส่งซ้ำ (redelivery/retry) → ทำไปแล้ว ไม่ตอบ/ไม่ตรวจซ้ำ
             continue
+        if ev["type"] == "unfollow":
+            db.set_line_friend(ev["user_id"], False)
+            for lid in db.leads_of_line_user(ev["user_id"]):
+                db.add_lead_event(lid, "note", "บล็อก LINE OA แล้ว — ระบบหยุดส่งข้อความทาง LINE", "line")
+            out.append("unfollow")
+            continue
         if ev["type"] == "follow":
+            db.set_line_friend(ev["user_id"], True)
             from . import line_scan
             line_oa.reply_messages(ev["reply_token"], line_scan.welcome_messages())     # ข้อความทักทาย + การ์ดช่องกรอกเว็บไซต์
             out.append("follow")
