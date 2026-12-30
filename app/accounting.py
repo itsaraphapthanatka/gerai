@@ -337,6 +337,9 @@ def issue_receipt(q, items: list[dict], source: str, period: tuple[str, str], st
         pass
     res = send(doc) if send_mail else "ไม่ส่งอีเมล"
     _record(q["lead_id"], "acct_receipt", f"{doc['number']} {doc['total']:,.0f} บาท ({SOURCE_TH.get(source, source)}) · {res}")
+    if send_mail and (stripe_ref or invoice is not None):     # งวดแรกไปพร้อมการ์ดยินดีต้อนรับ (deal_line.paid)
+        from . import deal_line
+        deal_line.receipt(doc)
     return db.get_acct_doc(did)
 
 

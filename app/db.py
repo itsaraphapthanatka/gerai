@@ -1107,6 +1107,14 @@ def init_db() -> None:
             for _col in _cols:
                 _ensure_column(c, _tb, _col, "TEXT")
         c.execute("CREATE INDEX IF NOT EXISTS ix_appointments_token ON appointments(token)")
+        # แผน LINE OA รอบ 5 (app/deal_line.py): เหตุผลที่สลิปไม่ผ่าน · ลูกค้าพิมพ์/กดปุ่มใน LINE ล่าสุด · การ์ดที่ส่งแล้ว (กันซ้ำ + จำกัดจำนวนทวง) · LINE ที่เข้าบัญชีลูกค้าได้
+        _ensure_column(c, "quotes", "slip_note", "TEXT")
+        _ensure_column(c, "line_friends", "last_in_at", "TEXT")
+        c.execute("""CREATE TABLE IF NOT EXISTS line_deal_msgs (
+            k TEXT PRIMARY KEY, lead_id INTEGER, kind TEXT, nudge INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)""")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_line_deal_msgs_lead ON line_deal_msgs(lead_id, nudge)")
+        c.execute("""CREATE TABLE IF NOT EXISTS tenant_lines (
+            tenant_id INTEGER NOT NULL, line_user_id TEXT NOT NULL, via TEXT, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, line_user_id))""")
         c.execute("CREATE INDEX IF NOT EXISTS ix_agent_meetings_lead ON agent_meetings(lead_id)")
         c.execute("CREATE INDEX IF NOT EXISTS ix_agent_meetings_partner ON agent_meetings(partner_id, status)")
         c.execute(f"""CREATE TABLE IF NOT EXISTS promos (
@@ -2805,6 +2813,46 @@ def note_line_friendship(user_id: str, friend: bool) -> None:
 
 
 # ---- LINE Login (app/line_login.py) ----
+def note_line_in(user_id: str) -> None:
+    """ลูกค้าพิมพ์หรือกดปุ่มในแชต → จำเวลาล่าสุด (ตัวทวงใบเสนอราคาหยุดเมื่อคุยกันอยู่แล้ว)"""
+    if not user_id:
+        return
+    t = now()
+    with get_conn() as c:
+        c.execute(q("INSERT INTO line_friends(user_id, is_friend, updated_at, last_in_at) VALUES(?,1,?,?) ON CONFLICT (user_id) DO UPDATE SET last_in_at=excluded.last_in_at"),
+                  (user_id, t, t))
+
+
+def line_last_in(user_id: str) -> str:
+    with get_conn() as c:
+        r = c.execute(q("SELECT last_in_at FROM line_friends WHERE user_id=?"), (user_id,)).fetchone()
+    return (r["last_in_at"] if r else "") or ""
+
+
+def link_tenant_line(tenant_id: int, uid: str, via: str) -> None:
+    """LINE นี้เข้าบัญชีลูกค้านี้ได้ (บัญชีหนึ่งมีได้หลาย LINE)"""
+    with get_conn() as c:
+        c.execute(q("INSERT INTO tenant_lines(tenant_id, line_user_id, via, created_at) VALUES(?,?,?,?) ON CONFLICT (tenant_id, line_user_id) DO NOTHING"),
+                  (tenant_id, uid, via, now()))
+
+
+def unlink_tenant_lines(tenant_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM tenant_lines WHERE tenant_id=?"), (tenant_id,))
+
+
+def tenant_line_uids(tenant_id: int) -> list[str]:
+    with get_conn() as c:
+        return [r["line_user_id"] for r in c.execute(q("SELECT line_user_id FROM tenant_lines WHERE tenant_id=? ORDER BY created_at"), (tenant_id,)).fetchall()]
+
+
+def tenants_of_line(uid: str) -> list:
+    """บัญชีลูกค้าที่ LINE นี้เข้าได้ ใหม่สุดก่อน · ไม่รวมทีมงานและบัญชีที่ปิด"""
+    with get_conn() as c:
+        rows = c.execute(q("SELECT t.* FROM tenant_lines x JOIN tenants t ON t.id=x.tenant_id WHERE x.line_user_id=? ORDER BY x.created_at DESC, t.id DESC"), (uid,)).fetchall()
+    return [t for t in rows if not t["is_admin"] and not t["disabled"]]
+
+
 def save_line_identity(uid: str, name: str, picture: str) -> None:
     t = now()
     with get_conn() as c:
@@ -2915,7 +2963,7 @@ QUOTE_FIELDS = {"status", "sent_at", "viewed_at", "accepted_at", "accepted_name"
                 "cycle", "period_total", "net", "setup_price", "first_total",        # เปลี่ยนรอบบิลก่อนยืนยัน
                 "package", "price", "discount_pct", "setup", "vat_pct",                          # เจ้าของสั่งปรับใบเดิม
                 "custom_price", "custom_setup", "custom_year", "custom_label", "scope_json",
-                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at", "work_plan", "handoff_json"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
+                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at", "work_plan", "handoff_json", "slip_note"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
 
 
 def add_quote(lead_id: int, number: str, token: str, package: str, price: int, discount_pct: float, net: int,

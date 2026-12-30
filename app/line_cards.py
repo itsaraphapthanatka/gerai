@@ -212,9 +212,13 @@ def ticket(tag: str, title: str, start: dt.datetime, *, minutes: int = 30, rows:
 
 # ---------------------------------------------------------------- T4 เอกสารเงิน
 def money(tag: str, title: str, amount, *, label: str = "ยอดที่ต้องชำระ", due: str = "", rows: list[tuple[str, str]] | None = None, note: str = "", tone: str = "orange",
-          buttons: list[dict] | None = None, text: str = "") -> dict:
+          buttons: list[dict] | None = None, text: str = "", points: list[str] | None = None, image: str = "") -> dict:
+    """points = รายการที่ได้ (ไม่เกิน 3) · image = ภาพ QR วางใต้ยอด"""
     kv = rows_box(rows or [])
-    return _bubble(text or alt(tag, title, baht(amount), due), header(tag, title, tone), [hero(tone, baht(amount), due, "3xl", label), *([rule()] if kv else []), *kv, *([_t(note, "xs", SOFT)] if note else [])], buttons)
+    if points:
+        kv += [rule(), _box("vertical", [_t("สิ่งที่ได้", "xs", SOFT, True), *[_box("horizontal", [_t("✓", "sm", TONES["green"][0], True, flex=0), _t(x, "sm", TEXT, flex=1, maxLines=2)], spacing="md") for x in points[:3]]],
+                            spacing="sm", margin="lg")]
+    return _bubble(text or alt(tag, title, baht(amount), due), header(tag, title, tone), [hero(tone, baht(amount), due, "3xl", label), *([{"type": "image", "url": image, "size": "full", "aspectRatio": "1:1", "aspectMode": "fit"}] if image else []), *([rule()] if kv else []), *kv, *([_t(note, "xs", SOFT)] if note else [])], buttons)
 
 
 # ---------------------------------------------------------------- T5 ความคืบหน้า
@@ -353,6 +357,7 @@ def gallery() -> list[dict]:
         ("ticket", "T3", "ตั๋วนัดหมาย", "ยืนยันนัด เตือน 24 ชม. เตือน 1 ชม.", ticket("นัดหมาย", "ยืนยันนัดคุยแล้ว", t, rows=[("ผู้ดูแล", "ทีมเจอ.AI"), ("รูปแบบ", "วิดีโอคอล")],
             note="ถ้าไม่สะดวก กดเลื่อนนัดได้จนถึงก่อนเวลานัด", buttons=[b("เพิ่มลงปฏิทิน", True, "blue"), b("เลื่อนนัด")])),
         *__import__("app.meet", fromlist=["samples"]).samples(),
+        *__import__("app.deal_line", fromlist=["samples"]).samples(),
         ("money", "T4", "เอกสารเงิน", "ใบเสนอราคา ใบแจ้งหนี้ ต่ออายุ", money("ใบเสนอราคา", "แพ็กเกจ Pro สำหรับ clinic-example.com", 12900, label="ยอดชำระครั้งแรก", due=f"ใช้ได้ถึง {day(due)}",
             rows=[("เลขที่", "Q0001"), ("รอบบิล", "รายเดือน"), ("ค่าติดตั้ง", "ไม่มี")], buttons=[b("ดูใบเสนอราคา", True), b("ถามทีมงาน")])),
         ("receipt", "T4", "ใบเสร็จ", "หลังยืนยันยอดเงิน", money("ใบเสร็จ", "ได้รับเงินแล้ว ขอบคุณครับ", 12900, label="ยอดที่ได้รับ", tone="green", rows=[("เลขที่", "R0001"), ("ชำระเมื่อ", day(t))],

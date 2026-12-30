@@ -381,6 +381,7 @@
         {% if q['status'] in ('draft','sent','viewed') and lead['status'] != 'unsubscribed' %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/send" style="display:inline"><button class="btn ghost sm" type="submit">{{ 'ส่งซ้ำ' if q['status'] != 'draft' else 'ส่ง' }}</button></form>{% endif %}
         {% if q['slip_path'] %} · <a class="link" href="/admin/quotes/{{ q['id'] }}/slip" target="_blank">สลิป</a>{% endif %}
         {% if q['status'] in ('accepted','claimed') %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/confirm" style="display:inline" onsubmit="return confirm('ยืนยันว่ายอด {{ q_payable(q) }} บาทเข้าบัญชีแล้ว? ระบบจะเปิดบัญชี+แบรนด์และส่งอีเมลต้อนรับ')"><button class="btn sm" type="submit">ยืนยันยอดเข้า</button></form>{% endif %}
+        {% if q['status'] == 'claimed' %} · <a class="link" href="/admin/payments#q{{ q['id'] }}">สลิปไม่ผ่าน</a>{% elif q['status'] == 'accepted' and q['slip_note'] %}<div class="muted" style="white-space:normal">สลิปไม่ผ่าน: {{ q['slip_note'] }}</div>{% endif %}
         {% if q['status'] in ('draft','sent','viewed','accepted') %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/cancel" style="display:inline"><button class="btn ghost sm" type="submit">ยกเลิก</button></form>{% endif %}
       </td>
     </tr>

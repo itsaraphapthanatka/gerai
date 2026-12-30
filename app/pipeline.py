@@ -235,9 +235,10 @@ def _for_chat(body: str, lang: str) -> str:
     return body
 
 
-def _send_text(lead, subject: str, body: str, plain: bool = False) -> str:
+def _send_text(lead, subject: str, body: str, plain: bool = False, line: bool = True) -> str:
     """ส่งถึงลูกค้าทางที่มี: อีเมลที่ส่งได้ก่อน → LINE → ไม่มี (คืน '' ให้คนส่งเอง)
     plain = อีเมลทัก/ติดตามผล: ข้อความธรรมดาแบบคนพิมพ์ + หัวจดหมายเลิกรับคลิกเดียว (ไม่ให้ตกแท็บโปรโมชัน)
+    line=False = การ์ดเรื่องนี้ถึง LINE แล้ว ส่งเพิ่มได้แค่อีเมล
     ข้อความมาเป็นภาษาของลีดแล้ว (lead.lang) — กรอบอีเมลแปลตามภาษาเดียวกัน"""
     lang = lead_lang(lead)
     from . import sales as _sales
@@ -257,7 +258,7 @@ def _send_text(lead, subject: str, body: str, plain: bool = False) -> str:
         else:
             mailer.send(lead["email"], subject, mailer.wrap_html(subject, "<p>" + _html.escape(body).replace("\n", "<br>") + "</p>", lang=lang), text=body)
         return f"ส่งอีเมลถึง {lead['email']} แล้ว"
-    if only == "email":
+    if only == "email" or not line:
         return ""
     if only in (None, "line") and lead["line_user_id"] and line_oa.push(lead["line_user_id"], [_for_chat(body, lang)[:4900]]):
         return "ส่งทาง LINE แล้ว"
@@ -584,8 +585,12 @@ def send_quote(q, who: str = "admin", revised: bool = False) -> str:
              else t("ตามที่สนใจ ผมส่งใบเสนอราคาสำหรับเว็บ {dom} มาให้ครับ", dom=dom))
     body = (t("สวัสดีครับ คุณ{greet}", greet=greet) + f"\n\n{intro}\n\n{Q.summary_text(q, dom, lang)}\n\n"
             + t("เปิดดูรายละเอียด เงื่อนไข และยืนยันรับข้อเสนอได้ที่ {url}", url=url) + "\n" + t("มีคำถามตอบอีเมลนี้ได้เลยครับ") + outreach_footer(lead, lang))
+    from . import deal_line
+    carded = deal_line.quote_sent(q, lead, revised)                  # การ์ดใบเสนอราคาใน LINE (flag line_deal) · อีเมลยังส่งตามเดิม
     sent = _send_text(lead, (t("ปรับใบเสนอราคา {number} สำหรับ {dom}", number=num, dom=dom) if revised
-                             else t("ใบเสนอราคา {number} สำหรับ {dom}", number=num, dom=dom)), body)
+                             else t("ใบเสนอราคา {number} สำหรับ {dom}", number=num, dom=dom)), body, **({"line": False} if carded else {}))
+    if carded:
+        sent = " และ".join(x for x in (sent, "ส่งการ์ดใน LINE แล้ว") if x)
     db.update_quote(q["id"], status="sent", sent_at=db.now())
     db.update_lead(lead["id"], status="quoted", last_contacted_at=db.now())
     _cancel_pending(lead["id"], {"outreach", "lead_review"}, f"ส่งใบเสนอราคา {q['number']} แล้ว")
@@ -619,12 +624,14 @@ def accept_quote(q, name: str, ip: str = "") -> str:
     dom = db.get_lead(q["lead_id"])["domain"]
     alert_admins(f"✅ {dom} ยืนยันรับข้อเสนอ {q['number']} แล้ว (โดย {name.strip()[:60]}) รอชำระ {Q.baht(Q.payable(q))} บาท — เมื่อเงินเข้าแล้วกด \"ยืนยันยอดเข้า\" ระบบจะเปิดบัญชีให้",
                  f"/admin/leads/{q['lead_id']}", "lead", subject=f"✅ {dom} ยืนยันรับข้อเสนอ {q['number']} รอชำระ {Q.baht(Q.payable(q))} บาท")
+    from . import deal_line
+    deal_line.accepted(q["id"])
     return ""
 
 
 def claim_payment(q, slip_path: str | None) -> int:
     """ลูกค้าแจ้งชำระ (แนบสลิป) → CFO เสนอ 'ยืนยันยอดเข้า' ให้เจ้าของเช็กบัญชีแล้วกดอนุมัติ → เปิดบัญชี"""
-    db.update_quote(q["id"], status="claimed", claimed_at=db.now(), slip_path=slip_path)
+    db.update_quote(q["id"], status="claimed", claimed_at=db.now(), slip_path=slip_path, slip_note=None)
     lead = db.get_lead(q["lead_id"])
     record(lead["id"], "payment_claimed", f"{q['number']} ยอด {Q.baht(Q.payable(q))} บาท" + (" · แนบสลิป" if slip_path else ""), "customer")
     pl = {"quote_id": q["id"], "number": q["number"], "amount": Q.payable(q), "package": q["package"], "slip": bool(slip_path)}
@@ -633,7 +640,37 @@ def claim_payment(q, slip_path: str | None) -> int:
     did = db.add_decision("cfo", "payment", f"ยอดเข้า {Q.baht(Q.payable(q))} บาท — {lead['domain']}", proposal, pl, lead_id=lead["id"])
     alert_admins(f"💳 {lead['domain']} แจ้งชำระ {Q.baht(Q.payable(q))} บาท ({q['number']}) — เช็กบัญชีแล้วอนุมัติข้อเสนอของ CFO",
                  "/admin/decisions", "payment", subject=f"💳 {lead['domain']} แจ้งชำระ {Q.baht(Q.payable(q))} บาท รอยืนยันยอด")
+    from . import deal_line
+    deal_line.claimed(q["id"])
     return did
+
+
+def reject_payment(q, reason: str, who: str = "admin") -> str:
+    """สลิป/ยอดไม่ผ่าน → กลับไปรอชำระพร้อมเหตุผล · แจ้งลูกค้า (การ์ด LINE + อีเมล) · ปิดข้อเสนอ 'ยืนยันยอดเข้า' ของรอบนี้"""
+    reason = " ".join((reason or "").split())[:200]
+    if not reason:
+        return "ใส่เหตุผลที่สลิปไม่ผ่านก่อน ลูกค้าจะเห็นข้อความนี้"
+    with db.get_conn() as c:                             # กันชนกับคนที่กดยืนยันยอดพร้อมกัน
+        n = c.execute(db.q("UPDATE quotes SET status='accepted', slip_note=? WHERE id=? AND status='claimed'"), (reason, q["id"])).rowcount
+    if not n:
+        return "ใบนี้ไม่ได้รอตรวจสลิปแล้ว"
+    for d in db.list_decisions("proposed", 300):
+        if d["kind"] == "payment" and json.loads(d["payload_json"] or "{}").get("quote_id") == q["id"]:
+            db.set_decision(d["id"], "rejected", who, f"สลิปไม่ผ่าน: {reason}")
+    q, lead = db.get_quote(q["id"]), db.get_lead(q["lead_id"])
+    record(lead["id"], "note", f"สลิป {q['number']} ไม่ผ่าน: {reason}", who)
+    from . import deal_line
+    carded = deal_line.rejected(q, reason)
+    t = _tl(lead_lang(lead))
+    try:
+        sent = _send_text(lead, t("สลิปของใบเสนอราคา {number} ยังไม่ผ่าน", number=q["number"]),
+                          t("สวัสดีครับ") + "\n\n" + t("เราตรวจการชำระเงินของใบเสนอราคา {number} แล้ว ยังไม่ผ่าน: {reason}", number=q["number"], reason=t(reason)) + "\n\n"
+                          + t("แนบสลิปใหม่ได้ที่ {url}", url=quote_url(q)), **({"line": False} if carded else {}))
+    except Exception as e:
+        sent = ""
+        print(f"pipeline · แจ้งสลิปไม่ผ่านไม่สำเร็จ: {type(e).__name__}")
+    told = " และ".join(x for x in (sent, "ส่งการ์ดใน LINE แล้ว" if carded else "") if x)
+    return f"บันทึกว่าสลิป {q['number']} ไม่ผ่านแล้ว · " + (told or "ยังแจ้งลูกค้าไม่ได้ ไม่มีอีเมลหรือ LINE ที่ส่งถึง แจ้งลูกค้าเองด้วย")
 
 
 def provision_customer(q) -> dict:
@@ -740,6 +777,8 @@ def confirm_payment(q, who: str = "admin") -> str:
         agent_handoff.on_paid(q["id"])                 # ลีดของตัวแทนขาย: เปิดใบส่งต่อ + แจ้งตัวแทน (flag agent_closing)
     except Exception:
         pass
+    from . import deal_line
+    deal_line.paid(q["id"], prov["created"], bool(prev))        # ยินดีต้อนรับ + ใบเสร็จใน LINE · แจ้งตัวแทนและหัวหน้าทีม (flag line_deal)
     if prev:
         return f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · {lead['domain']} เป็น {q['package']} {Q.cycle_label(q)}" + note
     return (f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · เปิดบัญชี{'ใหม่' if prov['created'] else 'เดิม'} + แบรนด์{'ใหม่' if prov['brand_new'] else 'เดิม'} "
@@ -935,6 +974,8 @@ def handle_line_webhook(body: dict) -> list[str]:
         if not db.claim_line_event(ev.get("event_id") or ""):
             out.append("duplicate")                       # LINE ส่งซ้ำ (redelivery/retry) → ทำไปแล้ว ไม่ตอบ/ไม่ตรวจซ้ำ
             continue
+        if ev["type"] == "postback" or (ev["type"] == "message" and ev["text"]):
+            db.note_line_in(ev["user_id"])
         if ev["type"] == "unfollow":
             db.set_line_friend(ev["user_id"], False)
             for lid in db.leads_of_line_user(ev["user_id"]):
@@ -949,9 +990,9 @@ def handle_line_webhook(body: dict) -> list[str]:
             out.append(line_text(ev["user_id"], ev["text"], ev["reply_token"]))
         elif ev["type"] == "postback":
             from . import agent_line, line_plan
-            from . import line_scan, meet
+            from . import deal_line, line_scan, meet
             d = ev.get("data") or ""
-            mod = agent_line if d.startswith("ag:") else line_scan if d.startswith("sc:") else meet if d.startswith("mt:") else line_plan   # ag: = การ์ดตัวแทน · sc: = การ์ดตรวจเว็บ
+            mod = agent_line if d.startswith("ag:") else line_scan if d.startswith("sc:") else meet if d.startswith("mt:") else deal_line if d.startswith("qt:") else line_plan   # ag: = การ์ดตัวแทน · sc: = การ์ดตรวจเว็บ
             out.append(mod.postback(ev["user_id"], ev.get("data") or "", ev["reply_token"]))
         else:
             out.append(ev["type"] or "ignored")

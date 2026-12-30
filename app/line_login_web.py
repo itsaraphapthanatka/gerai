@@ -46,9 +46,46 @@ def safe_next(url: str, prefix: str) -> str:
 @router.post("/auth/line/start", dependencies=CSRF)
 def line_start(request: Request, kind: str = Form("main"), next: str = Form(""), safe: str = Form("")):
     _need()
-    if kind not in ("agent", "main"):
+    if kind not in ("agent", "main", "app"):
         raise HTTPException(status_code=404)
     return _leave(request, kind, bool(safe), next=next[:300])
+
+
+CUSTOMER = ("/app", "/brands", "/account")
+
+
+def customer_next(url: str) -> str:
+    return next((x for x in (safe_next(url, p) for p in CUSTOMER) if x), "/app")
+
+
+@router.get("/auth/line/app")
+def line_app(request: Request, next: str = ""):
+    """ปุ่มบนการ์ดของลูกค้า: เข้าอยู่แล้ว = ไปหน้านั้นเลย · ยังไม่เข้า = ไป LINE แล้วกลับมาหน้านั้น"""
+    to = customer_next(next)
+    if request.session.get("tenant_id"):
+        return _go(to)
+    return _leave(request, "app", next=to) if LL.on() else _go("/login")
+
+
+@router.post("/account/line", dependencies=CSRF)
+def account_line(request: Request, act: str = Form("on"), password: str = Form("")):
+    """ลูกค้าผูก LINE กับบัญชีเอง (ต้องยืนยันรหัสผ่าน) หรือปิดการเข้าด้วย LINE"""
+    from .main import account_page
+    t = db.get_tenant(request.session.get("tenant_id") or 0)
+    if not t or t["is_admin"]:
+        return _go("/login")
+    if act == "off":
+        db.unlink_tenant_lines(t["id"])
+        return account_page(request, t, "ปิดการเข้าด้วย LINE แล้ว")
+    _need()
+    err = _password_ok(request, t, password)
+    return account_page(request, t, err, False) if err else _leave(request, "tenant_link", tid=t["id"])
+
+
+def _enter_customer(request: Request, t, next: str) -> RedirectResponse:
+    from .main import _open_session
+    _open_session(request, t, via="line")
+    return _go(customer_next(next))
 
 
 @router.get("/auth/line/callback")
@@ -70,6 +107,15 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
         return _go(f"/audit/{lead['token']}?line={'add' if who['friend'] is False else 'ok'}")
     if kind == "staff_link":
         return _staff_linked(request, ctx, who)
+    if kind == "tenant_link":
+        t = db.get_tenant(ctx.get("tid") or 0)
+        if not t or t["is_admin"] or request.session.get("tenant_id") != t["id"]:
+            return _go("/login")
+        db.link_tenant_line(t["id"], who["uid"], "account")
+        return _go("/account/password?line=1")
+    if kind == "app":
+        t = LL.tenant_for(who["uid"], ctx.get("next") or "")
+        return _enter_customer(request, t, ctx.get("next") or "") if t else _page(request, "unknown", 404, name=who["name"], kind=kind)
     if kind == "invite":
         p = LL.invite_partner(ctx.get("tok") or "")
         if not p:
@@ -92,6 +138,9 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
             from .main import _open_session
             _open_session(request, t, via="line")
             return _go(safe_next(ctx.get("next") or "", "/admin") or "/admin")
+        t = LL.tenant_for(who["uid"])
+        if t and not (A.on(request) and LL.agent_for(who["uid"])[0]):          # เป็นทั้งตัวแทนและลูกค้า = เข้าหน้าตัวแทนเหมือนเดิม (ปุ่มบนการ์ดลูกค้าเข้าบัญชีลูกค้า)
+            return _enter_customer(request, t, "")
     if not A.on(request):
         return _page(request, "unknown", 404, name=who["name"], kind=kind)
     p, why = LL.agent_for(who["uid"])

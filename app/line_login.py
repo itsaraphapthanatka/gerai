@@ -30,7 +30,7 @@ FRIEND = "https://api.line.me/friendship/v1/status"
 TIMEOUT = 10
 SESSION = "line_login"
 TTL = 900                                              # กดปุ่มแล้วต้องกลับมาภายใน 15 นาที
-KINDS = {"agent": "a", "main": "m", "agent_link": "g", "invite": "i", "staff_link": "s", "report": "r", "test": "t"}
+KINDS = {"agent": "a", "main": "m", "agent_link": "g", "invite": "i", "staff_link": "s", "report": "r", "test": "t", "app": "c", "tenant_link": "k"}
 INVITE_DAYS = 7
 UID = re.compile(r"U[0-9a-f]{32}")
 log = logging.getLogger("geo.line_login")
@@ -292,6 +292,15 @@ def link_staff(tid: int, uid: str) -> str:
         return "LINE นี้ใช้เข้าหลังบ้านของทีมงานอีกคนอยู่ ปิดที่บัญชีนั้นก่อน"
     db.set_line_staff(uid, tid)
     return ""
+
+
+# ---------------------------------------------------------------- ลูกค้า
+def tenant_for(uid: str, path: str = ""):
+    """บัญชีลูกค้าที่ LINE นี้เข้าได้ · มีหลายบัญชี = บัญชีเจ้าของแบรนด์ในลิงก์ ไม่งั้นที่ผูกล่าสุด"""
+    ts = db.tenants_of_line(uid)
+    m = re.match(r"/brands/(\d{1,12})(?:/|$)", path or "")
+    b = db.get_brand(int(m.group(1))) if m else None
+    return next((t for t in ts if b and t["id"] == b["tenant_id"]), None) or (ts[0] if ts else None)
 
 
 # ---------------------------------------------------------------- รายงานตรวจเว็บ

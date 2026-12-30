@@ -1421,6 +1421,7 @@ def _quote_ctx(q, lead, error: str = "", pdf: bool = False, lang: str = "th") ->
             "case_card": _sa.quote_card() if (quotes.is_catalog(q) and lang == "th") else None,
             "call_summary": _call_summary(q) if (quotes.is_catalog(q) and lang == "th") else "",
             "error": error, "pdf": pdf, "base": _public_base(), "lang": lang,
+            "slip_fast": _flags.enabled("line_deal"),                      # แผน LINE OA รอบ 5: สัญญาตรวจสลิปภายใน 1 ชม. ทำการ ให้ตรงกับการ์ดใน LINE
             "custom": quotes.is_custom(q), "scope": quotes.scope_lines(q), "label": quotes.label_of(q, lang)}   # ใบราคาที่เจ้าของตั้งเอง
 
 
@@ -1525,6 +1526,21 @@ def quote_page(request: Request, token: str, paid: int = 0):
     ctx = _quote_ctx(q, db.get_lead(q["lead_id"]), lang=_i18n.lang_of(request))
     ctx["just_paid"] = bool(paid) and q["status"] != "paid"
     return templates.TemplateResponse(request, "quote.html", ctx)
+
+
+@app.get("/q/{token}/qr.png")
+def quote_qr(token: str):
+    """ภาพ QR PromptPay ของใบที่ยืนยันแล้วและยังไม่จ่าย — LINE โหลดไปแสดงในการ์ดชำระเงิน · sample = ตัวอย่างในแกลเลอรี จ่ายไม่ได้"""
+    import base64
+    from . import deal_line
+    if token == deal_line.SAMPLE_QR:
+        uri = promptpay.image_uri(_public_base())
+    else:
+        q, ppid = db.get_quote_by_token(token), _promptpay_config()[0]
+        if not q or not ppid or q["status"] not in ("accepted", "claimed"):
+            return Response("not found", status_code=404)
+        uri = promptpay.qr_data_uri(ppid, quotes.payable(q))
+    return Response(base64.b64decode(uri.split(",", 1)[1]), media_type="image/png", headers={"Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex"})
 
 
 @app.post("/q/{token}/cycle")
@@ -1935,6 +1951,17 @@ def admin_quote_confirm(request: Request, qid: int):
     return _redirect(f"/admin/leads/{q['lead_id']}?notice={note}")
 
 
+@app.post("/admin/quotes/{qid}/reject", dependencies=[Depends(_csrf.require_csrf)])
+def admin_quote_reject(request: Request, qid: int, reason: str = Form(""), other: str = Form("")):
+    """สลิปหรือยอดไม่ผ่าน → กลับไปรอชำระ แจ้งลูกค้าพร้อมเหตุผล"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    q = db.get_quote(qid)
+    if not q:
+        return _redirect("/admin/payments")
+    return _redirect("/admin/payments?notice=" + quote(pipeline.reject_payment(q, other.strip() or reason, request.session.get("email") or "admin")))
+
+
 @app.post("/admin/quotes/{qid}/cancel")
 def admin_quote_cancel(request: Request, qid: int):
     if not _is_admin(request):
@@ -2003,11 +2030,17 @@ async def line_webhook(request: Request):
 
 
 @app.get("/account/password")
-def account_password_page(request: Request):
+def account_password_page(request: Request, line: str = ""):
     tid = _tid(request)
     if not tid:
         return _redirect("/login")
-    return templates.TemplateResponse(request, "account_password.html", {"email": db.get_tenant(tid)["email"], "notice": "", "ok": True})
+    return account_page(request, db.get_tenant(tid), "ผูก LINE แล้ว ครั้งหน้ากด เข้าด้วย LINE ได้เลย" if line == "1" else "")
+
+
+def account_page(request: Request, t, notice: str = "", ok: bool = True):
+    from . import line_login
+    return templates.TemplateResponse(request, "account_password.html", {"email": t["email"], "notice": notice, "ok": ok, "line_ready": line_login.on() and not t["is_admin"],
+                                                                         "line_linked": bool(db.tenant_line_uids(t["id"]))})
 
 
 @app.post("/account/password")
@@ -2025,7 +2058,7 @@ def account_password(request: Request, current: str = Form(""), new: str = Form(
     else:
         db.set_password(tid, hash_pw(new))
         notice, ok = "เปลี่ยนรหัสผ่านแล้ว", True
-    return templates.TemplateResponse(request, "account_password.html", {"email": t["email"], "notice": notice, "ok": ok})
+    return account_page(request, t, notice, ok)
 
 
 # ---------- PWA (manifest + service worker) ----------
@@ -5398,10 +5431,22 @@ def admin_line_cards(request: Request, notice: str = "", err: str = ""):
     """แกลเลอรีการ์ด LINE: แม่แบบ T1–T8 ข้อมูลสมมติ + ปุ่มส่งเข้า LINE ของคนที่กด"""
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
-    from . import line_cards, line_preview
+    from . import deal_line, line_cards, line_preview
     cards = [{**g, "html": line_preview.render(g["message"]), "alt": g["message"]["altText"]} for g in line_cards.gallery()]
     return templates.TemplateResponse(request, "admin_line_cards.html", {"cards": cards, "to": line_cards.my_line(_staff_row(request)), "notice": notice[:200], "err": err[:200],
-                                                                       "sandbox": line_oa.send_only()})
+                                                                       "sandbox": line_oa.send_only(), "deal_on": deal_line.flag_on(), "can_switch": staff.can(_staff_row(request), "settings", "edit")})
+
+
+@app.post("/admin/line/cards/switch", dependencies=[Depends(_csrf.require_csrf)])
+def admin_line_cards_switch(request: Request, on: str = Form("")):
+    """เปิด/ปิดการ์ดใบเสนอราคา ชำระเงิน และเริ่มงาน (flag line_deal)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import deal_line
+    if on == "1" and not line_oa.available():
+        return _redirect("/admin/line/cards?err=" + quote("ยังเปิดไม่ได้: ตั้งค่า LINE OA ก่อน"))
+    deal_line.switch(on == "1")
+    return _redirect("/admin/line/cards?notice=" + quote("เปิดแล้ว ใบเสนอราคาและเรื่องชำระเงินต่อจากนี้ส่งเป็นการ์ดใน LINE" if on == "1" else "ปิดแล้ว ใบเสนอราคากลับไปส่งเป็นข้อความแบบเดิม"))
 
 
 @app.post("/admin/line/cards/{key}/send", dependencies=[Depends(_csrf.require_csrf)])

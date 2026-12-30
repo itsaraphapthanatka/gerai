@@ -165,6 +165,11 @@ def run_jobs(now: dt.datetime | None = None) -> dict:
         meet.run_reminders()                                         # นัดของทีม (flag line_meet) ไม่ขึ้นกับว่าเปิดระบบตัวแทนไหม
     except Exception as e:
         print(f"meet · เตือนนัดของทีมล้ม: {type(e).__name__}")
+    try:
+        from . import deal_line
+        deal_line.run(now)                                           # ทวงใบเสนอราคาและขั้นเริ่มงาน (flag line_deal)
+    except Exception as e:
+        print(f"deal-line · ตัวเตือนล้ม: {type(e).__name__}")
     if not A.on():
         return {}
     tick("agent_jobs_last")

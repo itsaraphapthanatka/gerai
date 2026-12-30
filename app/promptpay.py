@@ -45,7 +45,11 @@ def payload(ppid: str, amount=None) -> str:
 
 def qr_data_uri(ppid: str, amount=None) -> str:
     """คืน data: URI ของ QR PNG (ฝังใน <img> ได้เลย)"""
-    img = qrcode.make(payload(ppid, amount))
+    return image_uri(payload(ppid, amount))
+
+
+def image_uri(text: str) -> str:
+    img = qrcode.make(text)
     buf = io.BytesIO()
     img.save(buf, "PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()

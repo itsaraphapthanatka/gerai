@@ -1312,5 +1312,47 @@
   "zh": "如有任何问题，直接在此聊天中回复即可。",
   "ja": "ご不明な点があれば、このチャットでそのままお尋ねください。",
   "ko": "궁금한 점이 있으시면 이 채팅에 바로 남겨 주십시오."
+ },
+ "ยังไม่พบยอดนี้ในบัญชี": {
+  "en": "We could not find this payment in our account",
+  "zh": "账户中未找到这笔款项",
+  "ja": "口座でこの入金を確認できませんでした",
+  "ko": "계좌에서 이 입금을 확인하지 못했습니다"
+ },
+ "ยอดเงินไม่ตรงกับใบเสนอราคา": {
+  "en": "The amount does not match the quotation",
+  "zh": "金额与报价单不一致",
+  "ja": "金額が見積書と一致しません",
+  "ko": "금액이 견적서와 일치하지 않습니다"
+ },
+ "ภาพสลิปไม่ชัดหรือไม่ใช่สลิปโอนเงิน": {
+  "en": "The slip image is unclear or is not a transfer slip",
+  "zh": "凭证图片不清晰或不是转账凭证",
+  "ja": "画像が不鮮明か、振込明細ではありません",
+  "ko": "이미지가 흐리거나 이체 확인증이 아닙니다"
+ },
+ "สลิปนี้เคยใช้แล้ว": {
+  "en": "This slip has already been used",
+  "zh": "该凭证已被使用过",
+  "ja": "この明細はすでに使用されています",
+  "ko": "이미 사용된 이체 확인증입니다"
+ },
+ "สลิปของใบเสนอราคา {number} ยังไม่ผ่าน": {
+  "en": "Payment slip for quotation {number} was not accepted",
+  "zh": "报价单 {number} 的付款凭证未通过",
+  "ja": "見積書 {number} の振込明細が承認されませんでした",
+  "ko": "견적서 {number}의 이체 확인증이 승인되지 않았습니다"
+ },
+ "เราตรวจการชำระเงินของใบเสนอราคา {number} แล้ว ยังไม่ผ่าน: {reason}": {
+  "en": "We checked the payment for quotation {number} and could not accept it: {reason}",
+  "zh": "我们核对了报价单 {number} 的付款，暂未通过：{reason}",
+  "ja": "見積書 {number} のお支払いを確認しましたが、承認できませんでした：{reason}",
+  "ko": "견적서 {number}의 결제를 확인했지만 승인할 수 없었습니다: {reason}"
+ },
+ "แนบสลิปใหม่ได้ที่ {url}": {
+  "en": "Attach a new slip at {url}",
+  "zh": "请在此重新上传凭证：{url}",
+  "ja": "新しい明細はこちらから添付してください：{url}",
+  "ko": "새 확인증은 여기에서 첨부해 주세요: {url}"
  }
 }
