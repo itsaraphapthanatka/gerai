@@ -396,11 +396,11 @@ def postback(uid: str, data: str, token: str | None) -> str:
 
 
 # ---------------------------------------------------------------- ตัวเตือน (เรียกได้ทุกนาที)
-def _tick(now: dt.datetime) -> bool:
+def _tick(now: dt.datetime, key: str = "line_deal_tick") -> bool:
     slot = f"{now:%Y-%m-%dT%H}:{now.minute // TICK_MIN}"
     with db.get_conn() as c:
-        c.execute(db.q("INSERT INTO settings(key,val) VALUES(?,?) ON CONFLICT DO NOTHING"), ("line_deal_tick", ""))
-        return (c.execute(db.q("UPDATE settings SET val=? WHERE key=? AND val<>?"), (slot, "line_deal_tick", slot)).rowcount or 0) == 1
+        c.execute(db.q("INSERT INTO settings(key,val) VALUES(?,?) ON CONFLICT DO NOTHING"), (key, ""))
+        return (c.execute(db.q("UPDATE settings SET val=? WHERE key=? AND val<>?"), (slot, key, slot)).rowcount or 0) == 1
 
 
 def run(now: dt.datetime | None = None, force: bool = False) -> dict:

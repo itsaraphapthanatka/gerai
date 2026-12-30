@@ -70,7 +70,7 @@ RULES = [
     (r"/admin/sales/policy", "settings"),
     (r"/admin/jobs/ai-live", "settings"),                              # stage 04C: สวิตช์ใช้จ่าย AI = หมวดตั้งค่า                             # stage 11: นโยบายช่องทาง + น้ำหนักคะแนนคัดกรอง                    # ช่องเวลานัด (stage 06A-2)
     (r"/admin/(payments|slip|accounting|acct)(/.*|\.csv)?", "finance"),
-    (r"/admin/quotes/[^/]+/(confirm|slip|reject)", "finance"),
+    (r"/admin/quotes/[^/]+/(confirm|slip|reject|renewal)", "finance"),
     (r"/admin/(contacts|leads|inbox|salesbot|prospect)(/.*)?", "sales.inbound"),
     (r"/admin/(deals|calls|quotes|appointments)(/.*)?", "sales.close"),
     (r"/admin/customers(/.*|\.csv)?", "customers.list"),

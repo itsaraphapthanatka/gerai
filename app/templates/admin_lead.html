@@ -382,6 +382,8 @@
         {% if q['slip_path'] %} · <a class="link" href="/admin/quotes/{{ q['id'] }}/slip" target="_blank">สลิป</a>{% endif %}
         {% if q['status'] in ('accepted','claimed') %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/confirm" style="display:inline" onsubmit="return confirm('ยืนยันว่ายอด {{ q_payable(q) }} บาทเข้าบัญชีแล้ว? ระบบจะเปิดบัญชี+แบรนด์และส่งอีเมลต้อนรับ')"><button class="btn sm" type="submit">ยืนยันยอดเข้า</button></form>{% endif %}
         {% if q['status'] == 'claimed' %} · <a class="link" href="/admin/payments#q{{ q['id'] }}">สลิปไม่ผ่าน</a>{% elif q['status'] == 'accepted' and q['slip_note'] %}<div class="muted" style="white-space:normal">สลิปไม่ผ่าน: {{ q['slip_note'] }}</div>{% endif %}
+        {% if q['status'] == 'paid' and q['paid_via'] != 'stripe' and can(request, "finance", "edit") %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/renewal" style="display:inline"{% if not q['cancel_at'] %} onsubmit="return confirm('บันทึกว่าลูกค้าไม่ต่ออายุ? ลูกค้าใช้ได้จนครบรอบที่จ่ายแล้ว ระบบหยุดออกบิลรอบถัดไปและแจ้งลูกค้า')"{% endif %}>{{ csrf_input(request) }}<input type="hidden" name="renew" value="{{ 1 if q['cancel_at'] else 0 }}"><button class="btn ghost sm" type="submit">{{ 'ต่ออายุตามเดิม' if q['cancel_at'] else 'ลูกค้าไม่ต่ออายุ' }}</button></form>{% endif %}
+        {% if q['cancel_at'] %}<div class="muted" style="white-space:normal">ไม่ต่ออายุ ใช้ได้ถึง {{ q['cancel_at'][:10] }}</div>{% endif %}
         {% if q['status'] in ('draft','sent','viewed','accepted') %} · <form method="post" action="/admin/quotes/{{ q['id'] }}/cancel" style="display:inline"><button class="btn ghost sm" type="submit">ยกเลิก</button></form>{% endif %}
       </td>
     </tr>

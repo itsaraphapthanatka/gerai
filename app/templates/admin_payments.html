@@ -10,6 +10,11 @@
   .ui .py .bad fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; } .py .bad legend { font-weight: 600; margin-bottom: 4px; padding: 0; } .ui .py .bad fieldset label { display: flex; gap: 10px; align-items: center; min-height: 36px; margin: 0; } .ui .py .bad input[type=radio] { width: auto; margin: 0; } .py .bad .btn { justify-self: start; }
 </style>
 {% set edit = can(request, "finance", "edit") %}
+{% macro bad(action, key, doc="ใบเสนอราคา") %}<details class="bad"><summary>สลิปไม่ผ่าน</summary><form method="post" action="{{ action }}">{{ csrf_input(request) }}
+    <p class="muted">ใบนี้จะกลับไปรอชำระ และแจ้งเหตุผลให้ลูกค้าทาง LINE และอีเมล</p>
+    <fieldset><legend>เหตุผลที่ลูกค้าจะเห็น</legend>{% for x in reasons %}{% set r = x|replace("ใบเสนอราคา", doc) %}<label><input type="radio" name="reason" value="{{ r }}"{% if loop.first %} checked{% endif %}> {{ r }}</label>{% endfor %}</fieldset>
+    <label for="o{{ key }}">หรือพิมพ์เอง (ใช้แทนข้อที่เลือก)</label><input id="o{{ key }}" type="text" name="other" maxlength="200">
+    <button class="btn sm" type="submit">แจ้งลูกค้าว่าไม่ผ่าน</button></form></details>{% endmacro %}
 <div class="ui">
 <h1>รอยืนยันสลิป</h1>
 <p class="muted">ลูกค้าแจ้งโอนแล้ว ตรวจยอดในบัญชีธนาคารก่อนกดยืนยัน เพราะระบบเปิดบริการให้ทันที</p>
@@ -19,14 +24,11 @@
   <div><b>{{ x.lead.domain if x.lead else q.number }}</b><small>{{ q.number }} · แพ็กเกจ {{ q.package }} · แจ้ง {{ (q.claimed_at or "")[:16].replace("T", " ") }}</small></div><span class="amt">฿{{ q_payable(q) }}</span>
   <div class="ui-act">{% if q.slip_path %}<a class="btn ghost sm" href="/admin/quotes/{{ q.id }}/slip" target="_blank">ดูสลิป</a>{% else %}<span class="muted">ไม่ได้แนบสลิป</span>{% endif %}
     {% if edit %}<form method="post" action="/admin/quotes/{{ q.id }}/confirm" onsubmit="return confirm('ยืนยันว่ายอด {{ q_payable(q) }} บาทเข้าบัญชีแล้ว? ระบบจะเปิดบัญชีและส่งอีเมลต้อนรับ')"><button class="btn sm" type="submit">ยืนยันยอดเข้า</button></form>{% endif %}</div>
-  {% if edit %}<details class="bad"><summary>สลิปไม่ผ่าน</summary><form method="post" action="/admin/quotes/{{ q.id }}/reject">{{ csrf_input(request) }}
-    <p class="muted">ใบนี้จะกลับไปรอชำระ และแจ้งเหตุผลให้ลูกค้าทาง LINE และอีเมล</p>
-    <fieldset><legend>เหตุผลที่ลูกค้าจะเห็น</legend>{% for r in reasons %}<label><input type="radio" name="reason" value="{{ r }}"{% if loop.first %} checked{% endif %}> {{ r }}</label>{% endfor %}</fieldset>
-    <label for="o{{ q.id }}">หรือพิมพ์เอง (ใช้แทนข้อที่เลือก)</label><input id="o{{ q.id }}" type="text" name="other" maxlength="200">
-    <button class="btn sm" type="submit">แจ้งลูกค้าว่าไม่ผ่าน</button></form></details>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+  {% if edit %}{{ bad("/admin/quotes/%d/reject"|format(q.id), "q%d"|format(q.id)) }}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
 {% if invs %}<section class="card"><h2>ใบแจ้งหนี้รอบบิล ({{ invs|length }})</h2><ul>{% for x in invs %}{% set i = x.i %}<li>
   <div><b>{{ x.lead.domain if x.lead else i.number }}</b><small>{{ i.number }} · ครบกำหนด {{ (i.due_date or "")[:10] }}</small></div><span class="amt">฿{{ "{:,.2f}".format(i.total) }}</span>
-  <div class="ui-act"><a class="btn ghost sm" href="/admin/accounting">ตรวจในหน้าบัญชี</a></div></li>{% endfor %}</ul></section>{% endif %}
+  <div class="ui-act"><a class="btn ghost sm" href="/admin/accounting">ตรวจในหน้าบัญชี</a></div>
+  {% if edit %}{{ bad("/admin/acct/%d/reject"|format(i.id), "i%d"|format(i.id), "ใบแจ้งหนี้") }}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
 {% if pending %}<section class="card"><h2>แพ็กเกจและบริการเสริม ({{ pending|length }})</h2><ul>{% for pay in pending %}<li>
   <div><b>{{ pay.tenant_email }}</b><small>{{ plans[pay.plan].label if pay.plan in plans else addon_labels.get(pay.plan, pay.plan) }}{{ " (เสริม)" if pay.plan not in plans }} · แจ้ง {{ pay.created_at[:16].replace("T", " ") }}</small></div><span class="amt">฿{{ "{:,}".format(pay.amount) }}</span>
   <div class="ui-act">{% if pay.slip_path %}<a class="btn ghost sm" href="/admin/slip/{{ pay.id }}" target="_blank">ดูสลิป</a>{% else %}<span class="muted">ไม่ได้แนบสลิป</span>{% endif %}

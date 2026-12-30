@@ -178,7 +178,7 @@ def rows(today: dt.date | None = None, now: dt.datetime | None = None) -> list[d
         on = plan in paid_plans
         mrr = sum(monthly_of(q) for q in qs) if on else 0.0          # ไม่ปัดต่อแถว (รายปี ÷ 12 มีเศษ) — ปัดตอนแสดง
         vat = Q.vat_pct(q0) if q0 else 0.0
-        renewals = sorted((d, q) for q in qs if (d := next_renewal(q, today))) if on else []
+        renewals = sorted((d, q) for q in qs if not q["cancel_at"] and (d := next_renewal(q, today))) if on else []       # ไม่ต่ออายุ = ไม่นับเป็นรายได้ที่จะเข้า
         nxt, nq = renewals[0] if renewals else (None, None)
         since = first.get(tid) or _ts(t["created_at"])
         days = (now - since).days if since else 0
@@ -217,6 +217,7 @@ def rows(today: dt.date | None = None, now: dt.datetime | None = None) -> list[d
             "period_amount": round(sum(period_amount(q) for q in qs), 2) if qs else 0.0,
             "list_price": float(billing.PLANS.get(plan, {}).get("price") or 0),
             "since": since.date() if since else None, "days": days,
+            "paid_until": A._date(t["paid_until"]), "contract_end": A._date(t["contract_end"]), "cancel_at": max((A._date(q["cancel_at"]) for q in qs), default=None) if on and qs and all(q["cancel_at"] for q in qs) else None,
             "next_date": nxt, "next_in": (nxt - today).days if nxt else None,
             "next_amount": period_amount(nq) if nq else 0.0, "next_vat": round(period_amount(nq) * Q.vat_pct(nq) / 100, 2) if nq else 0.0,
             "pay": pay, "sov": sov(brand["id"]) if brand else None, "ai": ai_mentions(brand["id"], vis) if brand else None,

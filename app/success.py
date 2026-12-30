@@ -367,7 +367,7 @@ def step(c: dict, now: dt.datetime) -> list[str]:
     if days % 30 >= 25 and not any(n.startswith(f"เดือน {month}") for n in done.get("cs_report", [])):
         _record(c, "cs_report", f"เดือน {month} · {_send_report(c, month)}")
         out.append(f"report:{month}")
-    if _yearly(c) and c["paid_at"]:
+    if _yearly(c) and c["paid_at"] and not c["quote"]["cancel_at"]:        # ยกเลิกการต่ออายุแล้ว = ไม่แจ้งว่าจะต่อ
         year = days // 365 + 1
         renew_on = (c["paid_at"] + dt.timedelta(days=365 * year)).date()
         if (renew_on - now.date()).days <= RENEWAL_NOTICE_DAYS and not any(n.startswith(f"ปี {year}") for n in done.get("cs_renewal", [])):

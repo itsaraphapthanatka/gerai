@@ -1109,6 +1109,12 @@ def init_db() -> None:
         c.execute("CREATE INDEX IF NOT EXISTS ix_appointments_token ON appointments(token)")
         # แผน LINE OA รอบ 5 (app/deal_line.py): เหตุผลที่สลิปไม่ผ่าน · ลูกค้าพิมพ์/กดปุ่มใน LINE ล่าสุด · การ์ดที่ส่งแล้ว (กันซ้ำ + จำกัดจำนวนทวง) · LINE ที่เข้าบัญชีลูกค้าได้
         _ensure_column(c, "quotes", "slip_note", "TEXT")
+        # แผน LINE OA รอบ 6: วันสุดท้ายที่จ่ายแล้ว/วันครบสัญญา (accounting.refresh_dates คำนวณให้) · ไม่ต่ออายุ = วันสุดท้ายที่ใช้ได้ · รอบบิลล่าสุดที่ Stripe เก็บเงินแล้ว
+        _ensure_column(c, "tenants", "paid_until", "TEXT")
+        _ensure_column(c, "tenants", "contract_end", "TEXT")
+        _ensure_column(c, "quotes", "cancel_at", "TEXT")
+        _ensure_column(c, "quotes", "stripe_until", "TEXT")
+        _ensure_column(c, "acct_docs", "slip_note", "TEXT")
         _ensure_column(c, "line_friends", "last_in_at", "TEXT")
         c.execute("""CREATE TABLE IF NOT EXISTS line_deal_msgs (
             k TEXT PRIMARY KEY, lead_id INTEGER, kind TEXT, nudge INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)""")
@@ -1264,6 +1270,11 @@ def count_admins() -> int:
 def get_tenant(tenant_id: int):
     with get_conn() as c:
         return c.execute(q("SELECT * FROM tenants WHERE id=?"), (tenant_id,)).fetchone()
+
+
+def set_service_dates(tenant_id: int, paid_until: str | None, contract_end: str | None) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE tenants SET paid_until=?, contract_end=? WHERE id=?"), (paid_until, contract_end, tenant_id))
 
 
 def set_plan(tenant_id: int, plan: str) -> None:
@@ -2963,7 +2974,7 @@ QUOTE_FIELDS = {"status", "sent_at", "viewed_at", "accepted_at", "accepted_name"
                 "cycle", "period_total", "net", "setup_price", "first_total",        # เปลี่ยนรอบบิลก่อนยืนยัน
                 "package", "price", "discount_pct", "setup", "vat_pct",                          # เจ้าของสั่งปรับใบเดิม
                 "custom_price", "custom_setup", "custom_year", "custom_label", "scope_json",
-                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at", "work_plan", "handoff_json", "slip_note"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
+                "catalog", "languages", "promo_id", "promo_label", "agent_id", "approval", "approved_by", "approved_at", "work_plan", "handoff_json", "slip_note", "cancel_at", "stripe_until"}     # ราคาที่เจ้าของตั้งเอง (โหมดเอเจนซี)
 
 
 def add_quote(lead_id: int, number: str, token: str, package: str, price: int, discount_pct: float, net: int,
@@ -3187,7 +3198,7 @@ def list_tasks(since_ts: str = None, status: str = None, limit: int = 200):
 
 
 # ---------- ฝ่ายบัญชี: ใบแจ้งหนี้ · ใบเสร็จรับเงิน/ใบกำกับภาษี ----------
-ACCT_FIELDS = {"status", "paid_at", "slip_path", "sent_at", "reminders", "void_reason", "decision_id", "wht", "invoice_id",
+ACCT_FIELDS = {"slip_note", "status", "paid_at", "slip_path", "sent_at", "reminders", "void_reason", "decision_id", "wht", "invoice_id",
                "buyer_name", "buyer_tax_id", "buyer_branch", "buyer_address", "buyer_email"}
 
 
