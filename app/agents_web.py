@@ -756,8 +756,9 @@ def agent_call(request: Request, token: str, lead_id: int, notice: str = ""):
 def _call_page(request: Request, p, lead, notice: str = "", form: dict | None = None):
     """form = ค่าที่เพิ่งกรอกแต่ไม่ผ่านการตรวจ → โชว์กลับให้แก้ ไม่ต้องพิมพ์ใหม่"""
     from . import catalog as C
+    from . import agent_meet as AM, meet as MT
     call = _AD().call_of(lead)
-    return _render(request, "mk/agent_call.html", {"p": p, "lead": dict(lead), "call": call, "f": form or call, "failed": form is not None,
+    return _render(request, "mk/agent_call.html", {"recap": MT.recap_state("a", AM.latest(lead["id"], p["id"])), "recap_max": MT.RECAP_MAX, "p": p, "lead": dict(lead), "call": call, "f": form or call, "failed": form is not None,
                                                    "rec": _AD().recommend(call) if (call and form is None) else None,
                                                    "budget": _AD().BUDGET, "langs": C.LANGS, "max_langs": C.MAX_LANGS, "notice": notice,
                                                    "has_quote": A.open_quote(lead["id"]) is not None}, 422 if form is not None else 200)
@@ -765,18 +766,22 @@ def _call_page(request: Request, p, lead, notice: str = "", form: dict | None = 
 
 @router.post("/agent/{token}/lead/{lead_id}/call", dependencies=CSRF)
 def agent_call_save(request: Request, token: str, lead_id: int, goal: str = Form(""), langs: list[str] = Form([]), decider: str = Form(""),
-                    budget: str = Form(""), concerns: str = Form(""), summary: str | None = Form(None), share: str = Form("")):
+                    budget: str = Form(""), concerns: str = Form(""), summary: str | None = Form(None), share: str = Form(""),
+                    recap: str = Form("")):
     _need(request)
     p = _agent(request, token)
     if not A.closing_for(p):
         _404()
-    form = {"goal": goal, "langs": langs, "decider": decider, "budget": budget, "concerns": concerns, "summary": summary, "share": share == "1"}
+    form = {"goal": goal, "langs": langs, "decider": decider, "budget": budget, "concerns": concerns, "summary": summary, "share": share == "1", "recap": recap}
     call, note = _AD().save_call(p, lead_id, form, f"agent:{A.name_of(p)}")
     if call is None:
         lead = db.get_lead(lead_id)
         if not lead or lead["partner_id"] != p["id"]:
             _404()
         return _call_page(request, p, lead, note, form)
+    if recap.strip():
+        from . import agent_meet as AM, meet as MT
+        note += " · " + MT.send_recap("a", AM.latest(lead_id, p["id"]), recap, f"agent:{A.name_of(p)}")
     return _go(f"/agent/{token}/lead/{lead_id}/call", note)
 
 
@@ -910,12 +915,26 @@ def agent_handoff_save(request: Request, token: str, lead_id: int, promises: str
 
 
 def _meeting(request: Request, tok: str):
-    _need(request)
     from . import agent_meet as AM
-    m = AM.by_token(tok) if A.closing_on() else None
+    m = (AM.by_token(tok) if A.on(request) and A.closing_on() else None) or AM.AP.by_token(tok)       # นัดของตัวแทน หรือนัดของทีม (app/meet.py)
     if not m:
         _404()
     return m
+
+
+def _team(m) -> bool:
+    return "partner_id" not in m.keys()
+
+
+def _team_page(request: Request, a, errors: dict | None = None, notice: str = "", move: bool = False):
+    from . import meet as MT
+    x, why, moving = MT.info("t", a), MT.team_state(a), move or bool(errors)
+    lead = db.get_lead(a["lead_id"])
+    open_ = [(s, MT.AP.label(s)) for s in MT.all_slots(lead) if s != a["slot_start"]] if moving and not why else []
+    by = (MT.AP.history(a) or [{}])[-1].get("by")
+    return _render(request, "mk/meet.html", {
+        "m": {**dict(a), "cancelled_by": by}, "team": True, "agent": x["host"], "photo": "", "why": why, "when": x["when"], "offered": [], "other": open_, "fmt": x["fmt"],
+        "where": x["where"], "meet_url": x["url"], "consent": "", "form": {}, "errors": errors or {}, "notice": notice, "move": moving, "has_phone": True, "has_email": True}, 422 if errors else 200)
 
 
 def _meet_page(request: Request, m, form: dict | None = None, errors: dict | None = None, notice: str = "", move: bool = False):
@@ -933,13 +952,19 @@ def _meet_page(request: Request, m, form: dict | None = None, errors: dict | Non
 @router.get("/meet/{tok}")
 def meet_page(request: Request, tok: str, notice: str = "", move: int = 0):
     """หน้าเลือกเวลานัดของลูกค้า (ลิงก์ลับต่อดีล)"""
-    return _meet_page(request, _meeting(request, tok), notice=notice, move=bool(move))
+    m = _meeting(request, tok)
+    return (_team_page if _team(m) else _meet_page)(request, m, notice=notice, move=bool(move))
 
 
 @router.post("/meet/{tok}", dependencies=CSRF)
 def meet_book(request: Request, tok: str, slot: str = Form(""), name: str = Form(""), email: str = Form(""), phone: str = Form(""), consent: str = Form("")):
     m = _meeting(request, tok)
-    from . import agent_meet as AM
+    from . import agent_meet as AM, meet as MT
+    if _team(m):
+        if MT.team_state(m):
+            return _team_page(request, m)
+        err = MT.team_move(m, slot)
+        return _team_page(request, m, {"slot": err}) if err else _go(f"/meet/{tok}", "เลื่อนนัดแล้ว")
     form = {"slot": slot, "name": name, "email": email, "phone": phone, "consent": consent == "1"}
     ok, errors = AM.book(m, form)
     if not ok:
@@ -950,7 +975,11 @@ def meet_book(request: Request, tok: str, slot: str = Form(""), name: str = Form
 @router.post("/meet/{tok}/cancel", dependencies=CSRF)
 def meet_cancel(request: Request, tok: str, reason: str = Form("")):
     m = _meeting(request, tok)
-    from . import agent_meet as AM
+    from . import agent_meet as AM, meet as MT
+    if _team(m):
+        if not MT.team_state(m):
+            MT.cancel_by_customer("t", m)
+        return _go(f"/meet/{tok}")
     if not AM.page_state(m)[2] and m["status"] == "confirmed":
         AM.cancel(m, "customer", " ".join(reason.split())[:300])
     return _go(f"/meet/{tok}")
@@ -959,11 +988,18 @@ def meet_cancel(request: Request, tok: str, reason: str = Form("")):
 @router.get("/meet/{tok}/invite.ics")
 def meet_ics(request: Request, tok: str):
     m = _meeting(request, tok)
-    from . import agent_meet as AM
-    _l, p, why = AM.page_state(m)
-    if why or m["status"] != "confirmed":
-        _404()
-    return Response(AM.ics(m, p), media_type="text/calendar; charset=utf-8", headers={**NOINDEX, "Content-Disposition": 'attachment; filename="jorai-meeting.ics"'})
+    from . import agent_meet as AM, meet as MT
+    if _team(m):
+        if MT.team_state(m):
+            _404()
+        x = MT.info("t", m)
+        body = AM.ics_text(f"teammeet-{x['id']}", x["start"], x["minutes"], f"นัดคุยกับเจอ.AI ({x['host']})", (x["url"] or x["where"]) + "\nเลื่อนหรือยกเลิก: " + MT.page_url(x), x["url"] or x["place"])
+    else:
+        _l, p, why = AM.page_state(m)
+        if why or m["status"] != "confirmed":
+            _404()
+        body = AM.ics(m, p)
+    return Response(body, media_type="text/calendar; charset=utf-8", headers={**NOINDEX, "Content-Disposition": 'attachment; filename="jorai-meeting.ics"'})
 
 
 def _own_quote(p, qid: int):

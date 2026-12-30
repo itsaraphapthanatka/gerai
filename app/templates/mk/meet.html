@@ -18,7 +18,7 @@
 <section class="mk-wrap mk-section mk-stack" style="max-width:640px;gap:18px" aria-labelledby="h-mt">
   {% if why == 'closed' %}
     <h1 id="h-mt" style="font-size:clamp(26px,4.5vw,36px)">{{ "ยกเลิกนัดแล้ว" if m.status == 'cancelled' else "ลิงก์นัดนี้ปิดแล้ว" }}</h1>
-    <p>{{ "ขอบคุณที่แจ้ง ถ้ายังอยากคุย ทักตัวแทนในแชตเดิมเพื่อขอเวลาใหม่ได้" if m.status == 'cancelled' and m.cancelled_by == 'customer' else "ทักตัวแทนในแชตที่ได้รับลิงก์นี้ เพื่อขอลิงก์ใหม่" }}</p>
+    <p>{{ "ขอบคุณที่แจ้ง ถ้ายังอยากคุย " ~ ("พิมพ์ \"นัด\" ในแชต LINE ของเจอ.AI เพื่อเลือกเวลาใหม่ได้" if team else "ทักตัวแทนในแชตเดิมเพื่อขอเวลาใหม่ได้") if m.status == 'cancelled' and m.cancelled_by == 'customer' else ("พิมพ์ \"นัด\" ในแชต LINE ของเจอ.AI เพื่อเลือกเวลาใหม่" if team else "ทักตัวแทนในแชตที่ได้รับลิงก์นี้ เพื่อขอลิงก์ใหม่") }}</p>
   {% elif why == 'past' %}
     <h1 id="h-mt" style="font-size:clamp(26px,4.5vw,36px)">ถึงเวลานัดแล้ว</h1>
     <p class="mt-when">{{ when }} น.</p><p class="mt-link">{% if meet_url %}<a href="{{ meet_url }}" target="_blank" rel="noopener noreferrer">เปิดห้องประชุม</a>{% else %}{{ where }}{% endif %}</p>
@@ -44,7 +44,7 @@
       {% if offered %}<fieldset class="mt-slots"><legend>เวลาที่ {{ agent }} เสนอ</legend>{% for v, t in offered %}<label><input type="radio" name="slot" value="{{ v }}" required{% if form.slot == v %} checked{% endif %}> {{ t }} น.</label>{% endfor %}</fieldset>{% endif %}
       {% if other %}<details{% if not offered or (form.slot and form.slot in other|map('first')|list) %} open{% endif %}><summary style="cursor:pointer;font-weight:600">{{ "เวลาอื่นที่ว่าง" if offered else "เลือกเวลาที่สะดวก" }}</summary>
         <fieldset class="mt-slots" style="margin-top:10px"><legend class="mk-skip">เวลาอื่นที่ว่าง</legend>{% for v, t in other %}<label><input type="radio" name="slot" value="{{ v }}" required{% if form.slot == v %} checked{% endif %}> {{ t }} น.</label>{% endfor %}</fieldset></details>{% endif %}
-      {% if not offered and not other %}<p role="status">ตอนนี้ยังไม่มีเวลาว่าง ทักตัวแทนในแชตที่ได้รับลิงก์นี้เพื่อตกลงเวลา</p>
+      {% if not offered and not other %}<p role="status">ตอนนี้ยังไม่มีเวลาว่าง {{ "พิมพ์บอกเวลาที่สะดวกในแชต LINE ของเจอ.AI ได้เลย" if team else "ทักตัวแทนในแชตที่ได้รับลิงก์นี้เพื่อตกลงเวลา" }}</p>
       {% else %}
       {% if not move %}
       {{ ui.field("mt-n", "ชื่อที่ให้เรียก", name="name", value=form.name or "", error=errors.name, required=True, autocomplete="name") }}

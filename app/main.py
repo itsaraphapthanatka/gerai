@@ -1053,7 +1053,12 @@ def _report_v2(request: Request, lead, snap: dict, *, form: dict | None = None, 
     vm["history"] = report_view.history(lead)
     try:
         from . import appointments as _ap
-        _appt = _ap.active_for_lead(lead["id"]) if _flags.active("line_appointments", request) else None
+        from . import meet as _mt
+        if _mt.on():
+            _cur = _mt.upcoming(lead["id"])
+            _appt = _mt.info(*_cur) if _cur and _cur[1]["status"] == "confirmed" else _cur[1] if _cur else None
+        else:
+            _appt = _ap.active_for_lead(lead["id"]) if _flags.active("line_appointments", request) else None
     except Exception:
         _appt = None
     vm["next"] = report_view.next_step(ctx_on, bc, plan_on, pr, report_view.shown_quote(lead["id"]), _appt)
@@ -1673,7 +1678,7 @@ def _lead_ctx(lead, notice: str = "") -> dict:
         _hand = {**_ah.view(_hq), "token": _hq["token"], "call": _ad.call_of(lead)} if _hq else None
     except Exception:
         _hand = None
-    return {**_crm.lead_panel(lead), "handoff": _hand, "brief": _brief, "line_bot": _line_bot, "appt": _appt, "AP": _ap, "sales_v2": _opp, "customer": {"id": _cb["id"], "name": _cb["name"]} if _cb else None,
+    return {**_crm.lead_panel(lead), "handoff": _hand, "brief": _brief, "line_bot": _line_bot, "appt": _appt, "AP": _ap, "MT": __import__("app.meet", fromlist=["info"]), "sales_v2": _opp, "customer": {"id": _cb["id"], "name": _cb["name"]} if _cb else None,
             "acct_docs": [dict(x) for x in db.list_acct_docs(lead_id=lead["id"], limit=50)], "acct_title": _ac.title,
             "acct_status": _ac.STATUS_TH, "buyer_quote": dict(_bq) if _bq else None,
             "cs": _cs.status(lead) if lead["status"] == "won" else None,
@@ -1731,13 +1736,14 @@ def admin_lead_handoff(request: Request, lead_id: int, action: str = Form(""), n
 
 
 @app.post("/admin/appointments/{appt_id}/{action}", dependencies=[Depends(_csrf.require_csrf)])
-def admin_appointment_action(request: Request, appt_id: int, action: str, version: int = Form(0), reason: str = Form("")):
-    """stage 06A-2: ทีมยืนยัน (= นัดสำเร็จ) / ยกเลิก / คุยแล้ว / ลูกค้าไม่มา"""
+def admin_appointment_action(request: Request, appt_id: int, action: str, version: int = Form(0), reason: str = Form(""),
+                             url: str = Form(""), recap: str = Form("")):
+    """stage 06A-2: ทีมยืนยัน (= นัดสำเร็จ) / ยกเลิก / คุยแล้ว / ลูกค้าไม่มา · รอบ 4: ลิงก์ประชุมของนัด / สรุปหลังคุยถึงลูกค้า"""
     if not _is_admin(request):
         return _redirect("/login")
-    from . import appointments as ap
+    from . import appointments as ap, meet
     a = ap.get(appt_id)
-    if not a or action not in ("confirm", "cancel", "complete", "no-show"):
+    if not a or action not in ("confirm", "cancel", "complete", "no-show", "url", "recap"):
         return _redirect("/admin/appointments")
     who = request.session.get("email") or "admin"
     if action == "confirm":
@@ -1746,9 +1752,15 @@ def admin_appointment_action(request: Request, appt_id: int, action: str, versio
     elif action == "cancel":
         ok = ap.cancel(appt_id, who, reason)
         msg = "ยกเลิกนัดแล้ว — " + ("ระบบแจ้งลูกค้าทาง LINE เอง" if a["status"] == "confirmed" and ap.auto_message(a) else "แจ้งลูกค้าเองด้วย") if ok else "ยกเลิกไม่ได้ (นัดไม่ได้อยู่ในสถานะที่ยกเลิกได้)"
+    elif action == "url":
+        msg = meet.set_team_url(appt_id, url)
+    elif action == "recap":
+        msg = meet.send_recap("t", a, recap, who) or "พิมพ์สรุปก่อนส่ง"
     else:
         ok, why = ap.mark(appt_id, "completed" if action == "complete" else "no_show", who)
         msg = "บันทึกแล้ว" if ok else why
+        if ok and action == "complete" and recap.strip():
+            msg += " · " + meet.send_recap("t", ap.get(appt_id), recap, who)
     back = request.headers.get("referer") or ""
     dest = "/admin/appointments" if "/admin/appointments" in back else f"/admin/leads/{a['lead_id']}"
     return _redirect(f"{dest}?notice={quote(msg)}#appointment")
@@ -5148,6 +5160,23 @@ def admin_identity(request: Request):
     return templates.TemplateResponse(request, "admin_identity.html", {"r": c360.identity_report()})
 
 
+def _meet_ctx() -> dict:
+    from . import meet
+    return {"MT": meet, "meet_on": meet.flag_on(), "agent_meets": meet.agent_list()}
+
+
+@app.post("/admin/appointments/switch", dependencies=[Depends(_csrf.require_csrf)])
+def admin_appointments_switch(request: Request, on: str = Form("")):
+    """เปิด/ปิดนัดชุดเดียวใน LINE (flag line_meet)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import line_oa, meet
+    if on == "1" and not line_oa.available():
+        return _redirect("/admin/appointments?notice=" + quote("ยังเปิดไม่ได้: ตั้งค่า LINE OA ก่อน"))
+    _flags.set_enabled(meet.FLAG, on == "1")
+    return _redirect("/admin/appointments?notice=" + quote("เปิดนัดผ่าน LINE แล้ว ลูกค้าเลือกเวลาแล้วนัดสำเร็จทันที" if on == "1" else "ปิดนัดผ่าน LINE แล้ว นัดที่จองไว้ยังอยู่ แต่ระบบหยุดส่งการ์ดและตัวเตือนของทีม"))
+
+
 @app.get("/admin/appointments")
 def admin_appointments(request: Request, notice: str = "", saved: int = 0):
     """stage 06A-2: นัดคุยทั้งหมด (รอยืนยันก่อน) + ตั้งช่องเวลาที่เปิดให้ลูกค้าเลือก"""
@@ -5155,7 +5184,7 @@ def admin_appointments(request: Request, notice: str = "", saved: int = 0):
         return _redirect("/app" if _tid(request) else "/login")
     from . import appointments as ap, line_plan
     return templates.TemplateResponse(request, "admin_appointments.html", {
-        "AP": ap, "rows": ap.list_upcoming(), "cfg": ap.config(), "preview": ap.slots(limit=8), "notice": notice, "saved": saved,
+        "AP": ap, **_meet_ctx(), "rows": ap.list_upcoming(), "cfg": ap.config(), "preview": ap.slots(limit=8), "notice": notice, "saved": saved,
         "errors": {}, "flag_on": _flags.enabled("line_appointments"), "line_ready": line_plan.ready()})
 
 
@@ -5168,7 +5197,7 @@ async def admin_appointments_settings(request: Request):
     c, err = ap.validate_config({**dict(form), "days": form.getlist("days")})
     if err:
         return templates.TemplateResponse(request, "admin_appointments.html", {
-            "AP": ap, "rows": ap.list_upcoming(), "cfg": c, "preview": [], "notice": "", "saved": 0, "errors": err,
+            "AP": ap, **_meet_ctx(), "rows": ap.list_upcoming(), "cfg": c, "preview": [], "notice": "", "saved": 0, "errors": err,
             "flag_on": _flags.enabled("line_appointments"), "line_ready": line_plan.ready()}, status_code=422)
     ap.save_config(c)
     return _redirect("/admin/appointments?saved=1")

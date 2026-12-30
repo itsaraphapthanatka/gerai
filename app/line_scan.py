@@ -93,7 +93,7 @@ def report_data(lead) -> dict:
     sc = leads.score_audit(rep)
     down = bool(sc.get("level") == "เข้าเว็บไม่ได้")
     return {"lead_id": lead["id"], "domain": lead["domain"], "ok": sc["n_ok"], "fail": sc["n_fail"], "down": down,
-            "issues": [(s["label"], s["why"]) for s in leads.public_summary(rep, 3)], "url": pipeline.result_url(lead, "line")}
+            "issues": [(s["label"], s["why"]) for s in leads.public_summary(rep, 3)], "url": pipeline.result_url(lead, "line"), "meet": __import__("app.meet", fromlist=["ready_for"]).ready_for(lead)}
 
 
 def report_card(d: dict, sample: bool = False) -> dict:
@@ -122,6 +122,9 @@ def report_card(d: dict, sample: bool = False) -> dict:
     body.append(L._t("ตรวจจากหน้าเว็บสาธารณะ ณ เวลาที่ตรวจ ไม่ใช่การรับประกันอันดับหรือผลลัพธ์", "xxs", L.SOFT, align="center"))
     foot = L._box("vertical", [
         L._btn("ดูรายงานเต็ม", L._uri("ดูรายงานเต็ม", d["url"]), True),
+        L._box("horizontal", [L._t("นัดทีมช่วยอ่านรายงาน", "sm", L.ORANGE, True, flex=0, wrap=False)], justifyContent="center", alignItems="center",
+               backgroundColor="#FFF0EA", cornerRadius="12px", paddingTop="11px", paddingBottom="11px",
+               action={"type": "postback", "label": "นัดคุย 30 นาที", "data": f"mt:pick:{d['lead_id']}", "displayText": "นัดทีมช่วยอ่านรายงาน"}) if d.get("meet") else
         L._box("horizontal", [L._t("ขอให้ทีมงานช่วยอธิบาย", "sm", L.ORANGE, True, flex=0, wrap=False)], justifyContent="center", alignItems="center",
                backgroundColor="#FFF0EA", cornerRadius="12px", paddingTop="11px", paddingBottom="11px",
                action={"type": "postback", "label": "ขอทีมงานช่วยอธิบาย", "data": f"sc:explain:{d['lead_id']}", "displayText": EXPLAIN_TEXT}),

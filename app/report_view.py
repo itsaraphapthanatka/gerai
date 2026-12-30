@@ -547,6 +547,9 @@ def next_step(ctx_on: bool, bc: dict | None, plan_on: bool, plan, quote, appt=No
     if ctx_on and bc and not bc.get("confirmed"):
         return {"key": "confirm_context", "title": "ยืนยันข้อมูลธุรกิจ", "href": "#context",
                 "text": "ช่วยตรวจว่าบริการหลักและคู่แข่งที่ระบบเดาถูกไหม ผลทดสอบรอบถัดไปจะตรงกับธุรกิจคุณมากขึ้น"}
+    if isinstance(appt, dict) and appt.get("when"):                                      # รอบ 4: นัดชุดเดียว ยืนยันทันที (app/meet.py)
+        return {"key": "meeting_confirmed", "title": f"นัดคุย {appt['when']} น.", "href": "#plan",
+                "text": f"คุยกับ {appt['host']} {appt['minutes']} นาที เลื่อนหรือยกเลิกได้จากการ์ดนัดในแชต LINE หรือพิมพ์ \"เลื่อนนัด\""}
     if appt is not None and appt["status"] in ("pending_confirmation", "confirmed"):      # stage 06A-2
         from . import appointments as AP
         w = AP.label(appt["slot_start"])

@@ -1101,6 +1101,12 @@ def init_db() -> None:
             reminded_1h TEXT,
             nudged_at TEXT
         )""")                                          # นัดคุยของตัวแทนแต่ละคน (คนละปฏิทินกับ appointments ของทีม)
+        # แผน LINE OA รอบ 4 (app/meet.py): เรื่องที่อยากคุย · ยืนยันว่ามา · สรุปหลังคุย · นัดของทีมมีหน้านัดและตัวเตือนของตัวเอง
+        for _tb, _cols in (("appointments", ("token", "url", "topic", "attend_at", "recap", "recap_at", "reminded_24h", "reminded_1h", "nudged_at")),
+                           ("agent_meetings", ("topic", "attend_at", "recap", "recap_at", "line_user_id"))):
+            for _col in _cols:
+                _ensure_column(c, _tb, _col, "TEXT")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_appointments_token ON appointments(token)")
         c.execute("CREATE INDEX IF NOT EXISTS ix_agent_meetings_lead ON agent_meetings(lead_id)")
         c.execute("CREATE INDEX IF NOT EXISTS ix_agent_meetings_partner ON agent_meetings(partner_id, status)")
         c.execute(f"""CREATE TABLE IF NOT EXISTS promos (
