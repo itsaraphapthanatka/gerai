@@ -47,4 +47,23 @@ db.upsert_wp_connection(bid, "https://s.com", "u", "enc", "ok", "connector", "k"
 wp = db.get_wp_connection(bid)
 assert db.get_content(cid)["status"] == "published" and wp["mode"] == "connector"
 print("content:", db.get_content(cid)["status"], "| wp mode:", wp["mode"])
+# ---------- หลังบ้านรอบ 3: ผู้ใช้ทั้งหมด + แดชบอร์ด (SQL ชุดเดียวกันต้องใช้ได้บน Postgres) ----------
+import datetime as dt
+import app.people as P, app.dashboard as D, app.agents as A
+now = dt.datetime.now().isoformat(timespec="seconds")
+aid = db.create_tenant(f"pg-admin-{bid}@x.test", bcrypt.hashpw(b"x", bcrypt.gensalt(rounds=4)).decode(), "pg admin", is_admin=True)
+adm = db.get_tenant(aid)
+pa = db.add_partner(name="pg agent", kind="agent", status="active", email=f"pg-agent-{bid}@x.test", code=f"pg{bid}")
+lid = db.add_lead(f"https://pg{bid}.example", f"pg{bid}.example", source="audit")
+db.update_lead(lid, audit_at=now, line_user_id="U" + "a" * 32)
+db.set_line_friend("U" + "a" * 32, True); db.set_line_friend("U" + "b" * 32, True)
+by = {r["key"]: r for r in P.rows(adm)}
+assert by[f"l{lid}"]["stage"] == "new" and by[f"p{pa}"]["role"] == "agent" and by[f"s{aid}"]["role"] == "staff"
+assert P.transfer(adm, f"l{lid}", "me", "none", "", "pg")[0] and db.get_lead(lid)["owner_staff_id"] == aid
+buyer = db.create_tenant(f"pg-buyer-{bid}@x.test", "x", "pg buyer")
+P.save_owner(buyer, db.get_lead(lid), "pg"); assert db.get_tenant(buyer)["owner_staff_id"] == aid and P.owner_history(buyer)
+db.set_setting("owner_backfill", ""); P.backfill_owners()
+assert P._uid({"role": "customer", "lead_id": None, "tenant_id": buyer, "key": f"c{buyer}"}) == ""
+P.teams(P.rows(adm)); D.nav_counts(adm); b = D.build(adm); assert b["money"] and b["funnel"]["total"] >= 1 and b["system"]
+print("people + dashboard on postgres: ok")
 print("ALL POSTGRES DB TESTS OK")

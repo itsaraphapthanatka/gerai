@@ -53,6 +53,9 @@ CUSTOM = "custom"
 # URL → หมวด (ตัวแรกที่ตรงชนะ — ตัวเจาะจงอยู่บน) · None = หน้าแรก /admin ที่ทีมงานทุกคนเข้าได้ (ส่วนย่อยซ่อนตามสิทธิ์)
 RULES = [
     (r"/admin/?", None),
+    (r"/admin/(people|people\.csv|people/(assign|send)|accounts)", None),   # ผู้ใช้ทั้งหมด/บัญชีและแพ็กเกจ: ทุกคนเปิดได้ แต่ละแถว ปุ่ม และส่วนกรองตามสิทธิ์ (people.py, admin_accounts.html)
+    (r"/admin/teams", "partners.program"),
+    (r"/admin/dashboard/target", "finance"),
     (r"/admin/staff(/.*)?", "staff"),
     (r"/admin/c360/[^/]+/assign", "sales.inbound"),                    # มอบหมายลีด = ต้องแก้ไขหมวดรับลูกค้าใหม่ได้
     (r"/admin/guide", None),                                           # คู่มือการใช้งาน (app/guide.py) — ทีมงานทุกคน

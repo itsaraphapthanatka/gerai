@@ -54,10 +54,10 @@ def menu(html):
     return [h for h in dict.fromkeys(re.findall(r'href="(/[^"#?]*)"', nav)) if h.startswith("/admin")]
 
 
-TABBED = {"/admin", "/admin/settings", "/admin/leads/1", "/admin/decisions", "/admin/sales-agents", "/admin/academy", "/admin/skills", "/admin/revenue",
+TABBED = {"/admin/accounts", "/admin/settings", "/admin/leads/1", "/admin/decisions", "/admin/sales-agents", "/admin/academy", "/admin/skills", "/admin/revenue",
           "/admin/deliverability", "/admin/email", "/admin/appointments", "/admin/inbox", "/admin/jobs", "/admin/tasks", "/admin/staff", "/admin/marketing"}
 own = login("owner"); home = own.get("/admin").text; links = menu(home)
-assert len(links) >= 25 and home.count('class="nav-g"') == 8 and {"/admin/sales-agents", "/admin/academy", "/admin/appointments", "/admin/revenue", "/admin/jobs"} <= set(links), links
+assert len(links) >= 25 and home.count('class="nav-g"') == 8 and {"/admin/sales-agents", "/admin/academy", "/admin/appointments", "/admin/revenue", "/admin/jobs", "/admin/people", "/admin/teams", "/admin/accounts", "/admin/payments", "/admin/today"} <= set(links), links
 for p in sorted(set(links) | TABBED | {"/admin/academy?edit=1", "/admin/skills?edit=ceo", "/admin/calls"}):
     x = own.get(p); assert x.status_code == 200, (p, x.status_code)
     g = Page(x.text); dup = [k for k, n in g.ids.items() if n > 1]

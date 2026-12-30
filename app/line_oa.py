@@ -326,6 +326,51 @@ def _post(path: str, payload: dict) -> bool:
         return False
 
 
+QUOTA_KEY, QUOTA_HOURS, QUOTA_RETRY_MIN = "line_quota", 3, 30
+QUOTA_INLINE = False                                   # เทสต์ตั้ง True = ถามทันทีใน thread เดียวกัน
+
+
+def quota() -> dict | None:
+    """โควตาข้อความของเดือน {used, limit (None = ไม่จำกัด), pct, at} จากค่าที่จำไว้ · เก่าเกิน 3 ชม. → ถาม LINE ใหม่เบื้องหลัง หน้าเว็บไม่ต้องรอ"""
+    import datetime as _dt
+    import threading
+    if not config() or send_only():
+        return None
+    v = _json_setting(QUOTA_KEY)
+    now = _dt.datetime.now()
+    age = lambda k: (now - _dt.datetime.fromisoformat(v[k])).total_seconds() / 60 if v.get(k) else 1e9
+    if age("at") > QUOTA_HOURS * 60 and age("tried") > QUOTA_RETRY_MIN:
+        _save_json(QUOTA_KEY, {**v, "tried": now.isoformat(timespec="seconds")})
+        if QUOTA_INLINE:
+            fetch_quota()
+            v = _json_setting(QUOTA_KEY)
+        else:
+            threading.Thread(target=fetch_quota, daemon=True).start()
+    if "used" not in v or (v.get("at") or "")[:7] != now.strftime("%Y-%m"):       # ค่าเดือนก่อน = ยังไม่รู้ยอดเดือนนี้
+        return None
+    lim = v.get("limit")
+    return {"used": v["used"], "limit": lim, "pct": min(100, round(v["used"] * 100 / lim)) if lim else None, "at": v["at"]}
+
+
+def fetch_quota() -> bool:
+    import datetime as _dt
+    c = config()
+    if not c:
+        return False
+    try:
+        h = {"Authorization": f"Bearer {c['token']}"}
+        a, b = httpx.get(f"{API}/message/quota", timeout=5, headers=h), httpx.get(f"{API}/message/quota/consumption", timeout=5, headers=h)
+        if a.status_code != 200 or b.status_code != 200:
+            return False
+        q, used = a.json(), int(b.json()["totalUsage"])
+        t = _dt.datetime.now().isoformat(timespec="seconds")
+        _save_json(QUOTA_KEY, {"used": used, "limit": int(q["value"]) if q.get("type") == "limited" else None, "at": t, "tried": t})
+        return True
+    except Exception as e:
+        print(f"line · อ่านโควตาไม่สำเร็จ: {type(e).__name__}")
+        return False
+
+
 def _messages(texts: list[str]) -> list[dict]:
     return [{"type": "text", "text": t[:5000]} for t in texts if t][:5]
 

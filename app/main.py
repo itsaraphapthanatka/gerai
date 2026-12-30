@@ -297,6 +297,7 @@ templates.env.globals["managed"] = _pass_ctx(lambda ctx: ctx.get("request") is n
 templates.env.globals["team_contact"] = lambda: _team_contact()
 templates.env.globals["company_line"] = lambda lang="th": __import__("app.legal", fromlist=["footer_line"]).footer_line(lang)   # ท้ายหน้า: ชื่อบริษัทตามกฎหมาย + ที่อยู่
 templates.env.globals["c360_on"] = lambda: __import__("app.c360", fromlist=["enabled"]).enabled()       # เมนู "วันนี้" (stage 09 flag)
+templates.env.globals["nav_counts"] = lambda req: __import__("app.dashboard", fromlist=["nav_counts"]).nav_counts(_staff_row(req))       # ตัวเลขงานค้างบนเมนูหลังบ้าน
 templates.env.globals["delivery_on"] = lambda: __import__("app.delivery", fromlist=["on"]).on()       # เมนู/หน้าพื้นที่งานส่งมอบ (stage 15 flag)
 from . import guide as _guide
 templates.env.globals["guide_data"] = _guide.data           # คู่มือวิดีโอของหน้า + วิดีโอต้อนรับ (_guide.html)
@@ -349,6 +350,8 @@ def _startup():
     if db.get_setting("agency_mode") is None:      # ค่าเริ่มต้นของ production = โหมดเอเจนซี (แอดมินปิดได้ที่ /admin แล้วค่านี้คงอยู่)
         db.set_setting("agency_mode", "1")
     _maybe_start_scheduler()
+    from . import people                           # ลูกค้าเดิมที่จ่ายก่อนมีช่องผู้ดูแล → ใช้ผู้ดูแลของลีด (ครั้งเดียว)
+    people.backfill_owners()
     from . import agent_rollout                    # ตัวเตือนของตัวแทนขาย (ไม่มีค่าใช้จ่าย) วิ่งแม้ไม่เปิด GEO_AUTORUN
     agent_rollout.start_jobs()
     from . import social_connect                   # โพสต์ที่อนุมัติแล้วลงเพจลูกค้า (ไม่เรียก AI) วิ่งแม้ไม่เปิด GEO_AUTORUN
@@ -2194,7 +2197,7 @@ async def pay_submit(request: Request, item: str, slip: UploadFile = File(None))
     if it["is_plan"]:
         db.set_requested_plan(tid, item)
     tn = db.get_tenant(tid)
-    db.notify_admins(f"💳 {tn['email']} แจ้งชำระเงิน {it['label']} ฿{it['price']:,}", "/admin", "payment")
+    db.notify_admins(f"💳 {tn['email']} แจ้งชำระเงิน {it['label']} ฿{it['price']:,}", "/admin/payments", "payment")
     msg = ("ได้รับแจ้งชำระเงินแล้ว ✓ ทีมงานจะตรวจสอบสลิปและเปิดใช้แผนให้"
            if it["is_plan"] else
            "ได้รับแจ้งชำระเงินแพ็กเกจเสริมแล้ว ✓ ทีมงานจะตรวจสอบและดำเนินการให้")
@@ -2215,7 +2218,7 @@ def upgrade_request(request: Request, plan: str = Form(...)):
         tid = _tid(request)
         db.set_requested_plan(tid, plan)
         tn = db.get_tenant(tid)
-        db.notify_admins(f"⭐ {tn['email']} ขอแผน {billing.PLANS[plan]['label']}", "/admin", "request")
+        db.notify_admins(f"⭐ {tn['email']} ขอแผน {billing.PLANS[plan]['label']}", "/admin/accounts", "request")
         notice = f"ส่งคำขอแผน {billing.PLANS[plan]['label']} แล้ว — ทีมงานจะติดต่อกลับ"
     return templates.TemplateResponse(request, "upgrade.html", _upgrade_ctx(request, notice=notice))
 
@@ -4933,7 +4936,7 @@ def admin_confirm_payment(request: Request, pid: int):
         else:                                   # add-on → ยืนยัน (admin ทำให้เองตามแพ็กเกจ)
             db.add_notification(pay["tenant_id"], f"✅ ยืนยันแพ็กเกจ {_item_label(pay['plan'])} แล้ว ทีมงานจะดำเนินการให้", "/app", "addon")
         db.confirm_payment(pid)
-    return _redirect("/admin")
+    return _redirect("/admin/payments")
 
 
 @app.get("/admin/guide")
@@ -4944,22 +4947,14 @@ def admin_guide(request: Request):
     return templates.TemplateResponse(request, "admin_guide.html", {"guides": _guide.index()})
 
 
-@app.get("/admin")
-def admin_home(request: Request):
-    if not _is_admin(request):
-        return _redirect("/app" if _tid(request) else "/login")
-    # error จาก redirect ของฟอร์มแก้อีเมล (รูปแบบผิด/ซ้ำ) — เทมเพลตมี {% if error %} รออยู่แล้ว
-    return templates.TemplateResponse(request, "admin.html", {**_admin_ctx(), "error": request.query_params.get("error")})
-
-
 @app.post("/admin/tenants")
 def admin_create_tenant(request: Request, email: str = Form(...), password: str = Form(...), name: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
     if db.get_tenant_by_email(email):
-        return templates.TemplateResponse(request, "admin.html", _admin_ctx(error=f"อีเมล {email} ถูกใช้แล้ว"))
+        return templates.TemplateResponse(request, "admin_accounts.html", _admin_ctx(error=f"อีเมล {email} ถูกใช้แล้ว"))
     db.create_tenant(email, hash_pw(password), name, is_admin=False)
-    return _redirect("/admin")
+    return _redirect("/admin/accounts")
 
 
 @app.post("/admin/tenants/{tid}/email")
@@ -4970,10 +4965,10 @@ def admin_set_email(request: Request, tid: int, email: str = Form(...)):
     import re as _re
     e = (email or "").strip().lower()
     if not _re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", e):
-        return _redirect("/admin?error=" + __import__("urllib.parse").parse.quote("รูปแบบอีเมลไม่ถูกต้อง"))
+        return _redirect("/admin/accounts?error=" + __import__("urllib.parse").parse.quote("รูปแบบอีเมลไม่ถูกต้อง"))
     if not db.set_email(tid, e):
-        return _redirect("/admin?error=" + __import__("urllib.parse").parse.quote(f"อีเมล {e} ถูกใช้กับบัญชีอื่นแล้ว"))
-    return _redirect("/admin")
+        return _redirect("/admin/accounts?error=" + __import__("urllib.parse").parse.quote(f"อีเมล {e} ถูกใช้กับบัญชีอื่นแล้ว"))
+    return _redirect("/admin/accounts")
 
 
 @app.post("/admin/free-plan")
@@ -4981,7 +4976,7 @@ def admin_free_plan(request: Request, on: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
     db.set_setting("free_plan_on", "1" if on else "0")
-    return _redirect("/admin")
+    return _redirect("/admin/accounts")
 
 
 @app.post("/admin/agency-mode")
@@ -4990,7 +4985,7 @@ def admin_agency_mode(request: Request, on: str = Form("")):
     if not _is_admin(request):
         return _redirect("/login")
     db.set_setting("agency_mode", "1" if on else "0")
-    return _redirect("/admin")
+    return _redirect("/admin/accounts")
 
 
 @app.post("/admin/tenants/{tid}/trial")
@@ -5001,13 +4996,13 @@ def admin_extend_trial(request: Request, tid: int, days: int = Form(14)):
         return _redirect("/login")
     t = db.get_tenant(tid)
     if not t:
-        return _redirect("/admin")
+        return _redirect("/admin/accounts")
     tr = billing.trial(t)
     base = max(_dt.date.today(), _dt.date.fromisoformat(tr["ends"])) if tr.get("ends") else _dt.date.today()
     new = base + _dt.timedelta(days=max(1, min(90, int(days))))
     db.set_trial_until(tid, new.isoformat())
     db.add_notification(tid, f"ต่อเวลาทดลองใช้ฟรีถึง {new.strftime('%d/%m/')}{new.year + 543} แล้ว", "/upgrade", "plan")
-    return _redirect("/admin")
+    return _redirect("/admin/accounts")
 
 
 @app.post("/admin/tenants/{tid}/self-serve")
@@ -5016,7 +5011,7 @@ def admin_set_self_serve(request: Request, tid: int, mode: str = Form("auto")):
     if not _is_admin(request):
         return _redirect("/login")
     db.set_tenant_self_serve(tid, {"self": True, "managed": False}.get(mode))
-    return _redirect("/admin?notice=" + quote("อัปเดตการใช้งานของบัญชีแล้ว"))
+    return _redirect("/admin/accounts?notice=" + quote("อัปเดตการใช้งานของบัญชีแล้ว"))
 
 
 @app.post("/admin/tenants/{tid}/plan")
@@ -5026,7 +5021,7 @@ def admin_set_plan(request: Request, tid: int, plan: str = Form(...)):
     if plan in billing.PLANS:
         db.set_plan(tid, plan)
         db.add_notification(tid, f"แผนของคุณถูกตั้งเป็น {billing.PLANS[plan]['label']}", "/upgrade", "plan")
-    return _redirect("/admin")
+    return _redirect("/admin/accounts")
 
 
 def _settings_ctx(request: Request, saved=False, error=None):
@@ -5091,7 +5086,7 @@ def _c360_guard(request: Request):
 def admin_today(request: Request):
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
-    t = _c360_guard(request)
+    t = _staff_row(request)                              # เปิดเสมอ ไม่ผูก flag customer360 (หน้าลูกค้า 360 ยังผูก)
     from . import c360
     return templates.TemplateResponse(request, "admin_today.html", {"sections": c360.today(t), "t": t, "role": staff.role_label(t),
                                                                      "scoped": c360.scoped(t), "now": db.now()[:16].replace("T", " ")})
@@ -6886,3 +6881,7 @@ app.include_router(_line_login_router)
 # ---------- ตัวแทนขายอิสระ หลัง flag sales_agents (app/agents_web.py · logic app/agents.py) ----------
 from .agents_web import router as _agents_router   # noqa: E402
 app.include_router(_agents_router)
+
+# ---------- แดชบอร์ด · ผู้ใช้ทั้งหมด · ทีมขาย · บัญชีและแพ็กเกจ · รอยืนยันสลิป (app/people_web.py) ----------
+from .people_web import router as _people_router   # noqa: E402
+app.include_router(_people_router)

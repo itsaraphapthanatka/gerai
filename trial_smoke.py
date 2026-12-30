@@ -31,7 +31,7 @@ print("trial: 14 วันนับจากสร้างบัญชี · �
 
 # ต่อเวลา
 a = TestClient(app); a.post("/login", data={"email": "admin@test.local", "password": "pw123456"})
-pg = a.get("/admin").text; assert "หมดทดลอง" in pg and "ทดลองเหลือ 14 วัน" in pg and "+14 วัน" in pg
+pg = a.get("/admin/accounts").text; assert "หมดทดลอง" in pg and "ทดลองเหลือ 14 วัน" in pg and "+14 วัน" in pg
 a.post(f"/admin/tenants/{old}/trial", data={"days": "14"}); tr = B.trial(T(old))
 assert not tr["expired"] and tr["ends"] == (dt.date.today() + dt.timedelta(days=14)).isoformat() and B.check(T(old), "runs")[0]
 a.post(f"/admin/tenants/{new}/trial", data={"days": "14"}); assert B.trial(T(new))["days_left"] >= 27                                                  # ต่อจากวันหมดเดิม ไม่ใช่จากวันนี้

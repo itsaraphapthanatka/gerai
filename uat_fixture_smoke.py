@@ -40,9 +40,9 @@ x = login("sales").get("/admin/delivery").text                                  
 assert not any(s in x for s in ("/admin/delivery/items/", "ร่างแผนจากผลตรวจ", "ยกเลิกพื้นที่งาน"))
 x = login("sales").get("/admin/today").text                                                        # เมนูขายเรียงตามงาน: วันนี้ → ลูกค้าเข้ามา → ปิดการขาย
 assert 'href="/admin/today"' in x and 'href="/upgrade"' not in x                                   # ทีมงานไม่เห็นเมนูอัปเกรดของลูกค้า
-assert x.index("ลูกค้าเข้ามา") < x.index("ปิดการขาย") < x.index("ลูกค้าปัจจุบัน")
-assert x.index("nav-pins") < x.index('href="/admin/leads"') < x.index("ลูกค้าเข้ามา")                      # ลูกค้าเป้าหมายอยู่เมนูหลักด้านบน (ไม่ซ่อนในหมวด)
-assert "ทีมและระบบ" not in x                                                                       # ไม่มีสิทธิ์หมวดทีม/ระบบ = ไม่เห็นหัวข้อ
+assert x.index('data-g="users"') < x.index('data-g="sell"') < x.index('data-g="clients"')
+assert x.index("nav-pins") < x.index('href="/admin/leads"') < x.index('data-g="users"')                      # ลูกค้าเป้าหมายอยู่เมนูหลักด้านบน (ไม่ซ่อนในหมวด)
+assert 'href="/admin/settings"' not in x and 'href="/admin/staff"' not in x                                                                       # ไม่มีสิทธิ์หมวดทีม/ระบบ = ไม่เห็นหัวข้อ
 from app import db as _db
 _db.set_setting("agency_mode", "1")                                                                 # ลูกค้าที่ทีมดูแลให้: หน้าแบรนด์เหลือ 3 อย่าง
 bc = login("buyer")

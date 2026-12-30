@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}ผู้ดูแลระบบ — เจอ.AI{% endblock %}
+{% block title %}บัญชีและแพ็กเกจ — เจอ.AI{% endblock %}
 {% block content %}
 {% import "_ui_admin.html" as ui %}
-<h1>แผงผู้ดูแล</h1>
+<h1>บัญชีและแพ็กเกจ</h1>
 <p class="ui-lead">บัญชีลูกค้าและแบรนด์ทั้งหมดในระบบ</p>
-{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if notice %}<div class="ok-banner" role="status">{{ notice }}</div>{% endif %}{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
 
 <!-- ภาพรวม -->
 <div class="astats">
@@ -13,34 +13,6 @@
   <div class="astat"><div class="n">{{ stats.brands_run }}</div><div class="l">รันมอนิเตอร์แล้ว</div></div>
   <div class="astat"><div class="n">{{ stats.admins }}</div><div class="l">{% if can(request, 'staff') %}<a class="link" href="/admin/staff">ทีมงาน →</a>{% else %}ทีมงาน{% endif %}</div></div>
 </div>
-
-<!-- รอยืนยันชำระเงิน -->
-{% if pending_payments and can(request, 'finance') %}
-<h2>รอยืนยันชำระเงิน ({{ pending_payments|length }})</h2>
-<div class="card" style="padding:0;overflow:hidden;border-color:var(--green)">
-  <div style="overflow-x:auto">
-  <table>
-    <thead><tr><th>ลูกค้า</th><th>แผน</th><th>ยอด</th><th>สลิป</th><th>เมื่อ</th><th></th></tr></thead>
-    <tbody>
-    {% for pay in pending_payments %}
-    <tr>
-      <td><b>{{ pay['tenant_email'] }}</b></td>
-      <td>{{ plans[pay['plan']].label if pay['plan'] in plans else (addon_labels[pay['plan']] if pay['plan'] in addon_labels else pay['plan']) }}{% if pay['plan'] not in plans %} <span class="muted" style="font-size:10px">(เสริม)</span>{% endif %}</td>
-      <td><b>฿{{ '{:,}'.format(pay['amount']) }}</b></td>
-      <td>{% if pay['slip_path'] %}<a class="link" href="/admin/slip/{{ pay['id'] }}" target="_blank">ดูสลิป ↗</a>{% else %}<span class="muted">ไม่มี</span>{% endif %}</td>
-      <td class="muted" style="white-space:nowrap">{{ pay['created_at'][:16] }}</td>
-      <td>
-        {% if can(request, 'finance', 'edit') %}<form method="post" action="/admin/payments/{{ pay['id'] }}/confirm" onsubmit="return confirm('ยืนยันว่าได้รับเงินแล้ว? ระบบจะเปิดแผน {{ pay['plan'] }} ให้ลูกค้าทันที')">
-          <button class="alt sm" type="submit" style="white-space:nowrap">✓ ยืนยัน+เปิดแผน</button>
-        </form>{% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-</div>
-{% endif %}
 
 {% set customers = tenants|rejectattr("is_admin")|list %}
 {% set items = (([("cust", "ลูกค้า", customers|length, "ลูกค้า")] if can(request, "accounts") else []) + ([("brand", "แบรนด์", all_brands|length, "แบรนด์")] if can(request, "customers") else []) + ([("mode", "แผนและโหมด", 0, "")] if can(request, "settings", "edit") else [])) %}

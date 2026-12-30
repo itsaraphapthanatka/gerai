@@ -1,0 +1,10 @@
+{# ป้ายขั้นเส้นทาง + ผู้ดูแล ใช้ร่วมกันทุกหน้าหลังบ้าน (สีตาม people.STAGES) #}
+{% macro css() %}<style>
+  .st { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px; white-space: nowrap; background: #eef0f3; color: #45515e; }
+  .st-peach { background: #ffeee6; color: #a8431c; } .st-orange { background: #ffd9c7; color: #8f2f0c; } .st-blue { background: #e0ecff; color: #1d4f91; } .st-purple { background: #f0e4fa; color: #6b2f8f; }
+  .st-mint { background: #e2f8ec; color: #126b45; } .st-green { background: #c9efda; color: #0d5a38; } .st-yellow { background: #fff0c2; color: #7a5300; } .st-red { background: #fde1de; color: #a3231a; }
+  .st-darkred { background: #a3231a; color: #fff; } .st-darkgrey { background: #6b7280; color: #fff; }
+  .ow b { font-weight: 600; } .ow small { display: block; font-size: 12.5px; color: var(--cool); line-height: 1.45; } .ow.no b { color: #b4430f; }
+</style>{% endmacro %}
+{% macro chip(label, tone) %}<span class="st st-{{ tone }}">{{ label }}</span>{% endmacro %}
+{% macro owner(o) %}<div class="ow{{ ' no' if o.none }}"><small>{{ o.side }}</small><b>{{ o.name }}</b>{% if o.team %}<small>{{ o.team }}</small>{% endif %}{% if o.note %}<small>{{ o.note }}</small>{% endif %}</div>{% endmacro %}

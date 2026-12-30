@@ -263,7 +263,7 @@
       {{ request.session.get('name') or _('ผู้ใช้') }}
       {% if request.session.get('is_admin') %}<span class="badge-admin">{{ _(staff_badge(request)) }}</span>{% endif %}
     </div>
-    <div class="ub-row">{% if request.session.get('is_admin') %}<a href="/account/password">{{ _("รหัสผ่าน") }}</a>{% if line_login_on() %}<a href="/admin/my-line">{{ _("เข้าด้วย LINE") }}</a>{% endif %}{% endif %}<a href="/logout">{{ _("ออกจากระบบ") }}</a>{% include "_lang.html" %}</div>
+    <div class="ub-row">{% if request.session.get('is_admin') %}<a href="/app">{{ _("แบรนด์ของเรา") }}</a><a href="/account/password">{{ _("รหัสผ่าน") }}</a>{% if line_login_on() %}<a href="/admin/my-line">{{ _("เข้าด้วย LINE") }}</a>{% endif %}{% endif %}<a href="/logout">{{ _("ออกจากระบบ") }}</a>{% include "_lang.html" %}</div>
   </div>
 </aside>
 <script>

@@ -731,6 +731,11 @@ def confirm_payment(q, who: str = "admin") -> str:
     except Exception:
         pass
     try:
+        from . import people
+        people.save_owner(prov["tenant_id"], lead)       # จำผู้ดูแลของลูกค้ารายนี้ (ตัวแทนหรือพนักงานที่ปิดการขาย)
+    except Exception as e:
+        print(f"people · บันทึกผู้ดูแล {q['number']} ไม่สำเร็จ: {type(e).__name__}")
+    try:
         from . import agent_handoff
         agent_handoff.on_paid(q["id"])                 # ลีดของตัวแทนขาย: เปิดใบส่งต่อ + แจ้งตัวแทน (flag agent_closing)
     except Exception:

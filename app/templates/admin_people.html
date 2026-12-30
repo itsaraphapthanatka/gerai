@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}ผู้ใช้ทั้งหมด — เจอ.AI{% endblock %}
+{% block content %}
+{% import "_ui_admin.html" as ui %}
+{% import "_people.html" as pp %}
+{{ ui.base() }}{{ pp.css() }}
+<style>
+  .page-wrap { max-width: 1320px; }
+  .pp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 20px; flex-wrap: wrap; margin-right: 140px; }
+  .pp-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 18px 0 14px; overflow-x: auto; scrollbar-width: thin; }
+  .pp-tabs a { flex: none; padding: 10px 12px; min-height: 44px; display: flex; align-items: center; gap: 6px; color: var(--cool); text-decoration: none; font-size: 14px; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .pp-tabs a:hover { color: var(--ink); } .pp-tabs a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--coral); }
+  .pp-tabs small { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--cool); }
+  .pp-f { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+  .ui .pp-f input[type=search] { flex: 1 1 220px; width: auto; border-radius: 99px; padding-left: 16px; } .ui .pp-f select { width: auto; max-width: 210px; border-radius: 99px; }
+  .pp-list { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .pp-list table { margin: 0; font-size: 13.5px; width: 100%; } .pp-list th { padding: 11px 12px; white-space: nowrap; border-bottom: 1px solid var(--border); } .pp-list td { padding: 12px; vertical-align: top; border-bottom: 1px solid var(--border); }
+  .pp-list tr:last-child td { border-bottom: 0; }
+  .pp-nm a { font-weight: 600; font-size: 14.5px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; } .pp-nm a:hover { text-decoration: underline; } .pp-nm > b { font-size: 14.5px; }
+  .pp-s { display: block; font-size: 12.5px; color: var(--cool); overflow-wrap: anywhere; line-height: 1.45; }
+  .pp-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pp-late { color: var(--danger-text); font-weight: 600; }
+  .pp-act { display: flex; gap: 6px; justify-content: flex-end; } .ui .pp-act button { min-height: 34px; padding: 5px 11px; font-size: 13px; }
+  .pp-pg { display: flex; justify-content: center; gap: 12px; align-items: center; padding: 16px 0; font-size: 14px; }
+  .pp-d { border: 0; border-radius: 18px; padding: 0; width: min(460px, calc(100vw - 32px)); color: var(--ink); } .pp-d::backdrop { background: rgba(0,0,0,.45); }
+  .pp-d form { display: grid; gap: 14px; padding: 22px; margin: 0; } .pp-d h2 { font-size: 18px !important; } .pp-d label { display: grid; gap: 5px; margin: 0; } .ui .pp-d :is(select, input, textarea) { margin: 0; } .pp-d label[hidden], .pp-d p[hidden] { display: none; } .pp-d .ui-act { justify-content: flex-end; }
+  .pp-d .ui-act button { min-height: 44px; }
+  @media (max-width: 900px) {
+    .pp-top { margin-right: 0; } .pp-list { background: none; border: 0; overflow: visible; border-radius: 0; } .pp-list thead { display: none; } .pp-list table, .pp-list tbody { display: block; }
+    .pp-list tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+    .pp-list td { display: block; padding: 0; border: 0; min-width: 0; } .pp-list td.w { grid-column: 1 / -1; } .pp-list td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 400; color: var(--cool); }
+    .pp-list td:empty { display: none; } .pp-act { justify-content: stretch; } .ui .pp-act button { flex: 1; min-height: 44px; }
+    .ui .pp-f select { flex: 1 1 45%; max-width: none; }
+  }
+</style>
+<div class="ui">
+<div class="pp-top"><div><h1>{% if f.line == "friend" and f.tab == "all" %}เพื่อน LINE OA{% else %}ผู้ใช้ทั้งหมด{% endif %}</h1>
+  <p class="muted">{% if scoped %}แสดงลีดที่ยังไม่มีผู้ดูแลและลีดของคุณ{% else %}ลูกค้า ลีด เพื่อน LINE ตัวแทน และทีมงาน ตามสิทธิ์ของคุณ{% endif %}</p></div>
+  {% if n %}<a class="btn ghost sm" href="{{ csv }}">ดาวน์โหลด CSV</a>{% endif %}</div>
+{% if notice %}<div class="ok-banner" role="status">{{ notice }}</div>{% endif %}{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+
+<nav class="pp-tabs" aria-label="กลุ่มผู้ใช้">{% for k, label in tabs %}<a href="{{ link(tab=k) }}"{% if k == f.tab %} aria-current="page"{% endif %}>{{ label }} <small>{{ "{:,}".format(counts[k]) }}</small></a>{% endfor %}</nav>
+
+<form class="pp-f" method="get" action="/admin/people" id="pp-f">
+  {% for k in ("tab", "reach", "side", "stage", "need") if f[k] and not (k == "tab" and f[k] == "all") %}<input type="hidden" name="{{ k }}" value="{{ f[k] }}">{% endfor %}
+  <input type="search" name="q" value="{{ f.q }}" placeholder="ค้นหาชื่อ เว็บ อีเมล หรือผู้ดูแล" aria-label="ค้นหา">
+  <select name="owner" aria-label="ผู้ดูแล"><option value="">ผู้ดูแลทุกคน</option>
+    <optgroup label="เจ้าของระบบ"><option value="none"{% if f.owner == "none" %} selected{% endif %}>ยังไม่มีผู้ดูแล</option><option value="system"{% if f.owner == "system" %} selected{% endif %}>เจ้าของระบบทั้งหมด</option>
+      {% for i, name in staff if not scoped or i == me %}<option value="s{{ i }}"{% if f.owner == "s%d"|format(i) %} selected{% endif %}>{{ name }}{{ " (ฉัน)" if i == me }}</option>{% endfor %}</optgroup>
+    {% if agents %}<optgroup label="ตัวแทน"><option value="agent"{% if f.owner == "agent" %} selected{% endif %}>ตัวแทนทั้งหมด</option><option value="pool"{% if f.owner == "pool" %} selected{% endif %}>รอในพูล</option>
+      {% for i, name in agents %}<option value="a{{ i }}"{% if f.owner == "a%d"|format(i) %} selected{% endif %}>{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+    {% if teams %}<optgroup label="ทีม">{% for i, name in teams %}<option value="t{{ i }}"{% if f.owner == "t%d"|format(i) %} selected{% endif %}>ทีม {{ name }}</option>{% endfor %}</optgroup>{% endif %}</select>
+  <select name="line" aria-label="LINE"><option value="">LINE ทั้งหมด</option>{% for k, v in (("friend", "เป็นเพื่อน LINE"), ("blocked", "บล็อกแล้ว"), ("none", "ไม่มี LINE")) %}<option value="{{ k }}"{% if f.line == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+  <select name="src" aria-label="ที่มา"><option value="">ทุกที่มา</option>{% for k, v in sources %}<option value="{{ k }}"{% if f.src == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+  <select name="days" aria-label="เข้ามาเมื่อ"><option value="">เข้ามาเมื่อใดก็ได้</option>{% for k in ("7", "30", "90") %}<option value="{{ k }}"{% if f.days == k %} selected{% endif %}>ใน {{ k }} วัน</option>{% endfor %}</select>
+  <button type="submit" class="btn ghost sm">กรอง</button>
+  {% if any %}<a class="link" href="/admin/people{{ "?tab=" ~ f.tab if f.tab != "all" }}">ล้างตัวกรอง</a>{% endif %}
+</form>
+{% if f.reach or f.stage or f.need %}<p class="muted" style="margin:0 0 12px">{% if f.reach %}เฉพาะคนที่ตรวจเว็บใน 30 วัน และไปถึงขั้น "{{ {"audit": "ตรวจเว็บ", "line": "เพื่อน LINE", "meet": "นัดคุย", "quote": "เสนอราคา", "paid": "จ่ายเงิน"}[f.reach] }}" ขึ้นไป{{ {"system": " · เจ้าของระบบดูแล", "agent": " · ตัวแทนดูแล"}.get(f.side, "") }}{% elif f.need %}เฉพาะรายที่มีใบเสนอราคารออนุมัติ{% else %}เฉพาะขั้น "{{ stages[f.stage][0] }}"{% endif %}</p>{% endif %}
+
+{% if rows %}
+<div class="pp-list"><table>
+  <thead><tr><th>คน</th><th>สถานะ</th><th>ผู้ดูแล</th><th>ช่องทาง</th><th>ขั้นถัดไป</th><th>มูลค่า</th><th>ล่าสุด</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td class="pp-nm w">{% if r.href %}<a href="{{ r.href }}">{{ r.name }}</a>{% else %}<b>{{ r.name }}</b>{% endif %}<span class="pp-s">{{ r.sub }}{% if r.more %} · รวม {{ r.more + 1 }} ลีด{% endif %}{% if r.trial and r.role != "trial" %} · มีบัญชีทดลอง{% endif %}</span></td>
+    <td>{{ pp.chip(r.stage_label, r.tone) }}</td>
+    <td data-l="ผู้ดูแล">{{ pp.owner(r.owner) }}</td>
+    <td data-l="ช่องทาง">{{ {"friend": "เพื่อน LINE", "blocked": "บล็อก LINE แล้ว", "none": "อีเมล" if r.email else "ไม่มีช่องทาง"}[r.line] }}<span class="pp-s">{{ r.source }}</span></td>
+    <td data-l="ขั้นถัดไป"{% if r.next.late %} class="pp-late"{% endif %}>{{ r.next.text or "—" }}{% if r.next.at %}<span class="pp-s{{ ' pp-late' if r.next.late }}">{{ "เลยกำหนด " if r.next.late }}{{ r.next.at }}</span>{% endif %}</td>
+    <td data-l="มูลค่า" class="pp-num">{% if r.value is not none %}฿{{ "{:,}".format(r.value) }}<span class="pp-s">{{ r.unit }}</span>{% else %}—{% endif %}</td>
+    <td data-l="ล่าสุด" class="pp-num">{{ (r.last|string)[:10] }}</td>
+    <td class="w">{% if r.can_send or r.can_assign %}<div class="pp-act">
+      {% if r.can_send %}<button type="button" class="btn ghost sm" data-send data-key="{{ r.key }}" data-name="{{ r.name }}" data-role="{{ r.role }}">ส่ง LINE</button>{% endif %}
+      {% if r.can_assign %}<button type="button" class="btn ghost sm" data-assign data-key="{{ r.key }}" data-name="{{ r.name }}" data-cur="{{ r.owner.token }}" data-label="{{ otext(r.owner) }}" data-role="{{ r.role }}">ย้ายผู้ดูแล</button>{% endif %}
+    </div>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if pages > 1 %}<div class="pp-pg">{% if page > 1 %}<a class="btn ghost sm" href="{{ link(page=page - 1) }}">ก่อนหน้า</a>{% endif %}<span>หน้า {{ page }} จาก {{ pages }}</span>{% if page < pages %}<a class="btn ghost sm" href="{{ link(page=page + 1) }}">ถัดไป</a>{% endif %}</div>{% endif %}
+{% else %}<div class="card"><p class="ui-empty">{% if any or f.tab != "all" %}ไม่มีใครตรงกับตัวกรองนี้{% elif total %}ไม่มีรายชื่อในแท็บนี้{% else %}ยังไม่มีรายชื่อที่คุณมีสิทธิ์เห็น{% endif %}</p></div>{% endif %}
+
+<dialog class="pp-d" id="d-assign" aria-labelledby="da-h"><form method="post" action="/admin/people/assign">{{ csrf_input(request) }}
+  <h2 id="da-h">ย้ายผู้ดูแล: <span data-n></span></h2><p class="muted">ตอนนี้: <b data-c></b></p>
+  <input type="hidden" name="key"><input type="hidden" name="expected"><input type="hidden" name="back" value="{{ here }}">
+  <label>ผู้ดูแลใหม่<select name="to" required><option value="">เลือกผู้ดูแล</option><option value="me">ฉันเอง</option><option value="none">ปล่อยว่าง (เจ้าของระบบดู)</option>
+    {% if not scoped %}<optgroup label="ทีมเจอ.AI">{% for i, name in staff if i != me %}<option value="s{{ i }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+    {% if to_agent and agents %}<optgroup label="ตัวแทนขาย">{% for i, name in agents %}<option value="a{{ i }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}</select></label>
+  <label>เหตุผล<input name="reason" maxlength="200" placeholder="เช่น ตัวแทนเดิมลาพัก"></label>
+  <p class="muted" data-cust hidden>ย้ายผู้ดูแลลูกค้าไม่เปลี่ยนค่าคอม ค่าคอมยังคิดให้คนที่ปิดการขาย</p>
+  <div class="ui-act"><button type="button" class="btn ghost" data-close>ยกเลิก</button><button type="submit">ย้ายผู้ดูแล</button></div></form></dialog>
+
+<dialog class="pp-d" id="d-send" aria-labelledby="ds-h"><form method="post" action="/admin/people/send">{{ csrf_input(request) }}
+  <h2 id="ds-h">ส่ง LINE ถึง <span data-n></span></h2>
+  <input type="hidden" name="key"><input type="hidden" name="back" value="{{ here }}">
+  <label>การ์ด<select name="tpl">{% for k, v in templates_.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+  <label data-note>ข้อความ<textarea name="note" rows="4" maxlength="{{ note_max }}" placeholder="พิมพ์สิ่งที่อยากบอก ไม่เกิน {{ note_max }} ตัวอักษร"></textarea></label>
+  <p class="muted">ส่งถึงคนนี้คนเดียวทันทีที่กด และนับโควตาข้อความของ LINE OA <a class="link" href="/admin/line/cards" target="_blank">ดูหน้าตาการ์ด</a></p>
+  <div class="ui-act"><button type="button" class="btn ghost" data-close>ยกเลิก</button><button type="submit">ส่งเลย</button></div></form></dialog>
+</div>
+<script>
+(function(){
+  var A=document.getElementById('d-assign'),S=document.getElementById('d-send'),$=function(d,s){return d.querySelector(s)};
+  function tpl(){var on=$(S,'[name=tpl]').value==='note';$(S,'[data-note]').hidden=!on;$(S,'[name=note]').required=on}
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('[data-assign],[data-send],[data-close]');if(!b)return;
+    if(b.hasAttribute('data-close'))return b.closest('dialog').close();
+    var d=b.hasAttribute('data-assign')?A:S;$(d,'form').reset();$(d,'[name=key]').value=b.dataset.key;$(d,'[data-n]').textContent=b.dataset.name;
+    if(d===A){$(A,'[name=expected]').value=b.dataset.cur;$(A,'[data-c]').textContent=b.dataset.label;$(A,'[data-cust]').hidden=b.dataset.role!=='customer';
+      $(A,'[name=reason]').required=b.dataset.cur[0]==='a'||(b.dataset.role==='customer'&&b.dataset.cur!=='none')}
+    else{[].forEach.call($(S,'[name=tpl]').options,function(o){o.hidden=o.disabled=(o.value==='report'&&['lead','customer'].indexOf(b.dataset.role)<0)||(o.value==='audit'&&b.dataset.role!=='friend'&&b.dataset.role!=='lead')});
+      tpl()}
+    d.showModal()});
+  $(S,'[name=tpl]').addEventListener('change',tpl);
+  [A,S].forEach(function(d){$(d,'form').addEventListener('submit',function(){var b=$(d,'[type=submit]');setTimeout(function(){b.disabled=true},0)})});
+  [].forEach.call(document.querySelectorAll('#pp-f select'),function(s){s.addEventListener('change',function(){s.form.submit()})});
+})();
+</script>
+{% endblock %}

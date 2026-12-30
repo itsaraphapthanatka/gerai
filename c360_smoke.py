@@ -81,7 +81,7 @@ dup = mk_lead("alpha.co.th")                                                    
 db.update_lead(dup, email="b@beta.co.th")                                               # อีเมลเดียวกับลีดอีกโดเมน
 
 # ---------- flag ปิด = 404 ----------
-assert owner.get("/admin/today").status_code == 404 and owner.get("/admin/c360/alpha.co.th").status_code == 404
+assert owner.get("/admin/today").status_code == 200 and 'action="/admin/c360"' not in owner.get("/admin/today").text and owner.get("/admin/c360/alpha.co.th").status_code == 404
 assert owner.get("/admin/staff/identity").status_code == 404
 F.set_enabled("customer360", True)
 
@@ -203,5 +203,5 @@ href = f'href="/admin/leads/{la}"'
 assert href not in other.get("/admin/leads").text and href in mine.get("/admin/leads").text
 assert href in owner.get("/admin/leads").text
 F.set_enabled("customer360", False)
-assert owner.get("/admin/today").status_code == 404
+assert owner.get("/admin/today").status_code == 200                                      # งานวันนี้เปิดเสมอ (รอบ 3)
 print("c360_smoke OK")
