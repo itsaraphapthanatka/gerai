@@ -5,6 +5,11 @@
 {% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
 {% if err %}<div class="err" role="alert">{{ err }}</div>{% endif %}
 <p class="muted" style="line-height:1.7;max-width:68ch">การ์ดทุกแบบที่ระบบใช้ส่งเข้า LINE ชื่อและตัวเลขในหน้านี้เป็นตัวอย่างสมมติ ภาพใกล้เคียงของจริง ส่งเข้า LINE ของคุณเพื่อดูหน้าตาจริงได้ทีละใบ (นับโควตา 1 ข้อความต่อครั้ง)</p>
+<div class="card" id="deal-switch" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+  <div style="flex:1 1 320px;line-height:1.7"><b>{{ "เปิดอยู่: ใบเสนอราคาถึงเริ่มงานส่งเป็นการ์ด" if deal_on else "ปิดอยู่: ใบเสนอราคายังส่งเป็นข้อความยาวแบบเดิม" }}</b>
+    <div class="muted">ลูกค้าได้การ์ดใบเสนอราคา QR ชำระเงิน ผลตรวจสลิป ยินดีต้อนรับ ใบเสร็จ และขั้นเริ่มงาน ตัวแทนกับหัวหน้าทีมได้แจ้งเตือนด้วย อีเมลยังส่งครบทุกฉบับ ข้อความทวงส่ง 9:00-20:00 ไม่เกินวันละ 1 ครั้ง และเริ่มนับจากวันที่เปิด</div></div>
+  {% if can_switch %}<form method="post" action="/admin/line/cards/switch">{{ csrf_input(request) }}<input type="hidden" name="on" value="{{ 0 if deal_on else 1 }}"><button type="submit" class="btn{{ ' ghost' if deal_on }}" style="min-height:44px">{{ "ปิด" if deal_on else "เปิดใช้" }}</button></form>{% endif %}
+</div>
 {% if not to %}<div class="err">ยังไม่ได้ผูก LINE ของคุณ จึงส่งตัวอย่างไม่ได้ ให้เจ้าของเพิ่มคุณเป็นผู้รับแจ้งเตือนในหน้าตั้งค่า</div>{% endif %}
 <style>
   .lc-tones { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 20px; padding: 0; list-style: none; font-size: 14px; }

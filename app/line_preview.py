@@ -70,7 +70,7 @@ def _node(x: dict, parent: str = "vertical", gap: str = "", first: bool = True) 
 
 def _image(x: dict) -> str:
     w, _, h = str(x.get("aspectRatio", "1:1")).partition(":")
-    src = re.sub(r"^https://[^/]+(?=/static/)", "", x["url"])                     # ภาพของเราเอง → โหลดจากเครื่องนี้
+    src = re.sub(r"^https://[^/]+(?=/static/|/q/)", "", x["url"])                     # ภาพของเราเอง → โหลดจากเครื่องนี้
     return f"<img src=\"{html.escape(src)}\" alt=\"\" style=\"display:block;width:100%;aspect-ratio:{int(w)}/{int(h or 1)};object-fit:cover\">"
 
 

@@ -43,6 +43,7 @@
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <form method="post" action="/admin/quotes/{{ q['id'] }}/confirm" onsubmit="return confirm('ยืนยันว่ายอด {{ q_payable(q) }} บาทเข้าบัญชีแล้ว? ระบบจะเปิดบัญชี+แบรนด์และส่งอีเมลต้อนรับ')"><button class="btn sm" type="submit">✓ ยืนยันยอดเข้าแล้ว เปิดบัญชี</button></form>
     <a class="link" href="/q/{{ q['token'] }}" target="_blank" style="font-size:12.5px">เปิดใบเสนอราคา ↗</a>
+    {% if q['status'] == 'claimed' %}<a class="link" href="/admin/payments#q{{ q['id'] }}" style="font-size:12.5px">สลิปไม่ผ่าน</a>{% endif %}
     <a class="link" href="/admin/leads/{{ q['lead_id'] }}" style="font-size:12.5px">ดูลูกค้า</a>
   </div>
 </div>

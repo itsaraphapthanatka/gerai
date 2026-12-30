@@ -81,4 +81,19 @@ AM.save_cfg(db.get_partner(pa), {"days": [str(i) for i in range(7)], "times": "1
 db.update_lead(ml, partner_id=pa); assert MT.calendar(db.get_lead(ml))[0] == "a"
 x, _ = MT.book(db.get_lead(ml), MT.all_slots(db.get_lead(ml))[0], "g", f"Um{bid}"); assert x["kind"] == "a" and x["topic"] == "g" and any(i["lead_id"] == ml for i in MT.agent_list())
 print("meetings on postgres: ok")
+# ---------- การ์ดใบเสนอราคาถึงเริ่มงาน รอบ 5 (จองกันส่งซ้ำ ทวง ผูก LINE กับบัญชี สลิปไม่ผ่าน) ----------
+import app.deal_line as DL, app.line_login as LL
+DL.switch(True); du = "U" + f"{bid:032x}"
+dl = db.add_lead(f"https://pgd{bid}.example", f"pgd{bid}.example", source="line"); db.update_lead(dl, line_user_id=du)
+dq = PL.create_quote(db.get_lead(dl), "pro", setup=False); dq = db.get_quote(dq if isinstance(dq, int) else dq["id"]); PL.send_quote(dq)
+old = (dt.datetime.now() - dt.timedelta(days=3)).isoformat(timespec="seconds"); db.set_setting(DL.SINCE, old); db.update_quote(dq["id"], sent_at=old)
+ten = dt.datetime.now().replace(hour=10); assert DL.run(ten, True).get("unopened") == 1 and not DL.run(ten, True).get("unopened") and DL._tick(ten) and not DL._tick(ten)
+db.note_line_in(du); db.note_line_in(du); assert db.line_last_in(du) and not db.line_blocked(du)
+assert PL.accept_quote(db.get_quote(dq["id"]), "คุณพีจี") == ""; PL.claim_payment(db.get_quote(dq["id"]), None)
+PL.reject_payment(db.get_quote(dq["id"]), DL.REASONS[0], "pg"); assert db.get_quote(dq["id"])["slip_note"] == DL.REASONS[0] and db.get_quote(dq["id"])["status"] == "accepted"
+import app.success as SU; SU.HOOKS["autopilot"] = SU.HOOKS["health"] = lambda b: None
+PL.confirm_payment(db.get_quote(dq["id"]), "pg"); dt_id = db.get_quote(dq["id"])["tenant_id"]
+assert db.tenant_line_uids(dt_id) == [du] and LL.tenant_for(du)["id"] == dt_id and DL.run(ten, True) is not None
+db.unlink_tenant_lines(dt_id); assert LL.tenant_for(du) is None
+print("deal cards on postgres: ok")
 print("ALL POSTGRES DB TESTS OK")

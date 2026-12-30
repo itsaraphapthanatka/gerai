@@ -33,7 +33,7 @@ def check(m, limit=20):
             assert x["layout"] in ("vertical", "horizontal", "baseline") and x["contents"], x
             assert parent != "baseline" and (x["layout"] != "baseline" or all(c["type"] == "text" for c in x["contents"])), "baseline ใส่ box ไม่ได้"
         if t == "image":
-            assert x["url"].startswith("https://") and os.path.exists("app" + x["url"].split("jor.test")[1]), x
+            assert x["url"].startswith("https://") and (x["url"].endswith("/q/sample/qr.png") or os.path.exists("app" + x["url"].split("jor.test")[1])), x
         a = x.get("action")
         if a:
             assert 0 < len(a["label"]) <= limit and (a["type"] != "uri" or a["uri"].startswith("https://") and len(a["uri"]) < 1000), a

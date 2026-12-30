@@ -8,7 +8,7 @@ from urllib.parse import quote, urlencode
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from . import dashboard, db, people, staff
+from . import dashboard, db, deal_line, people, staff
 from .csrf import require_csrf
 
 router = APIRouter()
@@ -123,4 +123,4 @@ def payments_page(request: Request):
     quotes = [{"q": q, "lead": db.get_lead(q["lead_id"])} for q in db.list_quotes(status="claimed", limit=200)]
     invs = [{"i": i, "lead": db.get_lead(i["lead_id"]) if i["lead_id"] else None} for i in db.list_acct_docs("invoice", "claimed", limit=200)]
     ctx = m._admin_ctx()
-    return _page(request, "admin_payments.html", pending=ctx["pending_payments"], plans=ctx["plans"], addon_labels=ctx["addon_labels"], quotes=quotes, invs=invs)
+    return _page(request, "admin_payments.html", reasons=deal_line.REASONS, pending=ctx["pending_payments"], plans=ctx["plans"], addon_labels=ctx["addon_labels"], quotes=quotes, invs=invs)
