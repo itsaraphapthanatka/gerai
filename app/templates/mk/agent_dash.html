@@ -48,6 +48,11 @@
 
 {% if tab == 'today' %}
   {% set td = today %}
+  {% if line.login and not line.linked %}<div class="ag-note" id="line-band" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center" hidden><span style="flex:1 1 240px">ผูก LINE ครั้งเดียว ครั้งหน้าแตะเดียวเข้าได้เลย และรับงานใหม่ในแชต</span>
+    <form method="post" action="{{ base }}/line-connect" style="margin:0">{{ csrf_input(request) }}<button class="mk-btn mk-btn-primary" type="submit">ผูก LINE</button></form>
+    <button class="mk-btn mk-btn-text ghost" type="button" onclick="try{localStorage.setItem('line-band','1')}catch(e){}document.getElementById('line-band').remove()">ไว้ทีหลัง</button></div>
+    <script>(function(){var b=document.getElementById('line-band'),h=0;try{h=localStorage.getItem('line-band')}catch(e){}if(h)b.remove();else b.hidden=false})()</script>
+    <style>#line-band[hidden]{display:none!important}</style>{% endif %}
   {% if pw_temp %}<div class="ag-warn" id="set-password">คุณยังใช้รหัสผ่านชั่วคราวจากผู้ดูแล ตั้งรหัสของคุณเองก่อน · <a class="link" style="color:#ff8a6c" href="{{ base }}/settings#password">ตั้งรหัสผ่าน</a></div>
   {% elif not has_pw %}<div class="ag-note" id="set-password">ตั้งรหัสผ่านไว้ ครั้งหน้าเข้าสู่ระบบด้วยอีเมล + รหัสผ่านได้ทุกเครื่อง ไม่ต้องขอลิงก์ · <a class="link" style="color:#ff8a6c" href="{{ base }}/settings#password">ตั้งรหัสผ่าน</a></div>{% endif %}
   {% if td.next %}<div class="ag-box ag-next" id="next">
@@ -468,8 +473,9 @@
 {% if tab == 'settings' %}
   <div class="ag-box" id="notify">
     <h2>รับแจ้งเตือนทาง LINE</h2>
+    {% if line.login %}<form method="post" action="{{ base }}/line-connect" style="margin:0 0 12px">{{ csrf_input(request) }}<button class="mk-btn {{ 'mk-btn-ghost' if line.linked else 'mk-btn-primary' }}" type="submit">{{ 'เปลี่ยน LINE' if line.linked else 'ผูก LINE แตะเดียว' }}</button></form>{% endif %}
     {% if line.linked %}<p>ผูก LINE แล้ว ✓ {% if closing %}ทุกเช้าที่มีงานจะได้สรุปหนึ่งข้อความ กดดูข้อความร่างหรือบันทึกการติดตามในแชตได้ เรื่องด่วนส่งทันที{% else %}ลูกค้าทักจากหน้าของคุณหรือทิ้งเบอร์ไว้ ระบบจะแจ้งใน LINE{% endif %} (ส่ง LINE ได้แล้วจะไม่ส่งอีเมลซ้ำ){% if not line.on %} <span class="mk-muted">(ตอนนี้ระบบ LINE ของเจอ.AI ปิดอยู่ จะแจ้งเมื่อเปิดใช้)</span>{% endif %}</p>
-      <form method="post" action="{{ base }}/line-unlink">{{ csrf_input(request) }}<button class="mk-btn mk-btn-ghost" type="submit">เลิกผูก LINE</button></form>
+      {% if not line.only %}<form method="post" action="{{ base }}/line-unlink">{{ csrf_input(request) }}<button class="mk-btn mk-btn-ghost" type="submit">เลิกผูก LINE</button></form>{% endif %}
     {% elif line.on %}<ol class="mk-small" style="margin:0;padding-left:20px;color:#d9d4cd">
         <li>เพิ่มเพื่อน LINE OA ของเจอ.AI{% if line.oa %}: <a class="link" style="color:#ff8a6c" href="https://line.me/R/ti/p/{{ line.oa }}" target="_blank" rel="noopener">{{ line.oa }}</a>{% endif %}</li>
         <li>พิมพ์รหัสนี้ส่งในแชต: <b style="color:#fff;font-size:18px;letter-spacing:1px">{{ line.code }}</b></li>

@@ -116,6 +116,10 @@
   <b>ลิงก์เข้าสู่ระบบของ {{ login_link.name }}</b> — ใช้ได้ครั้งเดียว ภายใน {{ login_link.hours }} ชม. ส่งให้เจ้าตัวเท่านั้น (ลิงก์เดิมของเจ้าตัวยังเข้าด้วยอีเมลได้ จนกว่าจะเปิดลิงก์ใหม่นี้)
   <div style="display:flex;gap:6px;margin-top:8px"><input id="ll" readonly value="{{ login_link.url }}" aria-label="ลิงก์เข้าสู่ระบบ" style="flex:1;min-width:0" onclick="this.select()">
   <button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('ll').value);this.textContent='คัดลอกแล้ว'">คัดลอก</button></div></div>{% endif %}
+{% if line_invite %}<div class="card" style="margin:0 0 16px;border:2px solid #06C755">
+  <b>ลิงก์ผูก LINE ของ {{ line_invite.name }}</b> {{ "ส่งทางอีเมลแล้ว" if line_invite.emailed else "ยังส่งอีเมลไม่ได้ คัดลอกส่งให้เจ้าตัวเอง" }} · ใช้ได้ครั้งเดียว ภายใน {{ line_invite.days }} วัน · ส่งให้เจ้าตัวเท่านั้น คนที่เปิดลิงก์จะเข้าบัญชีนี้ได้
+  <div style="display:flex;gap:6px;margin-top:8px"><input id="lli" readonly value="{{ line_invite.url }}" aria-label="ลิงก์ผูก LINE" style="flex:1;min-width:0" onclick="this.select()">
+  <button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('lli').value);this.textContent='คัดลอกแล้ว'">คัดลอก</button></div></div>{% endif %}
 
 <div class="sa" id="sa">
 <nav class="sa-tabs" role="tablist" aria-label="หมวดของหน้าตัวแทนขาย">{% for k, name, n, what, cls in tabs %}<a role="tab" id="tb-{{ k }}" href="#tab-{{ k }}" aria-controls="tab-{{ k }}" aria-selected="false">{{ name }}{% if n %}<span class="sa-n {{ cls }}" title="{{ what }} {{ n }}">{{ n }}</span>{% endif %}</a>{% endfor %}</nav>
@@ -160,6 +164,14 @@
   </div>{% endfor %}
 </div>{% endif %}
 
+{% if line_stats.on %}<div class="card" id="line-signin">
+  <h2>เข้าระบบด้วย LINE</h2>
+  <p style="margin:0 0 10px">ผูกแล้ว <b>{{ line_stats.linked }}/{{ line_stats.total }}</b> คน ({{ line_stats.pct }}%){% if line_stats.left %} · ยังไม่ผูก: {{ line_stats.left[:6]|join(", ") }}{% if line_stats.left|length > 6 %} และอีก {{ line_stats.left|length - 6 }} คน{% endif %}{% endif %}{% if line_stats.email_off %} · <b>ปิดการเข้าด้วยอีเมลแล้ว</b>{% endif %}</p>
+  <div class="sa-act" style="justify-content:flex-start">{% if line_stats.total %}{{ post('line-invite-all', 0, 'ชวนตัวแทนทุกคน', '', request, 'ส่งข้อความถึงตัวแทนที่ใช้งานอยู่ ' ~ line_stats.total ~ ' คน: ผูกแล้วได้การ์ดใน LINE ยังไม่ผูกได้อีเมลลิงก์ส่วนตัว ส่งเลยไหม?') }}{% endif %}
+    {% if line_stats.email_off %}{{ post('email-on', 0, 'เปิดให้เข้าด้วยอีเมลอีกครั้ง', 'ghost', request) }}
+    {% elif line_stats.total and not line_stats.left %}{{ post('email-off', 0, 'ปิดการเข้าด้วยอีเมล', 'ghost', request, 'ตัวแทนทุกคนจะเข้าได้ด้วย LINE เท่านั้น เปิดกลับได้ทุกเมื่อ ปิดเลยไหม?') }}{% endif %}</div>
+  {% if line_stats.left and not line_stats.email_off %}<p class="sa-note" style="margin:8px 0 0">ปุ่มปิดการเข้าด้วยอีเมลจะขึ้นเมื่อตัวแทนที่ใช้งานอยู่ผูก LINE ครบทุกคน</p>{% endif %}
+</div>{% endif %}
 <div class="card">
   {% if rows|length > 6 %}<input type="search" placeholder="ค้นหาชื่อหรืออีเมล" aria-label="ค้นหาตัวแทน" style="margin-bottom:12px" oninput="var q=this.value.trim().toLowerCase();document.querySelectorAll('.sa-agent').forEach(function(r){r.style.display=r.querySelector('.who').textContent.toLowerCase().indexOf(q)<0?'none':''})">{% endif %}
   <div>{% for r in rows %}{% set a = r.a %}<article class="sa-agent">
@@ -167,13 +179,14 @@
       <div class="sa-note">{{ a.email }}{% if a.slug %} · /s/{{ a.slug }}{% endif %}</div>
       <div class="sa-tags"><span class="pill {{ {'applied': 'wait', 'active': 'ok'}.get(a.status, '') }}">{{ {'applied': 'รออนุมัติ', 'active': 'ใช้งาน', 'paused': 'พักไว้'}.get(a.status, a.status) }}</span>
         {% if a.is_team_lead %}<span class="pill">หัวหน้าทีม</span>{% elif r.lead %}<span class="pill">ทีม {{ r.lead }}</span>{% endif %}
+        <span class="pill">เข้าด้วย: {{ r.signin }}</span>
         {% if not r.contract %}<span class="pill wait">ยังไม่ยอมรับสัญญา</span>{% endif %}
         {% if a.gate_waived %}<span class="pill">ยกเว้นบทบังคับ</span>{% elif not r.gate %}<span class="pill wait">ยังไม่ผ่านบทบังคับ</span>{% else %}<span class="pill">ผ่านบทบังคับ</span>{% endif %}</div></div>
     <dl class="sa-nums"><div><dt>ลีด</dt><dd>{{ r.leads }}</dd></div><div><dt>แชต</dt><dd>{{ r.chats }}</dd></div><div><dt>ค่าคอมรอ</dt><dd>{{ "{:,.0f}".format(r.tot.pending) }}</dd></div><div><dt>ถึงกำหนด</dt><dd>{{ "{:,.0f}".format(r.tot.approved) }}</dd></div><div><dt>จ่ายแล้ว</dt><dd>{{ "{:,.0f}".format(r.tot.paid) }}</dd></div></dl>
     {% if a.status == 'applied' or r.tot.approved %}<div class="sa-act">{% if a.status == 'applied' %}{{ post('activate', a.id, 'อนุมัติตัวแทน', '', request) }}{% endif %}
       {% if r.tot.approved %}{{ post('paid', a.id, 'บันทึกว่าจ่ายแล้ว ' ~ "{:,.0f}".format(r.tot.due_net) ~ ' บาท', '', request, 'บันทึกว่าโอนค่าคอม ' ~ "{:,.2f}".format(r.tot.due_net) ~ ' บาท (หลังหัก ณ ที่จ่าย) แล้ว?') }}{% endif %}</div>{% endif %}
     <details class="quiet"><summary aria-label="จัดการ {{ r.name }}">จัดการ</summary><div class="sa-box">
-      {% if a.status in ('active', 'paused') %}{{ post('login-link', a.id, 'ออกลิงก์เข้าสู่ระบบ', 'ghost', request) }}{{ post('temp-password', a.id, 'ตั้งรหัสชั่วคราว', 'ghost', request, 'ตั้งรหัสผ่านชั่วคราวให้ตัวแทนนี้? รหัสเดิม (ถ้ามี) จะใช้ไม่ได้') }}{{ post('pause', a.id, 'พักตัวแทน' if a.status == 'active' else 'เปิดใช้งานอีกครั้ง', 'ghost', request) }}{% endif %}
+      {% if a.status in ('active', 'paused') %}{% if line_stats.on %}{{ post('line-invite', a.id, 'ส่งลิงก์ผูก LINE', 'ghost', request) }}{% endif %}{% if not line_stats.email_off %}{{ post('login-link', a.id, 'ออกลิงก์เข้าสู่ระบบ', 'ghost', request) }}{% endif %}{% if not line_stats.email_off %}{{ post('temp-password', a.id, 'ตั้งรหัสชั่วคราว', 'ghost', request, 'ตั้งรหัสผ่านชั่วคราวให้ตัวแทนนี้? รหัสเดิม (ถ้ามี) จะใช้ไม่ได้') }}{% endif %}{{ post('pause', a.id, 'พักตัวแทน' if a.status == 'active' else 'เปิดใช้งานอีกครั้ง', 'ghost', request) }}{% endif %}
       {% if not a.team_lead_id %}{{ post('lead-off' if a.is_team_lead else 'lead-on', a.id, 'เลิกเป็นหัวหน้าทีม' if a.is_team_lead else 'ตั้งเป็นหัวหน้าทีม', 'ghost', request) }}{% endif %}
       {% if a.gate_waived %}{{ post('gate-require', a.id, 'ยกเลิกการยกเว้นบทบังคับ', 'ghost', request) }}{% endif %}
       {% if a.photo_orig %}{{ post('photo-reset', a.id, 'ล้างโควตาแต่งรูปวันนี้', 'ghost', request) }}{% endif %}

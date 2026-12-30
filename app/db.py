@@ -874,6 +874,25 @@ def _tables() -> list[str]:
             blocked_at TEXT,
             updated_at TEXT NOT NULL
         )""",
+        # คนที่เข้าด้วย LINE Login (หนึ่งแถวต่อ LINE userId) · staff_tenant_id = ทีมงานคนนี้เปิดเข้าหลังบ้านด้วย LINE แล้ว
+        # ตัวแทนดูจาก partners.line_uid และลีดดูจาก leads.line_user_id (ที่เดียว ไม่เก็บซ้ำ)
+        """CREATE TABLE IF NOT EXISTS line_identities (
+            line_user_id TEXT PRIMARY KEY,
+            display_name TEXT,
+            picture_url TEXT,
+            staff_tenant_id INTEGER,
+            created_at TEXT NOT NULL,
+            last_login_at TEXT
+        )""",
+        # ลิงก์ผูก LINE ของตัวแทน (ใช้ครั้งเดียว · เก็บแค่ hash)
+        """CREATE TABLE IF NOT EXISTS line_invites (
+            token_hash TEXT PRIMARY KEY,
+            partner_id INTEGER NOT NULL,
+            via TEXT,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT
+        )""",
         # สถานะคุยต่อใน LINE ต่อผู้ใช้ 1 คน: คำถามข้อไหน · คำขอแผนไหน · บอทพักอยู่ไหม (คนในทีมตอบเอง)
         """CREATE TABLE IF NOT EXISTS line_plan_sessions (
             user_id TEXT PRIMARY KEY,
@@ -956,6 +975,8 @@ def init_db() -> None:
         for col in ("stripe_session_id", "stripe_customer_id", "stripe_subscription_id", "paid_via"):
             _ensure_column(c, "quotes", col, "TEXT")  # Stripe: session/ลูกค้า/การสมัคร และช่องทางที่จ่าย
         _ensure_column(c, "tenants", "stripe_customer_id", "TEXT")    # ลูกค้าเปิด Customer Portal ของ Stripe จากในแอป
+        for col in ("unlocked_at", "line_report_at"):                  # ปลดล็อกรายงานเต็มด้วย LINE · ส่งรายงานเข้า LINE แล้ว
+            _ensure_column(c, "leads", col, "TEXT")
         _ensure_column(c, "leads", "src", "TEXT")                      # ช่องทางที่ลีดมา (line, fb, article, direct, line_chat, prospect)
         _ensure_column(c, "leads", "deep_json", "TEXT")                # รายงานเต็มชั้น 1: ไต่เว็บ 100 หน้า + อันดับ Google
         _ensure_column(c, "leads", "deep_ai_json", "TEXT")             # รายงานเต็มชั้น 2: 20 คำถาม AI
@@ -2422,7 +2443,7 @@ LEAD_FIELDS = {"name", "email", "contact", "consent", "status", "score", "audit_
                "line_user_id", "package", "monthly_thb", "last_contacted_at", "unsub_at", "src", "deep_json", "deep_ai_json", "call_json", "exp_arm", "partner_id", "email_src", "lang", "snapshot_json",
                "deal_value", "next_action", "next_at", "next_kind", "next_alerted_at", "audit_by", "agent_status",
                "agent_follow_at", "agent_lost_reason", "agent_call_json", "agent_follow_json", "agent_prep_json",
-               "industry", "pool_at", "pool_claimed_at"}
+               "industry", "pool_at", "pool_claimed_at", "unlocked_at", "line_report_at"}
 
 
 def add_lead(site_url: str, domain: str, source: str = "audit", name: str = "", email: str = "", contact: str = "",
@@ -2761,6 +2782,75 @@ def line_blocked(user_id: str) -> bool:
     with get_conn() as c:
         r = c.execute(q("SELECT is_friend FROM line_friends WHERE user_id=?"), (user_id,)).fetchone()
     return bool(r) and not r["is_friend"]
+
+
+def note_line_friendship(user_id: str, friend: bool) -> None:
+    """LINE Login บอกว่าเป็นเพื่อน OA ไหม · ยังไม่เคยเพิ่มเพื่อน ≠ บล็อก จึงไม่ใส่วันบล็อก"""
+    if friend:
+        return set_line_friend(user_id, True)
+    with get_conn() as c:
+        c.execute(q("INSERT INTO line_friends(user_id, is_friend, updated_at) VALUES(?,0,?) "
+                    "ON CONFLICT (user_id) DO UPDATE SET is_friend=0, updated_at=excluded.updated_at"), (user_id, now()))
+
+
+# ---- LINE Login (app/line_login.py) ----
+def save_line_identity(uid: str, name: str, picture: str) -> None:
+    t = now()
+    with get_conn() as c:
+        c.execute(q("INSERT INTO line_identities(line_user_id, display_name, picture_url, created_at, last_login_at) VALUES(?,?,?,?,?) "
+                    "ON CONFLICT (line_user_id) DO UPDATE SET display_name=excluded.display_name, picture_url=excluded.picture_url, last_login_at=excluded.last_login_at"),
+                  (uid, name, picture, t, t))
+
+
+def get_line_identity(uid: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM line_identities WHERE line_user_id=?"), (uid,)).fetchone()
+
+
+def set_line_staff(uid: str | None, tid: int) -> None:
+    """ทีมงานหนึ่งคนเข้าด้วย LINE ได้บัญชีเดียว · uid None = ปิด"""
+    with get_conn() as c:
+        c.execute(q("UPDATE line_identities SET staff_tenant_id=NULL WHERE staff_tenant_id=?"), (tid,))
+        if uid:
+            c.execute(q("UPDATE line_identities SET staff_tenant_id=? WHERE line_user_id=?"), (tid, uid))
+
+
+def line_staff_identities() -> dict:
+    """{tenant_id: แถว line_identities} ของทีมงานที่เปิดเข้าด้วย LINE"""
+    with get_conn() as c:
+        return {r["staff_tenant_id"]: r for r in c.execute("SELECT * FROM line_identities WHERE staff_tenant_id IS NOT NULL").fetchall()}
+
+
+def partners_by_line(uid: str) -> list:
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM partners WHERE line_uid=? ORDER BY id"), (uid,)).fetchall()
+
+
+def add_line_invite(token_hash: str, partner_id: int, via: str, expires_at: str) -> None:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM line_invites WHERE partner_id=? AND used_at IS NULL"), (partner_id,))
+        c.execute(q("INSERT INTO line_invites(token_hash, partner_id, via, created_at, expires_at) VALUES(?,?,?,?,?)"), (token_hash, partner_id, via, now(), expires_at))
+
+
+def get_line_invite(token_hash: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM line_invites WHERE token_hash=? AND used_at IS NULL AND expires_at>=?"), (token_hash, now())).fetchone()
+
+
+def use_line_invite(token_hash: str) -> bool:
+    with get_conn() as c:
+        return bool(c.execute(q("UPDATE line_invites SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>=? RETURNING partner_id"),
+                              (now(), token_hash, now())).fetchone())
+
+
+def claim_line_report(lead_id: int) -> bool:
+    with get_conn() as c:
+        return bool(c.execute(q("UPDATE leads SET line_report_at=? WHERE id=? AND line_report_at IS NULL AND line_user_id IS NOT NULL RETURNING id"), (now(), lead_id)).fetchone())
+
+
+def lead_unlocked_by_line(uid: str, since: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM leads WHERE line_user_id=? AND unlocked_at>=? ORDER BY unlocked_at DESC LIMIT 1"), (uid, since)).fetchone()
 
 
 def leads_of_line_user(user_id: str) -> list[int]:

@@ -6,6 +6,7 @@ from __future__ import annotations
 from .redact import redact
 import datetime
 import html as _html
+import time
 import json
 import re
 import os
@@ -896,6 +897,25 @@ def line_site_request(user_id: str, url: str, reply_token: str | None = None) ->
     return "started"
 
 
+FOLLOW_WAIT = 4      # วินาที · เพิ่มเพื่อนจากหน้า LINE Login: follow มาถึงก่อนเบราว์เซอร์กลับมาผูกลีด จึงรอสั้นๆ แล้วส่งรายงานแทนการ์ดต้อนรับ
+
+
+def _welcome(user_id: str, reply_token: str | None) -> None:
+    """เพิ่มเพื่อนแล้ว: มีรายงานที่เพิ่งขอไว้ = ส่งรายงาน · ไม่มี = ข้อความทักทาย + การ์ดช่องกรอกเว็บไซต์"""
+    from . import line_login, line_scan
+    hello = lambda: line_oa.reply_messages(reply_token, line_scan.welcome_messages())
+    if not line_login.gate_on():
+        hello()
+        return
+
+    def work():
+        if not RUN_INLINE:
+            time.sleep(FOLLOW_WAIT)
+        if not line_login.on_follow(user_id, reply_token):
+            hello()
+    _spawn(work)
+
+
 def handle_line_webhook(body: dict) -> list[str]:
     """รับ event ที่ตรวจลายเซ็นแล้ว · คืนรายการกิ่งที่เดิน (ไว้ log/ทดสอบ)"""
     out = []
@@ -911,8 +931,7 @@ def handle_line_webhook(body: dict) -> list[str]:
             continue
         if ev["type"] == "follow":
             db.set_line_friend(ev["user_id"], True)
-            from . import line_scan
-            line_oa.reply_messages(ev["reply_token"], line_scan.welcome_messages())     # ข้อความทักทาย + การ์ดช่องกรอกเว็บไซต์
+            _welcome(ev["user_id"], ev["reply_token"])
             out.append("follow")
         elif ev["type"] == "message" and ev["text"]:
             out.append(line_text(ev["user_id"], ev["text"], ev["reply_token"]))

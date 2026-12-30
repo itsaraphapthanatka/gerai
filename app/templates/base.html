@@ -186,7 +186,8 @@
   a.link:hover { text-decoration-color: var(--coral); }
   pre.code { white-space: pre-wrap; word-break: break-word; font-family: "IBM Plex Mono", ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.55; background: var(--canvas); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 8px 0 0; overflow: auto; color: var(--ink); }
   /* ตัวเลือกภาษา (_lang.html) — ในกล่องผู้ใช้ (เปิดขึ้นด้านบน) และแถบบนมือถือ */
-  .ub-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+  .ub-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; margin-top: 2px; }
+  .ub-row > a { white-space: nowrap; }
   .ds-lang { position: relative; font-size: 12px; }
   .ds-lang summary { list-style: none; cursor: pointer; color: var(--cool); padding: 4px 2px; display: inline-flex; align-items: center; gap: 6px; }
   .ds-lang summary::-webkit-details-marker { display: none; }
@@ -262,7 +263,7 @@
       {{ request.session.get('name') or _('ผู้ใช้') }}
       {% if request.session.get('is_admin') %}<span class="badge-admin">{{ _(staff_badge(request)) }}</span>{% endif %}
     </div>
-    <div class="ub-row">{% if request.session.get('is_admin') %}<a href="/account/password">{{ _("รหัสผ่าน") }}</a>{% endif %}<a href="/logout">{{ _("ออกจากระบบ") }}</a>{% include "_lang.html" %}</div>
+    <div class="ub-row">{% if request.session.get('is_admin') %}<a href="/account/password">{{ _("รหัสผ่าน") }}</a>{% if line_login_on() %}<a href="/admin/my-line">{{ _("เข้าด้วย LINE") }}</a>{% endif %}{% endif %}<a href="/logout">{{ _("ออกจากระบบ") }}</a>{% include "_lang.html" %}</div>
   </div>
 </aside>
 <script>

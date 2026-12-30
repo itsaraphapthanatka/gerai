@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_line_btn.html" import line_btn with context %}
+{% block title %}เข้าด้วย LINE ของฉัน · เจอ.AI{% endblock %}
+{% block content %}
+<h1>เข้าด้วย LINE ของฉัน</h1>
+<p class="muted">เข้าหลังบ้านด้วย LINE แทนการพิมพ์อีเมลและรหัสผ่าน มีผลกับบัญชีของคุณคนเดียว</p>
+{% if notice %}<div class="ok-banner" role="status">{{ notice }}</div>{% endif %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+<div class="card" style="max-width:520px">
+{% if row %}
+  <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px">
+    {% if row.picture_url %}<img src="{{ row.picture_url }}" alt="" width="44" height="44" style="border-radius:50%" referrerpolicy="no-referrer">{% endif %}
+    <div><b>{{ row.display_name or "LINE ของคุณ" }}</b><div class="muted" style="font-size:12.5px">เปิดใช้อยู่ · เข้าล่าสุด {{ (row.last_login_at or "")[:16].replace("T", " ") }}</div></div></div>
+  {% if not on %}<p class="muted">ตอนนี้ LINE Login ปิดอยู่ทั้งระบบ ใช้อีเมลเข้าไปก่อน</p>{% endif %}
+  <form method="post" action="/admin/my-line">{{ csrf_input(request) }}<input type="hidden" name="act" value="off"><button type="submit" class="btn ghost">ปิดการเข้าด้วย LINE</button></form>
+{% elif on %}
+  <form method="post" action="/admin/my-line" style="display:grid;gap:12px">{{ csrf_input(request) }}
+    <label>รหัสผ่านปัจจุบันของคุณ<input type="password" name="password" required autocomplete="current-password"></label>
+    <div><button type="submit">ยืนยันแล้วไปที่ LINE</button></div></form>
+{% else %}<p class="muted" style="margin:0">ยังใช้ไม่ได้ ให้เจ้าของเปิด LINE Login ในหน้าตั้งค่าก่อน</p>{% endif %}
+  <p class="muted" style="font-size:12.5px;line-height:1.7;margin:16px 0 0">เข้าด้วย LINE แล้ว ก่อนแก้เรื่องเงิน ตั้งค่า บัญชีผู้ใช้ หรือสิทธิ์ทีมงาน ระบบจะถามรหัสผ่านหนึ่งครั้ง ใช้ได้ {{ minutes }} นาที</p>
+</div>
+{% endblock %}

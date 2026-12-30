@@ -1,5 +1,6 @@
 {% extends "mk/base.html" %}
 {% import "mk/_ui.html" as ui with context %}
+{% from "_line_btn.html" import line_btn with context %}
 {# เข้าสู่ระบบตัวแทนขาย (flag sales_agents) — ไม่มีรหัสผ่าน: ลิงก์ใช้ครั้งเดียวทางอีเมล หรือที่ผู้ดูแลออกให้
    state: form (อีเมล+รหัสผ่าน) | link (ขอลิงก์ทางอีเมล) | sent | confirm (ต้องกดปุ่มเอง กันระบบสแกนอีเมลใช้ลิงก์แทน) | email (ลิงก์เดิม + อีเมลที่สมัคร) | invalid #}
 {% set nav_dark = True %}
@@ -11,7 +12,12 @@
     <div class="mk-glass mk-check mk-stack" style="padding:clamp(20px,3vw,32px);gap:16px">
       <span class="ag-badge">ตัวแทนอิสระของเจอ.AI</span>
       <h1>เข้าสู่ระบบตัวแทน</h1>
-      {% if state == 'form' %}
+      {% if state == 'line' %}
+        <p class="mk-muted">แตะเดียว ไม่ต้องจำรหัสผ่าน บนคอมพิวเตอร์ LINE จะแสดง QR ให้สแกนด้วยมือถือ</p>
+        {{ line_btn(request, "/auth/line/start", {"kind": "agent", "next": next}, "เข้าสู่ระบบด้วย LINE") }}
+        {% if email_off %}<p class="mk-small mk-muted" style="margin:0">ยังไม่ได้ผูก LINE หรือเปลี่ยนบัญชี LINE ทักผู้ดูแลขอลิงก์ผูก LINE</p>
+        {% else %}<p class="mk-small mk-muted" style="margin:0"><a class="link" style="color:#ff8a6c" href="/agent/login?email=1">เข้าด้วยอีเมลแทน</a></p>{% endif %}
+      {% elif state == 'form' %}
         <p class="mk-muted">กรอกอีเมลที่ใช้สมัครและรหัสผ่านของคุณ เข้าได้ทุกเครื่อง</p>
         {% if error %}<div class="ag-err" role="alert">{{ error }}</div>{% endif %}
         <form class="mk-stack" method="post" action="/agent/login/password" style="gap:14px">

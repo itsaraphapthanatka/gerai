@@ -74,6 +74,8 @@ async def _staff_guard(request: Request):
     if deny is not None:
         staff_audit.denied(t["id"], request)
         raise StaffDenied(deny)
+    from .line_login_web import check_step_up
+    check_step_up(request, area)                        # เข้าด้วย LINE: เรื่องเงิน/สิทธิ์/ตั้งค่า ต้องยืนยันรหัสผ่านก่อน
     if method in ("GET", "HEAD", "OPTIONS") or path == "/login":
         yield
         return
@@ -302,6 +304,15 @@ templates.env.globals["guide_ver"] = lambda: _guide.asset_version()
 templates.env.globals["new_contacts_count"] = lambda req: (
     db.count_new_contacts() if req.session.get("is_admin") else 0
 )
+
+
+templates.env.globals["line_login_on"] = lambda: __import__("app.line_login", fromlist=["on"]).on()       # ปุ่มเข้าด้วย LINE (flag line_login)
+
+
+@app.exception_handler(__import__("app.line_login_web", fromlist=["NeedPassword"]).NeedPassword)
+def _need_password(request: Request, exc):
+    from .line_login_web import ask_password
+    return ask_password(request)
 
 
 @app.exception_handler(StaffDenied)
@@ -664,6 +675,19 @@ def _brand_grounded(brand):
 
 
 # ---------- auth ----------
+def _open_session(request: Request, t, via: str = "password") -> None:
+    """เปิด session ของลูกค้า/ทีมงาน (หลังตรวจตัวตนแล้วเท่านั้น) · via = password | line (LINE Login · app/line_login_web.py)"""
+    if t["is_admin"]:
+        db.log_staff(t["id"], "LOGIN", "/login", action="เข้าสู่ระบบด้วย LINE" if via == "line" else None)
+    request.session.update({
+        "tenant_id": t["id"], "email": t["email"],
+        "name": t["name"] or t["email"], "is_admin": bool(t["is_admin"]), "auth_via": via,
+    })
+    request.session.pop("pw_at", None)
+    if t["is_admin"]:
+        request.session["guide_welcome"] = True     # หน้าแรกหลังเข้าสู่ระบบเด้งวิดีโอต้อนรับ (app/guide.py · ปิดถาวรได้ในป๊อปอัป)
+
+
 @app.get("/login")
 def login_page(request: Request):
     return templates.TemplateResponse(request, "login.html", {"error": None})
@@ -692,14 +716,7 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)):
     security.login_ok(ip, who)
     if t["disabled"]:
         return templates.TemplateResponse(request, "login.html", {"error": "บัญชีนี้ถูกปิดการใช้งานแล้ว ติดต่อเจ้าของระบบ"})
-    if t["is_admin"]:
-        db.log_staff(t["id"], "LOGIN", "/login")
-    request.session.update({
-        "tenant_id": t["id"], "email": t["email"],
-        "name": t["name"] or t["email"], "is_admin": bool(t["is_admin"]),
-    })
-    if t["is_admin"]:
-        request.session["guide_welcome"] = True     # หน้าแรกหลังเข้าสู่ระบบเด้งวิดีโอต้อนรับ (app/guide.py · ปิดถาวรได้ในป๊อปอัป)
+    _open_session(request, t)
     return _redirect("/admin" if t["is_admin"] else "/app")
 
 
@@ -1011,8 +1028,14 @@ def _audit_result_ctx(lead, sent=False, error="", replied=False):
             "progress": deep_audit.progress(lead), "highlights": deep_audit.highlights(t1, t2), "benchmark": deep_audit.BENCHMARK}
 
 
+def _report_locked(request: Request, lead) -> bool:
+    from . import line_login
+    return line_login.locked(request, lead)
+
+
 def _report_v2(request: Request, lead, snap: dict, *, form: dict | None = None, errors: dict | None = None, status_code: int = 200,
-               bc_form: dict | None = None, bc_errors: dict | None = None, bc_saved: bool = False):
+               bc_form: dict | None = None, bc_errors: dict | None = None, bc_saved: bool = False, line_note: str = "",
+               unlock_error: str = ""):
     """stage 05/06: รายงาน 4 ช่อง + ฟอร์มขอแผน (หน้าไทย · flag report_v2) · ข้อมูลทั้งหมดอ่านจากของเดิม ไม่เขียน DB"""
     from . import report_view, plan_request, flags
     from . import line_plan, business_context
@@ -1031,7 +1054,13 @@ def _report_v2(request: Request, lead, snap: dict, *, form: dict | None = None, 
     except Exception:
         _appt = None
     vm["next"] = report_view.next_step(ctx_on, bc, plan_on, pr, report_view.shown_quote(lead["id"]), _appt)
+    lock = _report_locked(request, lead)
+    if lock:                                             # ส่วนที่ล็อกไม่ส่งไปที่เบราว์เซอร์เลย (เบลอด้วย CSS อย่างเดียว = เปิดดูซอร์สได้)
+        vm = {**vm, "has_ai": bool(vm.get("ai_tests")), "has_comp": bool(vm.get("competitor")), "has_draft": bool(vm.get("draft")),   # การ์ดปลดล็อกบอกเฉพาะของที่มีจริง
+              "draft": None, "ai_tests": [], "history": [], "competitor": None}
     resp = templates.TemplateResponse(request, "mk/report.html", {
+        "locked": lock, "unlock_error": unlock_error, "unlock_qr": __import__("app.agents", fromlist=["qr_data_uri"]).qr_data_uri(pipeline.result_url(lead)) if lock else "",
+        "line_note": line_note if line_note in ("ok", "add") and lead["unlocked_at"] else "", "line_add": line_plan.add_friend_url() if line_note == "add" else "",
         "an_on": _an.enabled() and not _an._excluded(request), "ctx_on": ctx_on, "bc": bc, "bc_errors": bc_errors or {}, "bc_open": bool(bc_errors), "bc_saved": bc_saved,
         "bc_note": business_context.ai_comparability(lead, deep_audit.tier2(lead)) if ctx_on else None,
         "lead": lead, "vm": vm, "snap": snap, "preview": True, "plan_on": plan_on, "plan": pr, "line_on": plan_on and line_plan.active(request),
@@ -1042,7 +1071,7 @@ def _report_v2(request: Request, lead, snap: dict, *, form: dict | None = None, 
 
 
 @app.get("/audit/{token}")
-def audit_result(request: Request, token: str, sent: int = 0, replied: int = 0, via: str = "", view: str = "", ctx: int = 0):
+def audit_result(request: Request, token: str, sent: int = 0, replied: int = 0, via: str = "", view: str = "", ctx: int = 0, line: str = ""):
     lead = db.get_lead_by_token(token)
     if not lead:
         return _redirect("/audit")
@@ -1057,8 +1086,8 @@ def audit_result(request: Request, token: str, sent: int = 0, replied: int = 0, 
     if lead["audit_json"] and deep_audit.progress(lead)["tier1"] in ("none", "error"):
         deep_audit.start(lead["id"])                      # ลีดเก่า/หาเอง: เปิดหน้าครั้งแรกค่อยทำรายงานเต็ม
         lead = db.get_lead(lead["id"])
-    if view != "full" and _i18n.lang_of(request) == "th" and _flags.active("report_v2", request):
-        return _report_v2(request, lead, snap, bc_saved=bool(ctx))          # stage 05: รายงาน 4 ช่อง (ตารางละเอียดเดิมอยู่ที่ ?view=full)
+    if _i18n.lang_of(request) == "th" and _flags.active("report_v2", request) and (view != "full" or _report_locked(request, lead)):
+        return _report_v2(request, lead, snap, bc_saved=bool(ctx), line_note=line)          # stage 05: รายงาน 4 ช่อง (ตารางละเอียดเดิมอยู่ที่ ?view=full)
     if _flags.active("report_v2", request):                     # รายงานฉบับเต็มหน้าตาเดียวกับหน้าแรก (ข้อมูล/ข้อความเหมือนเดิม) · flag ปิด = หน้าเดิม
         resp = templates.TemplateResponse(request, "mk/report_full.html",
                                           {**_audit_result_ctx(lead, sent=bool(sent), replied=bool(replied)), "snap": snap, "preview": True})
@@ -1165,12 +1194,15 @@ def audit_progress(request: Request, token: str):
 
 @app.post("/audit/{token}/contact")
 def audit_contact(request: Request, token: str, name: str = Form(""), email: str = Form(""), contact: str = Form(""),
-                  consent: str = Form(""), website: str = Form("")):
+                  consent: str = Form(""), website: str = Form(""), unlock: str = Form("")):
     lead = db.get_lead_by_token(token)
     if not lead:
         return _redirect("/audit")
     if website.strip():
         return _redirect(f"/audit/{token}")
+    if unlock and _report_locked(request, lead) and ("@" not in email or not consent):
+        from . import snapshot
+        return _report_v2(request, lead, snapshot.view(lead), unlock_error="กรอกอีเมลให้ถูกต้อง และติ๊กยินยอมก่อนเปิดรายงานเต็ม", status_code=422)
     if not (email.strip() or contact.strip()):
         return templates.TemplateResponse(request, "audit_result.html", _audit_result_ctx(lead, error="กรอกอีเมลหรือ LINE/เบอร์โทรอย่างน้อยหนึ่งอย่าง"))
     if not consent:
@@ -5032,6 +5064,7 @@ def _settings_ctx(request: Request, saved=False, error=None):
         "llm_tasks": ai_client.TASKS, "llm_choices": ai_client.MODEL_CHOICES,
         "llm_status": {t: ai_client.task_status(t) for t in ai_client.TASKS},
         # เฟส 2: LINE OA + ข้อมูลบริษัทบนใบเสนอราคา/สัญญา
+        "line_login": __import__("app.line_login", fromlist=["public_config"]).public_config(), "line_check": request.session.pop("line_login_check", None),
         "line": {**line_oa.public_config(), **({} if own else {"link_code": ""})},      # รหัสผูกเจ้าของ: ใครพิมพ์ในแชตก็สั่งงาน CEO ได้ → เห็นเฉพาะเจ้าของ
         "line_staff": line_oa.staff_view(_staff_row(request)["id"]) if own else None, "company": _company(), "public_base": _public_base(), "prospect": prospecting.public_config(),
         "pool": __import__("app.agent_pool", fromlist=["public_config"]).public_config(),
@@ -6845,6 +6878,10 @@ app.include_router(_mk_router)
 # ---------- หน้านโยบาย /privacy /terms /data-deletion (app/legal.py) — เปิดเสมอ ไม่ขึ้นกับ flag ----------
 from .legal import router as _legal_router   # noqa: E402
 app.include_router(_legal_router)
+
+# ---------- LINE Login หลัง flag line_login (app/line_login_web.py · logic app/line_login.py) ----------
+from .line_login_web import router as _line_login_router   # noqa: E402
+app.include_router(_line_login_router)
 
 # ---------- ตัวแทนขายอิสระ หลัง flag sales_agents (app/agents_web.py · logic app/agents.py) ----------
 from .agents_web import router as _agents_router   # noqa: E402
