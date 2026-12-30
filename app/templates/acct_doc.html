@@ -109,7 +109,8 @@
 
   {% if not pdf %}
     {% if doc.kind == 'invoice' and doc.status == 'open' %}
-    <div class="pay">
+    {% if doc.slip_note %}<div class="err">สลิปก่อนหน้านี้ยังไม่ผ่าน: {{ doc.slip_note }} แนบสลิปใหม่ด้านล่างได้เลย</div>{% endif %}
+    <div class="pay" id="slip">
       <div>{% if qr %}<img src="{{ qr }}" alt="PromptPay QR">{% else %}<div class="box">ช่องทางชำระตามที่ทีมงานแจ้ง</div>{% endif %}</div>
       <div>
         <div class="amt">{{ "{:,.2f}".format(doc.total) }} บาท</div>

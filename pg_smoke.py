@@ -96,4 +96,17 @@ PL.confirm_payment(db.get_quote(dq["id"]), "pg"); dt_id = db.get_quote(dq["id"])
 assert db.tenant_line_uids(dt_id) == [du] and LL.tenant_for(du)["id"] == dt_id and DL.run(ten, True) is not None
 db.unlink_tenant_lines(dt_id); assert LL.tenant_for(du) is None
 print("deal cards on postgres: ok")
+# ---------- บิล ต่ออายุ พัก หมดสัญญา รอบ 6 (วันที่ใช้ได้ถึง ใบแจ้งหนี้ ไม่ต่ออายุ สลิปใบแจ้งหนี้ไม่ผ่าน) ----------
+import app.renew_line as RN, app.accounting as ACC
+RN.switch(True); q6 = db.get_quote(dq["id"]); today = dt.date.today()
+paid6 = next(today - dt.timedelta(days=n) for n in range(20, 40) if (ACC.add_months(today - dt.timedelta(days=n), 1) - today).days == 5)
+db.update_quote(q6["id"], paid_at=dt.datetime.combine(paid6, dt.time(10)).isoformat())
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE acct_docs SET period_end=? WHERE quote_id=?"), (ACC.period_of(q6, paid6)[1], q6["id"]))
+ACC.refresh_dates(); end6 = ACC.add_months(paid6, 1) - dt.timedelta(days=1); assert db.get_tenant(dt_id)["paid_until"] == end6.isoformat()
+i6 = ACC.issue_invoice(db.get_quote(q6["id"]), end6 + dt.timedelta(days=1)); ACC.claim(i6, None); ACC.reject_claim(db.get_acct_doc(i6["id"]), DL.REASONS[0], "pg")
+assert db.get_acct_doc(i6["id"])["status"] == "open" and db.get_acct_doc(i6["id"])["slip_note"] == DL.REASONS[0] and RN.run(ten, True) is not None
+ACC.set_renewal(db.get_quote(q6["id"]), False, "pg"); assert db.get_acct_doc(i6["id"])["status"] == "void" and db.get_quote(q6["id"])["cancel_at"] == end6.isoformat()
+assert ACC.end_due(end6) == 0 and ACC.end_due(end6 + dt.timedelta(days=1)) == 1 and db.get_tenant(dt_id)["plan"] == "free"
+print("renewal on postgres: ok")
 print("ALL POSTGRES DB TESTS OK")

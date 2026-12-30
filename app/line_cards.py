@@ -358,6 +358,7 @@ def gallery() -> list[dict]:
             note="ถ้าไม่สะดวก กดเลื่อนนัดได้จนถึงก่อนเวลานัด", buttons=[b("เพิ่มลงปฏิทิน", True, "blue"), b("เลื่อนนัด")])),
         *__import__("app.meet", fromlist=["samples"]).samples(),
         *__import__("app.deal_line", fromlist=["samples"]).samples(),
+        *__import__("app.renew_line", fromlist=["samples"]).samples(),
         ("money", "T4", "เอกสารเงิน", "ใบเสนอราคา ใบแจ้งหนี้ ต่ออายุ", money("ใบเสนอราคา", "แพ็กเกจ Pro สำหรับ clinic-example.com", 12900, label="ยอดชำระครั้งแรก", due=f"ใช้ได้ถึง {day(due)}",
             rows=[("เลขที่", "Q0001"), ("รอบบิล", "รายเดือน"), ("ค่าติดตั้ง", "ไม่มี")], buttons=[b("ดูใบเสนอราคา", True), b("ถามทีมงาน")])),
         ("receipt", "T4", "ใบเสร็จ", "หลังยืนยันยอดเงิน", money("ใบเสร็จ", "ได้รับเงินแล้ว ขอบคุณครับ", 12900, label="ยอดที่ได้รับ", tone="green", rows=[("เลขที่", "R0001"), ("ชำระเมื่อ", day(t))],

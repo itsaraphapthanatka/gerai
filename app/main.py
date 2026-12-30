@@ -1951,6 +1951,19 @@ def admin_quote_confirm(request: Request, qid: int):
     return _redirect(f"/admin/leads/{q['lead_id']}?notice={note}")
 
 
+@app.post("/admin/quotes/{qid}/renewal", dependencies=[Depends(_csrf.require_csrf)])
+def admin_quote_renewal(request: Request, qid: int, renew: str = Form("0")):
+    """ลูกค้า PromptPay ขอไม่ต่ออายุ หรือเปลี่ยนใจต่อตามเดิม"""
+    from . import accounting
+    if not _is_admin(request):
+        return _redirect("/login")
+    q = db.get_quote(qid)
+    if not q:
+        return _redirect("/admin/customers")
+    note = accounting.set_renewal(q, renew == "1", request.session.get("email") or "admin")
+    return _redirect(f"/admin/leads/{q['lead_id']}?notice={quote(note)}#tab-quote")
+
+
 @app.post("/admin/quotes/{qid}/reject", dependencies=[Depends(_csrf.require_csrf)])
 def admin_quote_reject(request: Request, qid: int, reason: str = Form(""), other: str = Form("")):
     """สลิปหรือยอดไม่ผ่าน → กลับไปรอชำระ แจ้งลูกค้าพร้อมเหตุผล"""
@@ -5431,20 +5444,23 @@ def admin_line_cards(request: Request, notice: str = "", err: str = ""):
     """แกลเลอรีการ์ด LINE: แม่แบบ T1–T8 ข้อมูลสมมติ + ปุ่มส่งเข้า LINE ของคนที่กด"""
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
-    from . import deal_line, line_cards, line_preview
+    from . import deal_line, line_cards, line_preview, renew_line
     cards = [{**g, "html": line_preview.render(g["message"]), "alt": g["message"]["altText"]} for g in line_cards.gallery()]
     return templates.TemplateResponse(request, "admin_line_cards.html", {"cards": cards, "to": line_cards.my_line(_staff_row(request)), "notice": notice[:200], "err": err[:200],
-                                                                       "sandbox": line_oa.send_only(), "deal_on": deal_line.flag_on(), "can_switch": staff.can(_staff_row(request), "settings", "edit")})
+                                                                       "sandbox": line_oa.send_only(), "deal_on": deal_line.flag_on(), "renew_on": renew_line.flag_on(), "can_switch": staff.can(_staff_row(request), "settings", "edit")})
 
 
 @app.post("/admin/line/cards/switch", dependencies=[Depends(_csrf.require_csrf)])
-def admin_line_cards_switch(request: Request, on: str = Form("")):
-    """เปิด/ปิดการ์ดใบเสนอราคา ชำระเงิน และเริ่มงาน (flag line_deal)"""
+def admin_line_cards_switch(request: Request, on: str = Form(""), what: str = Form("deal")):
+    """เปิด/ปิดชุดการ์ด: deal = ใบเสนอราคาถึงเริ่มงาน (line_deal) · renew = บิลและต่ออายุ (line_renew)"""
     if not _is_admin(request):
         return _redirect("/login")
-    from . import deal_line
+    from . import deal_line, renew_line
     if on == "1" and not line_oa.available():
         return _redirect("/admin/line/cards?err=" + quote("ยังเปิดไม่ได้: ตั้งค่า LINE OA ก่อน"))
+    if what == "renew":
+        renew_line.switch(on == "1")
+        return _redirect("/admin/line/cards?notice=" + quote("เปิดแล้ว บิล การต่ออายุ และสถานะบริการต่อจากนี้ส่งเป็นการ์ดใน LINE ด้วย" if on == "1" else "ปิดแล้ว บิลและการต่ออายุกลับไปส่งทางอีเมลอย่างเดียว"))
     deal_line.switch(on == "1")
     return _redirect("/admin/line/cards?notice=" + quote("เปิดแล้ว ใบเสนอราคาและเรื่องชำระเงินต่อจากนี้ส่งเป็นการ์ดใน LINE" if on == "1" else "ปิดแล้ว ใบเสนอราคากลับไปส่งเป็นข้อความแบบเดิม"))
 
@@ -6355,6 +6371,17 @@ def acct_bill_pdf(token: str):
     return _acct_pdf(doc) if doc and doc["kind"] == "invoice" else _redirect("/")
 
 
+@app.get("/bill/{token}/qr.png")
+def acct_bill_qr(token: str):
+    """ภาพ QR PromptPay ของใบแจ้งหนี้ที่รอชำระ — LINE โหลดไปแสดงในการ์ด"""
+    import base64
+    doc, ppid = db.get_acct_doc_by_token(token), _promptpay_config()[0]
+    if not doc or doc["kind"] != "invoice" or doc["status"] not in ("open", "claimed") or not ppid:
+        return Response("not found", status_code=404)
+    return Response(base64.b64decode(promptpay.qr_data_uri(ppid, doc["total"]).split(",", 1)[1]), media_type="image/png",
+                    headers={"Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex"})
+
+
 @app.get("/bill/{token}")
 def acct_bill_page(request: Request, token: str):
     doc = db.get_acct_doc_by_token(token)
@@ -6458,6 +6485,18 @@ def admin_accounting_toggle(request: Request, on: str = Form("")):
         return _redirect("/login")
     accounting.set_enabled(bool(on))
     return _redirect("/admin/accounting?notice=" + ("เปิดฝ่ายบัญชีแล้ว" if on else "ปิดฝ่ายบัญชีแล้ว — ไม่ออกเอกสาร ไม่ทวง"))
+
+
+@app.post("/admin/acct/{did}/reject", dependencies=[Depends(_csrf.require_csrf)])
+def admin_acct_reject(request: Request, did: int, reason: str = Form(""), other: str = Form("")):
+    """สลิปของใบแจ้งหนี้ไม่ผ่าน → กลับไปรอชำระ แจ้งลูกค้าพร้อมเหตุผล"""
+    from . import accounting
+    if not _is_admin(request):
+        return _redirect("/login")
+    doc = db.get_acct_doc(did)
+    if not doc:
+        return _redirect("/admin/payments")
+    return _redirect("/admin/payments?notice=" + quote(accounting.reject_claim(doc, other.strip() or reason, request.session.get("email") or "admin")))
 
 
 @app.post("/admin/acct/{did}/{action}")

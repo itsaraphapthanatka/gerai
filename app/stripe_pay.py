@@ -318,6 +318,60 @@ def portal_url(customer_id: str, return_url: str) -> str:
     return _post("/billing_portal/sessions", {"customer": customer_id, "return_url": return_url, "locale": "th"})["url"]
 
 
+def _day_of(ts) -> str | None:
+    """เวลาสิ้นรอบของ Stripe → วันสุดท้ายที่ใช้ได้"""
+    import datetime as _dt
+    return (_dt.date.fromtimestamp(int(ts)) - _dt.timedelta(days=1)).isoformat() if ts else None
+
+
+def _period_end(sub: dict):
+    """สิ้นรอบปัจจุบัน — API ใหม่ย้ายไปอยู่ในรายการสินค้าของการสมัคร"""
+    return sub.get("current_period_end") or (((sub.get("items") or {}).get("data") or [{}])[0]).get("current_period_end")
+
+
+def subscription_info(q) -> dict | None:
+    """{status, cancel, last4} ของการสมัครนี้ · ถาม Stripe ไม่ได้ = None"""
+    if not available() or not q["stripe_subscription_id"]:
+        return None
+    try:
+        s = _get_json(f"/subscriptions/{q['stripe_subscription_id']}?expand[]=default_payment_method&expand[]=customer.invoice_settings.default_payment_method")
+    except Exception:
+        return None
+    cust = s.get("customer") if isinstance(s.get("customer"), dict) else {}
+    pm = next((p for p in (s.get("default_payment_method"), (cust.get("invoice_settings") or {}).get("default_payment_method")) if isinstance(p, dict)), {})
+    return {"status": s.get("status") or "", "cancel": bool(s.get("cancel_at_period_end") or s.get("cancel_at")), "last4": (pm.get("card") or {}).get("last4") or ""}
+
+
+def _track_cancel(q, lead, obj: dict) -> None:
+    """ลูกค้ากดยกเลิก/เปลี่ยนใจในหน้าของ Stripe → จำวันสุดท้าย แจ้งทีม ลูกค้า และตัวแทน · Stripe ส่ง event ซ้ำได้ จึงทำเมื่อค่าเปลี่ยนเท่านั้น"""
+    import datetime as _dt
+    from . import pipeline, quotes as Q, renew_line
+    if "cancel_at_period_end" not in obj and "cancel_at" not in obj:
+        return
+    if not (obj.get("cancel_at_period_end") or obj.get("cancel_at")):
+        if q["cancel_at"]:
+            db.update_quote(q["id"], cancel_at=None)
+            pipeline.record(q["lead_id"], "note", "Stripe: ลูกค้าเปลี่ยนใจ ต่ออายุตามเดิม", "stripe")
+            db.notify_admins(f"✅ {lead['domain']} เปลี่ยนใจ ต่ออายุตามเดิม", f"/admin/leads/{lead['id']}", "payment")
+            renew_line.kept(db.get_quote(q["id"]))
+        return
+    from . import accounting
+    until = _day_of(obj.get("cancel_at") or _period_end(obj)) or (accounting.paid_until(q) or _dt.date.today()).isoformat()
+    if q["cancel_at"] == until:
+        return
+    db.update_quote(q["id"], cancel_at=until)
+    if not Q.is_catalog(q):                                           # ใบแบ่งงวดมีแจ้งพร้อมยอดค้างของตัวเองแล้ว (_catalog_cancel_alert)
+        pipeline.record(q["lead_id"], "note", f"Stripe: ลูกค้ายกเลิกการต่ออายุ ใช้ได้ถึง {until}", "stripe")
+        pipeline.alert_admins(f"⚠️ {lead['domain']} ยกเลิกการต่ออายุ ใช้ได้ถึง {accounting.th_date(until)} — ลองทักถามเหตุผลก่อนหมด", f"/admin/leads/{lead['id']}", "payment",
+                              subject=f"⚠️ {lead['domain']} ยกเลิกการต่ออายุ")
+    renew_line.cancelled(db.get_quote(q["id"]), _dt.date.fromisoformat(until))
+
+
+def _on_plan(q) -> bool:
+    t = db.get_tenant(q["tenant_id"]) if q["tenant_id"] else None
+    return bool(t and t["plan"] != "free")
+
+
 # ---------- webhook ----------
 def verify(payload: bytes, sig_header: str, now: float | None = None) -> bool:
     """Stripe-Signature: t=<ts>,v1=<hex HMAC-SHA256(whsec, '<ts>.<payload>')> — ไม่ตรงหรือเก่ากว่า 5 นาที = ทิ้ง"""
@@ -454,18 +508,27 @@ def handle_event(evt: dict) -> str:
         if obj.get("billing_reason") == "subscription_create":
             return "first-invoice"                                   # บิลแรกจัดการที่ checkout.session.completed แล้ว
         pipeline.record(q["lead_id"], "paid", f"ต่ออายุผ่าน Stripe {amt:,} บาท", "stripe")
+        from . import accounting
+        doc, back, per = None, not _on_plan(q), accounting.stripe_period(obj)
+        if per and per[1] > (q["stripe_until"] or ""):
+            db.update_quote(q["id"], stripe_until=per[1])
         try:
-            from . import accounting
-            accounting.stripe_receipt(q, obj)                         # ใบของ Stripe ไม่ใช่ใบกำกับภาษีไทย → ออกของเราเอง
+            doc = accounting.stripe_receipt(q, obj)                         # ใบของ Stripe ไม่ใช่ใบกำกับภาษีไทย → ออกของเราเอง
         except Exception as e:
             db.notify_admins(f"⚠️ ออกใบเสร็จต่ออายุ {lead['domain']} ไม่สำเร็จ ({type(e).__name__})", "/admin/accounting", "payment")
         if q["tenant_id"] and db.get_tenant(q["tenant_id"]) and db.get_tenant(q["tenant_id"])["plan"] != q["package"]:
             db.set_plan(q["tenant_id"], q["package"])                 # เคยถูกลดเป็น free เพราะค้างชำระ → คืนแผน
+        accounting.refresh_dates(q["tenant_id"])
+        from . import renew_line
+        if int(obj.get("amount_paid") or 0) > 0:
+            renew_line.renewed(db.get_quote(q["id"]), int(obj["amount_paid"]) / 100, doc, back, str(obj.get("id")))
         db.notify_admins(f"🔁 {lead['domain']} ต่ออายุผ่าน Stripe {amt:,} บาท", f"/admin/leads/{lead['id']}", "payment")
         return "renewed"
     if typ == "customer.subscription.updated":
-        st = obj.get("status") or ""
-        from . import quotes as _Q
+        st, was = obj.get("status") or "", _on_plan(q)
+        from . import quotes as _Q, renew_line
+        if st in ("active", "trialing"):
+            _track_cancel(q, lead, obj)
         if _Q.is_catalog(q) and obj.get("cancel_at_period_end") and st == "active":
             key = f"stripe_cancel_warned_{obj.get('id')}"
             if not db.get_setting(key):                               # Stripe ส่ง updated ซ้ำได้ → แจ้งครั้งเดียวต่อการกดยกเลิก
@@ -475,6 +538,8 @@ def handle_event(evt: dict) -> str:
         if st == "unpaid":                                          # Stripe หมดความพยายามแล้วทำเครื่องหมายว่าไม่ได้ชำระ → ระงับบริการ
             if q["tenant_id"]:
                 db.set_plan(q["tenant_id"], "free")
+            if was:
+                renew_line.suspended(q)
             pipeline.record(q["lead_id"], "note", "Stripe: การสมัครเป็น unpaid (ค้างชำระจนหมดความพยายาม) — ระงับบริการ", "stripe")
             pipeline.alert_admins(f"⛔ {lead['domain']} ค้างชำระจนหมดความพยายาม — ระงับบริการแล้ว", f"/admin/leads/{lead['id']}", "payment",
                                   subject=f"⛔ {lead['domain']} ค้างชำระ ระงับบริการแล้ว")
@@ -486,6 +551,8 @@ def handle_event(evt: dict) -> str:
             return "past_due"
         if st == "active" and q["tenant_id"] and db.get_tenant(q["tenant_id"]) and db.get_tenant(q["tenant_id"])["plan"] != q["package"]:
             db.set_plan(q["tenant_id"], q["package"])
+            if q["cancel_at"] and not (obj.get("cancel_at_period_end") or obj.get("cancel_at")):
+                db.update_quote(q["id"], cancel_at=None)
             pipeline.record(q["lead_id"], "note", "Stripe: การสมัครกลับมา active — คืนแผน", "stripe")
             return "reactivated"
         return "updated"
@@ -510,14 +577,20 @@ def handle_event(evt: dict) -> str:
         db.notify_admins(f"🧾 {lead['domain']} มีใบลดหนี้ {amt:,} บาท (Stripe)", f"/admin/leads/{lead['id']}", "payment")
         return "credit_note"
     if typ == "invoice.payment_failed":
+        from . import renew_line
+        was = _on_plan(q)
         final = "next_payment_attempt" in obj and obj["next_payment_attempt"] is None and obj.get("billing_reason") != "subscription_create"
         if final:                                                   # Smart Retries ลองครบแล้วยังไม่ผ่าน → ระงับบริการตามสัญญา (ไม่ต้องพึ่งค่าใน Dashboard)
             if q["tenant_id"]:
                 db.set_plan(q["tenant_id"], "free")
+            if was:
+                renew_line.suspended(q)
             pipeline.record(q["lead_id"], "note", "Stripe เก็บเงินรายเดือนไม่สำเร็จครบทุกครั้ง — ระงับบริการ (ลดแผนเป็น free) จนกว่าจะชำระ", "stripe")
             pipeline.alert_admins(f"⛔ {lead['domain']} เก็บเงินรายเดือนไม่สำเร็จครบทุกครั้ง — ระงับบริการแล้ว", f"/admin/leads/{lead['id']}", "payment",
                                   subject=f"⛔ {lead['domain']} ค้างชำระ ระงับบริการแล้ว")
             return "suspended"
+        if was and obj.get("billing_reason") != "subscription_create":
+            renew_line.card_failed(q, obj)
         pipeline.record(q["lead_id"], "note", "Stripe เก็บเงินรอบเดือนไม่สำเร็จ — Smart Retries จะลองใหม่เอง ถ้าไม่ผ่านครบทุกครั้งระบบจะระงับบริการ", "stripe")
         pipeline.alert_admins(f"⚠️ {lead['domain']} เก็บเงินรายเดือนผ่าน Stripe ไม่สำเร็จ (กำลังลองใหม่)", f"/admin/leads/{lead['id']}", "payment",
                               subject=f"⚠️ {lead['domain']} เก็บเงินรายเดือนไม่สำเร็จ")
@@ -526,8 +599,15 @@ def handle_event(evt: dict) -> str:
         from . import quotes as _Q
         if _Q.is_catalog(q) and not db.get_setting(f"stripe_cancel_warned_{obj.get('id')}"):
             _catalog_cancel_alert(q, lead, "")
+        was = _on_plan(q)                                             # พักไปก่อนแล้วเพราะค้างชำระ = ลูกค้ารู้แล้ว ไม่ส่งการ์ดซ้ำ
+        if was and not q["cancel_at"]:
+            import datetime as _dt
+            db.update_quote(q["id"], cancel_at=_dt.date.today().isoformat())
         if q["tenant_id"]:
             db.set_plan(q["tenant_id"], "free")                       # ตามสัญญา: ค้างชำระ/ยกเลิก → ระงับบริการ (ลดเป็น free)
+        if was:
+            from . import renew_line
+            renew_line.ended(db.get_quote(q["id"]))
         pipeline.record(q["lead_id"], "note", "การสมัครรายเดือนใน Stripe ถูกยกเลิก — ลดแผนเป็น free", "stripe")
         pipeline.alert_admins(f"⛔ {lead['domain']} ยกเลิกการสมัครรายเดือน (Stripe) — ลดแผนเป็น free แล้ว", f"/admin/leads/{lead['id']}", "payment",
                               subject=f"⛔ {lead['domain']} ยกเลิกการสมัครรายเดือน")
