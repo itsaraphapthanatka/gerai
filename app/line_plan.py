@@ -112,8 +112,8 @@ def _q_marketing() -> dict:
 
 def _appt_on() -> bool:
     """stage 06A-2: เลือกเวลานัดได้เมื่อทีมตั้งช่องเวลาแล้ว (flag line_appointments เปิดอยู่แล้วในเส้นทางนี้)"""
-    from . import appointments, flags
-    return flags.enabled("line_appointments") and appointments.configured()
+    from . import appointments, flags, meet
+    return (flags.enabled("line_appointments") or meet.on()) and appointments.configured()
 
 
 def _done_msg() -> dict:
@@ -141,8 +141,15 @@ def _appt_postback(user_id: str, s, kind: str, val: str, reply_token: str | None
     from . import appointments as AP, pipeline
     lid = s["lead_id"]
     lead = db.get_lead(lid) if lid else None
-    if not lead or not _appt_on() or s["step"] == "stopped":
+    from . import meet
+    if not lead or not (_appt_on() or meet.on()) or s["step"] == "stopped":
         return "postback_ignored"
+    if meet.on():                                            # นัดชุดเดียว: ปุ่มและข้อความเดิมเดินเส้นทางใหม่
+        if kind == "slot":
+            return meet.postback(user_id, f"mt:slot:{lid}.x.{val}", reply_token)
+        if val == "cancel":
+            return meet.text(user_id, "ยกเลิกนัด", reply_token) or "postback_ignored"
+        return meet.postback(user_id, f"mt:{'none' if val == 'none' else 'pick'}:{lid}", reply_token)
     if kind == "appt" and val == "pick":
         line_oa.reply_messages(reply_token, [_slot_msg(lid)])
         return "appt_offered"

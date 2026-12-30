@@ -792,6 +792,10 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
         if lead:
             record(lead["id"], "line", "ข้อความลูกค้าใน LINE (บอทพัก ทีมตอบเอง)", "customer")
         return "paused"
+    from . import meet
+    branch = meet.text(user_id, t, reply_token)              # นัด / เลื่อนนัด / ยกเลิกนัด (flag line_meet)
+    if branch:
+        return branch
     branch = line_plan.text(user_id, t, reply_token)        # stage 06A-1: รหัสจากรายงาน · เบอร์โทรที่ขอไว้ · ขอหยุดติดต่อ
     if branch:
         return branch
@@ -809,6 +813,9 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
             res = salesbot.handle("line", user_id, t, lead, noted=True)  # ถามจริง → ตอบก่อน แล้วบอกว่าเราจะติดต่อไปนัดคุย
             line_oa.reply(reply_token, [(res["answer"] + "\n\n" + promise)[:4900]])
             return "replied_answered"
+        if meet.ready_for(db.get_lead(lead["id"])):                        # เลือกเวลาเองได้เลย ไม่ต้องรอทีมโทรนัด
+            meet.offer(db.get_lead(lead["id"]), reply_token)
+            return "replied_meet"
         line_oa.reply(reply_token, [promise])
         return "replied"
     from . import salesbot
@@ -942,9 +949,9 @@ def handle_line_webhook(body: dict) -> list[str]:
             out.append(line_text(ev["user_id"], ev["text"], ev["reply_token"]))
         elif ev["type"] == "postback":
             from . import agent_line, line_plan
-            from . import line_scan
+            from . import line_scan, meet
             d = ev.get("data") or ""
-            mod = agent_line if d.startswith("ag:") else line_scan if d.startswith("sc:") else line_plan   # ag: = การ์ดตัวแทน · sc: = การ์ดตรวจเว็บ
+            mod = agent_line if d.startswith("ag:") else line_scan if d.startswith("sc:") else meet if d.startswith("mt:") else line_plan   # ag: = การ์ดตัวแทน · sc: = การ์ดตรวจเว็บ
             out.append(mod.postback(ev["user_id"], ev.get("data") or "", ev["reply_token"]))
         else:
             out.append(ev["type"] or "ignored")

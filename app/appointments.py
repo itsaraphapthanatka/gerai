@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import secrets
 
 from . import db, flags
 
@@ -22,7 +23,7 @@ FORMAT_LABEL = {"video": "วิดีโอคอล", "phone": "โทรศ�
 WEEKDAY_TH = ("จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา.")
 MONTH_TH = ("ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.")
 OFFER_N = 6
-DEFAULT_CFG = {"days": [], "times": [], "duration_min": 30, "lead_hours": 4, "horizon_days": 7, "capacity": 1, "blackout": [], "format": "video"}
+DEFAULT_CFG = {"days": [], "times": [], "duration_min": 30, "lead_hours": 4, "horizon_days": 7, "capacity": 1, "blackout": [], "format": "video", "url": "", "place": ""}
 
 
 class SlotTaken(Exception):
@@ -65,8 +66,8 @@ def configured() -> bool:
 
 def ready(request=None) -> bool:
     """เปิดให้ลูกค้าเลือกเวลาได้: flag line_appointments + LINE พร้อม + ทีมตั้งช่องเวลาแล้ว"""
-    from . import line_plan
-    return line_plan.active(request) and configured()
+    from . import line_plan, meet
+    return (line_plan.active(request) or meet.on()) and configured()
 
 
 _HM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
@@ -97,8 +98,13 @@ def validate_config(form: dict) -> tuple[dict, dict]:
         except ValueError:
             err["blackout"] = "วันหยุดให้พิมพ์แบบ 2026-12-05 คั่นด้วยจุลภาค"
     fmt = form.get("format") if form.get("format") in FORMAT_LABEL else "video"
+    from . import agent_meet
+    url, bad = agent_meet.clean_url(form.get("url") or "")
+    if bad:
+        err["url"] = bad
     c = {"days": days, "times": [t for t in times if _HM.match(t)], "duration_min": num("duration_min", 15, 120), "lead_hours": num("lead_hours", 1, 72),
-         "horizon_days": num("horizon_days", 1, 30), "capacity": num("capacity", 1, 5), "blackout": black[:60], "format": fmt}
+         "horizon_days": num("horizon_days", 1, 30), "capacity": num("capacity", 1, 5), "blackout": black[:60], "format": fmt,
+         "url": url, "place": " ".join((form.get("place") or "").split())[:200]}
     return c, err
 
 
@@ -204,32 +210,50 @@ def _hist(a, to: str, by: str, reason: str = "", slot: str | None = None) -> str
 
 
 def request(lead_id: int, slot_iso: str, *, by: str = "customer", plan_id: int | None = None, line_user_id: str | None = None,
-            at: dt.datetime | None = None) -> dict:
-    """ลูกค้าเลือกช่องเวลา: ต้องเป็นช่องที่ระบบเสนอได้ ณ ตอนนี้ · มีนัดอยู่แล้ว = เลื่อน (version+1) · กันช่องแบบ atomic"""
+            at: dt.datetime | None = None, instant: bool = False, topic: str = "") -> dict:
+    """instant = นัดสำเร็จทันที (app/meet.py) · ไม่ใส่ = รอทีมยืนยัน
+    ลูกค้าเลือกช่องเวลา: ต้องเป็นช่องที่ระบบเสนอได้ ณ ตอนนี้ · มีนัดอยู่แล้ว = เลื่อน (version+1) · กันช่องแบบ atomic"""
     cfg = config()
     if slot_iso not in slots(at, limit=500, exclude_lead=lead_id):
         raise NotOffered(slot_iso)
     nowi = _iso(now())
+    st = "confirmed" if instant else "pending_confirmation"
     with db.get_conn() as c:
         if db.IS_PG:
+            c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"apptlead:{lead_id}",))        # ลูกค้ากดสองปุ่มพร้อมกัน = ได้นัดเดียว
             c.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"appt:{slot_iso}",))
         cur = c.execute(db.q(f"SELECT * FROM appointments WHERE lead_id=? AND status IN ({','.join('?' * len(ACTIVE))}) ORDER BY id DESC LIMIT 1"),
                         (lead_id, *ACTIVE)).fetchone()
+        if cur and instant and cur["slot_start"] and parse(cur["slot_start"]) <= now():        # นัดก่อนเลยเวลาโดยไม่ได้บันทึกผล = คงไว้ให้ทีมตรวจ แล้วเปิดนัดใหม่
+            c.execute(db.q("UPDATE appointments SET status='needs_review', version=version+1, history_json=?, updated_at=? WHERE id=?"),
+                      (_hist(cur, "needs_review", "ระบบ", "ลูกค้านัดใหม่ แต่นัดนี้ยังไม่ได้บันทึกผล", cur["slot_start"]), nowi, cur["id"]))
+            cur = None
         if cur:
-            c.execute(db.q("UPDATE appointments SET slot_start=?, status='pending_confirmation', version=version+1, history_json=?, updated_at=?, "
+            c.execute(db.q("UPDATE appointments SET slot_start=?, status=?, version=version+1, history_json=?, updated_at=?, "
                            "confirmed_by=NULL, confirmed_at=NULL WHERE id=?"),
-                      (slot_iso, _hist(cur, "pending_confirmation", by, "เลื่อนเวลา" if cur["slot_start"] else "เลือกเวลา", slot_iso), nowi, cur["id"]))
+                      (slot_iso, st, _hist(cur, st, by, "เลื่อนเวลา" if cur["slot_start"] else "เลือกเวลา", slot_iso), nowi, cur["id"]))
             aid, kind = cur["id"], ("rescheduled" if cur["slot_start"] else "picked")
         else:
             aid = c.execute(db.q("INSERT INTO appointments(lead_id, plan_id, line_user_id, status, slot_start, duration_min, timezone, format, version, "
-                                 "history_json, created_at, updated_at) VALUES(?,?,?,'pending_confirmation',?,?,'Asia/Bangkok',?,1,?,?,?) RETURNING id"),
-                            (lead_id, plan_id, line_user_id, slot_iso, cfg["duration_min"], cfg["format"],
-                             _hist(None, "pending_confirmation", by, "เลือกเวลา", slot_iso), nowi, nowi)).fetchone()["id"]
+                                 "history_json, created_at, updated_at) VALUES(?,?,?,?,?,?,'Asia/Bangkok',?,1,?,?,?) RETURNING id"),
+                            (lead_id, plan_id, line_user_id, st, slot_iso, cfg["duration_min"], cfg["format"],
+                             _hist(None, st, by, "เลือกเวลา", slot_iso), nowi, nowi)).fetchone()["id"]
             kind = "picked"
+        if instant:
+            c.execute(db.q("UPDATE appointments SET confirmed_by='ระบบ', confirmed_at=?, token=COALESCE(token,?), topic=COALESCE(NULLIF(?,''),topic), line_user_id=COALESCE(?,line_user_id), "
+                           "attend_at=NULL, reminded_24h=NULL, reminded_1h=NULL, nudged_at=NULL WHERE id=?"), (nowi, secrets.token_urlsafe(16), topic, line_user_id, aid))
         n = c.execute(db.q(f"SELECT COUNT(*) AS n FROM appointments WHERE slot_start=? AND status IN ({','.join('?' * len(ACTIVE))})"),
                       (slot_iso, *ACTIVE)).fetchone()["n"]
         if n > cfg["capacity"]:
             raise SlotTaken(slot_iso)                          # ยกเลิกทั้งธุรกรรม (ช่องเต็มพอดีระหว่างเลือก)
+    if instant:
+        a = get(aid)
+        db.add_lead_event(lead_id, "meeting", f"ลูกค้า{'เลื่อนนัดเป็น' if kind == 'rescheduled' else 'นัดคุย'} {label(slot_iso)} (นัดสำเร็จทันที)", by)
+        _to_crm(a)
+        if kind != "rescheduled":
+            from . import analytics
+            analytics.emit("meeting_booked", lead_id, {})
+        return {"id": aid, "kind": kind}
     db.add_lead_event(lead_id, "meeting_request", f"ขอนัดคุย {label(slot_iso)} ({'เลื่อนเวลา' if kind == 'rescheduled' else 'เลือกเวลา'} · รอทีมยืนยัน)", by)
     return {"id": aid, "kind": kind}
 
@@ -241,6 +265,19 @@ def _set_status(a, to: str, by: str, reason: str = "", extra: dict | None = None
         cur = c.execute(db.q(f"UPDATE appointments SET {', '.join(k + '=?' for k in f)} WHERE id=? AND version=? AND status IN ({','.join('?' * len(expect))})"),
                         (*f.values(), a["id"], a["version"], *expect))
         return (cur.rowcount or 0) == 1
+
+
+def _to_crm(a) -> None:
+    """งานถัดไปของลีด = นัดนี้ (ทีมได้เตือนจาก CRM เดิม)"""
+    db.update_lead(a["lead_id"], next_at=parse(a["slot_start"]).replace(tzinfo=None).isoformat(timespec="seconds"), next_kind="meeting",
+                   next_action=f"นัดคุย {a['duration_min']} นาที ({FORMAT_LABEL.get(a['format'], a['format'])}) จาก LINE", next_alerted_at=None)
+
+
+def by_token(tok: str):
+    if not tok or len(tok) < 16:
+        return None
+    with db.get_conn() as c:
+        return c.execute(db.q("SELECT * FROM appointments WHERE token=?"), (tok,)).fetchone()
 
 
 def confirm(appt_id: int, staff: str, version: int) -> tuple[bool, str]:
@@ -255,9 +292,7 @@ def confirm(appt_id: int, staff: str, version: int) -> tuple[bool, str]:
     if not _set_status(a, "confirmed", staff, "ทีมยืนยัน", {"confirmed_by": staff[:80], "confirmed_at": _iso(now())}, ("pending_confirmation",)):
         return False, "มีคนเปลี่ยนนัดนี้พร้อมกัน ลองใหม่"
     a = get(appt_id)
-    t = parse(a["slot_start"])
-    db.update_lead(a["lead_id"], next_at=t.replace(tzinfo=None).isoformat(timespec="seconds"), next_kind="meeting",
-                   next_action=f"นัดคุย {a['duration_min']} นาที ({FORMAT_LABEL.get(a['format'], a['format'])}) จาก LINE", next_alerted_at=None)
+    _to_crm(a)
     db.add_lead_event(a["lead_id"], "meeting", f"ยืนยันนัดคุย {label(a['slot_start'])} โดย {staff}", "staff")
     from . import analytics
     analytics.emit("meeting_booked", a["lead_id"], {})
@@ -277,19 +312,26 @@ def cancel(appt_id: int, by: str, reason: str = "") -> bool:
         db.update_lead(a["lead_id"], next_at=None, next_kind=None, next_action=None)
     db.add_lead_event(a["lead_id"], "meeting", f"ยกเลิกนัด {label(a['slot_start'])} ({'ลูกค้า' if by == 'customer' else by})", by if by == "customer" else "staff")
     if by != "customer" and was_confirmed:
-        _queue_messages(get(appt_id), ("cancelled",))
+        if a["token"]:                                         # นัดชุดใหม่: การ์ดยกเลิกพร้อมปุ่มเลือกเวลาใหม่
+            from . import meet
+            meet._tell_or_mail(lead, a, lambda: meet.cancelled_card(meet.info("t", a), reason), "ยกเลิกนัดคุยกับเจอ.AI", message_text("cancelled", a))
+        else:
+            _queue_messages(get(appt_id), ("cancelled",))
     return True
 
 
 def mark(appt_id: int, to: str, staff: str) -> tuple[bool, str]:
     """หลังเวลานัด: คุยแล้ว / ลูกค้าไม่มา"""
     a = get(appt_id)
-    if to not in ("completed", "no_show") or not a or a["status"] != "confirmed":
+    if to not in ("completed", "no_show") or not a or a["status"] not in ("confirmed", "needs_review"):
         return False, "บันทึกได้เฉพาะนัดที่ยืนยันแล้ว"
     if (parse(a["slot_start"]) or now()) > now():
         return False, "ยังไม่ถึงเวลานัด"
-    if not _set_status(a, to, staff, STATUS_LABEL[to], expect=("confirmed",)):
+    if not _set_status(a, to, staff, STATUS_LABEL[to], expect=("confirmed", "needs_review")):
         return False, "มีคนเปลี่ยนนัดนี้พร้อมกัน ลองใหม่"
+    if to == "no_show" and a["token"]:
+        from . import meet
+        meet.no_show("t", a)
     db.add_lead_event(a["lead_id"], "meeting", f"{STATUS_LABEL[to]} ({label(a['slot_start'])})", "staff")
     return True, "ok"
 
@@ -310,6 +352,9 @@ def message_text(kind: str, a) -> str:
 def auto_message(a) -> bool:
     """นัดนี้ระบบส่งข้อความหาลูกค้าทาง LINE ให้เองไหม (ไว้บอกทีมว่าต้องแจ้งเองหรือไม่)"""
     from . import jobs, line_oa
+    if a and a["token"]:                                       # นัดชุดใหม่ไม่ใช้คิวงาน (app/meet.py)
+        from . import meet
+        return bool(meet.on() and meet.uid_of(db.get_lead(a["lead_id"]), a))
     return bool(a and a["line_user_id"] and jobs.enabled() and line_oa.available() and not db.line_blocked(a["line_user_id"]))
 
 

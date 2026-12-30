@@ -66,4 +66,19 @@ db.set_setting("owner_backfill", ""); P.backfill_owners()
 assert P._uid({"role": "customer", "lead_id": None, "tenant_id": buyer, "key": f"c{buyer}"}) == ""
 P.teams(P.rows(adm)); D.nav_counts(adm); b = D.build(adm); assert b["money"] and b["funnel"]["total"] >= 1 and b["system"]
 print("people + dashboard on postgres: ok")
+# ---------- นัดชุดเดียวใน LINE รอบ 4 (จองทันทีสองปฏิทิน เลื่อน เตือน) ----------
+import app.meet as MT, app.appointments as AP, app.agent_meet as AM, app.flags as F, app.line_oa as LO, app.pipeline as PL
+LO.config = lambda: {"token": "t", "secret": "s"}; LO._post = lambda *a: True; PL.alert_admins = lambda *a, **k: None; A._notify_agent = lambda *a, **k: None
+for _f in ("line_meet", "sales_agents", "agent_closing"):
+    F.set_enabled(_f, True)
+AP.save_config({**AP.config(), "days": list(range(7)), "times": ["10:00", "14:00"], "horizon_days": 7, "capacity": 5})
+ml = db.add_lead(f"https://pgm{bid}.example", f"pgm{bid}.example", source="line"); db.update_lead(ml, line_user_id=f"Um{bid}")
+sl = MT.all_slots(db.get_lead(ml))
+x, moved = MT.book(db.get_lead(ml), sl[-1], "a", f"Um{bid}"); assert not moved and x["token"] and AP.by_token(x["token"])["topic"] == "a"
+x, moved = MT.book(db.get_lead(ml), sl[-2], "", ""); a = AP.active_for_lead(ml); assert moved and a["topic"] == "a" and a["line_user_id"] == f"Um{bid}"
+MT.run_reminders(AP.parse(a["slot_start"]) - dt.timedelta(hours=20)); assert AP.get(a["id"])["status"] == "confirmed" and MT.cancel_by_customer("t", a)
+AM.save_cfg(db.get_partner(pa), {"days": [str(i) for i in range(7)], "times": "11:00, 16:00", "duration_min": "30", "lead_hours": "2", "horizon_days": "7", "format": "video"})
+db.update_lead(ml, partner_id=pa); assert MT.calendar(db.get_lead(ml))[0] == "a"
+x, _ = MT.book(db.get_lead(ml), MT.all_slots(db.get_lead(ml))[0], "g", f"Um{bid}"); assert x["kind"] == "a" and x["topic"] == "g" and any(i["lead_id"] == ml for i in MT.agent_list())
+print("meetings on postgres: ok")
 print("ALL POSTGRES DB TESTS OK")

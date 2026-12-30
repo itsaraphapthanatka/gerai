@@ -3,9 +3,15 @@
 {% block content %}
 {% import "_ui_admin.html" as ui %}
 <h1>นัดคุยจาก LINE</h1>
+<div class="card" id="meet-switch" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+  <div style="flex:1 1 320px;line-height:1.7"><b>{{ "เปิดอยู่: ลูกค้าเลือกเวลาแล้วนัดสำเร็จทันที" if meet_on else "ปิดอยู่: นัดสำเร็จทันทีผ่าน LINE" }}</b>
+    <div class="muted">ลีดที่มีตัวแทนดูแลและตั้งปฏิทินแล้ว เข้าปฏิทินตัวแทน นอกนั้นเข้าคิวทีมตามช่องเวลาในหน้านี้ ระบบส่งการ์ดยืนยัน เตือน และยกเลิกให้ลูกค้าเอง</div>
+    {% if not cfg.days or not cfg.times %}<div class="muted"><b>ยังไม่ได้ตั้งช่องเวลาของทีม</b> ลีดที่ไม่มีตัวแทนจะจองไม่ได้</div>{% elif cfg.format == 'video' and not cfg.url %}<div class="muted"><b>ยังไม่มีลิงก์ประชุมประจำของทีม</b> ต้องใส่ลิงก์ทีละนัด</div>{% endif %}</div>
+  <form method="post" action="/admin/appointments/switch">{{ csrf_input(request) }}<input type="hidden" name="on" value="{{ 0 if meet_on else 1 }}"><button type="submit" class="btn{{ ' ghost' if meet_on }}">{{ "ปิด" if meet_on else "เปิดใช้" }}</button></form>
+</div>
 {% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
 {% if saved %}<div class="ok-banner" role="status" data-notice>บันทึกช่องเวลาแล้ว ✓</div>{% endif %}
-{% if not flag_on %}<div class="err">flag <code>line_appointments</code> ปิดอยู่ — ลูกค้ายังเลือกเวลาใน LINE ไม่ได้</div>
+{% if meet_on %}{% elif not flag_on %}<div class="err">flag <code>line_appointments</code> ปิดอยู่ — ลูกค้ายังเลือกเวลาใน LINE ไม่ได้</div>
 {% elif not line_ready %}<div class="err">LINE OA ยังไม่พร้อม (ไม่มีคีย์หรือ LINE ID) — ลูกค้ายังเลือกเวลาไม่ได้</div>{% endif %}
 <style>
   .ap-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; } .ap-form label { margin: 0; } .ap-form > label > * { margin-top: 5px; }
@@ -24,7 +30,12 @@
     {% include "_appt_card.html" %}</div>
   {% else %}<p class="ui-empty">ยังไม่มีนัด</p>{% endfor %}
 </div>
-<p class="muted" style="line-height:1.7">ลูกค้าเลือกเวลา = <b>คำขอนัดรอยืนยัน</b> (กันช่องเวลาไว้) · นัดสำเร็จเมื่อทีมกดยืนยันเท่านั้น · ข้อความยืนยัน เตือน และยกเลิก <b>ระบบส่งเข้า LINE ลูกค้าเอง</b> ทีมไม่ต้องแจ้งซ้ำ (ถ้าส่งเองไม่ได้ ระบบจะบอกตอนกดยืนยัน)</p>
+{% if agent_meets %}<div class="card" id="agent-meets">
+  <h2>นัดในปฏิทินของตัวแทน</h2>
+  {% for x in agent_meets %}<div style="border-top:1px solid #eee;padding:10px 0;font-size:13.5px;line-height:1.7"><a href="/admin/leads/{{ x.lead_id }}">{{ x.domain }}</a> · <b>{{ x.when }} น.</b> · {{ x.host }} · {{ x.fmt }}{% if MT.TOPICS.get(x.topic) %} · เรื่อง{{ MT.TOPICS[x.topic] }}{% endif %}{% if x.attend %} · ลูกค้ายืนยันว่ามา{% endif %}</div>{% endfor %}
+</div>{% endif %}
+{% if not meet_on %}<p class="muted" style="line-height:1.7">ลูกค้าเลือกเวลา = <b>คำขอนัดรอยืนยัน</b> (กันช่องเวลาไว้) · นัดสำเร็จเมื่อทีมกดยืนยันเท่านั้น · ข้อความยืนยัน เตือน และยกเลิก <b>ระบบส่งเข้า LINE ลูกค้าเอง</b> ทีมไม่ต้องแจ้งซ้ำ (ถ้าส่งเองไม่ได้ ระบบจะบอกตอนกดยืนยัน)</p>
+{% endif %}
 </section>
 
 <section class="ui-panel" id="tab-slots" role="tabpanel" aria-labelledby="tb-slots">
@@ -37,6 +48,8 @@
     <label>เวลาเริ่ม (คั่นด้วยจุลภาค) <input name="times" value="{{ cfg.times|join(', ') }}" placeholder="10:00, 13:30, 15:30"></label>
     <label>ความยาว (นาที) <input name="duration_min" value="{{ cfg.duration_min }}" size="4"></label>
     <label>รูปแบบ <select name="format">{% for k, lb in AP.FORMAT_LABEL.items() %}<option value="{{ k }}"{% if cfg.format == k %} selected{% endif %}>{{ lb }}</option>{% endfor %}</select></label>
+    <label>ลิงก์ประชุมประจำของทีม <input name="url" type="url" value="{{ cfg.url }}" placeholder="https://…"></label>
+    <label>สถานที่ (ถ้านัดพบที่สถานที่) <input name="place" value="{{ cfg.place }}" maxlength="200"></label>
     <label>ต้องจองล่วงหน้าอย่างน้อย (ชม.) <input name="lead_hours" value="{{ cfg.lead_hours }}" size="4"></label>
     <label>เปิดให้เลือกล่วงหน้า (วัน) <input name="horizon_days" value="{{ cfg.horizon_days }}" size="4"></label>
     <label>นัดได้กี่รายต่อช่วงเวลา <input name="capacity" value="{{ cfg.capacity }}" size="4"></label>

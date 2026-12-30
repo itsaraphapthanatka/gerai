@@ -6,7 +6,7 @@
   <div class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><a class="mk-btn mk-btn-primary" href="{{ base }}/lead/{{ l.id }}/call">บันทึกหลังคุย</a>
     {% if m.meet_url %}<a class="mk-btn mk-btn-ghost" href="{{ m.meet_url }}" target="_blank" rel="noopener noreferrer">เปิดห้องประชุม</a>{% endif %}
     <form method="post" action="{{ base }}/lead/{{ l.id }}/meet">{{ csrf_input(request) }}<button class="mk-btn mk-btn-ghost" name="action" value="no-show" type="submit">ลูกค้าไม่มา</button></form></div>
-  {% else %}<b>นัดคุย {{ m.when }} น.</b> · {{ m.format }}{% if m.name %} · {{ m.name }}{% endif %}
+  {% else %}<b>นัดคุย {{ m.when }} น.</b> · {{ m.format }}{% if m.name %} · {{ m.name }}{% endif %}{% if m.topic %} · อยากคุยเรื่อง{{ m.topic }}{% endif %}{% if m.attend %} · <b style="color:#7be0a6">ลูกค้ายืนยันว่ามา</b>{% endif %}
   {% if m.video and not m.meet_url %}<div class="mk-small" style="color:#ffb37a">ยังไม่มีลิงก์ประชุม ใส่ก่อนถึงเวลา ลูกค้าจะเห็นในหน้านัด</div>{% endif %}
   <div class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><a class="mk-btn mk-btn-primary" href="{{ base }}/lead/{{ l.id }}/prep">เปิดใบเตรียมคุย</a>
     {% if m.meet_url %}<a class="mk-btn mk-btn-ghost" href="{{ m.meet_url }}" target="_blank" rel="noopener noreferrer">เปิดห้องประชุม</a>{% endif %}
@@ -17,7 +17,7 @@
     <form method="post" action="{{ base }}/lead/{{ l.id }}/meet" class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">{{ csrf_input(request) }}<input type="hidden" name="action" value="set">
       <label class="mk-small">เลื่อนเป็น <input type="datetime-local" name="when" required style="width:230px"></label><button class="mk-btn mk-btn-ghost" type="submit">เลื่อนนัด</button></form>
     <form method="post" action="{{ base }}/lead/{{ l.id }}/meet" class="ag-row" style="flex-wrap:wrap;gap:8px;margin-top:8px" onsubmit="return confirm('ยกเลิกนัดนี้? ระบบจะแจ้งลูกค้า')">{{ csrf_input(request) }}<input type="hidden" name="action" value="cancel">
-      <label class="mk-skip" for="mr{{ l.id }}">เหตุผล</label><input id="mr{{ l.id }}" name="reason" maxlength="200" placeholder="เหตุผล (บันทึกภายใน)" style="flex:1 1 180px"><button class="mk-btn mk-btn-ghost" type="submit">ยกเลิกนัด</button></form>
+      <label class="mk-skip" for="mr{{ l.id }}">เหตุผล</label><input id="mr{{ l.id }}" name="reason" maxlength="200" placeholder="{{ 'เหตุผล (ลูกค้าจะเห็นในการ์ดยกเลิก)' if m.cards else 'เหตุผล (บันทึกภายใน)' }}" style="flex:1 1 180px"><button class="mk-btn mk-btn-ghost" type="submit">ยกเลิกนัด</button></form>
   </details>{% endif %}
 </div>
 {% elif l.stage not in ('lost', 'paid') and not l.unsub %}

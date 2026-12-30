@@ -160,6 +160,11 @@ def _acct_once(now: dt.datetime):
 def run_jobs(now: dt.datetime | None = None) -> dict:
     """ตัวเตือนของตัวแทนขาย เรียกได้ทุกนาที: เตือนนัดทุกรอบ · สรุปเช้า (ติดตาม ใบส่งต่อ นัดวันนี้) วันละครั้ง"""
     from . import agent_line, agent_meet, agents as A
+    from . import meet
+    try:
+        meet.run_reminders()                                         # นัดของทีม (flag line_meet) ไม่ขึ้นกับว่าเปิดระบบตัวแทนไหม
+    except Exception as e:
+        print(f"meet · เตือนนัดของทีมล้ม: {type(e).__name__}")
     if not A.on():
         return {}
     tick("agent_jobs_last")
