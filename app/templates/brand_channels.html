@@ -40,6 +40,29 @@
 </div>
 {% endif %}
 
+<div class="card" id="clink">
+  <h2 style="margin-top:0">{{ _("ให้ลูกค้าเชื่อมเพจเอง") }}</h2>
+  <p class="muted" style="margin:0 0 10px">{{ _("กดปุ่มเดียว ระบบส่งลิงก์เชื่อมเพจพร้อมวิดีโอสอนเข้า LINE ของลูกค้าแบรนด์นี้ ลูกค้าไม่ต้องล็อกอินเจอ.AI · ลิงก์ใช้ได้ 7 วัน และใช้กับแบรนด์นี้เท่านั้น") }}</p>
+  {% if lsent == 'revoked' %}<div class="ok-banner">{{ _("ยกเลิกลิงก์แล้ว") }}</div>
+  {% elif lsent == 'recent' %}<div class="ok-banner">{{ _("เพิ่งส่งเข้า LINE ไปไม่ถึง 10 นาที — รอลูกค้าเปิดก่อน") }}</div>
+  {% elif lsent in ('noline', 'linefail', 'made') %}<div class="ok-banner">{{ _("สร้างลิงก์แล้ว แต่ระบบยังไม่มี LINE ของลูกค้าแบรนด์นี้ — กด “แชร์ทาง LINE” แล้วเลือกแชตของลูกค้า") }}</div>
+  {% elif lsent %}<div class="ok-banner">{{ _("ส่งลิงก์เข้า LINE ลูกค้าแล้ว {n} บัญชี").format(n=lsent) }}</div>{% endif %}
+  <form method="post" action="/brands/{{ brand['id'] }}/channels/link/send" style="margin:0">{{ csrf_input(request) }}
+    <button class="btn" type="submit">{% if clink.line_targets %}{{ _("ส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้า") }}{% else %}{{ _("สร้างลิงก์เชื่อมเพจ") }}{% endif %}</button>
+    <span class="muted" style="font-size:12.5px;margin-left:6px">{% if clink.line_targets %}{{ _("LINE ลูกค้า {n} บัญชี").format(n=clink.line_targets) }}{% else %}{{ _("ยังไม่มี LINE ของลูกค้า — ได้ลิงก์ไปแชร์เอง") }}{% endif %}</span>
+  </form>
+  {% if clink.url %}
+  <div style="margin-top:12px;font-size:13px;line-height:1.9">
+    <div><span class="muted">{{ _("ลิงก์ล่าสุด") }}:</span> <input readonly value="{{ clink.url }}" onclick="this.select()" style="width:100%;max-width:520px;font-size:12.5px"></div>
+    <div class="muted">{% if clink.state == 'used' %}{{ _("ลูกค้าเชื่อมแล้ว") }}: {{ clink.used_note }}{% elif clink.opened_at %}{{ _("ลูกค้าเปิดลิงก์แล้ว") }} {{ clink.opened_at[:16]|replace('T', ' ') }}{% elif clink.sent_at %}{{ _("ส่งเข้า LINE แล้ว") }} {{ clink.sent_at[:16]|replace('T', ' ') }}{% else %}{{ _("ยังไม่ได้ส่ง") }}{% endif %} · {{ _("หมดอายุ") }} {{ clink.expires_at[:16]|replace('T', ' ') }}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <a class="btn ghost sm" href="{{ clink.share }}" target="_blank" rel="noopener">{{ _("แชร์ทาง LINE") }}</a>
+      <form method="post" action="/brands/{{ brand['id'] }}/channels/link/revoke" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ยกเลิกลิงก์") }}</button></form>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
 <h2>{{ _("ช่องทาง") }}</h2>
 {% for ch, label in labels.items() %}
 {% set c = conns.get(ch) %}

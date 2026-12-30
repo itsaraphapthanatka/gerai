@@ -179,6 +179,23 @@ def _tables() -> list[str]:
             data_enc TEXT NOT NULL,
             created_at TEXT NOT NULL
         )""",
+        # ลิงก์เชื่อมเพจที่ส่งให้ลูกค้ากดเอง (ไม่ต้องล็อกอิน) · เก็บแฮชของรหัส + รหัสเข้ารหัสไว้แสดงซ้ำ · หมดอายุ/ยกเลิกได้
+        f"""CREATE TABLE IF NOT EXISTS connect_links (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            token_enc TEXT NOT NULL,
+            created_by TEXT,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            sent_at TEXT,
+            sent_via TEXT,
+            sent_count INTEGER DEFAULT 0,
+            opened_at TEXT,
+            used_at TEXT,
+            used_note TEXT,
+            revoked_at TEXT
+        )""",
         # รายชื่อลูกค้าของแบรนด์ที่ยินยอมรับข้อความ (ระยะ 5 ขอรีวิว) · status pending → sent / unsubscribed
         f"""CREATE TABLE IF NOT EXISTS review_contacts (
             id {_PK},
@@ -2018,6 +2035,54 @@ def put_channel_pending(brand_id: int, kind: str, data_enc: str) -> int:
         c.execute(q("DELETE FROM channel_pending WHERE brand_id=? AND kind=?"), (brand_id, kind))
         return c.execute(q("INSERT INTO channel_pending(brand_id,kind,data_enc,created_at) VALUES(?,?,?,?) RETURNING id"),
                          (brand_id, kind, data_enc, now())).fetchone()["id"]
+
+
+# ---- ลิงก์เชื่อมเพจ (app/connect_link.py) ----
+def add_connect_link(brand_id: int, token_hash: str, token_enc: str, created_by: str, expires_at: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("INSERT INTO connect_links(brand_id,token_hash,token_enc,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?) RETURNING id"),
+                         (brand_id, token_hash, token_enc, (created_by or "")[:120], now(), expires_at)).fetchone()["id"]
+
+
+def get_connect_link(token_hash: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM connect_links WHERE token_hash=?"), (token_hash,)).fetchone()
+
+
+def connect_links_of_brand(brand_id: int, limit: int = 10):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM connect_links WHERE brand_id=? ORDER BY id DESC LIMIT ?"), (brand_id, limit)).fetchall()
+
+
+CONNECT_LINK_FIELDS = {"expires_at", "sent_at", "sent_via", "sent_count", "opened_at", "used_at", "used_note", "revoked_at"}
+
+
+def update_connect_link(link_id: int, **f) -> None:
+    cols = [k for k in f if k in CONNECT_LINK_FIELDS]
+    if not cols:
+        return
+    with get_conn() as c:
+        c.execute(q(f"UPDATE connect_links SET {', '.join(k + '=?' for k in cols)} WHERE id=?"), (*[f[k] for k in cols], link_id))
+
+
+def revoke_connect_links(brand_id: int, except_id: int | None = None) -> int:
+    with get_conn() as c:
+        cur = c.execute(q("UPDATE connect_links SET revoked_at=? WHERE brand_id=? AND revoked_at IS NULL AND id<>?"),
+                        (now(), brand_id, except_id or 0))
+        return cur.rowcount or 0
+
+
+def line_users_of_brand(brand_id: int) -> list[str]:
+    """บัญชี LINE ของลูกค้าแบรนด์นี้ (ลีดในใบเสนอราคาของแบรนด์ + บัญชีที่คุยเรื่องลีดนั้น) · ไม่รวมลีดที่ขอไม่รับข้อความ"""
+    with get_conn() as c:
+        rows = c.execute(q("SELECT DISTINCT l.id FROM quotes qt JOIN leads l ON l.id=qt.lead_id WHERE qt.brand_id=? AND l.unsub_at IS NULL"),
+                         (brand_id,)).fetchall()
+    out: list[str] = []
+    for r in rows:
+        for uid in line_users_of_lead(r["id"]):
+            if uid and uid not in out:
+                out.append(uid)
+    return out
 
 
 def get_channel_pending(brand_id: int, kind: str):

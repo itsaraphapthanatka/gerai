@@ -1611,7 +1611,7 @@ LEGACY_SEED = [                                    # 7 บทแรก (ก่�
 ACADEMY_FILE = Path(__file__).with_name("academy_content.json")
 ACADEMY_VERSION = "bible14-v1"
 CLOSING_FILE = Path(__file__).with_name("academy_closing.json")     # ส่วนที่ต่างเมื่อตัวแทนปิดการขายเอง + ข้อความข้อสอบที่แก้คำเพี้ยน
-ACADEMY_REPAIR = "payout-7-10"
+ACADEMY_REPAIR = "connect-link-18"
 LEVELS = {0: "ระดับ 0 · ปูพื้นฐาน", 1: "ระดับ 1 · เข้าใจเกม", 7: "บทบังคับ", 2: "ระดับ 2 · หาลูกค้า", 3: "ระดับ 3 · นำเสนอและปิด", 14: "สอบปลายทาง",
           4: "ระดับ 4 · ดูแลลูกค้าหลังปิดการขาย"}
 ACADEMY_ADDED = "offsite-18"                         # ตอนที่เพิ่มหลังหลักสูตร 14 ตอน (15–18 ดูแลนอกเว็บ) ลงเพิ่มตอนที่ยังไม่มี ครั้งเดียว ไม่แตะตอนเดิม

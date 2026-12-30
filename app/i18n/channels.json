@@ -358,5 +358,113 @@
   "zh": "查看将一同发布的图片",
   "ja": "一緒に投稿される画像を見る",
   "ko": "함께 게시될 이미지 보기"
+ },
+ "ให้ลูกค้าเชื่อมเพจเอง": {
+  "en": "Let the customer connect their page",
+  "zh": "让客户自行连接主页",
+  "ja": "お客様にページを連携してもらう",
+  "ko": "고객이 직접 페이지 연결"
+ },
+ "กดปุ่มเดียว ระบบส่งลิงก์เชื่อมเพจพร้อมวิดีโอสอนเข้า LINE ของลูกค้าแบรนด์นี้ ลูกค้าไม่ต้องล็อกอินเจอ.AI · ลิงก์ใช้ได้ 7 วัน และใช้กับแบรนด์นี้เท่านั้น": {
+  "en": "One click sends a page-connect link with a how-to video to this brand's customer on LINE. They don't need to sign in · the link works for 7 days and only for this brand",
+  "zh": "一键将连接链接和教学视频发送到该品牌客户的 LINE，客户无需登录 · 链接 7 天内有效，仅限此品牌",
+  "ja": "ワンクリックで連携リンクと説明動画をこのブランドのお客様の LINE に送信。ログイン不要 · リンクは 7 日間有効、このブランド専用",
+  "ko": "버튼 하나로 연결 링크와 안내 영상을 이 브랜드 고객의 LINE으로 보냅니다. 로그인 불필요 · 링크는 7일간 유효하며 이 브랜드 전용"
+ },
+ "ยกเลิกลิงก์แล้ว": {
+  "en": "Link cancelled",
+  "zh": "链接已取消",
+  "ja": "リンクを取り消しました",
+  "ko": "링크를 취소했습니다"
+ },
+ "เพิ่งส่งเข้า LINE ไปไม่ถึง 10 นาที — รอลูกค้าเปิดก่อน": {
+  "en": "Sent to LINE less than 10 minutes ago — give the customer time to open it",
+  "zh": "不到 10 分钟前刚发送到 LINE — 请等待客户打开",
+  "ja": "LINE に送ってから 10 分経っていません — お客様が開くまでお待ちください",
+  "ko": "LINE으로 보낸 지 10분이 안 됐습니다 — 고객이 열 때까지 기다려 주세요"
+ },
+ "สร้างลิงก์แล้ว แต่ระบบยังไม่มี LINE ของลูกค้าแบรนด์นี้ — กด “แชร์ทาง LINE” แล้วเลือกแชตของลูกค้า": {
+  "en": "Link created, but we don't have this customer's LINE yet — press \"Share on LINE\" and pick their chat",
+  "zh": "链接已创建，但系统还没有该客户的 LINE — 点击“通过 LINE 分享”并选择客户的聊天",
+  "ja": "リンクを作成しましたが、このお客様の LINE が未登録です — 「LINE で共有」を押してお客様のトークを選んでください",
+  "ko": "링크를 만들었지만 이 고객의 LINE이 아직 없습니다 — \"LINE으로 공유\"를 눌러 고객 채팅을 선택하세요"
+ },
+ "ส่งลิงก์เข้า LINE ลูกค้าแล้ว {n} บัญชี": {
+  "en": "Link sent to {n} customer LINE account(s)",
+  "zh": "已发送到 {n} 个客户 LINE 账户",
+  "ja": "お客様の LINE {n} 件に送信しました",
+  "ko": "고객 LINE {n}개 계정으로 보냈습니다"
+ },
+ "ส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้า": {
+  "en": "Send connect link to customer's LINE",
+  "zh": "发送连接链接到客户 LINE",
+  "ja": "連携リンクをお客様の LINE に送信",
+  "ko": "고객 LINE으로 연결 링크 보내기"
+ },
+ "สร้างลิงก์เชื่อมเพจ": {
+  "en": "Create connect link",
+  "zh": "创建连接链接",
+  "ja": "連携リンクを作成",
+  "ko": "연결 링크 만들기"
+ },
+ "LINE ลูกค้า {n} บัญชี": {
+  "en": "{n} customer LINE account(s)",
+  "zh": "客户 LINE {n} 个",
+  "ja": "お客様の LINE {n} 件",
+  "ko": "고객 LINE {n}개"
+ },
+ "ยังไม่มี LINE ของลูกค้า — ได้ลิงก์ไปแชร์เอง": {
+  "en": "No customer LINE yet — you'll get a link to share",
+  "zh": "尚无客户 LINE — 将获得可分享的链接",
+  "ja": "お客様の LINE が未登録 — 共有用リンクを作成します",
+  "ko": "고객 LINE 없음 — 공유할 링크를 받습니다"
+ },
+ "ลิงก์ล่าสุด": {
+  "en": "Latest link",
+  "zh": "最新链接",
+  "ja": "最新のリンク",
+  "ko": "최근 링크"
+ },
+ "ลูกค้าเชื่อมแล้ว": {
+  "en": "Customer connected",
+  "zh": "客户已连接",
+  "ja": "お客様が連携しました",
+  "ko": "고객이 연결함"
+ },
+ "ลูกค้าเปิดลิงก์แล้ว": {
+  "en": "Customer opened the link",
+  "zh": "客户已打开链接",
+  "ja": "お客様がリンクを開きました",
+  "ko": "고객이 링크를 열었음"
+ },
+ "ส่งเข้า LINE แล้ว": {
+  "en": "Sent to LINE",
+  "zh": "已发送到 LINE",
+  "ja": "LINE に送信済み",
+  "ko": "LINE으로 보냄"
+ },
+ "ยังไม่ได้ส่ง": {
+  "en": "Not sent yet",
+  "zh": "尚未发送",
+  "ja": "未送信",
+  "ko": "아직 보내지 않음"
+ },
+ "หมดอายุ": {
+  "en": "expires",
+  "zh": "到期",
+  "ja": "有効期限",
+  "ko": "만료"
+ },
+ "แชร์ทาง LINE": {
+  "en": "Share on LINE",
+  "zh": "通过 LINE 分享",
+  "ja": "LINE で共有",
+  "ko": "LINE으로 공유"
+ },
+ "ยกเลิกลิงก์": {
+  "en": "Cancel link",
+  "zh": "取消链接",
+  "ja": "リンクを取り消す",
+  "ko": "링크 취소"
  }
 }
