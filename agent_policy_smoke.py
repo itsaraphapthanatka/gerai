@@ -33,7 +33,7 @@ sent = []
 mailer.config = lambda: {"host": "x", "smtp_from": "report@appreview.cloud"}
 mailer.send = lambda to, subj, html, text=None: sent.append((to, subj))
 mailer.is_deliverable = lambda e: bool(e) and e.endswith(".co.th")
-LO.notify_owner = lambda t: True
+LO.notify_owner = lambda t, cards=None: True
 db.set_setting("smtp_from", "report@appreview.cloud")
 calls = {"prospect": [], "followup": 0}
 PR.run = lambda limit=5, queries=None, force=False: calls["prospect"].append((limit, queries)) or {"added": 1, "audited": 1, "with_email": 0, "proposed": 0}

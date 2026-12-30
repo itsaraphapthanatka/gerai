@@ -436,9 +436,16 @@ def execute(action: str, args: dict) -> str:
             res = prospecting.run(limit=n, queries=queries, force=True)
             try:
                 from . import line_oa
+                from . import line_cards
+                try:
+                    cards = [line_cards.event("หาลูกค้า", f"หา \"{seg}\" เสร็จแล้ว", tone="green", big=f"+{res.get('added', 0)} ราย", rows=[
+                        ("ตรวจเว็บแล้ว", f"{res.get('audited', 0)} ราย"), ("มีเบอร์โทร", f"{res.get('with_phone', 0)} ราย"), ("เสนอทัก", f"{res.get('proposed', 0)} ราย")],
+                        body=", ".join(res.get("leads", [])[:8]), buttons=[line_cards.btn_url("ดูลูกค้าเป้าหมาย", line_cards.open_url(f"{pipeline.public_base()}/admin/leads"), True)])]
+                except Exception:
+                    cards = None
                 line_oa.notify_owner(f"หาลูกค้า \"{seg}\" เสร็จ: เพิ่ม {res.get('added', 0)} ราย" + (f" (Google Maps {res['maps']})" if res.get("maps") else "")
                                      + f" · ตรวจ {res.get('audited', 0)} · มีเบอร์ {res.get('with_phone', 0)} · ทัก {res.get('proposed', 0)}"
-                                     + (f"\n{', '.join(res.get('leads', [])[:8])}" if res.get("leads") else ""))
+                                     + (f"\n{', '.join(res.get('leads', [])[:8])}" if res.get("leads") else ""), cards)
             except Exception:
                 pass
         _bg(job)

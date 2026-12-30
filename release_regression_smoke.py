@@ -38,7 +38,7 @@ mailer.config = lambda: {"host": "x", "smtp_from": "report@appreview.cloud"}
 mailer.send = lambda to, subj, html, text=None: sent.append((to, subj))
 mailer.is_deliverable = lambda e: bool(e) and not e.endswith(".local")
 LO._post = lambda path, payload: True
-LO.notify_owner = lambda t: True
+LO.notify_owner = lambda t, cards=None: True
 P.RUN_INLINE = True; S.RUN_INLINE = True
 S.HOOKS["autopilot"] = lambda bid: None; S.HOOKS["health"] = lambda bid: None
 P.alert_admins = lambda *a, **k: None

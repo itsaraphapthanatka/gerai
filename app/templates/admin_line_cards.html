@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}การ์ด LINE — เจอ.AI{% endblock %}
+{% block content %}
+<h1>การ์ด LINE</h1>
+{% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
+{% if err %}<div class="err" role="alert">{{ err }}</div>{% endif %}
+<p class="muted" style="line-height:1.7;max-width:68ch">การ์ดทุกแบบที่ระบบใช้ส่งเข้า LINE ชื่อและตัวเลขในหน้านี้เป็นตัวอย่างสมมติ ภาพใกล้เคียงของจริง ส่งเข้า LINE ของคุณเพื่อดูหน้าตาจริงได้ทีละใบ (นับโควตา 1 ข้อความต่อครั้ง)</p>
+{% if not to %}<div class="err">ยังไม่ได้ผูก LINE ของคุณ จึงส่งตัวอย่างไม่ได้ ให้เจ้าของเพิ่มคุณเป็นผู้รับแจ้งเตือนในหน้าตั้งค่า</div>{% endif %}
+<style>
+  .lc-tones { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 20px; padding: 0; list-style: none; font-size: 14px; }
+  .lc-tones i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
+  .lc-grid { columns: 420px; column-gap: 20px; }
+  .lc { break-inside: avoid; margin: 0 0 20px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: #fff; }
+  .lc-top { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; }
+  .lc-top h2 { font-size: 16px; margin: 0; padding: 0; border: 0; } .lc-top p { margin: 2px 0 0; font-size: 13px; color: var(--cool); }
+  .lc-top form { margin: 0; flex: none; } .lc-top .btn { min-height: 44px; }
+  .lc-chat { background: #8CABD9; padding: 20px 16px; display: flex; justify-content: center; }
+  .lc-alt { padding: 10px 16px; font-size: 13px; color: var(--cool); overflow-wrap: anywhere; }
+</style>
+<ul class="lc-tones">
+  <li><i style="background:#D63C14"></i>มีสิ่งที่ต้องทำต่อ</li><li><i style="background:#14734A"></i>เงินเข้าหรือสำเร็จ</li><li><i style="background:#1F5FBF"></i>นัดหมายและข้อมูล</li>
+  <li><i style="background:#B3261E"></i>ปัญหาที่ต้องรีบแก้</li><li><i style="background:#7A3E9D"></i>เรื่องในทีมขาย</li>
+</ul>
+<div class="lc-grid">
+{% for c in cards %}<section class="lc" id="c-{{ c.key }}">
+  <div class="lc-top"><div><h2>{{ c.name }}</h2><p>{{ c.code }} · {{ c.use }}</p></div>
+    <form method="post" action="/admin/line/cards/{{ c.key }}/send">{{ csrf_input(request) }}<button type="submit" class="btn ghost" aria-label="ส่งการ์ด {{ c.name }} เข้า LINE ของฉัน"{% if not to %} disabled{% endif %}>ส่งเข้า LINE ของฉัน</button></form></div>
+  <div class="lc-chat" inert>{{ c.html|safe }}</div>
+  <div class="lc-alt">แถบแจ้งเตือน: {{ c.alt }}</div>
+</section>{% endfor %}
+</div>
+{% endblock %}

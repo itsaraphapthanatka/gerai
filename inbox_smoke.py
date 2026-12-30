@@ -15,7 +15,7 @@ ai._read_setting = lambda k: None
 ai._chat = lambda m, max_tokens=2048, timeout=120: (_ for _ in ()).throw(RuntimeError("no model"))
 sent = []; mailer.config = lambda: {"host": "x", "smtp_from": "report@appreview.cloud"}; mailer.send = lambda to, subj, html, text=None: sent.append((to, subj, text))
 mailer.is_deliverable = lambda e: bool(e) and e.endswith(".co.th")
-LO.notify_owner = lambda t: True
+LO.notify_owner = lambda t, cards=None: True
 P.RUN_INLINE = True
 db.set_setting("smtp_from", "report@appreview.cloud")
 REPORT = json.dumps({"checks": [{"key": "csr", "status": "fail", "label": "x"}]})

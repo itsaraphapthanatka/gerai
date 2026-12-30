@@ -247,16 +247,23 @@ def _run_kind(t, args: dict) -> str:
 
 def dispatch(ids: list[int], notify: bool = True) -> None:
     def job():
-        lines = []
+        lines, items = [], []
         for tid in ids:
             t = db.get_task(tid)
             res = run_task(tid)
             lines.append(f"• {NAME.get(t['agent'], t['agent'])}: {t['title']} — {res[:120]}")
+            items.append({"pill": NAME.get(t["agent"], t["agent"]), "title": t["title"], "sub": res[:200]})
         if notify and lines:
             try:
                 from . import line_oa
-                line_oa.notify_owner("CEO แจกงานวันนี้\n" + "\n".join(lines))
-                line_oa.notify_staff("CEO แจกงานวันนี้\n" + "\n".join(lines), "/admin/tasks")
+                from . import line_cards, site_url
+                try:
+                    cards = [line_cards.summary("งานวันนี้", f"CEO แจกงานแล้ว {len(items)} งาน", items=items,
+                                                more={"label": "ดูงานทั้งหมด", "url": line_cards.open_url(site_url.base().rstrip("/") + "/admin/tasks")})]
+                except Exception:
+                    cards = None
+                line_oa.notify_owner("CEO แจกงานวันนี้\n" + "\n".join(lines), cards)
+                line_oa.notify_staff("CEO แจกงานวันนี้\n" + "\n".join(lines), "/admin/tasks", cards)
             except Exception:
                 pass
     if RUN_INLINE:

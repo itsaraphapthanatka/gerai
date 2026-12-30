@@ -125,23 +125,9 @@ def share_url(text: str) -> str:
 
 
 def line_messages(brand_name: str, link: str) -> list[dict]:
-    from . import agent_line as L
-    steps = [("1", "กดปุ่ม \"เชื่อมเพจ\" ด้านล่าง"), ("2", "ล็อกอิน Facebook ของคุณ แล้วกดอนุญาต"), ("3", "เลือกเพจของแบรนด์ เสร็จแล้ว")]
-    rows = [L._box("horizontal", [L._box("vertical", [L._t(n, "xs", L.WHITE, True, align="center")], width="22px", height="22px", cornerRadius="11px",
-                                         justifyContent="center", backgroundColor=L.ORANGE, flex=0), L._t(s, "sm", L.TEXT)], spacing="md", alignItems="center")
-            for n, s in steps]
+    from . import line_cards
     vid = video_url()
-    btns = [L._btn("เชื่อมเพจ", L._uri("เชื่อมเพจ", link), main=True)]
-    if vid:
-        btns.append(L._btn("ดูวิดีโอสอน", L._uri("ดูวิดีโอสอน", f"{link}#video")))
-    bubble = {"type": "bubble", "size": "mega",
-              "header": L._box("vertical", [L._brand("เชื่อมเพจ"), L._t(brand_name, "xl", L.WHITE, True, margin="lg"),
-                                            L._t("ให้เจอ.AI โพสต์ Facebook / Instagram ให้อัตโนมัติ", "sm", L.FAINT, margin="sm")],
-                                 backgroundColor=L.INK, paddingAll="20px"),
-              "body": L._box("vertical", rows + [L._t(f"ใช้เวลาประมาณ 1 นาที · ลิงก์ใช้ได้ {DAYS} วัน · ระบบโพสต์เฉพาะโพสต์ที่อนุมัติแล้ว และยกเลิกได้ทุกเมื่อ",
-                                                     "xs", L.SOFT, margin="md")], spacing="md", paddingAll="18px", backgroundColor=L.CREAM),
-              "footer": L._box("horizontal", btns, spacing="sm", paddingAll="14px", paddingTop="4px", backgroundColor=L.CREAM)}
-    out = [L._flex(f"เชื่อมเพจ {brand_name} ให้เจอ.AI โพสต์อัตโนมัติ", bubble)]
+    out = [line_cards.connect_invite(brand_name, link, f"{link}#video" if vid else "", DAYS)]
     pos = poster_url()
     if vid and pos:
         out.append({"type": "video", "originalContentUrl": vid, "previewImageUrl": pos})
@@ -182,6 +168,11 @@ def revoke(brand_id: int) -> int:
 
 
 # ---------------------------------------------------------------- เชื่อมสำเร็จ
+def _done_card(brand: str, note: str, url: str) -> dict:
+    from . import line_cards as LC
+    return LC.event("เชื่อมเพจ", "ลูกค้าเชื่อมเพจแล้ว", tone="green", who=brand, body=f"{note} · โพสต์ที่อนุมัติจะออกอัตโนมัติ", buttons=[LC.btn_url("เปิดแบรนด์", LC.open_url(url), True, "green")])
+
+
 def connected(row, note: str) -> None:
     """ลูกค้าเชื่อมผ่านลิงก์สำเร็จ: ปิดลิงก์ใน 2 ชั่วโมง · แจ้งเจ้าของบัญชี ทีมงาน และตัวแทนที่ดูแลแบรนด์"""
     exp = min(_dt.datetime.fromisoformat(row["expires_at"]), _now() + AFTER_USE).isoformat(timespec="seconds")
@@ -197,7 +188,7 @@ def connected(row, note: str) -> None:
         pass
     try:
         from . import line_oa
-        line_oa.notify_staff(msg, _base() + path)
+        line_oa.notify_staff(f"{msg}\n{_base()}{path}", path, [_done_card(brand["name"], note, _base() + path)])
     except Exception:
         pass
     for p in db.partners_of_brand(brand["id"]):
@@ -207,6 +198,8 @@ def connected(row, note: str) -> None:
             uid = full["line_uid"] if full and "line_uid" in full.keys() else None
             if uid:
                 from . import line_oa
-                line_oa.push(uid, [msg + f"\n{_base()}/agent/{full['token']}/care/{brand['id']}"])
+                care = f"{_base()}/agent/{full['token']}/care/{brand['id']}"
+                if not line_oa.push_messages(uid, [_done_card(brand["name"], note, care)]):
+                    line_oa.push(uid, [f"{msg}\n{care}"])
         except Exception:
             pass

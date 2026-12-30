@@ -403,6 +403,21 @@ def digest_text(today: str, leads_new: int, leads_total: int, pending: list, pay
     return "\n".join(lines)
 
 
+def _digest_cards(now, pending: list[dict], new_leads: int, payments: int, text: str, base_url: str) -> list[dict] | None:
+    """การ์ดสรุปเช้า (T6: ตัวเลข 3 ช่อง + เรื่องรออนุมัติ) ตามด้วยข้อความเต็ม — ส่งครั้งเดียวกัน นับโควตาเป็น 1"""
+    try:
+        from . import line_cards as LC
+        names = {a["id"]: a["name"] for a in office.ACTORS}
+        n = len(pending) + payments
+        items = [{"pill": names.get(d.get("agent"), d.get("agent") or "ข้อเสนอ"), "title": (d["title"] or "ข้อเสนอรออนุมัติ")[:140]} for d in pending[:LC.MAX_ITEMS]]
+        card = LC.summary("สรุปเช้า", f"วันนี้มี {n} เรื่องรอคุณ" if n else "วันนี้ไม่มีเรื่องค้าง", stats=[("ลีดใหม่", new_leads), ("รออนุมัติ", len(pending)), ("รอยืนยันยอด", payments)],
+                          items=items + [{}] * max(0, len(pending) - len(items)), more={"label": "เปิดการตัดสินใจ", "url": LC.open_url(f"{base_url}/admin/decisions")},
+                          empty="ไม่มีข้อเสนอรออนุมัติ อ่านสรุปเต็มด้านล่าง")
+        return [card, {"type": "text", "text": text[:4900]}]
+    except Exception:
+        return None
+
+
 @office.track("ceo", "สรุปเช้าให้เจ้าของ")
 def morning_digest(base_url: str) -> dict:
     """รวบรวม → เก็บเป็นการตัดสินใจชนิด digest (auto) → อีเมลถึงแอดมินที่มีที่อยู่จริง + LINE ถึงเจ้าของ (ถ้าผูกไว้)"""
@@ -427,13 +442,14 @@ def morning_digest(base_url: str) -> dict:
                     sent.append(t["email"])
                 except Exception:
                     pass
+    cards = _digest_cards(now, pending, db.count_leads_since(since), len(db.list_pending_payments()) + len(db.list_quotes(None, "claimed")), text, base_url)
     try:
-        if line_oa.notify_owner(text[:4500] + f"\n\n{base_url}/admin/decisions"):
+        if line_oa.notify_owner(text[:4500] + f"\n\n{base_url}/admin/decisions", cards):
             sent.append("LINE")
     except Exception:
         pass
     try:
-        n = line_oa.notify_staff(text[:4500] + f"\n\n{base_url}/admin/decisions", "/admin/decisions")
+        n = line_oa.notify_staff(text[:4500] + f"\n\n{base_url}/admin/decisions", "/admin/decisions", cards)
         if n:
             sent.append(f"LINE ทีมงาน {n} คน")
     except Exception:

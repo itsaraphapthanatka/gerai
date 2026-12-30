@@ -1707,10 +1707,10 @@ def admin_appointment_action(request: Request, appt_id: int, action: str, versio
     who = request.session.get("email") or "admin"
     if action == "confirm":
         ok, why = ap.confirm(appt_id, who, version)
-        msg = f"ยืนยันนัด {ap.label(a['slot_start'])} แล้ว — ระบบยังไม่ส่งข้อความยืนยันให้ลูกค้าเอง (โหมดทดสอบ) แจ้งลูกค้าใน LINE OA Manager ด้วย" if ok else why
+        msg = f"ยืนยันนัด {ap.label(a['slot_start'])} แล้ว — " + ("ระบบส่งข้อความยืนยันให้ลูกค้าทาง LINE เอง" if ap.auto_message(a) else "ระบบส่ง LINE ให้นัดนี้ไม่ได้ แจ้งลูกค้าเองด้วย") if ok else why
     elif action == "cancel":
         ok = ap.cancel(appt_id, who, reason)
-        msg = "ยกเลิกนัดแล้ว — แจ้งลูกค้าใน LINE OA Manager ด้วย" if ok else "ยกเลิกไม่ได้ (นัดไม่ได้อยู่ในสถานะที่ยกเลิกได้)"
+        msg = "ยกเลิกนัดแล้ว — " + ("ระบบแจ้งลูกค้าทาง LINE เอง" if a["status"] == "confirmed" and ap.auto_message(a) else "แจ้งลูกค้าเองด้วย") if ok else "ยกเลิกไม่ได้ (นัดไม่ได้อยู่ในสถานะที่ยกเลิกได้)"
     else:
         ok, why = ap.mark(appt_id, "completed" if action == "complete" else "no_show", who)
         msg = "บันทึกแล้ว" if ok else why
@@ -5334,6 +5334,26 @@ def admin_settings_line_staff(request: Request, tid: int = Form(...), act: str =
     else:
         err = line_oa.invite_staff(tid, uid)
     return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=not err, error=err or None))
+
+
+@app.get("/admin/line/cards")
+def admin_line_cards(request: Request, notice: str = "", err: str = ""):
+    """แกลเลอรีการ์ด LINE: แม่แบบ T1–T8 ข้อมูลสมมติ + ปุ่มส่งเข้า LINE ของคนที่กด"""
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    from . import line_cards, line_preview
+    cards = [{**g, "html": line_preview.render(g["message"]), "alt": g["message"]["altText"]} for g in line_cards.gallery()]
+    return templates.TemplateResponse(request, "admin_line_cards.html", {"cards": cards, "to": line_cards.my_line(_staff_row(request)), "notice": notice[:200], "err": err[:200],
+                                                                       "sandbox": line_oa.send_only()})
+
+
+@app.post("/admin/line/cards/{key}/send", dependencies=[Depends(_csrf.require_csrf)])
+def admin_line_cards_send(request: Request, key: str):
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import line_cards
+    ok, msg = line_cards.send_sample(key, _staff_row(request))
+    return _redirect(f"/admin/line/cards?{'notice' if ok else 'err'}={quote(msg)}#c-{key if ok else ''}")
 
 
 @app.post("/admin/settings/line-scan-sample", dependencies=[Depends(_csrf.require_csrf)])
