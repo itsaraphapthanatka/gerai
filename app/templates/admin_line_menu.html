@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}เมนู LINE — เจอ.AI{% endblock %}
+{% block content %}
+<h1>เมนู LINE</h1>
+{% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
+{% if err %}<div class="err" role="alert">{{ err }}</div>{% endif %}
+<p class="muted" style="line-height:1.7;max-width:68ch">เมนูด้านล่างของแชต LINE แต่ละคนเห็นตามสถานะของตัวเอง ระบบเปลี่ยนให้เองภายใน 1 นาทีเมื่อสถานะเปลี่ยน ไม่กินโควตาข้อความ และแสดงเฉพาะ LINE บนมือถือ</p>
+<div class="card" id="menu-switch" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+  <div style="flex:1 1 320px;line-height:1.7"><b>{{ "เปิดอยู่: ทุกคนเห็นเมนูตามสถานะ" if m.on else "ปิดอยู่: ทุกคนเห็นเมนูที่ตั้งใน LINE OA Manager (ถ้ามี)" }}</b>
+    <div class="muted">{% if m.sandbox %}เครื่องทดสอบใช้ OA เดียวกับเว็บจริง จึงเปิดหรือลองเมนูที่นี่ไม่ได้{% elif not m.ready %}ตั้งค่า LINE OA ในหน้าตั้งค่าก่อน จึงเปิดใช้ได้{% elif m.on %}ถ้ามีคนไม่เห็นเมนู กด "ตั้งเมนูใหม่ทุกคน" แล้วให้เขาปิดเปิดแชตอีกครั้ง{% else %}เปิดแล้วเมนูของเจอ.AI จะแสดงแทนเมนูใน LINE OA Manager ปิดเมื่อไรเมนูเดิมกลับมาเอง ลองใน LINE ของคุณก่อนได้ที่ปุ่มใต้แต่ละเมนู{% endif %}</div>
+    {% if m.err %}<div class="err" style="margin:10px 0 0">ครั้งล่าสุดไม่สำเร็จ: {{ m.err }}</div>{% endif %}</div>
+  {% if can_switch and not m.sandbox %}<div style="display:flex;gap:10px;flex-wrap:wrap">
+    {% if m.on %}<form method="post" action="/admin/line/menu/resync">{{ csrf_input(request) }}<button type="submit" class="btn ghost" style="min-height:44px">ตั้งเมนูใหม่ทุกคน</button></form>{% endif %}
+    <form method="post" action="/admin/line/menu/switch">{{ csrf_input(request) }}<input type="hidden" name="on" value="{{ 0 if m.on else 1 }}"><button type="submit" class="btn{{ ' ghost' if m.on }}" style="min-height:44px" aria-label="{{ 'ปิดเมนูตามสถานะ' if m.on else 'เปิดใช้เมนูตามสถานะ' }}"{% if not m.ready %} disabled{% endif %}>{{ "ปิด" if m.on else "เปิดใช้" }}</button></form></div>{% endif %}
+</div>
+{% if not m.mine %}<div class="err">ยังไม่ได้ผูก LINE ของคุณ จึงลองเมนูไม่ได้ ให้เจ้าของเพิ่มคุณเป็นผู้รับแจ้งเตือนในหน้าตั้งค่า</div>{% endif %}
+<style>
+  .lm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 20px; }
+  .lm { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+  .lm-top { padding: 14px 16px; } .lm-top h2 { font-size: 16px; margin: 0; padding: 0; border: 0; } .lm-top p { margin: 2px 0 0; font-size: 13px; color: var(--cool); line-height: 1.6; }
+  .lm img { display: block; width: 100%; height: auto; aspect-ratio: 2500/1686; }
+  .lm-bar { text-align: center; font-size: 14px; padding: 9px; background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .lm-foot { padding: 12px 16px 16px; margin-top: auto; display: grid; gap: 10px; } .lm-foot form { margin: 0; } .lm-foot .btn { min-height: 44px; width: 100%; }
+  .lm-foot summary { cursor: pointer; font-size: 14px; padding: 6px 0; } .lm-foot ul { margin: 4px 0 0; padding: 0; list-style: none; font-size: 14px; }
+  .lm-foot li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; } .lm-foot li span { color: var(--cool); }
+</style>
+<div class="lm-grid">
+{% for k in m.menus %}<section class="lm" id="m-{{ k.key }}">
+  <div class="lm-top"><h2>{{ k.name }} · {{ k.n }} คน</h2><p>{{ k.who }}</p></div>
+  <img src="/static/line/menu_{{ k.key }}.png" width="2500" height="1686" loading="lazy" alt="เมนู{{ k.name }}: {{ k['items']|map(attribute='label')|join(', ') }}">
+  <div class="lm-bar">{{ k.bar }}</div>
+  <div class="lm-foot">
+    <details><summary>กดแล้วเกิดอะไร</summary><ul>{% for i in k['items'] %}<li>{{ i.label }}<span>{{ i.how }}</span></li>{% endfor %}</ul></details>
+    {% if not m.sandbox %}<form method="post" action="/admin/line/menu/try">{{ csrf_input(request) }}{% if m.trying == k.key %}<button type="submit" class="btn">เลิกลองเมนูนี้</button>{% else %}<input type="hidden" name="key" value="{{ k.key }}"><button type="submit" class="btn ghost" aria-label="ลองเมนู{{ k.name }}ใน LINE ของฉัน"{% if not m.mine or not m.ready %} disabled{% endif %}>ลองใน LINE ของฉัน 30 นาที</button>{% endif %}</form>{% endif %}
+  </div>
+</section>{% endfor %}
+</div>
+{% endblock %}

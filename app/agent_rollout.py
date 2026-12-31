@@ -180,6 +180,11 @@ def run_jobs(now: dt.datetime | None = None) -> dict:
         team_line.run(now)                                           # ลีดใหม่ ใบรออนุมัติ สรุปทีม (flag line_agent)
     except Exception as e:
         print(f"team-line · ตัวเตือนล้ม: {type(e).__name__}")
+    try:
+        from . import line_menu
+        line_menu.run(now)                                           # เมนูล่างในแชตตามสถานะ (flag line_menu)
+    except Exception as e:
+        print(f"line-menu · ตั้งเมนูล้ม: {type(e).__name__}")
     if not A.on():
         return {}
     tick("agent_jobs_last")

@@ -971,6 +971,7 @@ def _welcome(user_id: str, reply_token: str | None) -> None:
 
 def handle_line_webhook(body: dict) -> list[str]:
     """รับ event ที่ตรวจลายเซ็นแล้ว · คืนรายการกิ่งที่เดิน (ไว้ log/ทดสอบ)"""
+    from . import line_menu
     out = []
     for ev in line_oa.parse_events(body):
         if not db.claim_line_event(ev.get("event_id") or ""):
@@ -980,12 +981,14 @@ def handle_line_webhook(body: dict) -> list[str]:
             db.note_line_in(ev["user_id"])
         if ev["type"] == "unfollow":
             db.set_line_friend(ev["user_id"], False)
+            line_menu.forget(ev["user_id"])
             for lid in db.leads_of_line_user(ev["user_id"]):
                 db.add_lead_event(lid, "note", "บล็อก LINE OA แล้ว — ระบบหยุดส่งข้อความทาง LINE", "line")
             out.append("unfollow")
             continue
         if ev["type"] == "follow":
             db.set_line_friend(ev["user_id"], True)
+            line_menu.forget(ev["user_id"])                        # เพิ่มเพื่อน (หรือเลิกบล็อก) = ตั้งเมนูให้ใหม่ในรอบถัดไป
             _welcome(ev["user_id"], ev["reply_token"])
             out.append("follow")
         elif ev["type"] == "message" and ev["text"]:
@@ -994,7 +997,7 @@ def handle_line_webhook(body: dict) -> list[str]:
             from . import agent_line, line_plan
             from . import deal_line, line_scan, meet, renew_line, team_line
             d = ev.get("data") or ""
-            mod = agent_line if d.startswith("ag:") else line_scan if d.startswith("sc:") else meet if d.startswith("mt:") else deal_line if d.startswith("qt:") else renew_line if d.startswith("bl:") else team_line if d.startswith("tl:") else line_plan   # ag: = การ์ดตัวแทน · sc: = การ์ดตรวจเว็บ
+            mod = agent_line if d.startswith("ag:") else line_scan if d.startswith("sc:") else meet if d.startswith("mt:") else deal_line if d.startswith("qt:") else renew_line if d.startswith("bl:") else team_line if d.startswith("tl:") else line_menu if d.startswith("mn:") else line_plan   # ag: = การ์ดตัวแทน · sc: = การ์ดตรวจเว็บ
             out.append(mod.postback(ev["user_id"], ev.get("data") or "", ev["reply_token"]))
         else:
             out.append(ev["type"] or "ignored")
