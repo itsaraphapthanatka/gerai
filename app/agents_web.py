@@ -1582,7 +1582,7 @@ def admin_academy(request: Request, notice: str = "", edit: int = 0, asset: int 
     return _render(request, "admin_academy.html", {"lessons": ls, "cur": cur, "quiz_text": A.quiz_to_text(cur) if cur else "", "notice": notice,
                                                    "exams": [{**dict(e), "role": A.EXAM_SCENARIOS.get(e["scenario"], ("",))[0],
                                                               "crit": [A.EXAM_CRITICAL.get(k, k) for k in json.loads(e["critical_json"] or "{}")]} for e in exams],
-                                                   "nq": {l["id"]: len(A.quiz_of(l)) for l in ls}, "closing_eps": sorted(A._closing_eps()) if A.closing_on() else [],
+                                                   "nq": {l["id"]: len(A.quiz_of(l)) for l in ls}, "lead_eps": A.LEAD_EPS, "closing_eps": sorted(A._closing_eps()) if A.closing_on() else [],
                                                    "assets": A.assets(False), "cur_a": cur_a})
 
 

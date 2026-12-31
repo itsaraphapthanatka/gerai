@@ -1636,16 +1636,17 @@ LEGACY_SEED = [                                    # 7 บทแรก (ก่�
 
 
 
-# หลักสูตร 14 ตอนตาม Master Production Bible (แบบทดสอบ 43 ข้อ ก–ง พร้อมเฉลย) + ระดับ 4 ตอน 15–18 (ดูแลนอกเว็บ) + ระดับ 5 ตอน 19–20 (ใช้ LINE) · วิดีโอ file:epNN.mp4
+# หลักสูตร 14 ตอนตาม Master Production Bible (แบบทดสอบ 43 ข้อ ก–ง พร้อมเฉลย) + ระดับ 4 ตอน 15–18 (ดูแลนอกเว็บ) + ระดับ 5 ตอน 19–22 (ใช้ LINE) · วิดีโอ file:epNN.mp4
 ACADEMY_FILE = Path(__file__).with_name("academy_content.json")
 ACADEMY_VERSION = "bible14-v1"
 CLOSING_FILE = Path(__file__).with_name("academy_closing.json")     # ส่วนที่ต่างเมื่อตัวแทนปิดการขายเอง + ข้อความข้อสอบที่แก้คำเพี้ยน
 ACADEMY_REPAIR = "connect-link-18"
 LEVELS = {0: "ระดับ 0 · ปูพื้นฐาน", 1: "ระดับ 1 · เข้าใจเกม", 7: "บทบังคับ", 2: "ระดับ 2 · หาลูกค้า", 3: "ระดับ 3 · นำเสนอและปิด", 14: "สอบปลายทาง",
           4: "ระดับ 4 · ดูแลลูกค้าหลังปิดการขาย", 5: "ระดับ 5 · ใช้ LINE ทำงานทุกวัน"}
-ACADEMY_ADDED = "line-20"                            # ตอนที่เพิ่มหลังหลักสูตร 14 ตอน (เลขท้าย = ตอนล่าสุดที่ลงแล้ว) ลงเพิ่มตอนที่ยังไม่มี ครั้งเดียว ไม่แตะตอนเดิม
+ACADEMY_ADDED = "line-22"                            # ตอนที่เพิ่มหลังหลักสูตร 14 ตอน (เลขท้าย = ตอนล่าสุดที่ลงแล้ว) ลงเพิ่มตอนที่ยังไม่มี ครั้งเดียว ไม่แตะตอนเดิม
 REQUIRED_EP = 7                                      # ต้องผ่านก่อนเปิด sale page และก่อนเข้าสอบ Roleplay
 EXAM_EP = 14
+LEAD_EPS = {22}                                      # ตอนสำหรับหัวหน้าทีม: ตัวแทนทั่วไปไม่เห็น เปิดลิงก์ตรงไม่ได้ และไม่นับในความคืบหน้า
 
 
 def episodes() -> list:
@@ -1789,6 +1790,14 @@ def closing_video(video: str) -> str | None:
     return name if video_file({"video_url": name}) else None
 
 
+def sees(l, p) -> bool:
+    """ตัวแทนคนนี้เห็นบทนี้ไหม · p = แถวตัวแทน หรือ id · None = ไม่ผูกคน (เห็นทุกบท)"""
+    if p is None or l["module"] not in LEAD_EPS:
+        return True
+    p = db.get_partner(p) if isinstance(p, int) else p
+    return bool(p) and bool(_get(p, "is_team_lead"))
+
+
 def lessons(published_only: bool = True, p=None, closing: bool | None = None) -> list:
     """published_only = มุมตัวแทน (ได้ฉบับปิดการขายเองเมื่อเปิด flag) · False = หน้าแก้ของผู้ดูแล (ข้อมูลดิบ)"""
     seed_academy()
@@ -1797,13 +1806,13 @@ def lessons(published_only: bool = True, p=None, closing: bool | None = None) ->
         rows = c.execute(db.q(sql)).fetchall()
     if published_only and closing is None:               # ถามโหมดปิดการขายครั้งเดียวต่อรายการ (เดิมถามทุกบท = ~3 query × 14 บท × ทุกตัวแทน)
         closing = closing_for(p)
-    return [closing_view(r, p, closing) for r in rows] if published_only else rows
+    return [closing_view(r, p, closing) for r in rows if sees(r, p)] if published_only else rows
 
 
 def lesson(lid: int, raw: bool = False, p=None):
     with db.get_conn() as c:
         l = c.execute(db.q("SELECT * FROM academy_lessons WHERE id=?"), (lid,)).fetchone()
-    return l if raw else closing_view(l, p)
+    return l if raw else closing_view(l, p) if l and sees(l, p) else None
 
 
 def quiz_of(l) -> list:
