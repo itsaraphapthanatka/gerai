@@ -176,17 +176,21 @@ def save_contract(text: str, required: bool, who: str, closing: bool = False) ->
     text = (text or "").replace("\r\n", "\n").strip()
     cur = contract(closing=True) if closing else contract()
     closing = closing or cur["closing"]                             # เปิดให้ทุกคน + มีฉบับปิดการขายเอง = ฉบับที่ใช้จริงคือฉบับนั้น
-    msg = []
+    msg, new_v = [], 0
     # ร่างตั้งต้นที่ยังไม่เคยบันทึก: กดบันทึกโดยไม่แก้ข้อความก็ออกฉบับใหม่ (ไม่งั้นเจ้าของคิดว่าบันทึกแล้วแต่ตัวแทนยังเห็นร่างเลขเดิม)
     if text and (text != cur["text"] or (closing and not cur["closing"]) or (not closing and cur["draft"])):
         if len(text) < 200:
             return "ข้อความสัญญาสั้นเกินไป"
         k, v = "agent_contract_closing" if closing else "agent_contract", _next_contract_version()
+        new_v = v
         db.set_setting(k + "_text", text[:20000])
         db.set_setting(k + "_version", str(v))
         msg.append(f"บันทึกสัญญา{'ฉบับปิดการขายเอง ' if closing else ''}ฉบับที่ {v} แล้ว — {'ตัวแทนที่ปิดการขายเอง' if closing else 'ตัวแทนทุกคน'}ต้องยอมรับฉบับใหม่")
     db.set_setting("agent_contract_required", "1" if required else "0")
     msg.append("บังคับยอมรับก่อนหน้าขายเปิด" if required else "ยังไม่บังคับ (แสดงให้ยอมรับได้)")
+    if new_v:
+        from . import team_line
+        team_line.contract_new(new_v)
     return " · ".join(msg) + f" ({who})"
 
 
@@ -361,6 +365,8 @@ def activate(p, who: str = "admin") -> str:
             note = f" · ส่งอีเมลต้อนรับถึง {p['email']}"
         except Exception as e:
             note = f" · ส่งอีเมลต้อนรับไม่สำเร็จ ({type(e).__name__})"
+    from . import team_line
+    team_line.joined(p["id"])
     return f"รับ {name_of(p)} เป็นตัวแทนขายแล้ว รหัส {code}{note}"
 
 
@@ -386,8 +392,9 @@ def move_member(pid: int, lead_id: int | None, who: str) -> str:
     if lead is not None and _get(p, "is_team_lead"):
         return "หัวหน้าทีมเป็นลูกทีมของคนอื่นไม่ได้ (ไม่เกิน 2 ชั้น)"
     db.update_partner(pid, team_lead_id=lead["id"] if lead else None)
-    from . import partners
+    from . import partners, team_line
     partners._record(pid, f"ย้ายทีม → {name_of(lead) if lead else 'ไม่มีทีม'} ({who})")
+    team_line.joined(pid)
     return "ย้ายทีมแล้ว"
 
 
@@ -706,7 +713,9 @@ def review(pid: int, what: str, ok: bool, who: str) -> str:
     else:
         return "ไม่มีรายการรออนุมัติ"
     partners._record(pid, f"{'อนุมัติ' if ok else 'ไม่อนุมัติ'}{'ข้อความแนะนำตัว' if what == 'bio' else 'รูป'} ({who})")
-    return "อนุมัติแล้ว" if ok else "ไม่อนุมัติ — แจ้งตัวแทนให้แก้"
+    from . import team_line
+    told = team_line.account(pid, f"{what}-{'ok' if ok else 'no'}")
+    return "อนุมัติแล้ว" if ok else "ไม่อนุมัติ แจ้งตัวแทนแล้ว" if told else "ไม่อนุมัติ — แจ้งตัวแทนให้แก้"
 
 
 def pending_reviews() -> list:
@@ -1043,7 +1052,7 @@ def follow_due(today: str | None = None) -> list:
 # ---------- เมนู CRM ตัวแทน (รอบ 2 · 18 ธ.ค. 2026) ----------
 # ลิงก์เก่าที่ชี้ส่วนในหน้าเดียว (/agent/<token>#ส่วน) → หน้าใหม่ที่ส่วนนั้นย้ายไปอยู่ · ใช้ทั้งปุ่มในระบบ อีเมล และ LINE
 DASH_PAGES = {"link": "/page", "profile": "/page", "photo": "/page", "cases": "/page", "qr": "/page", "assets": "/page",
-              "calendar": "/meet", "meetings": "/meet", "leads": "/deals", "board": "/deals", "help": "/deals",
+              "calendar": "/meet", "meetings": "/meet", "leads": "/deals", "board": "/deals", "help": "/deals", "mycust": "/deals",
               "pool": "/find", "chats": "/find", "draft": "/find", "addlead": "/find",
               "commission": "/money", "payout": "/money", "metrics": "/money", "notify": "/settings", "account": "/settings",
               "approvals": "/team", "team": "/team", "invite": "/team"}
@@ -1108,6 +1117,12 @@ def transfer_lead(lead_id: int, to_pid: int | None, reason: str, who: str) -> st
         agent_meet.on_deal_closed(lead_id, "เปลี่ยนตัวแทนที่ดูแล")          # นัดอยู่ในปฏิทินของตัวแทนเดิม
     db.update_lead(lead_id, partner_id=to["id"] if to else None)
     db.add_lead_event(lead_id, "partner_ref", f"โอนลีดจาก {name_of(old) if old else '—'} → {name_of(to) if to else 'ไม่มีตัวแทน'} · เหตุผล: {reason.strip()[:200]}", who)
+    if (old["id"] if old else 0) != (to["id"] if to else 0):
+        from . import team_line
+        if old is not None:
+            team_line.moved(old["id"], lead["domain"], False, lead_id)
+        if to is not None:
+            team_line.moved(to["id"], lead["domain"], True, lead_id)
     return "โอนลีดแล้ว"
 
 
@@ -1163,7 +1178,7 @@ def team_view(p) -> dict:
         joined = (m["created_at"] or "")[:10]
         idle = (today - dt.date.fromisoformat(last[:10])).days if last else None
         since = (today - dt.date.fromisoformat(joined)).days if joined else 0
-        r = {"name": name_of(m), "status": m["status"], "done": cv["done"], "total": cv["total"], "gate": gate_passed(m["id"]) or bool(_get(m, "gate_waived")),
+        r = {"id": m["id"], "name": name_of(m), "status": m["status"], "done": cv["done"], "total": cv["total"], "gate": gate_passed(m["id"]) or bool(_get(m, "gate_waived")),
              "certified": certified(m["id"]), "live": live(m), "pool": sum(1 for l in ls if _get(l, "pool_claimed_at")),
              "open": sum(1 for l in lr if l["stage"] not in ("lost", "paid", "not_interested", "won")), "won": sum(1 for l in ls if l["status"] == "won"),
              "sales": _receipts([l["id"] for l in ls]), "backlog": backlog_of(lr), "last": last[:10] if last else None, "idle": idle,
@@ -1237,6 +1252,8 @@ def accrue(receipt) -> int | None:
     if tl is not None and l2_pct > 0:
         _add_line(partner_id=tl["id"], level=2, pct=l2_pct, amount=round(base * l2_pct / 100, 2), **common)
         partners._record(tl["id"], f"ค่าคอมชั้น 2 (ทีม) {base * l2_pct / 100:,.2f} บาท จากยอดขายของ {name_of(p)} ({receipt['number']})")
+    from . import team_line
+    team_line.commission_new(lid)
     return lid
 
 
@@ -1251,7 +1268,7 @@ def void_for_receipt(receipt) -> int:
 
 def approve_due(now: dt.datetime | None = None) -> int:
     now = now or dt.datetime.now()
-    n = 0
+    n, sums = 0, {}
     for x in lines(status="pending"):
         r = db.get_acct_doc(x["receipt_id"]) if x["receipt_id"] else None
         if r and r["status"] == "void":
@@ -1259,7 +1276,11 @@ def approve_due(now: dt.datetime | None = None) -> int:
             continue
         if x["eligible_at"] and dt.datetime.fromisoformat(x["eligible_at"][:19]) <= now:
             _set_line(x["id"], status="approved")
+            sums.setdefault(x["partner_id"], []).append(x["amount"])
             n += 1
+    if sums:
+        from . import team_line
+        team_line.commission_due(sums)
     return n
 
 
@@ -1372,6 +1393,8 @@ def mark_paid(pid: int, who: str) -> str:
     wht = round(gross * WHT_PCT / 100, 2)
     warn = "" if payout(db.get_partner(pid)) else " · ⚠️ ตัวแทนยังไม่ได้กรอกข้อมูลรับเงิน (ภ.ง.ด.3 จะขาดเลขภาษี)"
     partners._record(pid, f"จ่ายค่าคอม {gross:,.2f} บาท หัก ณ ที่จ่าย {wht:,.2f} โอนสุทธิ {gross - wht:,.2f} ({len(due)} รายการ) โดย {who}")
+    from . import team_line
+    team_line.commission_paid(pid, gross, wht, len(due))
     return f"บันทึกจ่ายแล้ว: ค่าคอม {gross:,.2f} · หัก ณ ที่จ่าย {WHT_PCT:g}% {wht:,.2f} · โอนสุทธิ {gross - wht:,.2f} บาท" + warn
 
 

@@ -512,6 +512,12 @@ def transfer(t, key: str, to: str, expected: str, reason: str, by: str) -> tuple
     label = text(ow.agent(n) if to[:1] == "a" else ow.system(n or None))
     if r["role"] in ("customer", "trial"):
         ok = _set_tenant_owner(db.get_tenant(r["tenant_id"]), n if to[:1] == "a" else None, n if to[:1] == "s" else None, reason or "มอบหมาย", by)
+        if ok:
+            from . import team_line
+            if o["token"][:1] == "a" and o["token"][1:].isdigit():
+                team_line.moved(int(o["token"][1:]), r["name"], False, customer=True)
+            if to[:1] == "a":
+                team_line.moved(n, r["name"], True, customer=True)
         return (True, f"{r['name']} ดูแลโดย {label} แล้ว") if ok else (False, "มีคนเปลี่ยนผู้ดูแลไปก่อนแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง")
     lead = db.get_lead(r["lead_id"])
     if to[:1] == "a":
@@ -538,7 +544,9 @@ def transfer(t, key: str, to: str, expected: str, reason: str, by: str) -> tuple
 
 def _tell_agent(pid: int, lead) -> None:
     try:
-        from . import agent_line as AL
+        from . import agent_line as AL, team_line
+        if team_line.on():
+            return                                              # agents.transfer_lead แจ้งทั้งคนรับและคนเดิมแล้ว
         p = db.get_partner(pid)
         s = f"คุณได้ลีดใหม่จากทีมเจอ.AI: {lead['domain']}"
         AL.deliver(p, s, [AL.simple_card(p, s, "ลีดใหม่", f"lead{lead['id']}")], "ลีดใหม่", s)

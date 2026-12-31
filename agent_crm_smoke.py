@@ -55,18 +55,18 @@ base, bb = f"/agent/{A1['token']}", f"/agent/{B1['token']}"
 
 # ---------- เมนู 8 หน้า + แถบล่างมือถือ ----------
 h = U.get(base).text
-for label, path in (("วันนี้", ""), ("หาลูกค้า", "/find"), ("ดีลของฉัน", "/deals"), ("นัดคุย", "/meet"), ("รายได้", "/money"),
+for label, path in (("วันนี้", ""), ("หาลูกค้า", "/find"), ("ลูกค้าของฉัน", "/deals"), ("นัดคุย", "/meet"), ("รายได้", "/money"),
                     ("หน้าขายของฉัน", "/page"), ("อคาเดมี่", "/academy"), ("ตั้งค่า", "/settings")):
     assert f'href="{base}{path}"' in h and label in h, label
     assert U.get(base + path).status_code == 200, path
 assert 'class="ag-bottom"' in h and "เพิ่มเติม" in h and 'aria-current="page">วันนี้' in h
-assert 'aria-current="page">ดีลของฉัน' in U.get(base + "/deals").text
+assert 'aria-current="page">ลูกค้าของฉัน' in U.get(base + "/deals").text
 print("menu: 8 pages + mobile bottom bar OK")
 
 # ---------- ส่วนเดิมย้ายไปหน้าที่ถูก ----------
 where = {"/page": ['id="link"', 'id="profile"', 'id="qr"', 'id="assets"'], "/find": ['id="addlead"', 'id="chats"', 'id="draft"'],
          "/money": ['id="commission"', 'id="payout"', 'id="metrics"'], "/meet": ['id="meetings"', 'id="calendar"'],
-         "/deals": ['id="board"', 'id="help"'], "/settings": ['id="notify"', 'id="account"'], "/academy": ['id="roleplay"'], "": ['id="tasks"']}
+         "/deals": ['id="mycust"', 'id="board"', 'id="help"', 'id="care"'], "/settings": ['id="notify"', 'id="account"'], "/academy": ['id="roleplay"'], "": ['id="tasks"']}
 pages = {k: U.get(base + k).text for k in where}
 for k, ids in where.items():
     for i in ids:

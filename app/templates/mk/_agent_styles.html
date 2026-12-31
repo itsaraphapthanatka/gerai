@@ -85,6 +85,43 @@
   .ag-side summary{cursor:pointer;color:#e6e1da;font-size:14px}
   .ag-side-cards{display:flex;flex-direction:column;gap:6px;margin-top:8px}
   @media (max-width:760px){.ag-board{grid-auto-columns:78%}}
+  /* แผน LINE OA รอบ 7: เส้นทางลูกค้า รายชื่อตามขั้น รายได้ ทีม · สีขั้นชุดเดียวกับหน้าแอดมิน (people.STAGES) บนพื้นเข้ม */
+  .ag-st{flex:none;font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:9999px;white-space:nowrap}
+  .ag-st-grey,.ag-st-darkgrey{background:rgba(200,200,205,.14);color:#d6d3cf}.ag-st-peach{background:rgba(255,190,160,.16);color:#ffc9b0}.ag-st-orange{background:rgba(255,120,70,.2);color:#ffad8c}
+  .ag-st-blue{background:rgba(110,160,255,.18);color:#b3cdff}.ag-st-purple{background:rgba(180,130,255,.18);color:#d6bdff}.ag-st-mint{background:rgba(120,230,180,.15);color:#a9ecc9}
+  .ag-st-green{background:rgba(70,200,130,.2);color:#96e3b6}.ag-st-yellow{background:rgba(245,200,80,.17);color:#f6d98a}.ag-st-red,.ag-st-darkred{background:rgba(255,100,85,.2);color:#ffb3a8}
+  .ag-funnel{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  .ag-fn{display:grid;gap:2px;justify-items:center;padding:14px 4px;border-radius:14px;text-decoration:none;min-height:44px;text-align:center}
+  .ag-fn b{font-family:var(--mk-serif);font-size:clamp(24px,3vw,32px);line-height:1.1;color:#fff;font-variant-numeric:tabular-nums}
+  .ag-fn span{font-size:clamp(11.5px,1.4vw,14px)}
+  a.ag-fn:hover,a.ag-fn:focus-visible{outline:2px solid currentColor}
+  .ag-sum{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;color:#b5b0a9;font-size:14.5px}
+  .ag-sum b{color:#fff;font-variant-numeric:tabular-nums}.ag-sum .overdue,.ag-sum .overdue b{color:#ffb3a8}.ag-sum .renew,.ag-sum .renew b{color:#f6d98a}.ag-sum .risk,.ag-sum .risk b{color:#ffb37a}
+  .ag-money{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px;margin:0}
+  .ag-money.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .ag-money dt{font-size:13px;color:#b5b0a9}
+  .ag-money dd{margin:2px 0 0;font-family:var(--mk-serif);font-size:clamp(20px,2.4vw,27px);color:#fff;font-variant-numeric:tabular-nums}
+  .ag-money small{font-family:var(--mk-sans);font-size:13px;color:#b5b0a9}.ag-money dd.was{font-family:var(--mk-sans);font-size:12.5px;color:#a9a199}
+  .ag-h3{font-size:15px;color:#e6e1da;margin:4px 0 0}
+  .ag-stages{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid rgba(244,241,236,.14)}
+  .ag-stages a{flex:none;display:flex;gap:6px;align-items:center;min-height:44px;padding:8px 12px;color:#bdb6ad;text-decoration:none;font-size:14.5px;border-bottom:2px solid transparent}
+  .ag-stages a[aria-current]{color:#fff;font-weight:600;border-color:#ff8a6c}.ag-stages small{font-size:12.5px;color:#a9a199;font-variant-numeric:tabular-nums}
+  .ag-people{list-style:none;margin:0;padding:0}
+  .ag-people li+li{border-top:1px solid rgba(244,241,236,.1)}
+  .ag-people a{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 4px;min-height:44px;color:#e6e1da;text-decoration:none}
+  .ag-people a:hover b,.ag-people a:focus-visible b{text-decoration:underline}
+  .ag-pn{min-width:0;display:grid;gap:2px}.ag-pn b{color:#fff;font-size:15.5px;overflow-wrap:anywhere}.ag-pn small{font-size:13px;color:#bdb6ad}
+  .ag-pn small.overdue{color:#ffb3a8}.ag-pn small.renew{color:#f6d98a}.ag-pn small.risk{color:#ffb37a}
+  .ag-rest summary,.ag-send summary{cursor:pointer;color:#ff8a6c;font-size:14.5px;padding:8px 0}
+  .ag-send form{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 8px;min-width:min(300px,70vw)}.ag-send .ag-in{flex:1 1 100%}.ag-send button[disabled]{opacity:.5;cursor:default}
+  .ag-tbl th.n{text-align:right}.ag-team th{white-space:nowrap}.ag-team td:first-child{min-width:190px}
+  @media (max-width:760px){  /* ใบรออนุมัติ: ปุ่มต้องเห็นโดยไม่ต้องเลื่อนข้าง */
+    #approvals .ag-tbl thead{display:none}#approvals .ag-tbl,#approvals .ag-tbl tbody{display:block}
+    #approvals .ag-tbl tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px 0;border-bottom:1px solid rgba(244,241,236,.14)}
+    #approvals .ag-tbl td{display:block;padding:2px 0;border:0;text-align:left}#approvals .ag-tbl td:last-child{grid-column:1/-1}
+    #approvals .ag-tbl td[data-l]::before{content:attr(data-l);display:block;font-size:12.5px;color:#a9a199}
+  }
+  @media (max-width:760px){.ag-funnel{gap:5px}.ag-fn{padding:12px 2px;border-radius:12px}.ag-money{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-money.five{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .ag-kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
   .ag-kpi{padding:16px 18px;border-radius:18px;background:rgba(244,241,236,.06);border:1px solid rgba(244,241,236,.12)}
   .ag-kpi b{display:block;font-family:var(--mk-serif);font-size:28px;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums}

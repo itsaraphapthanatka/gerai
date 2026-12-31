@@ -159,14 +159,15 @@ def ai_mentions(bid: int, vis: dict) -> dict | None:
 
 
 # ---------- รวม ----------
-def rows(today: dt.date | None = None, now: dt.datetime | None = None) -> list[dict]:
+def rows(today: dt.date | None = None, now: dt.datetime | None = None, only: set | None = None) -> list[dict]:
+    """only = เฉพาะบัญชีในชุดนี้ (หน้าตัวแทน)"""
     now = now or dt.datetime.now()
     today = today or now.date()
     active, first = _active_quotes()
     paid_plans = {k for k in billing.PLANS if k != "free"}
     out = []
     for t in db.list_all_tenants():
-        if t["is_admin"]:
+        if t["is_admin"] or (only is not None and t["id"] not in only):
             continue
         tid, plan = t["id"], (t["plan"] or "free")
         qs = active.get(tid, [])

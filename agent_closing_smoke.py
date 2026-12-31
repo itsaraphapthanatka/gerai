@@ -142,7 +142,7 @@ assert TestClient(app).get(f"/q/{q1['token']}", follow_redirects=False).status_c
 # หัวหน้าทีมเห็นยอด/แพ็กเกจ แต่ไม่เห็นชื่อเว็บลูกค้า
 T = login_as(TL)
 th = dash_all(T, TL['token'])
-assert "รออนุมัติใบเสนอราคาของลูกทีม" in th and q1["number"] in th and "condo-a.co.th" not in th and "อังกฤษ" in th
+assert "รอคุณอนุมัติ (1)" in th and q1["number"] in th and "condo-a.co.th" not in th and "อังกฤษ" in th
 assert AG.approve_quote(S1, q1["id"], True) == "ไม่พบใบที่รออนุมัติ"                # ไม่ใช่หัวหน้าทีมของคนนี้
 r = T.post(f"/agent/{TL['token']}/quote/{q1['id']}/approve", data={"csrf_token": csrf_of(th), "ok": "1"}, follow_redirects=False)
 q1 = db.get_quote(q1["id"])

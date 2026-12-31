@@ -109,4 +109,19 @@ assert db.get_acct_doc(i6["id"])["status"] == "open" and db.get_acct_doc(i6["id"
 ACC.set_renewal(db.get_quote(q6["id"]), False, "pg"); assert db.get_acct_doc(i6["id"])["status"] == "void" and db.get_quote(q6["id"])["cancel_at"] == end6.isoformat()
 assert ACC.end_due(end6) == 0 and ACC.end_due(end6 + dt.timedelta(days=1)) == 1 and db.get_tenant(dt_id)["plan"] == "free"
 print("renewal on postgres: ok")
+# ---------- ตัวแทนและหัวหน้าทีม รอบ 7 (ลีดใหม่จากไทม์ไลน์ ใบรออนุมัติ สรุปทีม หน้าลูกค้าของฉัน) ----------
+import app.team_line as TL, app.agent_home as AH7, app.agents as AG7, app.partners as PT7, app.flags as FL7
+FL7.set_enabled("sales_agents", True); TL.switch(True); s7 = f"pg7{bid}"
+for n7 in ("tl", "m"):
+    AG7.apply(f"{n7} pg", f"{n7}{s7}@pg.example", "0812345678"); PT7.activate(db.find_partner(email=f"{n7}{s7}@pg.example"), "pg")
+tl7, m7 = (db.find_partner(email=f"{n}{s7}@pg.example") for n in ("tl", "m"))
+AG7.set_team_lead(tl7["id"], True, "pg"); AG7.move_member(m7["id"], tl7["id"], "pg"); tl7, m7 = db.get_partner(tl7["id"]), db.get_partner(m7["id"])
+l7 = db.add_lead(f"https://{s7}.example", f"{s7}.example", source="audit"); db.update_lead(l7, audit_json="{}", audit_at=db.now(), score=50); PT7.attribute(l7, m7["code"])
+n7 = dt.datetime.now(); assert TL.on() and TL.scan_leads(n7) == 1 and TL.scan_leads(n7) == 0
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE tenants SET owner_partner_id=?, owner_staff_id=NULL WHERE id=?"), (m7["id"], dt_id))
+q7 = PL.create_catalog_quote(db.get_lead(l7), "year", ["th"], None, created_by="pg", agent_id=m7["id"], approval="pending")
+assert TL.approvals(n7 + dt.timedelta(days=5)) == 1 and dt_id in AH7.tenant_ids(m7["id"]) and isinstance(AH7.people(m7), list)
+assert AH7.team(tl7)["month"][0]["now"] == 1 and TL.weekly(n7 + dt.timedelta(days=1)) == 1 and TL.weekly(n7 + dt.timedelta(days=1)) == 0 and "issue" in AH7.people(m7)[0]
+print("agents and team on postgres: ok")
 print("ALL POSTGRES DB TESTS OK")
