@@ -1636,14 +1636,14 @@ LEGACY_SEED = [                                    # 7 บทแรก (ก่�
 
 
 
-# หลักสูตร 14 ตอนตาม Master Production Bible (แบบทดสอบ 43 ข้อ ก–ง พร้อมเฉลย) + ระดับ 4 ตอน 15–18 (ดูแลนอกเว็บ) · วิดีโอ file:epNN.mp4
+# หลักสูตร 14 ตอนตาม Master Production Bible (แบบทดสอบ 43 ข้อ ก–ง พร้อมเฉลย) + ระดับ 4 ตอน 15–18 (ดูแลนอกเว็บ) + ระดับ 5 ตอน 19–20 (ใช้ LINE) · วิดีโอ file:epNN.mp4
 ACADEMY_FILE = Path(__file__).with_name("academy_content.json")
 ACADEMY_VERSION = "bible14-v1"
 CLOSING_FILE = Path(__file__).with_name("academy_closing.json")     # ส่วนที่ต่างเมื่อตัวแทนปิดการขายเอง + ข้อความข้อสอบที่แก้คำเพี้ยน
 ACADEMY_REPAIR = "connect-link-18"
 LEVELS = {0: "ระดับ 0 · ปูพื้นฐาน", 1: "ระดับ 1 · เข้าใจเกม", 7: "บทบังคับ", 2: "ระดับ 2 · หาลูกค้า", 3: "ระดับ 3 · นำเสนอและปิด", 14: "สอบปลายทาง",
-          4: "ระดับ 4 · ดูแลลูกค้าหลังปิดการขาย"}
-ACADEMY_ADDED = "offsite-18"                         # ตอนที่เพิ่มหลังหลักสูตร 14 ตอน (15–18 ดูแลนอกเว็บ) ลงเพิ่มตอนที่ยังไม่มี ครั้งเดียว ไม่แตะตอนเดิม
+          4: "ระดับ 4 · ดูแลลูกค้าหลังปิดการขาย", 5: "ระดับ 5 · ใช้ LINE ทำงานทุกวัน"}
+ACADEMY_ADDED = "line-20"                            # ตอนที่เพิ่มหลังหลักสูตร 14 ตอน (เลขท้าย = ตอนล่าสุดที่ลงแล้ว) ลงเพิ่มตอนที่ยังไม่มี ครั้งเดียว ไม่แตะตอนเดิม
 REQUIRED_EP = 7                                      # ต้องผ่านก่อนเปิด sale page และก่อนเข้าสอบ Roleplay
 EXAM_EP = 14
 
@@ -1658,7 +1658,7 @@ def level_of(ep: int) -> str:
     if ep == EXAM_EP:
         return LEVELS[14]
     if ep > EXAM_EP:
-        return LEVELS[4]
+        return LEVELS[4 if ep <= 18 else 5]
     return LEVELS[0 if ep <= 3 else 1 if ep <= 6 else 2 if ep <= 9 else 3]
 
 
@@ -1705,13 +1705,14 @@ def seed_academy() -> int:
 def _add_episodes() -> int:
     """ฐานที่ลง 14 ตอนไว้แล้ว: ลงเฉพาะตอนหลังสอบปลายทาง (15+) ที่ยังไม่มีแถว ครั้งเดียว
     ตอนเดิมและที่ผู้ดูแลแก้เองไม่แตะ · ผู้ดูแลลบ/ซ่อนตอนใหม่ทีหลัง = ไม่ลงกลับมา"""
-    if db.get_setting("academy_added") == ACADEMY_ADDED:
+    was = db.get_setting("academy_added") or ""
+    if was == ACADEMY_ADDED:
         return 0
-    n = 0
+    n, last = 0, int(was.rsplit("-", 1)[-1]) if was.rsplit("-", 1)[-1].isdigit() else EXAM_EP      # ตอนที่เคยลงแล้วแต่ผู้ดูแลลบ ไม่ลงกลับ
     with db.get_conn() as c:
         have = {r["module"] for r in c.execute("SELECT module FROM academy_lessons").fetchall()}
         for e in episodes():
-            if e["ep"] > EXAM_EP and e["ep"] not in have:
+            if e["ep"] > last and e["ep"] not in have:
                 module, title, video, summary, quiz, req = _ep_vals(e)
                 c.execute(db.q("INSERT INTO academy_lessons(created_at,module,ord,title,video_url,summary,quiz_json,required,published) VALUES(?,?,0,?,?,?,?,?,1)"),
                           (db.now(), module, title, video, summary, quiz, req))
