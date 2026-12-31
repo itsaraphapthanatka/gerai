@@ -69,6 +69,25 @@ def save_config(channel_id: str, secret: str) -> str:
     return ""
 
 
+def liff_id() -> str:
+    """LIFF ID (ไม่ใช่ความลับ) · ใส่แล้ว ปุ่มเมนูล่างเปิดในแอป LINE เลย · ว่าง = เปิดในเบราว์เซอร์แบบเดิม"""
+    v = (db.get_setting("line_liff_id") or "").strip()
+    c = config()
+    return v if v and c and v.startswith(c["id"] + "-") else ""          # เปลี่ยน Login channel แล้ว LIFF เดิมใช้ไม่ได้
+
+
+def save_liff(v: str) -> str:
+    v = v.strip()
+    v = v.removeprefix("https://liff.line.me/").strip("/")
+    if v:
+        if not re.fullmatch(r"\d{6,20}-[A-Za-z0-9]{6,20}", v):
+            return "LIFF ID หน้าตาแบบ 1234567890-AbCdEfGh คัดลอกจากแท็บ LIFF"
+        if v.split("-")[0] != (db.get_setting("line_login_channel_id") or "").strip():
+            return "LIFF ID นี้อยู่คนละ channel กับ LINE Login ที่ใช้อยู่ ต้องสร้าง LIFF ใน channel เดียวกัน"
+    db.set_setting("line_liff_id", v)
+    return ""
+
+
 def on() -> bool:
     return flags.enabled("line_login") and config() is not None
 
@@ -80,7 +99,7 @@ def redirect_uri() -> str:
 
 def public_config() -> dict:
     return {"id": (db.get_setting("line_login_channel_id") or "").strip(), "secret_set": bool(db.get_setting("line_login_channel_secret")),
-            "ready": config() is not None, "on": on(), "gate": gate_on(), "callback": redirect_uri(),
+            "ready": config() is not None, "on": on(), "gate": gate_on(), "callback": redirect_uri(), "liff": (db.get_setting("line_liff_id") or "").strip(), "liff_endpoint": redirect_uri().removesuffix("callback") + "menu",
             "status": "เปิดใช้อยู่" if on() else "ใส่ข้อมูลแล้ว ยังไม่เปิดปุ่ม" if config() else "ยังไม่ตั้ง"}
 
 
@@ -146,12 +165,33 @@ def finish(session: dict, code: str, state: str, error: str) -> dict:
     except httpx.HTTPError as e:
         log.warning("line login: %s", type(e).__name__)
         raise LoginError("exchange", kind)
-    who = {"kind": kind, "ctx": pend.get("ctx") or {}, "uid": who["sub"], "name": str(who.get("name") or "")[:120],
-           "picture": str(who.get("picture") or "")[:500] if str(who.get("picture") or "").startswith("https://") else "", "friend": friend}
-    db.save_line_identity(who["uid"], who["name"], who["picture"])
+    who = _who(who, kind, pend.get("ctx") or {}, friend)
     if friend is not None:
         db.note_line_friendship(who["uid"], friend)
     return who
+
+
+def _who(v: dict, kind: str, ctx: dict, friend) -> dict:
+    pic = str(v.get("picture") or "")
+    who = {"kind": kind, "ctx": ctx, "uid": v["sub"], "name": str(v.get("name") or "")[:120], "picture": pic[:500] if pic.startswith("https://") else "", "friend": friend}
+    db.save_line_identity(who["uid"], who["name"], who["picture"])
+    return who
+
+
+def from_liff(id_token: str, kind: str, ctx: dict) -> dict:
+    """หน้าต่าง LIFF ส่ง ID token มา → ให้ LINE ตรวจ (ลายเซ็น วันหมดอายุ) และต้องออกให้ channel ของเรา · ไม่เชื่อ userId หรือชื่อจากหน้าเว็บ"""
+    c = config()
+    if not c:
+        raise LoginError("off", kind)
+    try:
+        st, v = _http("POST", VERIFY, data={"id_token": id_token[:4000], "client_id": c["id"]})
+    except httpx.HTTPError as e:
+        log.warning("line liff: %s", type(e).__name__)
+        raise LoginError("exchange", kind)
+    if st != 200 or str(v.get("aud")) != c["id"] or not UID.fullmatch(str(v.get("sub") or "")):
+        log.warning("line liff verify: HTTP %s %s", st, str(v.get("error") or "")[:60])
+        raise LoginError("exchange", kind)
+    return _who(v, kind, ctx, None)
 
 
 # ---------------------------------------------------------------- ตัวแทน
@@ -284,6 +324,12 @@ def staff_for(uid: str):
     i = db.get_line_identity(uid)
     t = db.get_tenant(i["staff_tenant_id"]) if i and i["staff_tenant_id"] else None
     return t if staff.is_staff(t) else None
+
+
+def staff_line(uid: str) -> bool:
+    """LINE นี้รับแจ้งเตือนทีมงานอยู่ไหม (ยังไม่ได้แปลว่าเข้าหลังบ้านได้)"""
+    from . import line_oa, staff
+    return bool(uid) and (uid == line_oa.owner_id() or any(u == uid and staff.is_staff(db.get_tenant(t)) for t, u in line_oa.staff_links().items()))
 
 
 def link_staff(tid: int, uid: str) -> str:

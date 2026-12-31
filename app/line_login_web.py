@@ -14,6 +14,7 @@ from .csrf import require_csrf
 router = APIRouter()
 CSRF = [Depends(require_csrf)]
 NOSTORE = {"Cache-Control": "no-store"}
+BIND, BIND_MIN = "line_staff_bind", 15                 # LINE ของทีมงานที่ LINE ยืนยันแล้ว รอใส่รหัสผ่านครั้งแรก (เก็บใน session ที่ลงนาม)
 CONFIRM_MIN = 30                                       # ยืนยันรหัสผ่านหนึ่งครั้งใช้ได้กี่นาที
 
 
@@ -67,29 +68,52 @@ def line_app(request: Request, next: str = ""):
     return _leave(request, "app", next=to) if LL.on() else _go("/login")
 
 
-@router.get("/auth/line/menu/{to}")
-def line_menu_go(request: Request, to: str):
-    """ปุ่มในเมนูล่างของ LINE (เมนูเดียวใช้ทุกคน จึงไม่มีลิงก์ส่วนตัว): เข้าอยู่แล้ว = ไปหน้านั้นของคนนี้เลย · ยังไม่เข้า = ไป LINE แล้วกลับมาหน้านั้น"""
+def _menu_to(request: Request, to: str) -> tuple[str, str, dict]:
+    """ปุ่มในเมนูล่าง → (หน้าที่ไปได้เลยเพราะเข้าอยู่แล้ว, ชนิดการเข้าระบบ, ctx) · 404 = ไม่มีปุ่มนี้"""
     from . import line_menu as M
     who, _, page = to.partition("-")
     s = request.session
     if to == "login":
-        return _leave(request, "main") if LL.on() else _go("/login")
+        return "", "main", {}
     if who == "a" and page in M.AGENT_PAGES:
         p = db.get_partner(s.get(A.SESSION_KEY) or 0)
-        if A.on(request) and A._can_login(p):
-            return _go(M.agent_path(p, page))
-        return _leave(request, "agent", page=page) if LL.on() else _go("/agent/login")
+        return M.agent_path(p, page) if A.on(request) and A._can_login(p) else "", "agent", {"page": page}
     if who == "c" and page in M.CUSTOMER_PAGES:
         t = db.get_tenant(s.get("tenant_id") or 0)
-        if t:
-            return _go(M.customer_path(t, page))
-        return _leave(request, "app", page=page) if LL.on() else _go("/login")
+        return M.customer_path(t, page) if t else "", "app", {"page": page}
     if who == "s" and page in M.STAFF_PAGES:
-        if s.get("is_admin"):
-            return _go(M.STAFF_PAGES[page])
-        return _leave(request, "main", next=M.STAFF_PAGES[page]) if LL.on() else _go("/login")
+        return M.STAFF_PAGES[page] if s.get("is_admin") else "", "main", {"next": M.STAFF_PAGES[page]}
     raise HTTPException(status_code=404)
+
+
+@router.get("/auth/line/menu/{to}")
+def line_menu_go(request: Request, to: str):
+    """ปุ่มในเมนูล่างของ LINE (เมนูเดียวใช้ทุกคน จึงไม่มีลิงก์ส่วนตัว): เข้าอยู่แล้ว = ไปหน้านั้นของคนนี้เลย · ยังไม่เข้า = ไป LINE แล้วกลับมาหน้านั้น"""
+    path, kind, ctx = _menu_to(request, to)
+    if path:
+        return _go(path)
+    return _leave(request, kind, **ctx) if LL.on() else _go("/agent/login" if kind == "agent" else "/login")
+
+
+@router.get("/auth/line/menu")
+def liff_page(request: Request):
+    """Endpoint URL ของ LIFF ตัวเดียวที่ใช้ทุกปุ่ม (https://liff.line.me/{LIFF ID}?to=s-dash) · ห้าม redirect จากฝั่งเซิร์ฟเวอร์ก่อน liff.init() เสร็จ (ข้อกำหนด LIFF)"""
+    from .main import templates
+    if not (LL.on() and LL.liff_id()):
+        return _go("/login")
+    return templates.TemplateResponse(request, "line_liff.html", {"liff_id": LL.liff_id()}, headers={**NOSTORE, "Referrer-Policy": "no-referrer"})
+
+
+@router.post("/auth/line/liff", dependencies=CSRF)
+def liff_enter(request: Request, to: str = Form("login"), id_token: str = Form("")):
+    _need()
+    path, kind, ctx = _menu_to(request, to)
+    if path:
+        return _go(path)
+    try:
+        return _arrive(request, LL.from_liff(id_token, kind, ctx))
+    except LL.LoginError as e:
+        return _page(request, "error", 400, code=e.code, kind=e.kind)
 
 
 @router.post("/account/line", dependencies=CSRF)
@@ -138,12 +162,6 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
             return _go("/login")
         db.link_tenant_line(t["id"], who["uid"], "account")
         return _go("/account/password?line=1")
-    if kind == "app":
-        t = LL.tenant_for(who["uid"], ctx.get("next") or "")
-        if t and ctx.get("page"):                                              # มาจากเมนูล่าง: เพิ่งรู้ว่าเป็นบัญชีไหน
-            from .line_menu import customer_path
-            return _enter_customer(request, t, customer_path(t, ctx["page"]))
-        return _enter_customer(request, t, ctx.get("next") or "") if t else _page(request, "unknown", 404, name=who["name"], kind=kind)
     if kind == "invite":
         p = LL.invite_partner(ctx.get("tok") or "")
         if not p:
@@ -159,6 +177,18 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
             return _go("/agent/login")
         err = LL.link_agent(p, who["uid"], who["name"])
         return _go(f"/agent/{p['token']}/settings#notify", err or "ผูก LINE แล้ว ครั้งหน้ากด \"เข้าสู่ระบบด้วย LINE\" ได้เลย")
+    return _arrive(request, who)
+
+
+def _arrive(request: Request, who: dict):
+    """LINE ยืนยันตัวแล้ว (หน้าเข้าระบบหรือ LIFF) → เข้าบัญชีที่ผูกไว้"""
+    kind, ctx = who["kind"], who["ctx"]
+    if kind == "app":
+        t = LL.tenant_for(who["uid"], ctx.get("next") or "")
+        if t and ctx.get("page"):                                              # มาจากเมนูล่าง: เพิ่งรู้ว่าเป็นบัญชีไหน
+            from .line_menu import customer_path
+            return _enter_customer(request, t, customer_path(t, ctx["page"]))
+        return _enter_customer(request, t, ctx.get("next") or "") if t else _page(request, "unknown", 404, name=who["name"], kind=kind)
     # เข้าระบบ: หน้าเข้าสู่ระบบหลัก = ทีมงานก่อน แล้วตัวแทน · หน้าตัวแทน = ตัวแทนเท่านั้น
     if kind == "main":
         t = LL.staff_for(who["uid"])
@@ -166,6 +196,10 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
             from .main import _open_session
             _open_session(request, t, via="line")
             return _go(safe_next(ctx.get("next") or "", "/admin") or "/admin")
+        to = safe_next(ctx.get("next") or "", "/admin")
+        if to or (LL.staff_line(who["uid"]) and not LL.tenant_for(who["uid"]) and not (A.on(request) and LL.agent_for(who["uid"])[0])):
+            request.session[BIND] = {"uid": who["uid"], "name": who["name"], "next": to, "at": int(time.time())}      # มาจากเมนูทีมงาน หรือเป็น LINE ที่รับแจ้งเตือนทีมงาน
+            return _go("/auth/line/staff")
         t = LL.tenant_for(who["uid"])
         if t and not (A.on(request) and LL.agent_for(who["uid"])[0]):          # เป็นทั้งตัวแทนและลูกค้า = เข้าหน้าตัวแทนเหมือนเดิม (ปุ่มบนการ์ดลูกค้าเข้าบัญชีลูกค้า)
             return _enter_customer(request, t, "")
@@ -184,6 +218,49 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
     if why == "duplicate":
         return _page(request, "stop", 409, title="เข้าไม่ได้: LINE นี้ผูกกับตัวแทนมากกว่าหนึ่งคน", text="เราแจ้งผู้ดูแลให้แล้ว ทักผู้ดูแลทาง LINE เพื่อเลือกบัญชีที่ถูกต้อง")
     return _page(request, "stop", 403, title="บัญชีตัวแทนนี้ใช้งานไม่ได้", text="บัญชียังไม่ได้รับอนุมัติหรือถูกปิด ทักผู้ดูแลทาง LINE")
+
+
+# ---------------------------------------------------------------- ทีมงานเข้าด้วย LINE ครั้งแรก: ใส่รหัสผ่านครั้งเดียว ผูกแล้วไปหน้าที่กดเลย
+def _bind(request: Request) -> dict | None:
+    b = request.session.get(BIND)
+    if b and int(time.time()) - int(b.get("at") or 0) <= BIND_MIN * 60:
+        return b
+    request.session.pop(BIND, None)
+    return None
+
+
+@router.get("/auth/line/staff")
+def staff_bind(request: Request):
+    _need()
+    b = _bind(request)
+    return _page(request, "staff", name=b["name"]) if b else _go("/login")
+
+
+@router.post("/auth/line/staff", dependencies=CSRF)
+def staff_bind_save(request: Request, email: str = Form(""), password: str = Form("")):
+    """การรับแจ้งเตือนทาง LINE ไม่ใช่สิทธิ์เข้าหลังบ้าน จึงต้องพิสูจน์ด้วยรหัสผ่านก่อนผูกเสมอ"""
+    from . import security
+    from .main import _open_session, verify_pw
+    _need()
+    b = _bind(request)
+    if not b:
+        return _go("/login")
+    fail = lambda msg, st: _page(request, "staff", st, name=b["name"], error=msg, email=email[:200])
+    ip, key = security.client_ip(request), email.strip().lower()[:200]
+    if security.login_wait(ip, key):
+        return fail("ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่", 429)
+    t = db.get_tenant_by_email(email.strip())
+    if not staff.is_staff(t) or not verify_pw(password, t["password_hash"]):
+        security.login_failed(ip, key)
+        return fail("อีเมลหรือรหัสผ่านทีมงานไม่ถูกต้อง", 400)
+    security.login_ok(ip, key)
+    err = LL.link_staff(t["id"], b["uid"])
+    if err:
+        return fail(err, 409)
+    request.session.pop(BIND, None)
+    _open_session(request, t)
+    db.log_staff(t["id"], "LINE", "/admin/my-line")
+    return _go(safe_next(b.get("next") or "", "/admin") or "/admin")
 
 
 def _enter_agent(request: Request, p, next: str = "") -> RedirectResponse:
@@ -330,11 +407,11 @@ def confirm_save(request: Request, password: str = Form(""), next: str = Form("/
 
 # ---------------------------------------------------------------- ตั้งค่า
 @router.post("/admin/settings/line-login", dependencies=CSRF)
-def settings_save(request: Request, channel_id: str = Form(""), secret: str = Form(""), login_on: str = Form(""), gate: str = Form("")):
+def settings_save(request: Request, channel_id: str = Form(""), secret: str = Form(""), login_on: str = Form(""), gate: str = Form(""), liff_id: str = Form("")):
     from . import flags
     from .main import _settings_ctx, templates
     _me(request)
-    err = LL.save_config(channel_id, secret)
+    err = LL.save_config(channel_id, secret) or LL.save_liff(liff_id)
     if not err and (login_on or gate) and not LL.config():
         err = "ใส่ Channel ID และ Channel secret ก่อนเปิดใช้"
     if not err:

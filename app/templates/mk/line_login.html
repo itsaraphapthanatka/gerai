@@ -1,7 +1,7 @@
 {% extends "mk/base.html" %}
 {% import "mk/_ui.html" as ui with context %}
 {% from "_line_btn.html" import line_btn with context %}
-{# หน้าระหว่างทางของ LINE Login · state: unknown | sent | invite | invite_bad | stop | error #}
+{# หน้าระหว่างทางของ LINE Login · state: unknown | staff | sent | invite | invite_bad | stop | error #}
 {% set nav_dark = True %}
 {% block title %}เข้าสู่ระบบด้วย LINE · เจอ.AI{% endblock %}
 {% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
@@ -26,6 +26,17 @@
         {% if kind != 'agent' %}<p class="mk-small mk-muted" style="margin:0">ทีมงาน: <a class="link" style="{{ lk }}" href="/login">เข้าด้วยอีเมล</a> แล้วเปิดใช้ที่เมนู "เข้าด้วย LINE ของฉัน" · ลูกค้า: ใช้อีเมลและรหัสผ่านเหมือนเดิม</p>
         {% elif not email_off %}<p class="mk-small mk-muted" style="margin:0"><a class="link" style="{{ lk }}" href="/agent/login?email=1">เข้าด้วยอีเมลแทน</a></p>{% endif %}
         {% endif %}
+      {% elif state == 'staff' %}
+        <h1>ผูก LINE กับบัญชีทีมงาน</h1>
+        <p class="mk-muted">{% if name %}LINE ชื่อ <b style="color:#f4f1ec">{{ name }}</b> {% else %}LINE นี้{% endif %}ยังไม่ได้เปิดใช้เข้าหลังบ้าน ใส่อีเมลและรหัสผ่านทีมงานครั้งเดียว ครั้งหน้าแตะเดียวเข้าได้เลย</p>
+        {% if error %}<div class="ag-err" role="alert">{{ error }}</div>{% endif %}
+        <form class="mk-stack" method="post" action="/auth/line/staff" style="gap:14px">
+          {{ csrf_input(request) }}
+          {{ ui.field("ls-email", "อีเมลทีมงาน", name="email", type="email", value=email or "", required=True, autocomplete="username") }}
+          {{ ui.field("ls-pw", "รหัสผ่าน", name="password", type="password", required=True, autocomplete="current-password") }}
+          <div>{{ ui.button("ผูก LINE แล้วเข้าหลังบ้าน", type="submit") }}</div>
+        </form>
+        <p class="mk-small mk-muted" style="margin:0">ถ้าไม่ใช่ LINE ของคุณ ปิดหน้านี้ได้เลย{% if agents_on %} · ตัวแทน: <a class="link" style="{{ lk }}" href="/agent/login">เข้าที่หน้าตัวแทน</a>{% endif %}</p>
       {% elif state == 'sent' %}
         <h1>เช็กอีเมลของคุณ</h1>
         <div class="ag-note" role="status">ถ้าอีเมลนี้เป็นของตัวแทน เราส่งลิงก์ผูก LINE ไปให้แล้ว เปิดลิงก์แล้วกดปุ่ม LINE อีกครั้งก็เสร็จ</div>

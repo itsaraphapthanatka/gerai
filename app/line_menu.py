@@ -53,6 +53,7 @@ MENUS = {
         ("แดชบอร์ด", "ภาพรวมวันนี้", "grid", "go", "s-dash"), ("งานวันนี้", "เรื่องที่รอทีม", "sun", "go", "s-today"), ("ผู้ใช้ทั้งหมด", "ค้นหาและดูสถานะ", "people", "go", "s-people"),
         ("นัดคุย", "คิวนัดของทีม", "calendar", "go", "s-meet"), ("สลิปรอตรวจ", "ยืนยันยอดเงิน", "bill", "go", "s-slips"), ("ตัวแทนขาย", "ทีมและค่าคอม", "team", "go", "s-agents")]},
 }
+BROWSER = {"c-channels"}                                  # ต้องเข้า Facebook/Google ต่อ ซึ่งไม่ให้เข้าจากหน้าต่างในแอป → เปิดเบราว์เซอร์เสมอ
 AGENT_PAGES = {"today": "", "deals": "/deals", "meet": "/meet", "money": "/money", "find": "/find", "academy": "/academy", "team": "/team"}
 CUSTOMER_PAGES = {"home": "", "report": "/report", "content": "/content", "channels": "/channels"}
 STAFF_PAGES = {"dash": "/admin", "today": "/admin/today", "people": "/admin/people", "meet": "/admin/appointments", "slips": "/admin/payments", "agents": "/admin/sales-agents"}
@@ -88,12 +89,14 @@ def _base() -> str:
 
 
 def _action(item: tuple) -> dict:
-    from . import line_cards as LC, line_scan
+    from . import line_cards as LC, line_login, line_scan
     label, _, _, kind, val = item
     if kind == "scan":
         return line_scan._open_keyboard(label)
     if kind == "pb":
         return {"type": "postback", "label": label, "data": val, "displayText": label}
+    if kind == "go" and val not in BROWSER and line_login.on() and line_login.liff_id():
+        return {"type": "uri", "label": label, "uri": f"https://liff.line.me/{line_login.liff_id()}?to={val}"}
     return {"type": "uri", "label": label, "uri": LC.open_url(_base() + (f"/auth/line/menu/{val}" if kind == "go" else val))}
 
 

@@ -186,7 +186,34 @@ for pg in M.CUSTOMER_PAGES:
 for pg in M.STAFF_PAGES:
     assert adm.get(go(adm, f"s-{pg}").headers["location"]).status_code in (200, 307), pg
 assert through(U["3"], "login")[1] == "/app" and client().get("/services").status_code in (200, 404)
-print("page buttons: ok")
+
+# LIFF ตัวเดียวทุกปุ่ม: ใส่ ID แล้วปุ่มเปิดในแอป LINE · ตัวตนมาจาก ID token ที่ LINE ตรวจแล้วเท่านั้น
+uris = lambda k: [a["action"].get("uri", "") for a in M.menu_object(k)["areas"]]
+assert client().get("/auth/line/menu").headers["location"] == "/login" and not any("liff" in x for x in uris("staff"))
+assert LL.save_liff("abc") and "คนละ channel" in LL.save_liff("9999999999-AbCdEfGh") and not LL.liff_id()
+assert LL.save_liff("https://liff.line.me/1234567890-AbCdEfGh") == "" and uris("staff")[1] == "https://liff.line.me/1234567890-AbCdEfGh?to=s-today"
+assert uris("customer")[3].endswith("/auth/line/menu/c-channels?openExternalBrowser=1") and all(len(x) < 1000 for x in uris("agent"))   # เชื่อมเพจต้องเข้า Facebook/Google → เบราว์เซอร์
+TOK = {}
+LL._http = lambda m, u, **kw: (TOK.get(kw["data"]["id_token"]) or (400, {"error": "invalid"})) if u == LL.VERIFY and "nonce" not in kw["data"] else (500, {})
+good = lambda uid, aud="1234567890": (200, {"aud": aud, "sub": uid, "name": "ตัวอย่าง"})
+TOK.update(ann=good(U["4"]), cust=good(U["3"]), own=good(U["6"]), other=good(U["4"], "777"), new=good(U["8"]))
+
+
+def liff(to, tok, c=None):
+    c = c or client(); h = c.get("/auth/line/menu?to=" + to); assert h.status_code == 200 and "1234567890-AbCdEfGh" in h.text and "no-referrer" == h.headers["referrer-policy"]
+    t = re.search(r'name="csrf_token" value="([^"]+)"', h.text).group(1)
+    return c, c.post("/auth/line/liff", data={"csrf_token": t, "to": to, "id_token": tok})
+
+
+assert liff("a-money", "ann")[1].headers["location"] == at + "/money" and liff("c-report", "cust")[1].headers["location"] == f"/brands/{bid}/report"
+assert liff("a-money", "bad")[1].status_code == 400 and liff("a-money", "other")[1].status_code == 400 and liff("zz", "ann")[1].status_code == 404 and liff("a-money", "new")[1].status_code == 404
+assert client().post("/auth/line/liff", data={"to": "a-money", "id_token": "ann"}).status_code == 403
+c, r = liff("s-slips", "own"); assert r.headers["location"] == "/auth/line/staff"                                  # เจ้าของที่ยังไม่เคยผูก = ใส่รหัสผ่านครั้งเดียว
+t = csrf(c, "/auth/line/staff"); assert c.post("/auth/line/staff", data={"csrf_token": t, "email": "o@mn.test", "password": "pw123456"}).headers["location"] == "/admin/payments"
+assert liff("s-people", "own")[1].headers["location"] == "/admin/people" and liff("s-dash", "", c)[1].headers["location"] == "/admin"
+p = adm.get("/admin/settings").text; assert "/auth/line/menu</code>" in p and 'value="1234567890-AbCdEfGh"' in p
+db.set_setting("line_login_channel_id", "2222222222"); assert not LL.liff_id() and not any("liff" in x for x in uris("agent")); db.set_setting("line_login_channel_id", "1234567890"); assert LL.save_liff("") == "" and not LL.liff_id()
+print("page buttons · LIFF: ok")
 
 # ---------- ปุ่มตอบในแชต ----------
 assert tap(U["1"], "report") == "menu_report" and SENT[0][0] == "reply" and len(SENT) == 1

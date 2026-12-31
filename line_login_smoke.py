@@ -211,7 +211,22 @@ def main_login(cl, uid):
     t = csrf(cl, "/login")
     return back(cl, cl.post("/auth/line/start", data={"csrf_token": t, "kind": "main", "next": "/admin/today"}), uid)
 for uid in (U["0"], U["1"]):                                                                       # รับแจ้งเตือนอย่างเดียว ≠ เข้าหลังบ้านได้
-    assert main_login(client(), uid).status_code == 404
+    cl = client(); assert main_login(cl, uid).headers["location"] == "/auth/line/staff" and cl.get("/admin/today").headers["location"] == "/login"
+# ผูกในขั้นเดียว: LINE ที่ยืนยันแล้ว + รหัสผ่านทีมงาน → ไปหน้าที่กดเลย
+assert client().get("/auth/line/staff").headers["location"] == "/login"                                 # ไม่ได้มาจาก LINE = ไม่มีฟอร์ม
+cl = client(); main_login(cl, U["0"]); h = cl.get("/auth/line/staff"); bt = csrf(cl, "/auth/line/staff"); assert "ผูก LINE กับบัญชีทีมงาน" in h.text and "own@t.test" not in h.text
+bind = lambda em, pw, t=bt: cl.post("/auth/line/staff", data={"csrf_token": t, "email": em, "password": pw})
+db.create_tenant("cust9@t.test", hash_pw("Cust-pass-9"), "C9")
+assert bind("own@t.test", "wrong").status_code == 400 and bind("cust9@t.test", "Cust-pass-9").status_code == 400 and bind("own@t.test", "Owner-pass-1", "x").status_code == 403 and not db.line_staff_identities()
+r = bind("own@t.test", "Owner-pass-1"); assert r.headers["location"] == "/admin/today" and cl.get("/admin/staff").status_code == 200 and db.line_staff_identities()[own]["line_user_id"] == U["0"]
+assert bind("own@t.test", "Owner-pass-1").headers["location"] == "/login"                                # ใช้ครั้งเดียว
+cl = client(); assert main_login(cl, U["0"]).headers["location"] == "/admin/today"                         # ครั้งหน้าแตะเดียว
+db.set_line_staff(None, own)
+cl = client(); main_login(cl, U["1"]); bt = csrf(cl, "/auth/line/staff"); time.time = lambda: real() + LW.BIND_MIN * 60 + 60
+try:
+    assert cl.post("/auth/line/staff", data={"csrf_token": bt, "email": "mgr@t.test", "password": "Mgr-pass-123"}).headers["location"] == "/login" and not db.line_staff_identities()
+finally:
+    time.time = real
 def pw_login(email, pw):
     cl = client(); assert cl.post("/login", data={"email": email, "password": pw}).status_code == 303; return cl
 o = pw_login("own@t.test", "Owner-pass-1")
@@ -243,7 +258,8 @@ finally:
 assert "confirm-password" not in o.post(f"/admin/staff/{mgr}/perms", data={"csrf_token": ot, "role": "sales"}).headers["location"]   # เข้าด้วยรหัสผ่าน = ไม่ถามซ้ำ
 r = back(m, m.post("/admin/my-line", data={"csrf_token": mt, "password": "Mgr-pass-123"}), U["1"])
 db.set_disabled(mgr, True)
-assert main_login(client(), U["1"]).status_code == 404                                              # ปิดบัญชีแล้ว = LINE เข้าไม่ได้
+cl = client(); assert main_login(cl, U["1"]).headers["location"] == "/auth/line/staff"
+assert cl.post("/auth/line/staff", data={"csrf_token": csrf(cl, "/auth/line/staff"), "email": "mgr@t.test", "password": "Mgr-pass-123"}).status_code == 400   # ปิดบัญชีแล้ว = LINE เข้าไม่ได้
 print("เข้าด้วย LINE: เรื่องเงิน/สิทธิ์/ตั้งค่า ถามรหัสผ่านก่อน และหมดอายุเอง OK")
 
 # ---------- หน้าตั้งค่า + ทดสอบ ----------
