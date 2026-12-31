@@ -30,7 +30,7 @@
 {% endif %}
 <div class="card">
 <div class="ui-scroll"><table class="ac-t ac-l"><thead><tr><th>บท</th><th>ชื่อ</th><th>วิดีโอ</th><th>แบบทดสอบ</th><th>บังคับ</th><th>เผยแพร่</th><th></th></tr></thead><tbody>
-{% for l in lessons %}<tr><td>{{ l.module }}</td><td><b>{{ l.title }}</b></td><td>{% if l.video_url %}<span class="muted">{{ l.video_url }}</span>{% else %}<span class="pill no">ยังไม่มี</span>{% endif %}</td><td>{{ nq.get(l.id) or "—" }}</td><td>{% if l.required %}<span class="pill admin">บังคับ</span>{% endif %}</td><td><span class="pill{{ " ok" if l.published }}">{{ "เผยแพร่" if l.published else "ซ่อน" }}</span></td><td><a class="link" href="/admin/academy?edit={{ l.id }}">แก้</a></td></tr>{% endfor %}
+{% for l in lessons %}<tr><td>{{ l.module }}</td><td><b>{{ l.title }}</b>{% if l.module in lead_eps %} <span class="pill">เฉพาะหัวหน้าทีม</span>{% endif %}</td><td>{% if l.video_url %}<span class="muted">{{ l.video_url }}</span>{% else %}<span class="pill no">ยังไม่มี</span>{% endif %}</td><td>{{ nq.get(l.id) or "—" }}</td><td>{% if l.required %}<span class="pill admin">บังคับ</span>{% endif %}</td><td><span class="pill{{ " ok" if l.published }}">{{ "เผยแพร่" if l.published else "ซ่อน" }}</span></td><td><a class="link" href="/admin/academy?edit={{ l.id }}">แก้</a></td></tr>{% endfor %}
 </tbody></table></div>
 </div>
 {% if not cur %}{% call ui.fold("add-lesson", "เพิ่มบทเรียน", "วิดีโอ สรุปเนื้อหา และแบบทดสอบ", "", False, False) %}

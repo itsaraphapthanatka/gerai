@@ -161,9 +161,9 @@ assert AG.submit_lesson(B["id"], first_lesson["id"], [q["answer"] for q in AG.qu
 assert AG.course_view(B["id"])["done"] == 2 and AG.course_view(A1["id"])["done"] == 1
 print("mandatory lesson gate · wrong answers fail · per-person progress OK")
 
-# ---------- อคาเดมี่ 14 ตอนตาม Bible + ระดับ 4–5 ตอน 15–20: แบบทดสอบ 61 ข้อ · บอกข้อที่ผิด · เฉลยหลังผ่าน · วิดีโอเฉพาะคนในระบบ ----------
+# ---------- อคาเดมี่ 14 ตอนตาม Bible + ระดับ 4–5 ตอน 15–22: แบบทดสอบ 67 ข้อ · บอกข้อที่ผิด · เฉลยหลังผ่าน · วิดีโอเฉพาะคนในระบบ ----------
 ls14 = AG.lessons()
-assert [l["module"] for l in ls14] == list(range(1, 21)) and sum(len(AG.quiz_of(l)) for l in ls14) == 61
+assert [l["module"] for l in ls14] == list(range(1, 23)) and sum(len(AG.quiz_of(l)) for l in ls14) == 67
 assert [l["module"] for l in ls14 if l["required"]] == [7] and len(AG.quiz_of(req)) == 4 and req["module"] == 7
 assert all(l["video_url"] == f"file:ep{l['module']:02d}.mp4" for l in ls14)
 assert all(q.get("explain") and len(q["options"]) == 4 for l in ls14 for q in AG.quiz_of(l))
@@ -171,7 +171,7 @@ cv = AG.course_view(A1["id"])
 assert [g["level"] for g in cv["groups"]] == ["ระดับ 0 · ปูพื้นฐาน", "ระดับ 1 · เข้าใจเกม", "บทบังคับ", "ระดับ 2 · หาลูกค้า", "ระดับ 3 · นำเสนอและปิด", "สอบปลายทาง", "ระดับ 4 · ดูแลลูกค้าหลังปิดการขาย", "ระดับ 5 · ใช้ LINE ทำงานทุกวัน"]
 assert cv["gate"] and cv["exam_open"] and not cv["certified"]
 ah = ac.get(f"/agent/{A1['token']}/academy").text
-assert "ระดับ 1 · เข้าใจเกม" in ah and "สอบปลายทาง Roleplay" in ah and "แบบทดสอบ 61 ข้อ" in ah and "แบรนด์ลูกค้า" in ah
+assert "ระดับ 1 · เข้าใจเกม" in ah and "สอบปลายทาง Roleplay" in ah and "แบบทดสอบ 64 ข้อ" in ah and "แบรนด์ลูกค้า" in ah
 l3 = ls14[2]
 vdir = tempfile.mkdtemp(prefix="geo-academy-media-")                          # ไม่ใช้ไฟล์จริงใน uploads/academy
 AG.MEDIA_DIRS = (__import__("pathlib").Path(vdir),)
@@ -194,7 +194,16 @@ assert anon.get(f"/agent/{A1['token']}/video/{l3['id']}", follow_redirects=False
 assert login_as(B).get(f"/agent/{A1['token']}/video/{l3['id']}", follow_redirects=False).status_code != 200
 assert ac.get(f"/agent/{A1['token']}/video/{ls14[3]['id']}").status_code == 404                  # ไม่มีไฟล์ = 404
 assert AG.video_file({"video_url": "file:../../etc/passwd.mp4"}) is None and AG.video_file({"video_url": "file:ep03.mp4"})
-print("20-episode academy · 61 questions · wrong questions flagged · explanations after pass · gated video with Range OK")
+# ตอน 22 เฉพาะหัวหน้าทีม: ตัวแทนทั่วไปไม่เห็น ไม่ถูกนับ เปิดลิงก์/วิดีโอ/ส่งคำตอบตรงไม่ได้ · หัวหน้าทีมเห็นครบ
+e22 = ls14[21]; right22 = [q["answer"] for q in AG.quiz_of(e22)]
+open(os.path.join(vdir, "ep22.mp4"), "wb").write(b"\x00\x00\x00\x18ftypmp42" + b"x" * 2000)
+assert e22["module"] == 22 and e22["title"] not in ah and cv["total"] == 21 and AG.course_view(L["id"])["total"] == 22
+for path in ("lesson", "video"):
+    assert ac.get(f"/agent/{A1['token']}/{path}/{e22['id']}").status_code == 404
+    assert login_as(L).get(f"/agent/{L['token']}/{path}/{e22['id']}").status_code == 200
+assert AG.submit_lesson(A1["id"], e22["id"], right22) == (False, 0, 0) and e22["id"] not in AG.progress(A1["id"])
+assert "ตอนถัดไป: ตอนที่ 22" not in ac.get(f"/agent/{A1['token']}/lesson/{ls14[20]['id']}").text and "ตอนถัดไป: ตอนที่ 22" in login_as(L).get(f"/agent/{L['token']}/lesson/{ls14[20]['id']}").text
+print("22-episode academy · 67 questions · wrong questions flagged · explanations after pass · gated video with Range OK")
 
 # ---------- สอบปลายทาง Roleplay + ใบรับรอง ----------
 U = login_as(L)                                                  # L ผ่านตอนที่ 7 แล้ว
@@ -551,7 +560,7 @@ sp = dc.get("/agent/login").text
 assert dc.post(f"/agent/{A1['token']}/signin", data={"email": A1["email"], "csrf_token": csrf_of(sp)}, follow_redirects=False).status_code in (404, 405)
 assert dc.get(f"/agent/{A1['token']}/video/1", follow_redirects=False).status_code == 401           # วิดีโอ: 401 ให้หน้าเว็บพาไป /agent/login
 assert dc.get(f"/agent/{A1['token']}/welcome-video", follow_redirects=False).status_code == 401
-assert "ตอนที่ 18 จาก 20" in ec.get(f"/agent/{A1['token']}/lesson/" + str(next(l["id"] for l in AG.lessons() if l["module"] == 18))).text   # ไม่ใช่ "จาก 14" ที่เขียนตายตัวไว้
+assert "ตอนที่ 18 จาก 21" in ec.get(f"/agent/{A1['token']}/lesson/" + str(next(l["id"] for l in AG.lessons() if l["module"] == 18))).text   # ไม่ใช่ "จาก 14" ที่เขียนตายตัวไว้
 assert "location.href='/agent/login'" in ec.get(f"/agent/{A1['token']}/academy").text            # หน้าตัวแทนมีตัวพาไปหน้าเข้าสู่ระบบเมื่อวิดีโอได้ 401
 assert ec.get(f"/agent/{A1['token']}/signin", follow_redirects=False).headers["location"] == f"/agent/{A1['token']}"   # เข้าอยู่แล้ว = แดชบอร์ด
 # กรอกอีเมลผิด 5 ครั้ง = ล็อก 1 ชม. แม้ครั้งต่อไปกรอกถูก (ทางเข้าด้วยลิงก์เข้าสู่ระบบเดิม + อีเมล)
@@ -862,28 +871,28 @@ with db.get_conn() as c:
         c.execute(db.q("INSERT INTO academy_progress(partner_id,lesson_id,passed,score,at) VALUES(?,?,1,NULL,?)"), (A1["id"], ids[m], db.now()))
 db.set_setting("academy_version", "")
 mig = AG.lessons()
-assert [l["module"] for l in mig] == list(range(1, 21)) and len({l["id"] for l in mig}) == 20
+assert [l["module"] for l in mig] == list(range(1, 23)) and len({l["id"] for l in mig}) == 22
 assert next(l for l in mig if l["module"] == 7)["id"] == ids[7] and AG.gate_passed(A1["id"])          # ผ่านบทบังคับแล้ว = sale page ยังเปิด
 assert AG.course_view(A1["id"])["done"] == 1                                                         # บทที่ 1 เดิมไม่มีแบบทดสอบ → ต้องทำใหม่
 assert [l["title"] for l in AG.lessons(published_only=False) if not l["published"]] == ["บทของผู้ดูแล"]
-assert AG.seed_academy() == 0 and len(AG.lessons()) == 20                                            # ย้ายครั้งเดียว
-# ฐานที่ลง 14 ตอนไว้ก่อนมีตอน 15–20: ลงเพิ่มเฉพาะตอนใหม่ ครั้งเดียว · ตอนเดิม (รวมที่ผู้ดูแลแก้) ไม่แตะ · ผู้ดูแลซ่อนทีหลัง = ไม่ลงกลับ
+assert AG.seed_academy() == 0 and len(AG.lessons()) == 22                                            # ย้ายครั้งเดียว
+# ฐานที่ลง 14 ตอนไว้ก่อนมีตอน 15–22: ลงเพิ่มเฉพาะตอนใหม่ ครั้งเดียว · ตอนเดิม (รวมที่ผู้ดูแลแก้) ไม่แตะ · ผู้ดูแลซ่อนทีหลัง = ไม่ลงกลับ
 before = {l["id"]: l["title"] for l in AG.lessons(published_only=False) if l["module"] <= 14}
 with db.get_conn() as c:
-    c.execute("DELETE FROM academy_lessons WHERE module BETWEEN 15 AND 20")
+    c.execute("DELETE FROM academy_lessons WHERE module BETWEEN 15 AND 22")
     c.execute(db.q("UPDATE academy_lessons SET title=? WHERE module=3"), ("ตอน 3 (แก้ชื่อโดยผู้ดูแล)",))
 db.set_setting("academy_added", "")
-assert AG.seed_academy() == 6 and AG.seed_academy() == 0
+assert AG.seed_academy() == 8 and AG.seed_academy() == 0
 now = AG.lessons(published_only=False)
-assert [l["module"] for l in now if l["published"]] == list(range(1, 21)) and next(l for l in now if l["module"] == 3)["title"] == "ตอน 3 (แก้ชื่อโดยผู้ดูแล)"
+assert [l["module"] for l in now if l["published"]] == list(range(1, 23)) and next(l for l in now if l["module"] == 3)["title"] == "ตอน 3 (แก้ชื่อโดยผู้ดูแล)"
 assert {l["id"] for l in now if l["module"] <= 14} == set(before) and AG.level_of(18) == "ระดับ 4 · ดูแลลูกค้าหลังปิดการขาย" and AG.level_of(19) == "ระดับ 5 · ใช้ LINE ทำงานทุกวัน"
 with db.get_conn() as c:
-    c.execute("UPDATE academy_lessons SET published=0 WHERE module=20")
-assert AG.seed_academy() == 0 and [l["module"] for l in AG.lessons()][-1] == 19
+    c.execute("UPDATE academy_lessons SET published=0 WHERE module=22")
+assert AG.seed_academy() == 0 and [l["module"] for l in AG.lessons()][-1] == 21
 with db.get_conn() as c:
-    c.execute("DELETE FROM academy_lessons WHERE module IN (17, 19, 20)")
-db.set_setting("academy_added", "offsite-18")                         # ฐานจริงตอนนี้: เคยลงถึง 18 แล้ว · ผู้ดูแลลบตอน 17 ไป = ไม่ลงกลับ
-assert AG.seed_academy() == 2 and [l["module"] for l in AG.lessons()][-4:] == [16, 18, 19, 20] and AG.seed_academy() == 0
+    c.execute("DELETE FROM academy_lessons WHERE module IN (17, 21, 22)")
+db.set_setting("academy_added", "line-20")                            # ฐานจริงตอนนี้: เคยลงถึง 20 แล้ว · ผู้ดูแลลบตอน 17 ไป = ไม่ลงกลับ
+assert AG.seed_academy() == 2 and [l["module"] for l in AG.lessons()][-5:] == [18, 19, 20, 21, 22] and AG.seed_academy() == 0
 print("migration 7 → 14 lessons: mandatory pass kept · old read-only passes reset · admin lessons hidden · runs once OK")
 
 F.set_enabled("sales_agents", False)
