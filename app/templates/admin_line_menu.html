@@ -35,4 +35,9 @@
   </div>
 </section>{% endfor %}
 </div>
+<section class="card" id="menu-tabs" style="margin-top:20px">
+  <h2 style="margin-top:0">คนที่เป็นทั้งตัวแทนและทีมงาน · {{ m.tabs }} คน</h2>
+  <p class="muted" style="line-height:1.7;max-width:68ch">เห็นแท็บ "ตัวแทน | ทีมงาน" เพิ่มด้านบนของเมนู กดแล้วเมนูเปลี่ยนทันที ระบบจำด้านที่เลือกไว้ และเริ่มที่เมนูทีมงาน</p>
+  <div class="lm-grid">{% for k, t in [("staff_tab", "ด้านทีมงาน"), ("agent_tab", "ด้านตัวแทน")] %}<figure class="lm lm-tab" style="margin:0"><img src="/static/line/menu_{{ k }}.png" width="2500" height="1686" loading="lazy" alt="เมนูมีแท็บสลับ {{ t }}"><figcaption class="lm-bar">{{ t }}</figcaption></figure>{% endfor %}</div>
+</section>
 {% endblock %}

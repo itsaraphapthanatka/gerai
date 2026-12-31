@@ -60,11 +60,11 @@ client = lambda: TestClient(app, follow_redirects=False)
 
 # ---------- รูปและโครงเมนูตามข้อกำหนด LINE ----------
 signs = json.loads((M.IMG / "menu_signs.json").read_text(encoding="utf-8"))
-for k in M.ROLES:
+for k in (*M.ROLES, *M.TABS):
     o, im = M.menu_object(k), M.image(k)
     assert len(im) < 1_000_000 and Image.open(io.BytesIO(im)).size == (o["size"]["width"], o["size"]["height"]) == (2500, 1686)
     assert signs[k] == M.art_sign(k), f"แก้ปุ่มเมนู {k} แล้วยังไม่ได้รัน scripts/build_line_menus.py"
-    assert len(o["chatBarText"]) <= 14 and len(o["areas"]) == 6 and sum(a["bounds"]["width"] * a["bounds"]["height"] for a in o["areas"]) == 2500 * 1686
+    assert len(o["chatBarText"]) <= 14 and len(o["areas"]) == 6 + (k in M.TABS) and sum(a["bounds"]["width"] * a["bounds"]["height"] for a in o["areas"]) == 2500 * 1686 - (1250 * M.TAB_H if k in M.TABS else 0)
     for a in o["areas"]:
         x = a["action"]
         assert len(x["label"]) <= 20 and (x["type"] != "uri" or len(x["uri"]) <= 1000 and "openExternalBrowser=1" in x["uri"]), x
@@ -237,6 +237,27 @@ with db.get_conn() as cx:
 T.switch(True); clear(); assert tap(U["3"], "care") == "menu_care" and not ALERTS and [n[0] for n in NOTES] == [ann["id"]] and "cust-three.co.th" in NOTES[0][2] and "คุณแอน ตัวอย่าง" in blob(SENT)
 assert T.run(dt.datetime.now(), True).get("leads", 0) == 0                                                          # ตัวแทนไม่ได้แจ้งเรื่องเดียวกันซ้ำ
 print("chat buttons: ok")
+
+# ---------- เป็นทั้งตัวแทนและทีมงาน = แท็บสลับ ----------
+MK = lambda: [a for a in API if a[:2] == ("POST", "/richmenu")]
+M.run(now); clear(); assert M.run(now) == {} and not API and not set(M.TABS) & set(menus())                               # ไม่มีใครมีสองบทบาท = ไม่สร้างเมนูแท็บ
+clear(); assert tap(U["4"], "as-staff") == "menu_switch_none" and M.roles(now)[U["4"]] == "agent" and not API and "เมนูเดียว" in blob(SENT)      # ตัวแทนธรรมดากดเอง (postback ปลอม) = ไม่ได้เมนูทีมงาน
+both = agent("เจ้าของ ขายเอง", "own@mn.test", U["6"])
+clear(); assert M.run(now) == {"staff_tab": 1} and len(MK()) == 2 and {"agent_tab", "staff_tab"} <= set(menus()) and "team_tab" not in menus() and linked()[U["6"]] == "staff_tab"   # เริ่มที่ทีมงาน และเตรียมอีกด้านไว้แล้ว
+assert M.menu_object("staff_tab")["areas"][0] == {"bounds": {"x": 0, "y": 0, "width": 1250, "height": M.TAB_H}, "action": {"type": "postback", "label": "สลับเป็นตัวแทน", "data": "mn:as-agent"}}
+assert M.menu_object("agent_tab")["areas"][0]["bounds"]["x"] == 1250 and [a["action"] for a in M.menu_object("agent_tab")["areas"][1:]] == [a["action"] for a in M.menu_object("agent")["areas"]]
+clear(); assert tap(U["6"], "as-agent") == "menu_switched" and [a[:2] for a in API] == [("POST", f"/user/{U['6']}/richmenu/{menus()['agent_tab']}")] and not SENT and linked()[U["6"]] == "agent_tab"
+clear(); assert M.run(now) == {} and not API                                                                 # รอบถัดไปไม่ดึงกลับ
+event(U["6"], "unfollow"); event(U["6"], "follow"); assert M.run(now) == {"agent_tab": 1}                                    # บล็อกแล้วกลับมา = จำด้านเดิม
+h = adm.get("/admin/line/menu").text; assert "ตัวแทนและทีมงาน · 1 คน" in h and "ทีมงาน · 1 คน" in h and h.count('src="/static/line/menu_') == 8
+FAIL.add("/user/"); clear(); assert tap(U["6"], "as-staff") == "menu_switch_wait" and "1 นาที" in blob(SENT) and linked()[U["6"]] == "agent_tab"; FAIL.clear()
+assert M.run(now) == {"staff_tab": 1}                                                                      # LINE ล่ม = รอบหน้าตั้งให้เอง
+AG.set_team_lead(both["id"], True, "o"); assert M.run(now) == {} and "team_tab" in menus() and tap(U["6"], "as-agent") == "menu_switched" and linked()[U["6"]] == "team_tab"
+clear(); post("try", key="customer"); assert tap(U["6"], "as-staff") == "menu_switched" and linked()[U["6"]] == "staff_tab" and not M._rows()[U["6"]]["preview_until"]
+assert post("try", key="staff_tab").headers["location"].startswith("/admin/line/menu?err=")
+c = client(); assert go(adm, "s-today").headers["location"] == "/admin/today" and through(U["6"], "a-money")[1] == f"/agent/{both['token']}/money"      # ปุ่มแต่ละด้านเปิดหน้าของบทบาทนั้น
+db.update_partner(both["id"], status="paused"); assert M.run(now) == {"staff": 1} and tap(U["6"], "as-agent") == "menu_switch_none"                     # เลิกเป็นตัวแทน = แท็บหาย
+print("role tabs: ok")
 
 # ---------- sandbox / ปิด ----------
 clear(); LO.send_only = lambda: True
