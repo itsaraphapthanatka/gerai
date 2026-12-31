@@ -5468,6 +5468,36 @@ def admin_line_cards_switch(request: Request, on: str = Form(""), what: str = Fo
     return _redirect("/admin/line/cards?notice=" + quote("เปิดแล้ว ใบเสนอราคาและเรื่องชำระเงินต่อจากนี้ส่งเป็นการ์ดใน LINE" if on == "1" else "ปิดแล้ว ใบเสนอราคากลับไปส่งเป็นข้อความแบบเดิม"))
 
 
+@app.get("/admin/line/menu")
+def admin_line_menu(request: Request, notice: str = "", err: str = ""):
+    """เมนูล่างในแชต LINE 6 แบบ: ดูรูป ลองใน LINE ของตัวเอง แล้วเปิดใช้"""
+    if not _is_admin(request):
+        return _redirect("/app" if _tid(request) else "/login")
+    from . import line_cards, line_menu
+    me = _staff_row(request)
+    return templates.TemplateResponse(request, "admin_line_menu.html", {"m": line_menu.view(line_cards.my_line(me)), "notice": notice[:200], "err": err[:200],
+                                                                      "can_switch": staff.can(me, "settings", "edit")})
+
+
+@app.post("/admin/line/menu/{act}", dependencies=[Depends(_csrf.require_csrf)])
+def admin_line_menu_do(request: Request, act: str, on: str = Form(""), key: str = Form("")):
+    """switch = เปิด/ปิดให้ทุกคน · resync = ตั้งใหม่ให้ทุกคน · try = ลองใน LINE ของคนที่กด (key ว่าง = เลิกลอง)"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    from . import line_cards, line_menu
+    back = lambda ok, msg: _redirect(f"/admin/line/menu?{'notice' if ok else 'err'}={quote(msg)}")
+    if act == "try":
+        uid = line_cards.my_line(_staff_row(request))
+        return back(*(line_menu.try_mine(uid, key) if key else line_menu.try_end(uid)))
+    if act == "switch":
+        e = line_menu.switch(on == "1")
+        return back(not e, e or ("เปิดแล้ว ทุกคนเห็นเมนูตามสถานะของตัวเอง และเปลี่ยนให้เองภายใน 1 นาทีเมื่อสถานะเปลี่ยน" if on == "1" else "ปิดแล้ว แชตกลับไปใช้เมนูที่ตั้งใน LINE OA Manager (ถ้ามี)"))
+    if act == "resync":
+        e = line_menu.resync()
+        return back(not e, e or "ตั้งเมนูให้ทุกคนใหม่แล้ว")
+    return _redirect("/admin/line/menu")
+
+
 @app.post("/admin/line/cards/{key}/send", dependencies=[Depends(_csrf.require_csrf)])
 def admin_line_cards_send(request: Request, key: str):
     if not _is_admin(request):

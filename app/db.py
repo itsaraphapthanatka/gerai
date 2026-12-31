@@ -874,6 +874,14 @@ def _tables() -> list[str]:
             blocked_at TEXT,
             updated_at TEXT NOT NULL
         )""",
+        # เมนูล่างที่ตั้งให้แต่ละคนล่าสุด (app/line_menu.py) · ไม่มีแถวหรือ menu_id ว่าง = เห็นเมนูเริ่มต้น · preview_until = แอดมินกำลังลองเมนู
+        """CREATE TABLE IF NOT EXISTS line_menus (
+            user_id TEXT PRIMARY KEY,
+            menu_key TEXT NOT NULL,
+            menu_id TEXT NOT NULL DEFAULT '',
+            preview_until TEXT,
+            updated_at TEXT NOT NULL
+        )""",
         # คนที่เข้าด้วย LINE Login (หนึ่งแถวต่อ LINE userId) · staff_tenant_id = ทีมงานคนนี้เปิดเข้าหลังบ้านด้วย LINE แล้ว
         # ตัวแทนดูจาก partners.line_uid และลีดดูจาก leads.line_user_id (ที่เดียว ไม่เก็บซ้ำ)
         """CREATE TABLE IF NOT EXISTS line_identities (

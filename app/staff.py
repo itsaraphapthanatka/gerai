@@ -61,6 +61,8 @@ RULES = [
     (r"/admin/guide", None),                                           # คู่มือการใช้งาน (app/guide.py) — ทีมงานทุกคน
     (r"/admin/(today|c360)(/.*)?", None),                            # ทีมงานทุกคน — ส่วนย่อยกรองตามสิทธิ์รายหมวดใน app/c360.py
     (r"/admin/(my-line|confirm-password)", None),                     # เข้าด้วย LINE ของตัวเอง / ยืนยันรหัสผ่าน — บัญชีของคนที่กดเท่านั้น
+    (r"/admin/line/menu/(switch|resync)", "settings"),                # เปิด/ปิดเมนูล่างใน LINE ของทุกคน
+    (r"/admin/line/menu(/.*)?", None),                                # ดูเมนูทุกแบบ · ลองได้เฉพาะใน LINE ของคนที่กด
     (r"/admin/line/cards/switch", "settings"),                       # เปิด/ปิดการ์ดใบเสนอราคาและการเริ่มงาน
     (r"/admin/line/cards(/.*)?", None),                               # แกลเลอรีการ์ด LINE: ข้อมูลสมมติ · ส่งได้เฉพาะเข้า LINE ของคนที่กด
     (r"/admin/(settings|free-plan|agency-mode)(/.*)?", "settings"),

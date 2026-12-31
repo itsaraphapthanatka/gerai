@@ -67,6 +67,31 @@ def line_app(request: Request, next: str = ""):
     return _leave(request, "app", next=to) if LL.on() else _go("/login")
 
 
+@router.get("/auth/line/menu/{to}")
+def line_menu_go(request: Request, to: str):
+    """ปุ่มในเมนูล่างของ LINE (เมนูเดียวใช้ทุกคน จึงไม่มีลิงก์ส่วนตัว): เข้าอยู่แล้ว = ไปหน้านั้นของคนนี้เลย · ยังไม่เข้า = ไป LINE แล้วกลับมาหน้านั้น"""
+    from . import line_menu as M
+    who, _, page = to.partition("-")
+    s = request.session
+    if to == "login":
+        return _leave(request, "main") if LL.on() else _go("/login")
+    if who == "a" and page in M.AGENT_PAGES:
+        p = db.get_partner(s.get(A.SESSION_KEY) or 0)
+        if A.on(request) and A._can_login(p):
+            return _go(M.agent_path(p, page))
+        return _leave(request, "agent", page=page) if LL.on() else _go("/agent/login")
+    if who == "c" and page in M.CUSTOMER_PAGES:
+        t = db.get_tenant(s.get("tenant_id") or 0)
+        if t:
+            return _go(M.customer_path(t, page))
+        return _leave(request, "app", page=page) if LL.on() else _go("/login")
+    if who == "s" and page in M.STAFF_PAGES:
+        if s.get("is_admin"):
+            return _go(M.STAFF_PAGES[page])
+        return _leave(request, "main", next=M.STAFF_PAGES[page]) if LL.on() else _go("/login")
+    raise HTTPException(status_code=404)
+
+
 @router.post("/account/line", dependencies=CSRF)
 def account_line(request: Request, act: str = Form("on"), password: str = Form("")):
     """ลูกค้าผูก LINE กับบัญชีเอง (ต้องยืนยันรหัสผ่าน) หรือปิดการเข้าด้วย LINE"""
@@ -115,6 +140,9 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
         return _go("/account/password?line=1")
     if kind == "app":
         t = LL.tenant_for(who["uid"], ctx.get("next") or "")
+        if t and ctx.get("page"):                                              # มาจากเมนูล่าง: เพิ่งรู้ว่าเป็นบัญชีไหน
+            from .line_menu import customer_path
+            return _enter_customer(request, t, customer_path(t, ctx["page"]))
         return _enter_customer(request, t, ctx.get("next") or "") if t else _page(request, "unknown", 404, name=who["name"], kind=kind)
     if kind == "invite":
         p = LL.invite_partner(ctx.get("tok") or "")
@@ -145,7 +173,8 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
         return _page(request, "unknown", 404, name=who["name"], kind=kind)
     p, why = LL.agent_for(who["uid"])
     if p:
-        return _enter_agent(request, p, ctx.get("next") or "")
+        from .line_menu import agent_path
+        return _enter_agent(request, p, agent_path(p, ctx["page"]) if ctx.get("page") else ctx.get("next") or "")
     if why == "unknown":
         cur = db.get_partner(request.session.get(A.SESSION_KEY) or 0) if kind == "agent" else None
         if A._can_login(cur) and not A._get(cur, "line_uid"):       # เพิ่งเข้าแบบเดิมในเบราว์เซอร์นี้ และยังไม่เคยผูก = ผูกให้เลย

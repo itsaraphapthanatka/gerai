@@ -124,4 +124,26 @@ q7 = PL.create_catalog_quote(db.get_lead(l7), "year", ["th"], None, created_by="
 assert TL.approvals(n7 + dt.timedelta(days=5)) == 1 and dt_id in AH7.tenant_ids(m7["id"]) and isinstance(AH7.people(m7), list)
 assert AH7.team(tl7)["month"][0]["now"] == 1 and TL.weekly(n7 + dt.timedelta(days=1)) == 1 and TL.weekly(n7 + dt.timedelta(days=1)) == 0 and "issue" in AH7.people(m7)[0]
 print("agents and team on postgres: ok")
+
+# ---------- เมนูล่าง LINE ตามสถานะ รอบ 8 (คำนวณบทบาท ตั้งเมนู ลองคนเดียว ปิด) ----------
+import app.line_menu as LM
+LO.config, LO.send_only = (lambda: {"token": "t", "secret": "s"}), (lambda: False)
+sent8, seq8 = [], [0]
+
+
+def http8(method, url, **kw):
+    seq8[0] += 1; sent8.append((method, url.split("/v2/bot")[1])); return 200, {"richMenuId": f"rm{seq8[0]}"}
+
+
+LM._http = http8
+u8, a8 = f"Umenu{bid}", f"Uagent{bid}"
+db.set_line_friend(u8, True); db.update_partner(m7["id"], line_uid=a8)
+r8 = LM.roles(); assert r8[u8] == "guest" and r8[a8] == "agent" and r8.get(du) in LM.ROLES, r8
+assert LM.switch(True) == "" and LM._rows()[a8]["menu_key"] == "agent" and u8 not in LM._rows() and LM.view(a8)["on"]
+db.update_lead(l7, line_user_id=u8); assert LM.run() == {"lead": 1} and LM.run() == {}
+assert LM.try_mine(u8, "team")[0] and LM.view(u8)["trying"] == "team"
+LM.run(dt.datetime.now() + dt.timedelta(minutes=31)); assert LM._rows()[u8]["menu_key"] == "lead"
+db.link_tenant_line(dt_id, u8, "pg"); assert LM._bill(u8, "rt").startswith("menu_bill") and LM._care(u8, "rt") == "menu_care" and LM._stop_yes(u8, "rt") == "menu_stopped"
+assert LM.resync() == "" and LM.switch(False) == "" and not any(r["menu_id"] for r in LM._rows().values())
+print("line menus on postgres: ok")
 print("ALL POSTGRES DB TESTS OK")
