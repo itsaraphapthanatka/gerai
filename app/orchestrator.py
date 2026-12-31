@@ -245,6 +245,21 @@ def _run_kind(t, args: dict) -> str:
     return res
 
 
+def _card_item(tid: int, res: str) -> dict:
+    """งานหนึ่งในการ์ด LINE: ลิงก์เป็นปุ่ม (ที่อยู่เว็บในข้อความของการ์ดกดไม่ได้) · งานที่รออนุมัติมีปุ่มไปอนุมัติ"""
+    from . import closer, line_cards as LC, site_url
+    t, base = db.get_task(tid), site_url.base().rstrip("/")
+    x = {"pill": NAME.get(t["agent"], t["agent"]), "title": t["title"], "sub": res[:200]}
+    if t["status"] == "blocked":
+        x["buttons"] = [LC.btn_url("ดูและอนุมัติ", LC.open_url(base + "/admin/tasks"), True)]
+    elif t["kind"] == "call" and t["status"] == "done":
+        lead = db.get_lead(json.loads(t["args_json"] or "{}").get("lead_id"))
+        phone = closer.norm_phone(str(closer._data(lead).get("phone") or "")) if lead else ""
+        x["sub"] = f"บทโทรพร้อมแล้ว · {closer.fmt_phone(phone)}" if phone else "บทโทรพร้อมแล้ว · ยังไม่มีเบอร์ ดูช่องทางติดต่อในบทโทร"
+        x["buttons"] = [LC.btn_url("เปิดบทโทร", LC.open_url(f"{base}/admin/calls/{lead['id']}"), True)] + ([LC.btn_url("โทรเลย", "tel:" + phone)] if phone else [])
+    return x
+
+
 def dispatch(ids: list[int], notify: bool = True) -> None:
     def job():
         lines, items = [], []
@@ -252,13 +267,13 @@ def dispatch(ids: list[int], notify: bool = True) -> None:
             t = db.get_task(tid)
             res = run_task(tid)
             lines.append(f"• {NAME.get(t['agent'], t['agent'])}: {t['title']} — {res[:120]}")
-            items.append({"pill": NAME.get(t["agent"], t["agent"]), "title": t["title"], "sub": res[:200]})
+            items.append((tid, res))
         if notify and lines:
             try:
                 from . import line_oa
                 from . import line_cards, site_url
                 try:
-                    cards = [line_cards.summary("งานวันนี้", f"CEO แจกงานแล้ว {len(items)} งาน", items=items,
+                    cards = [line_cards.summary("งานวันนี้", f"CEO แจกงานแล้ว {len(items)} งาน", items=[_card_item(i, r) for i, r in items],
                                                 more={"label": "ดูงานทั้งหมด", "url": line_cards.open_url(site_url.base().rstrip("/") + "/admin/tasks")})]
                 except Exception:
                     cards = None

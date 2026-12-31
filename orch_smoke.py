@@ -13,7 +13,7 @@ from app.main import app
 db.init_db()
 P.RUN_INLINE = True; O.RUN_INLINE = True; CC.RUN_INLINE = True
 C.FETCH = lambda u: ""
-notified = []; LO.notify_owner = lambda t, cards=None: notified.append(t) or True
+notified, CARDS = [], []; LO.notify_owner = lambda t, cards=None: CARDS.append(cards) or notified.append(t) or True
 S.in_hours = lambda now=None: True
 REPORT = json.dumps({"checks": [{"key": "csr", "status": "fail"}]})
 ago = lambda d: (dt.datetime.now() - dt.timedelta(days=d)).isoformat(timespec="seconds")
@@ -61,6 +61,11 @@ assert all(v == "done" for v in st.values()), st
 assert ("prospect", fl and json.loads(fl["args_json"])["n"], [f"{seg_good} {json.loads(fl['args_json'])['area']}"], True) in calls
 assert any(c[0] == "refind" for c in calls) and any(c[0] == "ai" for c in calls) and ("cmo",) in calls and ("sdr",) in calls
 assert notified and notified[-1].startswith("CEO แจกงานวันนี้") and "หาลูกค้า" in notified[-1]
+card = json.dumps(CARDS[-1], ensure_ascii=False); assert "เปิดบทโทร" in card and "openExternalBrowser" in card and not __import__("re").search(r'"text": "[^"]*https?://', card)   # ลิงก์เป็นปุ่ม ไม่ใช่ตัวหนังสือ
+call = tasks[("owner", "call")]["id"]; assert "โทรเลย" not in json.dumps(O._card_item(call, ""), ensure_ascii=False)
+_d = json.loads(db.get_lead(hot)["call_json"] or "{}"); db.update_lead(hot, call_json=json.dumps({**_d, "phone": "+66 81 234 5678"})); x = O._card_item(call, "")
+assert x["sub"].endswith("081-234-5678") and "tel:0812345678" in json.dumps(x); db.update_lead(hot, call_json=json.dumps(_d))
+db.update_task(call, status="blocked"); x = O._card_item(call, "รออนุมัติ"); assert "ดูและอนุมัติ" in json.dumps(x, ensure_ascii=False) and "/admin/tasks" in json.dumps(x) and x["sub"] == "รออนุมัติ"; db.update_task(call, status="done")
 evs = OF.events_today(OF.today_start_local(), {})
 assert any(e["type"] == "assign" and e["to"] == "prospecting" for e in evs) and any(e["type"] == "task_done" and e["actor"] == "cto" for e in evs)
 print("run: ลงมือผ่านฟังก์ชันเดิม · แจ้งเจ้าของ · ออฟฟิศเห็นการแจก/งานเสร็จ OK")
