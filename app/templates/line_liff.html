@@ -1,0 +1,46 @@
+{# หน้าเดียวของ LIFF ทุกปุ่ม · ไม่ใช้ base เพราะที่อยู่หน้าแรกมี access token ของ LINE ต่อท้าย จึงไม่โหลดสคริปต์อื่นหรือตัวนับสถิติ #}
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>กำลังเปิด · เจอ.AI</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0908;color:#f4f1ec;font-family:"IBM Plex Sans Thai","Noto Sans Thai",system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+  .spin{width:36px;height:36px;margin:0 auto 18px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#ff5a33;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}} @media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+  h1{font-size:20px;margin:0 0 8px} p{margin:0 0 20px;color:#c9c2ba;line-height:1.7;font-size:15px}
+  a{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:#ff5a33;color:#1c0f0a;font-weight:600;text-decoration:none}
+</style></head>
+<body>
+<main>
+  <div id="wait" role="status"><div class="spin" aria-hidden="true"></div><h1>กำลังเปิดหน้าของคุณ</h1></div>
+  <div id="bad" role="alert" hidden><h1>เปิดในแอป LINE ไม่สำเร็จ</h1><p>ลองเปิดในเบราว์เซอร์แทน</p><a id="out" href="/auth/line/menu/login?openExternalBrowser=1">เปิดในเบราว์เซอร์</a></div>
+  <form id="f" method="post" action="/auth/line/liff">{{ csrf_input(request) }}<input type="hidden" name="to"><input type="hidden" name="id_token"></form>
+  <noscript><p>เปิด JavaScript แล้วลองใหม่</p></noscript>
+</main>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), state = q.get("liff.state") || "", first = !q.get("to") && state.indexOf("to=") >= 0;
+  var to = q.get("to") || new URLSearchParams(state.slice(state.indexOf("?") + 1)).get("to") || "login";
+  if (!/^[a-z-]{1,20}$/.test(to)) to = "login";
+  var web = "/auth/line/menu/" + to, done = false;
+  var out = document.getElementById("out");
+  out.href = web + "?openExternalBrowser=1";
+  out.addEventListener("click", function (e) {
+    try { if (window.liff && liff.isInClient()) { liff.openWindow({ url: out.href, external: true }); e.preventDefault(); } } catch (x) { /* ใช้ลิงก์ปกติ */ }
+  });
+  function bad() { if (done) return; done = true; document.getElementById("wait").hidden = true; document.getElementById("bad").hidden = false; }
+  function go() {
+    if (done) return;
+    var tok = liff.isLoggedIn() && liff.getIDToken();
+    if (!tok) { if (liff.isInClient()) return bad(); done = true; return location.replace(web); }
+    done = true;
+    var f = document.getElementById("f"); f.elements.to.value = to; f.elements.id_token.value = tok; f.submit();
+  }
+  if (!window.liff) return bad();
+  setTimeout(bad, 15000);
+  // ที่อยู่แรกมี liff.state: SDK พาไปที่อยู่ที่สองเอง รอสักครู่ก่อนทำต่อเอง
+  liff.init({ liffId: {{ liff_id|tojson }} }).then(function () { first ? setTimeout(go, 3000) : go(); }).catch(bad);
+})();
+</script>
+</body></html>
