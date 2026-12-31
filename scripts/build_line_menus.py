@@ -33,11 +33,19 @@ ICON = {
     "team": '<circle cx="12" cy="7" r="3"/><circle cx="5.500" cy="10" r="2.200"/><circle cx="18.500" cy="10" r="2.200"/><path d="M7.500 19.500c0-3 2-5 4.500-5s4.500 2 4.500 5M2.500 18c0-2.300 1.200-3.800 3.500-3.800M21.500 18c0-2.300-1.200-3.800-3.500-3.800"/>',
 }
 
+SWAP = '<path d="M4 8.500h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12L5 15.500 8.500 19"/>'
+TAB_CSS = f"""body{{grid-template-rows:{M.TAB_H - 36}px 1fr 1fr}}i{{width:216px;height:216px;margin-bottom:28px}}svg{{width:124px;height:124px}}
+.t{{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:14px;background:#fff;border-radius:128px;padding:14px;color:#1C1512}}
+.t div{{border-radius:114px;display:flex;align-items:center;justify-content:center;gap:28px}}.t b{{font-size:98px}}.t svg{{width:104px;height:104px;stroke-width:2}}"""
+
 
 def page(key: str) -> str:
-    main, fg, tint = TONE[key]
+    main, fg, tint = TONE[M.TABS.get(key, key)]
+    tab = key in M.TABS
     cells = "".join(f'<div class="c{" on" if i == 0 else ""}"><i><svg viewBox="0 0 24 24">{ICON[ic]}</svg></i><b>{html.escape(lb)}</b><s>{html.escape(sub)}</s></div>'
-                    for i, (lb, sub, ic, *_) in enumerate(M.MENUS[key]["items"]))
+                    for i, (lb, sub, ic, *_) in enumerate(M.spec(key)["items"]))
+    if tab:                                              # แถบสลับ: ด้านที่เปิดอยู่ = แถบทึบ · อีกด้าน = ปุ่มขาวมีลูกศรสลับ
+        cells = '<div class="t">' + "".join(f'<div class="on"><b>{n}</b></div>' if s == M.side(key) else f'<div><svg viewBox="0 0 24 24">{SWAP}</svg><b>{n}</b></div>' for s, n in M.SIDES) + "</div>" + cells
     return f"""<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&display=block">
 <style>*{{box-sizing:border-box;margin:0}}html,body{{width:{M.W}px;height:{M.H}px;overflow:hidden}}
 body{{background:#F3E9E1;font-family:"IBM Plex Sans Thai",sans-serif;display:grid;grid-template:repeat(2,1fr)/repeat(3,1fr);gap:24px;padding:24px}}
@@ -45,12 +53,13 @@ body{{background:#F3E9E1;font-family:"IBM Plex Sans Thai",sans-serif;display:gri
 i{{width:264px;height:264px;border-radius:50%;background:{tint};display:grid;place-items:center;margin-bottom:44px}}
 svg{{width:148px;height:148px;fill:none;stroke:{fg};stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}}
 b{{font-size:106px;font-weight:600;line-height:1.35;white-space:nowrap}}s{{text-decoration:none;font-size:70px;line-height:1.45;color:#5E5249;white-space:nowrap}}
-.on{{background:{main};color:#fff}}.on s{{color:rgba(255,255,255,.92)}}.on i{{background:rgba(255,255,255,.18)}}.on svg{{stroke:#fff}}</style>{cells}"""
+.on{{background:{main};color:#fff}}.on s{{color:rgba(255,255,255,.92)}}.on i{{background:rgba(255,255,255,.18)}}.on svg{{stroke:#fff}}
+{TAB_CSS if tab else ""}</style>{cells}"""
 
 
 def main() -> None:
     tmp, signs = pathlib.Path(tempfile.mkdtemp(prefix="line-menu-")), {}
-    for key in M.ROLES:
+    for key in (*M.ROLES, *M.TABS):
         src, out = tmp / f"{key}.html", tmp / f"{key}.png"
         src.write_text(page(key), encoding="utf-8")
         subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={tmp / 'prof'}", f"--window-size={M.W},{M.H}",

@@ -882,6 +882,12 @@ def _tables() -> list[str]:
             preview_until TEXT,
             updated_at TEXT NOT NULL
         )""",
+        # คนที่เป็นทั้งตัวแทนและทีมงาน: เมนูด้านที่เลือกล่าสุด (agent/staff) · แยกตารางเพราะ line_menus ถูกลบทุกครั้งที่บล็อก/เพิ่มเพื่อนใหม่
+        """CREATE TABLE IF NOT EXISTS line_menu_picks (
+            user_id TEXT PRIMARY KEY,
+            side TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
         # คนที่เข้าด้วย LINE Login (หนึ่งแถวต่อ LINE userId) · staff_tenant_id = ทีมงานคนนี้เปิดเข้าหลังบ้านด้วย LINE แล้ว
         # ตัวแทนดูจาก partners.line_uid และลีดดูจาก leads.line_user_id (ที่เดียว ไม่เก็บซ้ำ)
         """CREATE TABLE IF NOT EXISTS line_identities (

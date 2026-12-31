@@ -1,6 +1,7 @@
 """เมนูล่างในแชต LINE (rich menu) ตามสถานะผู้ใช้ (แผน LINE OA รอบ 8, flag line_menu)
 
 6 แบบ: คนทั่วไป (เมนูเริ่มต้นของ OA) · ลีด · ลูกค้า · ตัวแทน · หัวหน้าทีม · ทีมงาน — คนหนึ่งมีหลายบทบาท = ใช้บทบาทสูงสุด
+คนที่เป็นทั้งตัวแทนและทีมงานได้เมนูแบบมีแท็บสลับด้านบน (TABS) ด้านที่เลือกจำไว้ในตาราง line_menu_picks
 ไม่ผูกกับจุดที่สถานะเปลี่ยน: ทุกนาทีเทียบว่าใครควรเห็นเมนูไหนกับที่ตั้งไว้ล่าสุด (ตาราง line_menus) แล้วตั้งเฉพาะคนที่เปลี่ยน · ไม่กินโควตาข้อความ
 เมนูใช้ร่วมกันทุกคนในสถานะเดียวกัน จึงไม่มีลิงก์ส่วนตัวในปุ่ม: ปุ่มเปิดหน้าไปที่ /auth/line/menu/... (เข้าระบบด้วย LINE แล้วค่อยหาหน้าของคนนั้น) ปุ่มถามตอบเป็น postback "mn:"
 sandbox ใช้ OA ตัวเดียวกับเว็บจริง → ไม่แตะเมนูเลย · ปิด flag = เอาเมนูของเราออก เมนูที่ตั้งใน LINE OA Manager กลับมาแสดงเอง
@@ -29,7 +30,7 @@ CHUNK = 500                                            # LINE รับครั
 RETRY_MIN = 30                                         # สร้างเมนูไม่สำเร็จ → เว้นก่อนลองใหม่ (LINE จำกัดสร้าง 100 ครั้ง/ชม.)
 PREVIEW_MIN = 30
 ROLES = ("guest", "lead", "customer", "agent", "team", "staff")      # น้อยไปมาก
-_DATA = re.compile(r"mn:(report|meet|talk|stop|stopyes|bill|care)")
+_DATA = re.compile(r"mn:(report|meet|talk|stop|stopyes|bill|care|as-agent|as-staff)")
 _LOCK = threading.Lock()
 
 # ปุ่ม: (ชื่อ, คำอธิบายสั้น, ไอคอน, ชนิด, ค่า) · go = เข้าระบบแล้วไปหน้านั้น · web = หน้าเว็บสาธารณะ · pb = ตอบในแชต · scan = เปิดคีย์บอร์ดให้พิมพ์ที่อยู่เว็บ
@@ -53,6 +54,9 @@ MENUS = {
         ("แดชบอร์ด", "ภาพรวมวันนี้", "grid", "go", "s-dash"), ("งานวันนี้", "เรื่องที่รอทีม", "sun", "go", "s-today"), ("ผู้ใช้ทั้งหมด", "ค้นหาและดูสถานะ", "people", "go", "s-people"),
         ("นัดคุย", "คิวนัดของทีม", "calendar", "go", "s-meet"), ("สลิปรอตรวจ", "ยืนยันยอดเงิน", "bill", "go", "s-slips"), ("ตัวแทนขาย", "ทีมและค่าคอม", "team", "go", "s-agents")]},
 }
+TABS = {"agent_tab": "agent", "team_tab": "team", "staff_tab": "staff"}      # เมนูแบบมีแท็บ "ตัวแทน | ทีมงาน" ด้านบน → ปุ่มข้างล่างชุดเดียวกับเมนูปกติ
+TAB_H = 290                                              # สูงพอให้นิ้วกดบนมือถือ (~45pt)
+SIDES = (("agent", "ตัวแทน"), ("staff", "ทีมงาน"))
 BROWSER = {"c-channels"}                                  # ต้องเข้า Facebook/Google ต่อ ซึ่งไม่ให้เข้าจากหน้าต่างในแอป → เปิดเบราว์เซอร์เสมอ
 AGENT_PAGES = {"today": "", "deals": "/deals", "meet": "/meet", "money": "/money", "find": "/find", "academy": "/academy", "team": "/team"}
 CUSTOMER_PAGES = {"home": "", "report": "/report", "content": "/content", "channels": "/channels"}
@@ -100,10 +104,27 @@ def _action(item: tuple) -> dict:
     return {"type": "uri", "label": label, "uri": LC.open_url(_base() + (f"/auth/line/menu/{val}" if kind == "go" else val))}
 
 
+def spec(key: str) -> dict:
+    return MENUS[TABS.get(key, key)]
+
+
+def side(key: str) -> str:
+    return "staff" if TABS.get(key, key) == "staff" else "agent"
+
+
+def _tab(key: str) -> list[dict]:
+    """แท็บของอีกด้าน (ด้านที่เปิดอยู่กดแล้วไม่ต้องทำอะไร) · ไม่ใส่ displayText = สลับแล้วแชตไม่รก"""
+    if key not in TABS:
+        return []
+    i, (to, name) = next((i, s) for i, s in enumerate(SIDES) if s[0] != side(key))
+    return [{"bounds": {"x": i * W // 2, "y": 0, "width": W // 2, "height": TAB_H}, "action": {"type": "postback", "label": f"สลับเป็น{name}", "data": f"mn:as-{to}"}}]
+
+
 def menu_object(key: str) -> dict:
-    m, xs, ys = MENUS[key], (0, 833, 1667, W), (0, 843, H)
+    top = TAB_H if key in TABS else 0
+    m, xs, ys = spec(key), (0, 833, 1667, W), (top, top + (H - top) // 2, H)
     return {"size": {"width": W, "height": H}, "selected": True, "name": f"jerai {key}", "chatBarText": m["bar"],
-            "areas": [{"bounds": {"x": xs[i % 3], "y": ys[i // 3], "width": xs[i % 3 + 1] - xs[i % 3], "height": ys[i // 3 + 1] - ys[i // 3]}, "action": _action(it)}
+            "areas": _tab(key) + [{"bounds": {"x": xs[i % 3], "y": ys[i // 3], "width": xs[i % 3 + 1] - xs[i % 3], "height": ys[i // 3 + 1] - ys[i // 3]}, "action": _action(it)}
                       for i, it in enumerate(m["items"])]}
 
 
@@ -114,7 +135,7 @@ def image(key: str) -> bytes:
 
 def art_sign(key: str) -> str:
     """ลายเซ็นของสิ่งที่อยู่ในรูป (สคริปต์สร้างรูปบันทึกไว้ เทสต์เทียบว่ารูปไม่เก่ากว่าข้อความปุ่ม)"""
-    return hashlib.sha256(json.dumps([i[:3] for i in MENUS[key]["items"]], ensure_ascii=False).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([i[:3] for i in spec(key)["items"]] + ([SIDES, side(key), TAB_H] if key in TABS else []), ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def _hash(key: str) -> str:
@@ -151,20 +172,20 @@ def _create(key: str) -> tuple[str, str]:
     st, b = _http("POST", f"{API}/richmenu", json=menu_object(key))
     mid = str(b.get("richMenuId") or "")
     if not _ok(st) or not mid:
-        return "", f"LINE ไม่รับเมนู{MENUS[key]['name']} (HTTP {st} {str(b.get('message') or '')[:80]})"
+        return "", f"LINE ไม่รับเมนู{spec(key)['name']} (HTTP {st} {str(b.get('message') or '')[:80]})"
     st, b = _http("POST", f"{DATA_API}/richmenu/{mid}/content", content=image(key), headers={"Content-Type": "image/png"})
     if not _ok(st):
         _http("DELETE", f"{API}/richmenu/{mid}")
-        return "", f"LINE ไม่รับรูปเมนู{MENUS[key]['name']} (HTTP {st} {str(b.get('message') or '')[:80]})"
+        return "", f"LINE ไม่รับรูปเมนู{spec(key)['name']} (HTTP {st} {str(b.get('message') or '')[:80]})"
     return mid, ""
 
 
-def publish(keys=ROLES, now: dt.datetime | None = None) -> str:
+def publish(keys=None, now: dt.datetime | None = None) -> str:
     """สร้างเมนูที่ยังไม่มีหรือเปลี่ยนไปบน LINE · "" = ครบ · เมนูเก่าลบทีหลังเมื่อไม่มีใครใช้แล้ว"""
     with _LOCK:
         s = _store()
         s["tried"], err = (now or dt.datetime.now()).isoformat(timespec="seconds"), ""
-        for k in keys:
+        for k in keys or _keys(now):
             h, cur = _hash(k), s["menus"].get(k) or {}
             if cur.get("hash") == h:
                 continue
@@ -180,8 +201,14 @@ def publish(keys=ROLES, now: dt.datetime | None = None) -> str:
         return err
 
 
-def _stale(s: dict) -> bool:
-    return any((s["menus"].get(k) or {}).get("hash") != _hash(k) for k in ROLES)
+def _keys(now: dt.datetime | None = None) -> list[str]:
+    """เมนูที่ต้องมีบน LINE: 6 แบบเสมอ · แบบมีแท็บสร้างเมื่อมีคนใช้ (ครบทั้งสองด้าน กดสลับแล้วเปลี่ยนทันที)"""
+    both = set(_who(now)[1].values())
+    return [*ROLES, *(k for k, v in TABS.items() if v in both or (v == "staff" and both))]
+
+
+def _stale(s: dict, now: dt.datetime | None = None) -> bool:
+    return any((s["menus"].get(k) or {}).get("hash") != _hash(k) for k in _keys(now))
 
 
 def _set_default() -> str:
@@ -197,7 +224,17 @@ def _set_default() -> str:
 
 # ---------------------------------------------------------------- ใครควรเห็นเมนูไหน
 def roles(now: dt.datetime | None = None) -> dict[str, str]:
-    """{LINE userId: บทบาท} ของทุกคนที่ระบบรู้จัก"""
+    """{LINE userId: เมนูที่ควรเห็น} ของทุกคนที่ระบบรู้จัก · เป็นทั้งตัวแทนและทีมงาน = แบบมีแท็บ ตามด้านที่เลือกล่าสุด (ยังไม่เคยเลือก = ทีมงาน)"""
+    out, both = _who(now)
+    if both:
+        with db.get_conn() as c:
+            pick = {r["user_id"]: r["side"] for r in c.execute("SELECT user_id, side FROM line_menu_picks").fetchall()}
+        out.update({u: f"{a if pick.get(u) == 'agent' else 'staff'}_tab" for u, a in both.items()})
+    return out
+
+
+def _who(now: dt.datetime | None = None) -> tuple[dict[str, str], dict[str, str]]:
+    """({LINE userId: บทบาทสูงสุด}, {คนที่เป็นทั้งตัวแทนและทีมงาน: "agent"/"team"})"""
     from . import agents as A, billing, line_oa, staff
     now, out = now or dt.datetime.now(), {}
     with db.get_conn() as c:
@@ -221,12 +258,13 @@ def roles(now: dt.datetime | None = None) -> dict[str, str]:
                 out[t["u"]] = "lead"
     for p in sorted((p for p in agents if A.is_agent(p)), key=lambda p: bool(p["is_team_lead"])):
         out[p["line_uid"]] = "team" if p["is_team_lead"] else "agent"
+    sells = {p["line_uid"]: out[p["line_uid"]] for p in agents if A.is_agent(p)}
     for tid, u in [*((i["t"], i["u"]) for i in idents), *line_oa.staff_links().items()]:
         if staff.is_staff(db.get_tenant(tid)):
             out[u] = "staff"
     if line_oa.owner_id():
         out[line_oa.owner_id()] = "staff"
-    return {u: r for u, r in out.items() if u}
+    return {u: r for u, r in out.items() if u}, {u: k for u, k in sells.items() if u and out[u] == "staff"}
 
 
 def _rows() -> dict:
@@ -267,6 +305,8 @@ def sync(now: dt.datetime | None = None) -> dict:
     for u in {*want, *have}:
         r, key = have.get(u), want.get(u, "guest")
         if u in off or (r and r["preview_until"] and r["preview_until"] > iso):
+            continue
+        if key in TABS and key not in s["menus"]:                       # เพิ่งมีสองบทบาทระหว่างรอบนี้ → รอบหน้าสร้างเมนูแล้วค่อยตั้ง
             continue
         mid = "" if key == "guest" else s["menus"][key]["id"]
         if (r["menu_id"] if r else "") != mid:
@@ -313,7 +353,7 @@ def run(now: dt.datetime | None = None) -> dict:
     if not flag_on():
         return {}
     s = _store()
-    if _stale(s):                                                        # ออกรุ่นใหม่ที่เปลี่ยนปุ่มหรือรูป → อัปเดตเอง
+    if _stale(s, now):                                                        # ออกรุ่นใหม่ที่เปลี่ยนปุ่มหรือรูป → อัปเดตเอง
         if s["err"] and s["tried"] > (now - dt.timedelta(minutes=RETRY_MIN)).isoformat(timespec="seconds"):
             return {}
         if publish(now=now):
@@ -415,8 +455,10 @@ def view(uid: str) -> dict:
     from . import line_oa
     off, r, s = _blocked(), _rows().get(uid) if uid else None, _store()
     n = Counter(k for u, k in roles().items() if u not in off)
+    tabs = sum(n[k] for k in TABS)
+    n.update({v: n[k] for k, v in TABS.items()})
     kinds = {"go": "เปิดหน้าเว็บ", "web": "เปิดหน้าเว็บ", "pb": "ตอบในแชต", "scan": "เปิดช่องพิมพ์"}
-    return {"on": flag_on(), "sandbox": line_oa.send_only(), "ready": line_oa.available(), "err": s["err"], "mine": bool(uid), "trying": r["menu_key"] if r and r["preview_until"] and r["preview_until"] > db.now() else "",
+    return {"on": flag_on(), "sandbox": line_oa.send_only(), "ready": line_oa.available(), "err": s["err"], "mine": bool(uid), "tabs": tabs, "trying": r["menu_key"] if r and r["preview_until"] and r["preview_until"] > db.now() else "",
             "menus": [{"key": k, "name": m["name"], "who": m["who"], "bar": m["bar"], "n": n[k], "items": [{"label": i[0], "how": kinds[i[3]]} for i in m["items"]]} for k, m in MENUS.items()]}
 
 
@@ -442,7 +484,7 @@ def postback(uid: str, data: str, token: str | None) -> str:
     m = _DATA.fullmatch(data or "")
     if not m or not uid:
         return "postback_ignored"
-    return {"report": _report, "meet": _meet, "talk": _talk, "stop": _stop, "stopyes": _stop_yes, "bill": _bill, "care": _care}[m.group(1)](uid, token)
+    return {"report": _report, "meet": _meet, "talk": _talk, "stop": _stop, "stopyes": _stop_yes, "bill": _bill, "care": _care, "as-agent": _as_agent, "as-staff": _as_staff}[m.group(1)](uid, token)
 
 
 def _say(token, title: str, text: str = "", tone: str = "blue", extra: list[dict] | None = None) -> None:
@@ -453,6 +495,34 @@ def _say(token, title: str, text: str = "", tone: str = "blue", extra: list[dict
 def _name(uid: str) -> str:
     i = db.get_line_identity(uid)
     return f"คุณ{i['display_name']}" if i and i["display_name"] else "เพื่อนใน LINE"
+
+
+def _as(uid: str, token, to: str) -> str:
+    """แท็บสลับตัวแทน/ทีมงาน · สำเร็จ = เมนูเปลี่ยนเอง ไม่ตอบในแชต · สิทธิ์เช็กใหม่ทุกครั้ง เพราะเมนูเก่าอาจค้างในเครื่อง"""
+    if roles().get(uid) not in TABS:
+        _say(token, "LINE นี้มีเมนูเดียวครับ", "แท็บสลับใช้ได้เฉพาะคนที่เป็นทั้งตัวแทนและทีมงาน")
+        return "menu_switch_none"
+    if not (flag_on() and ready()):
+        _say(token, "ตอนนี้ปิดใช้เมนูอยู่ครับ", "เปิดได้ที่หน้าเมนู LINE ในหลังบ้าน")
+        return "menu_switch_off"
+    with db.get_conn() as c:
+        c.execute(db.q("INSERT INTO line_menu_picks(user_id, side, updated_at) VALUES(?,?,?) ON CONFLICT (user_id) DO UPDATE SET side=excluded.side, updated_at=excluded.updated_at"), (uid, to, db.now()))
+    key = roles()[uid]
+    if not publish((key,)):
+        mid = _store()["menus"][key]["id"]
+        if _ok(_http("POST", f"{API}/user/{uid}/richmenu/{mid}")[0]):
+            _put([uid], key, mid)
+            return "menu_switched"
+    _say(token, "ยังสลับเมนูไม่ได้ครับ", "LINE ไม่ตอบ ระบบจะลองให้อีกครั้งใน 1 นาที")
+    return "menu_switch_wait"
+
+
+def _as_agent(uid: str, token) -> str:
+    return _as(uid, token, "agent")
+
+
+def _as_staff(uid: str, token) -> str:
+    return _as(uid, token, "staff")
 
 
 def _once(what: str, uid: str) -> bool:
