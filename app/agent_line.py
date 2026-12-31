@@ -13,7 +13,8 @@ from . import appointments as AP, db
 from .line_cards import (CREAM, FAINT, INK, LINE_, ORANGE, SOFT, TEXT, TONES, WHITE, _box, _brand, _btn, _flex, _pb, _pill, _steps, _t, _uri,  # noqa: F401
                          base_card as card, result as _note, stat_row)
 
-KINDS = {"follow": ("ติดตาม", "orange"), "meet": ("นัดคุย", "blue"), "handoff": ("ใบส่งต่อ", "green"), "nurture": ("กลับไปคุย", "plum")}
+KINDS = {"follow": ("ติดตาม", "orange"), "meet": ("นัดคุย", "blue"), "handoff": ("ใบส่งต่อ", "green"), "nurture": ("กลับไปคุย", "plum"),
+         "pool": ("ใกล้คืนกอง", "red"), "cust": ("ลูกค้าของคุณ", "green")}
 MAX_ITEMS = 5
 
 
@@ -59,8 +60,12 @@ def deliver(p, text: str, messages: list[dict], subject: str, mail_text: str) ->
 
 # ---------------------------------------------------------------- สรุปเช้า
 def items(p, now: dt.datetime) -> list[dict]:
-    """งานที่ต้องทำวันนี้ของตัวแทน เรียงตามความเร่ง: นัดวันนี้ → ใบส่งต่อ → ติดตาม → กลับไปคุย"""
-    from . import agent_deals as AD, agent_handoff as AH, agent_meet as AM, agents as A
+    """งานที่ต้องทำวันนี้ของตัวแทน เรียงตามความเร่ง: นัดวันนี้ → ใบส่งต่อ → ลีดใกล้คืนกอง → ลูกค้าค้างชำระ → ติดตาม → ลูกค้าที่ต้องดูแล → กลับไปคุย
+    ลีดใกล้คืนกองและลูกค้า มาจาก team_line.extras (flag line_agent) · ตัวแทนแบบแนะนำลูกค้าได้สองแถวนี้เท่านั้น"""
+    from . import agent_deals as AD, agent_handoff as AH, agent_meet as AM, agents as A, team_line
+    pool, urgent, care = team_line.extras(p, now)
+    if not A.closing_for(p):
+        return pool + urgent + care
     out, today = [], now.date()
     at = now.replace(tzinfo=AP.TZ) if now.tzinfo is None else now
     leads = {l["id"]: l for l in AD._leads_of(p["id"])}
@@ -84,7 +89,7 @@ def items(p, now: dt.datetime) -> list[dict]:
         if st and isinstance(st["step"], int):
             fol.append({"kind": "follow", "lead": l["id"], "name": l["domain"], "step": st["step"], "qid": q["id"], "days": st["days"], "done": _done(AD, l, q["id"]),
                         "sub": "ลูกค้าเปิดดูข้อเสนอแล้ว" if st.get("viewed") else "ลูกค้ายังไม่เปิดดูข้อเสนอ"})
-    out += sorted(fol, key=lambda x: x["days"])
+    out += pool + urgent + sorted(fol, key=lambda x: x["days"]) + care
     for l in leads.values():
         fa = A._get(l, "agent_follow_at")
         if A._get(l, "agent_status") == "nurture" and fa and fa <= today.isoformat() and not l["unsub_at"]:
@@ -105,6 +110,8 @@ def _day(d: dt.date) -> str:
 def _row(p, x: dict) -> dict:
     from . import agent_deals as AD
     name, tone = KINDS[x["kind"]]
+    if x.get("issue") == "overdue":
+        tone = "red"
     fg, bg = TONES[tone]
     lead = f"/lead/{x['lead']}"
     top = [_pill(f"{name} วันที่ {x['step']}" if x["kind"] == "follow" else name, tone)]
@@ -119,6 +126,10 @@ def _row(p, x: dict) -> dict:
         btns = ([link(p, "ใส่ลิงก์ประชุม", f"#lead{x['lead']}", True, tone)] if x.get("need") else []) + [link(p, "ใบเตรียมคุย", lead + "/prep", not x.get("need"), tone)]
     elif x["kind"] == "handoff":
         btns = [link(p, "กรอกใบส่งต่อ", lead + "/handoff", True, tone)]
+    elif x["kind"] == "pool":
+        btns = [link(p, "บันทึกการติดต่อ", f"#lead{x['lead']}", True, tone)]
+    elif x["kind"] == "cust":
+        btns = [link(p, "ดูแลลูกค้า", x["path"], True, tone)]
     else:
         btns = [link(p, "เปิดดีล", f"#lead{x['lead']}", True, tone)]
     body.append(_box("horizontal", btns, spacing="sm", margin="lg"))
@@ -128,7 +139,7 @@ def _row(p, x: dict) -> dict:
 def digest(p, xs: list[dict], today: dt.date, sample: bool = False) -> dict:
     from . import agents as A
     n = len(xs)
-    stats = [(KINDS[k][0], sum(x["kind"] == k for x in xs)) for k in ("meet", "follow", "handoff", "nurture")]
+    stats = [(KINDS[k][0], sum(x["kind"] == k for x in xs)) for k in ("meet", "follow", "pool", "cust", "handoff", "nurture")]
     head = _box("vertical", [_brand(_day(today)), _t(f"สวัสดี {A.name_of(p)}", "sm", FAINT, margin="xl", wrap=False), _t(f"วันนี้มี {n} เรื่องรอคุณ", "xxl", WHITE, True),
                              stat_row([(nm, c) for nm, c in stats if c])], backgroundColor=INK, paddingAll="20px", paddingTop="18px")
     body = [_row(p, x) for x in xs[:MAX_ITEMS]]
@@ -147,17 +158,18 @@ def digest_text(p, xs: list[dict]) -> str:
 
 
 def daily(now: dt.datetime | None = None) -> dict:
-    """รอบรายวัน: ทำเครื่องหมายเรื่องใหม่ (ครั้งเดียวต่อเรื่อง) แล้วส่งการ์ดเดียวต่อคน · คนที่ไม่มีเรื่องใหม่และไม่มีนัดวันนี้ไม่ได้รับ"""
-    from . import agent_deals, agent_handoff, agents as A, partners
+    """รอบรายวัน (ตัวแทนแบบแนะนำลูกค้าได้ด้วยเมื่อเปิด line_agent): ทำเครื่องหมายเรื่องใหม่ (ครั้งเดียวต่อเรื่อง) แล้วส่งการ์ดเดียวต่อคน · คนที่ไม่มีเรื่องใหม่และไม่มีนัดวันนี้ไม่ได้รับ"""
+    from . import agent_deals, agent_handoff, agents as A, partners, team_line
     now = now or dt.datetime.now()
     new: list[int] = []
     res = {"agents": 0, "line": 0, "email": 0, **agent_deals.run_reminders(now.date(), sink=new), "handoff": agent_handoff.run_reminders(now, sink=new)}
     for p in A.list_agents():
-        if p["status"] != "active" or not A.closing_for(p):
+        if p["status"] != "active" or not (A.closing_for(p) or team_line.on()):
             continue
         try:
             xs = items(p, now)
-            if not xs or (p["id"] not in new and not any(x["kind"] == "meet" for x in xs)):
+            more = team_line.fresh(xs)
+            if not xs or not (more or p["id"] in new or any(x["kind"] == "meet" for x in xs)):
                 continue
             text = digest_text(p, xs)
             partners._record(p["id"], f"สรุปเช้า {len(xs)} เรื่อง")

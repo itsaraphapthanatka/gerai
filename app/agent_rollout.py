@@ -175,6 +175,11 @@ def run_jobs(now: dt.datetime | None = None) -> dict:
         renew_line.run(now)                                          # รอบบิล ต่ออายุ สรุปสัปดาห์ หมดสัญญา (flag line_renew)
     except Exception as e:
         print(f"renew-line · ตัวเตือนล้ม: {type(e).__name__}")
+    try:
+        from . import team_line
+        team_line.run(now)                                           # ลีดใหม่ ใบรออนุมัติ สรุปทีม (flag line_agent)
+    except Exception as e:
+        print(f"team-line · ตัวเตือนล้ม: {type(e).__name__}")
     if not A.on():
         return {}
     tick("agent_jobs_last")

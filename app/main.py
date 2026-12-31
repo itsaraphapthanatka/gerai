@@ -5444,20 +5444,23 @@ def admin_line_cards(request: Request, notice: str = "", err: str = ""):
     """แกลเลอรีการ์ด LINE: แม่แบบ T1–T8 ข้อมูลสมมติ + ปุ่มส่งเข้า LINE ของคนที่กด"""
     if not _is_admin(request):
         return _redirect("/app" if _tid(request) else "/login")
-    from . import deal_line, line_cards, line_preview, renew_line
+    from . import deal_line, line_cards, line_preview, renew_line, team_line
     cards = [{**g, "html": line_preview.render(g["message"]), "alt": g["message"]["altText"]} for g in line_cards.gallery()]
     return templates.TemplateResponse(request, "admin_line_cards.html", {"cards": cards, "to": line_cards.my_line(_staff_row(request)), "notice": notice[:200], "err": err[:200],
-                                                                       "sandbox": line_oa.send_only(), "deal_on": deal_line.flag_on(), "renew_on": renew_line.flag_on(), "can_switch": staff.can(_staff_row(request), "settings", "edit")})
+                                                                       "sandbox": line_oa.send_only(), "deal_on": deal_line.flag_on(), "renew_on": renew_line.flag_on(), "agent_on": team_line.flag_on(), "can_switch": staff.can(_staff_row(request), "settings", "edit")})
 
 
 @app.post("/admin/line/cards/switch", dependencies=[Depends(_csrf.require_csrf)])
 def admin_line_cards_switch(request: Request, on: str = Form(""), what: str = Form("deal")):
-    """เปิด/ปิดชุดการ์ด: deal = ใบเสนอราคาถึงเริ่มงาน (line_deal) · renew = บิลและต่ออายุ (line_renew)"""
+    """เปิด/ปิดชุดการ์ด: deal = ใบเสนอราคาถึงเริ่มงาน (line_deal) · renew = บิลและต่ออายุ (line_renew) · agent = ตัวแทนและหัวหน้าทีม (line_agent)"""
     if not _is_admin(request):
         return _redirect("/login")
-    from . import deal_line, renew_line
+    from . import deal_line, renew_line, team_line
     if on == "1" and not line_oa.available():
         return _redirect("/admin/line/cards?err=" + quote("ยังเปิดไม่ได้: ตั้งค่า LINE OA ก่อน"))
+    if what == "agent":
+        team_line.switch(on == "1")
+        return _redirect("/admin/line/cards?notice=" + quote("เปิดแล้ว ตัวแทนและหัวหน้าทีมได้แจ้งเตือนใน LINE ตั้งแต่ตอนนี้" if on == "1" else "ปิดแล้ว ตัวแทนได้เฉพาะแจ้งเตือนชุดเดิม"))
     if what == "renew":
         renew_line.switch(on == "1")
         return _redirect("/admin/line/cards?notice=" + quote("เปิดแล้ว บิล การต่ออายุ และสถานะบริการต่อจากนี้ส่งเป็นการ์ดใน LINE ด้วย" if on == "1" else "ปิดแล้ว บิลและการต่ออายุกลับไปส่งทางอีเมลอย่างเดียว"))

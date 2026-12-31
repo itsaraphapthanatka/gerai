@@ -374,7 +374,7 @@ def agent_pool_claim(request: Request, token: str, lead_id: int):
     return _go(f"/agent/{token}#lead{lead_id}" if msg.startswith("รับ ") else f"/agent/{token}#pool", msg)
 
 
-# ---------- เมนู CRM: วันนี้ · หาลูกค้า · ดีลของฉัน · นัดคุย · รายได้ · หน้าขายของฉัน · อคาเดมี่ · ตั้งค่า ----------
+# ---------- เมนู CRM: วันนี้ · ลูกค้าของฉัน · หาลูกค้า · นัดคุย · รายได้ · หน้าขายของฉัน · อคาเดมี่ · ★ ทีมของฉัน · ตั้งค่า ----------
 BOARD = [("new", "ใหม่", "ทักครั้งแรก · AI ช่วยร่างข้อความ"), ("contacted", "ติดต่อแล้ว", "จดโน้ต · ชวนนัดคุย"),
          ("meeting", "นัดคุย", "เปิดใบเตรียมคุยก่อนถึงเวลา"), ("met", "คุยแล้ว", "บันทึกหลังคุย แล้วส่งข้อเสนอภายใน 24 ชม."),
          ("quote", "เสนอราคา", "ใบเสนอราคา + แผน 12 เดือน · ระบบเลื่อนให้เอง"),
@@ -413,7 +413,8 @@ def _board(rows) -> dict:
 
 
 def _today(p, ctx) -> dict:
-    """หน้าแรกของตัวแทน: ขั้นต่อไปสำหรับมือใหม่ + งานที่ต้องทำวันนี้ (เรียงเรื่องด่วนก่อน)"""
+    """หน้าแรกของตัวแทน 5 กล่อง: งานด่วนวันนี้ → เส้นทางลูกค้า → ลูกค้าที่ดูแล → รายได้ → ขั้นเริ่มต้น/อคาเดมี่ (มือใหม่ที่ยังไม่ผ่านบทบังคับเห็นขั้นเริ่มต้นก่อน)"""
+    from . import agent_home as H
     base, rows, today = f"/agent/{p['token']}", ctx["leads"], dt.date.today().isoformat()
     steps = [("ยอมรับสัญญาตัวแทน", ctx["contract_ok"], f"{base}#contract")] if ctx["contract"]["required"] else []
     steps += [("ผ่านบทบังคับในอคาเดมี่", ctx["gate"] or bool(A._get(p, "gate_waived")), f"{base}/academy"),
@@ -424,6 +425,7 @@ def _today(p, ctx) -> dict:
     steps.append(("รับลีดแรกจากกอง หรือเพิ่มลีดที่หาเอง", bool(rows), f"{base}/find"))
     nxt = next((s for s in steps if not s[1]), None)
     tasks, mine = [], {m["id"] for m in ctx["pool"]["mine"]}
+    quiet = {l["id"] for l in A.own_leads(p) if l["status"] == "unsubscribed" or l["unsub_at"]}          # ขอหยุดติดต่อแล้ว = ไม่ชวนให้ทัก
     for m in ctx["pool"]["mine"]:
         tasks.append((0 if m["days_left"] <= 2 else 2, f"บันทึกว่าติดต่อ {m['domain']} แล้ว ภายใน {max(m['days_left'], 0)} วัน ไม่งั้นลีดคืนกอง", f"{base}/lead/{m['id']}", "เปิดดีล"))
     for l in rows:
@@ -436,7 +438,7 @@ def _today(p, ctx) -> dict:
             tasks.append((1, f"คุยกับ {dom} แล้ว ส่งข้อเสนอภายใน 24 ชม.", f"{base}/lead/{l['id']}", "ออกใบเสนอราคา"))
         if l["stage"] == "nurture" and (l.get("follow_at") or "9")[:10] <= today:
             tasks.append((1, f"ถึงวันกลับมาคุยกับ {dom}", f"{base}/lead/{l['id']}", "เปิดดีล"))
-        if l["stage"] == "new" and l["id"] not in mine:
+        if l["stage"] == "new" and l["id"] not in mine and l["id"] not in quiet:
             tasks.append((2, f"ทัก {dom} ครั้งแรก", f"{base}/lead/{l['id']}" if ctx["closing"] else f"{base}/deals", "เปิดดีล"))
     waiting = sum(1 for t in ctx["threads"] if t.get("waiting"))
     if waiting:
@@ -444,14 +446,35 @@ def _today(p, ctx) -> dict:
     if ctx["approvals"]:
         tasks.append((0, f"ใบเสนอราคาของลูกทีมรอคุณอนุมัติ {len(ctx['approvals'])} ใบ", f"{base}/team#approvals", "ตรวจ"))
     tasks.sort(key=lambda t: t[0])
-    meets = sum(1 for l in rows if l.get("meet") and l["meet"]["status"] == "confirmed")
+    ps = H.people(p)
+    n, mine_c = H.counts(ps), [r for r in ps if r["tenant_id"]]
+    care = [{**r, "href": H.href(p, r, ctx["closing"])} for r in mine_c if r["issue"]]
+    month = today[:7]
     return {"steps": [{"label": a, "done": b, "href": c} for a, b, c in steps], "next": {"label": nxt[0], "href": nxt[2]} if nxt else None,
             "n_done": sum(1 for s in steps if s[1]), "tasks": [{"urgent": u == 0, "text": t, "href": h, "btn": b} for u, t, h, b in tasks],
-            "open": sum(1 for l in rows if l["stage"] not in ("lost", "paid", "not_interested", "won")), "meets": meets,
+            "setup_first": nxt is not None and not (ctx["gate"] or A._get(p, "gate_waived")), "funnel": [{"key": k, "label": lb, "n": n[k], "tone": H.P.STAGES[k][1]} for k, lb in H.FUNNEL],
+            "n_cust": len(mine_c), "care": care, "issues": {k: sum(r["issue"]["kind"] == k for r in care) for k in ("renew", "overdue", "risk")},
+            "month": round(sum(x["amount"] for x in ctx["lines"] if x["status"] != "void" and (x["created_at"] or "")[:7] == month), 2),
             "pool_left": max(ctx["pool"]["cap"] - ctx["pool"]["used"], 0) if (ctx["pool"]["on"] and not ctx["pool"]["why"]) else None}
 
 
-def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int | None = None):
+CUST_SHOW = 20
+
+
+def _cust(p, ctx, stage: str, all_: bool) -> dict:
+    """รายชื่อ "ลูกค้าของฉัน" แยกแท็บตามขั้น (แท็บที่ไม่มีใครซ่อนไว้ ยกเว้น 5 ขั้นหลัก)"""
+    from . import agent_home as H
+    ps = H.people(p)
+    n = H.counts(ps)
+    tab = stage if stage in n else ""
+    rs = [r for r in ps if H.in_tab(r["stage"], tab)]
+    show = rs if all_ else rs[:CUST_SHOW]
+    main = {k for k, _ in H.FUNNEL} | {"", tab}
+    return {"tab": tab, "tabs": [{"key": k, "label": lb, "n": n[k]} for k, lb in H.TABS if k in main or n[k]],
+            "rows": [{**r, "href": H.href(p, r, ctx["closing"])} for r in show], "more": len(rs) - len(show)}
+
+
+def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int | None = None, stage: str = "", all_: bool = False):
     _need(request)
     p = _agent(request, token)
     ctx = {**_dash_ctx(p), "tab": tab, "notice": notice}
@@ -461,8 +484,10 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
         ctx["welcome"] = {"secs": int(A.welcome_seconds() + 0.5)}
     if tab == "today":
         ctx["today"] = _today(p, ctx)
-    elif tab == "deals" and ctx["closing"]:
-        ctx["board"] = _board(ctx["leads"])
+    elif tab == "deals":
+        ctx.update(cust=_cust(p, ctx, stage, all_), care=[dict(b) for b in db.brands_of_partner(p["id"])])
+        if ctx["closing"]:
+            ctx["board"] = _board(ctx["leads"])
     elif tab == "page":
         ctx.update(qr=A.qr_data_uri(ctx["page_url"]) if ctx["page_url"] else "", assets=[A.asset_for(a, p) for a in A.assets()])
     elif tab == "find":
@@ -470,7 +495,8 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
     elif tab == "team":
         if not ctx["is_lead"]:
             return _go(f"/agent/{token}", notice)
-        ctx.update(team_view=A.team_view(p), join_qr=A.qr_data_uri(ctx["join_url"]) if ctx["join_url"] else "")
+        from . import agent_home as H
+        ctx.update(team_view=H.team(p), join_qr=A.qr_data_uri(ctx["join_url"]) if ctx["join_url"] else "")
     elif tab == "meet":
         if not ctx["closing"]:                          # โหมดแนะนำลูกค้าไม่มีนัดของตัวเอง → ไม่โชว์หน้าว่าง
             return _go(f"/agent/{token}", notice)
@@ -548,7 +574,10 @@ def _care_write(request: Request, token: str, brand_id: int):
 
 @router.get("/agent/{token}/care")
 def agent_care(request: Request, token: str, notice: str = ""):
-    return _show(request, token, "care", notice)
+    """เมนูเดิม "แบรนด์ลูกค้า" รวมอยู่ในหน้าลูกค้าของฉันแล้ว"""
+    _need(request)
+    _agent(request, token)
+    return _go(f"/agent/{token}/deals#care", notice)
 
 
 @router.get("/agent/{token}/care/{brand_id}")
@@ -636,8 +665,9 @@ def agent_find(request: Request, token: str, notice: str = ""):
 
 
 @router.get("/agent/{token}/deals")
-def agent_deals(request: Request, token: str, notice: str = ""):
-    return _show(request, token, "deals", notice)
+def agent_deals(request: Request, token: str, notice: str = "", stage: str = "", all: str = ""):
+    """ลูกค้าของฉัน: รายชื่อตามขั้น + กระดานดีล + แบรนด์ที่ได้สิทธิ์ดูแล"""
+    return _show(request, token, "deals", notice, stage=stage, all_=all == "1")
 
 
 @router.get("/agent/{token}/meet")
@@ -659,6 +689,14 @@ def agent_salepage(request: Request, token: str, notice: str = ""):
 def agent_team(request: Request, token: str, notice: str = ""):
     """★ ทีมของฉัน (หัวหน้าทีมเท่านั้น): ตัวเลขลูกทีม · ธงต้องช่วย · อนุมัติใบเสนอราคา · ลิงก์ชวน/QR"""
     return _show(request, token, "team", notice)
+
+
+@router.post("/agent/{token}/team/{pid}/card", dependencies=CSRF)
+def agent_team_card(request: Request, token: str, pid: int, kind: str = Form(""), note: str = Form("")):
+    """หัวหน้าทีมส่งการ์ดให้กำลังใจ/ชวนคุยหาลูกทีม (LINE ก่อน ไม่ได้ผูกส่งอีเมล · แบบละ 1 ครั้งต่อวัน)"""
+    from . import agent_home as H
+    _need(request)
+    return _go(f"/agent/{token}#team", H.send_member(_agent(request, token), pid, kind, note))
 
 
 @router.get("/agent/{token}/settings")
@@ -1430,6 +1468,8 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
                 db.set_decision(d["id"], "executed", who, note)
     elif action == "pause" and A.is_agent(p):
         db.update_partner(p["id"], status="paused" if p["status"] == "active" else "active")
+        from . import team_line
+        team_line.account(p["id"], "paused" if p["status"] == "active" else "resumed")
         note = "พักตัวแทนแล้ว (หน้า sale page ปิด ลิงก์ไม่นับลีดใหม่)" if p["status"] == "active" else "เปิดใช้งานอีกครั้งแล้ว"
     elif action in ("bio-ok", "bio-no", "photo-ok", "photo-no") and p:
         what, ok = action.split("-")

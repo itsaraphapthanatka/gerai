@@ -92,7 +92,7 @@ assert anon.get(f"/partner/{ANN['token']}/brands/{bid}").status_code == 404
 assert anon.get(f"{ba}/care", follow_redirects=False).status_code in (303, 307, 404)
 assert anon.post(f"{ba}/care/{bid}/facts", data={"facts": "แอบแก้"}, follow_redirects=False).status_code in (303, 403, 404)
 # ยังไม่ได้รับสิทธิ์ = เปิดแบรนด์ไม่ได้
-assert "ยังไม่มีแบรนด์ที่ให้สิทธิ์คุณ" in UA.get(f"{ba}/care").text and f'href="{ba}/care"' in UA.get(ba).text
+assert "ยังไม่มีแบรนด์ที่ให้สิทธิ์คุณ" in UA.get(f"{ba}/care").text and f'href="{ba}/deals"' in UA.get(ba).text
 assert UA.get(f"{ba}/care/{bid}").status_code == 404
 print("ไม่มีหน้า /partner/<token>/brands · ต้องเข้าสู่ระบบ · ยังไม่ให้สิทธิ์ = 404 OK")
 
