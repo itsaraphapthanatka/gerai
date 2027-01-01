@@ -2573,6 +2573,41 @@ def get_lead_by_token(token: str):
         return c.execute(q("SELECT * FROM leads WHERE token=?"), (token,)).fetchone()
 
 
+# มีแถวในตารางพวกนี้ = มีเงิน เอกสาร หรือลูกค้าติดต่อเข้ามาแล้ว → ตัวแทนลบลีดไม่ได้ (key = เหตุผลใน agents.DELETE_WHY)
+_LEAD_KEEP = (("money", ("quotes", "acct_docs", "partner_commissions", "commission_lines", "finance_adjustments", "delivery_workspaces")),
+              ("talk", ("plan_requests", "appointments", "inbox_messages", "sales_chats", "contacts", "outbox", "approvals", "line_plan_sessions")))
+
+
+def lead_in_use(lead_id: int, c=None) -> str:
+    """"" = ลบได้ · ไม่ว่าง = เหตุผลที่ลบไม่ได้ (money | talk | team | meet)"""
+    if c is None:
+        with get_conn() as c2:
+            return lead_in_use(lead_id, c2)
+    for why, tables in _LEAD_KEEP:
+        for t in tables:
+            if c.execute(q(f"SELECT 1 FROM {t} WHERE lead_id=? LIMIT 1"), (lead_id,)).fetchone():
+                return why
+    if c.execute(q("SELECT 1 FROM decisions WHERE lead_id=? AND status<>'cancelled' LIMIT 1"), (lead_id,)).fetchone():
+        return "team"
+    if c.execute(q("SELECT 1 FROM agent_meetings WHERE lead_id=? AND status NOT IN ('offered','cancelled') LIMIT 1"), (lead_id,)).fetchone():
+        return "meet"
+    return ""
+
+
+def delete_own_lead(lead_id: int, pid: int) -> bool:
+    """ลบลีดที่ตัวแทนเพิ่มเองถาวร พร้อมข้อมูลติดต่อ โน้ต และผลตรวจ · เช็กซ้ำในธุรกรรมเดียวกัน (กันใบเสนอราคาที่เพิ่งออกอีกแท็บ)"""
+    with get_conn() as c:
+        if lead_in_use(lead_id, c):
+            return False
+        for t in ("lead_events", "lead_contacts", "report_versions", "business_contexts", "line_plan_codes", "line_deal_msgs", "agent_meetings"):
+            c.execute(q(f"DELETE FROM {t} WHERE lead_id=?"), (lead_id,))
+        c.execute(q("UPDATE agent_help SET lead_id=NULL WHERE lead_id=?"), (lead_id,))
+        c.execute(q("UPDATE analytics_events SET lead_id=NULL WHERE lead_id=?"), (lead_id,))
+        if c.execute(q("DELETE FROM leads WHERE id=? AND partner_id=? AND source='agent' RETURNING id"), (lead_id, pid)).fetchone() is None:
+            raise LookupError("lead not owned")          # ถูกโอนไปพอดี → ยกเลิกทั้งธุรกรรม
+        return True
+
+
 def find_lead_by_domain(domain: str):
     with get_conn() as c:
         return c.execute(q("SELECT * FROM leads WHERE domain=? ORDER BY id DESC LIMIT 1"), (domain,)).fetchone()

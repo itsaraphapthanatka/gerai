@@ -149,6 +149,8 @@ def run(lead_id: int, site: str, ip: str = "") -> dict:
     d["elapsed_s"] = round(time.monotonic() - t0, 1)
     d["state"] = "partial" if skipped else "completed"
     d["finished_at"] = d["updated_at"] = db.now()
+    if db.get_lead(lead_id) is None:
+        return d                                              # ตัวแทนลบลีดไประหว่างตรวจ
     pipeline.save_lead_audit(lead_id, report, ip)
     _save(lead_id, d)
     _done_event(lead_id, d["state"])

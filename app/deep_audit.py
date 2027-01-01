@@ -577,6 +577,8 @@ def run_tier1(lead_id: int, search=None, llm=None, client=None) -> dict:
         d = {"state": "done", "at": db.now(), "brand": brand, "crawl": {k: cr[k] for k in ("n", "queued", "blocked", "truncated", "https_redirect", "seconds", "at")},
              "pages": slim, "issues": iss, "health": hl, "keywords": kws, "ranking": rk,
              "protocol": {"id": "crawl-v1", "version": 1, "provider": "httpx"}}
+        if db.get_lead(lead_id) is None:
+            return d                                          # ลีดถูกลบไประหว่างไต่เว็บ
         _save(lead_id, "deep_json", d)
         db.add_lead_event(lead_id, "deep_audit", f"ไต่ {cr['n']} หน้า · health {hl['score']}/100 · error {hl['errors']} · ติดหน้าแรก {rk['page1']}/{rk['n']} คำ", "cto")
         return d

@@ -409,6 +409,20 @@ def list_agents() -> list:
 
 
 # ---------- โปรไฟล์ + อนุมัติข้อความ/รูป ----------
+def rename(p, name: str, who: str) -> tuple[bool, str]:
+    """แก้ชื่อตัวแทนทุกหน้าพร้อมกัน · ไม่แตะรหัส/ลิงก์หน้าขาย และชื่อบัญชีรับเงิน (ใช้ในเอกสารภาษี แก้ที่ข้อมูลรับเงิน)"""
+    from . import partners
+    new = " ".join(re.sub(r"[\x00-\x1f\x7f<>]", " ", name or "").split())[:80].strip()
+    if len(new) < 2:
+        return False, "ใส่ชื่ออย่างน้อย 2 ตัวอักษร"
+    old = name_of(p)
+    if new == old and new == _get(p, "name"):
+        return True, "ชื่อนี้ใช้อยู่แล้ว"
+    db.update_partner(p["id"], name=new, display_name=new)
+    partners._record(p["id"], f"แก้ชื่อ {old} → {new} โดย {who}")
+    return True, f"เปลี่ยนชื่อเป็น {new} แล้ว"
+
+
 def update_profile(p, display_name: str = "", phone: str | None = None, line_id: str | None = None, bio: str = "", template: str = "",
                    industries: list[str] | None = None) -> str:
     """None = ไม่แก้ช่องนั้น · ฟอร์มแดชบอร์ดส่งทุกช่อง (ว่าง = ลบเบอร์/LINE)"""
@@ -1089,6 +1103,48 @@ def add_own_lead(p, site: str, name: str = "", contact: str = "", note: str = ""
     db.update_lead(lid, partner_id=p["id"], agent_status="new", industry=agent_pool.industry_of(name, note, dom), notes=note or None)
     db.add_lead_event(lid, "agent_note", f"{name_of(p)} เพิ่มลีดเอง" + (f": {note}" if note else ""), f"agent:{p['id']}")
     return lid, f"เพิ่ม {dom} ในดีลของคุณแล้ว"
+
+
+DELETE_WHY = {"money": "ดีลนี้มีใบเสนอราคาหรือเอกสารการเงินแล้ว", "talk": "ลูกค้ารายนี้ติดต่อเข้ามาแล้ว",
+              "team": "ทีมเจอ.AI กำลังดูแลลีดนี้อยู่", "meet": "ดีลนี้มีนัดคุยแล้ว"}
+DELETE_ALT = " จึงลบไม่ได้ ถ้าไม่ไปต่อ ให้ปิดดีลเป็น \"ไม่ได้ดีล\" แทน"
+
+
+def delete_block(p, lead) -> str | None:
+    """None = ไม่ใช่ลีดที่ตัวเองเพิ่ม (ไม่โชว์ปุ่ม) · "" = ลบได้ · ข้อความ = เหตุผลที่ลบไม่ได้"""
+    if not lead or lead["partner_id"] != p["id"] or (lead["source"] or "") != "agent":
+        return None
+    with db.get_conn() as c:                                 # ลีดที่ตัวแทนคนอื่นเพิ่มแล้วโอนมา ไม่ใช่ของเราที่จะลบ
+        mine = c.execute(db.q("SELECT 1 FROM lead_events WHERE lead_id=? AND kind='agent_note' AND actor=? AND note LIKE ? LIMIT 1"),
+                         (lead["id"], f"agent:{p['id']}", "%เพิ่มลีดเอง%")).fetchone()
+    if not mine:
+        return None
+    if lead["unsub_at"] or lead["status"] == "unsubscribed":
+        return "ลูกค้ารายนี้ขอไม่รับการติดต่อ ต้องเก็บไว้กันทักซ้ำ จึงลบไม่ได้"
+    if lead["line_user_id"] or lead["consent"]:
+        return DELETE_WHY["talk"] + DELETE_ALT
+    if lead["status"] != "new":
+        return DELETE_WHY["team"] + DELETE_ALT
+    why = db.lead_in_use(lead["id"])
+    return DELETE_WHY[why] + DELETE_ALT if why else ""
+
+
+def delete_lead(p, lead_id: int) -> tuple[bool, str]:
+    from . import partners
+    lead = db.get_lead(lead_id)
+    why = delete_block(p, lead)
+    if p["status"] != "active" or why is None:
+        return False, "ลบได้เฉพาะลีดที่คุณเพิ่มเอง"
+    if why:
+        return False, why
+    try:
+        ok = db.delete_own_lead(lead_id, p["id"])
+    except LookupError:
+        ok = False
+    if not ok:
+        return False, "ลบไม่ได้ ดีลนี้เพิ่งมีการเปลี่ยนแปลง โหลดหน้าใหม่แล้วเช็กอีกครั้ง"
+    partners._record(p["id"], f"ลบลีดที่เพิ่มเอง {lead['domain']}")
+    return True, f"ลบ {lead['domain']} แล้ว"
 
 
 AUDITS_PER_AGENT_PER_DAY = 20                         # ตรวจเว็บให้ลีดของตัวเอง · เท่าเพดานบัญชีที่ล็อกอินของหน้าตรวจเว็บฟรี
