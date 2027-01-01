@@ -240,7 +240,7 @@ def agent_login_page(request: Request, other: str = "", link: str = "", email: s
         return _render(request, "mk/agent_login.html", {"state": "link"})
     p = _known(request)
     if p and not other:
-        return _render(request, "mk/agent_login.html", {"state": "email", "action": "/agent/login/known", "known_name": p["name"]})
+        return _render(request, "mk/agent_login.html", {"state": "email", "action": "/agent/login/known", "known_name": A.name_of(p)})
     return _render(request, "mk/agent_login.html", {"state": "form"})
 
 
@@ -488,6 +488,10 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
         ctx.update(cust=_cust(p, ctx, stage, all_), care=[dict(b) for b in db.brands_of_partner(p["id"])])
         if ctx["closing"]:
             ctx["board"] = _board(ctx["leads"])
+        else:                                           # โหมดแนะนำลูกค้าไม่มีหน้าดีลเดียว ปุ่มลบอยู่ในรายการนี้
+            by_id = {l["id"]: l for l in A.own_leads(p) if l["source"] == "agent"}
+            for l in ctx["leads"]:
+                l["del_block"] = A.delete_block(p, by_id.get(l["id"]))
     elif tab == "page":
         ctx.update(qr=A.qr_data_uri(ctx["page_url"]) if ctx["page_url"] else "", assets=[A.asset_for(a, p) for a in A.assets()])
     elif tab == "find":
@@ -511,7 +515,7 @@ def _show(request: Request, token: str, tab: str, notice: str = "", lead_id: int
         one = [l for l in ctx["leads"] if l["id"] == lead_id]
         if not one:
             _404()
-        ctx.update(leads=one, lead=one[0])
+        ctx.update(leads=one, lead=one[0], del_block=A.delete_block(p, db.get_lead(lead_id)))
     return _render(request, "mk/agent_dash.html", ctx)
 
 
@@ -706,6 +710,13 @@ def agent_settings(request: Request, token: str, notice: str = ""):
     return _show(request, token, "settings", notice)
 
 
+@router.post("/agent/{token}/name", dependencies=CSRF)
+def agent_rename(request: Request, token: str, name: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    return _go(f"/agent/{token}/settings#account", A.rename(p, name, "ตัวแทน")[1])
+
+
 @router.post("/agent/{token}/password", dependencies=CSRF)
 def agent_set_password(request: Request, token: str, password: str = Form(""), password2: str = Form("")):
     """ตั้ง/เปลี่ยนรหัสผ่าน (เข้าสู่ระบบอยู่แล้ว · ลืมรหัส = เข้าด้วยลิงก์ทางอีเมลแล้วตั้งใหม่ที่นี่)"""
@@ -743,6 +754,18 @@ def agent_lead_audit(request: Request, token: str, lead_id: int, back: str = For
         _404()
     msg = _start_audit(p, lead_id)
     return _go(f"/agent/{token}/lead/{lead_id}/prep" if back == "prep" else f"/agent/{token}#lead{lead_id}", msg)
+
+
+@router.post("/agent/{token}/lead/{lead_id}/delete", dependencies=CSRF)
+def agent_lead_delete(request: Request, token: str, lead_id: int):
+    """ลบลีดที่ตัวแทนเพิ่มเอง (เพิ่มผิด/ซ้ำ) — มีใบเสนอราคา นัด หรือลูกค้าติดต่อเข้ามาแล้ว = ลบไม่ได้"""
+    _need(request)
+    p = _agent(request, token)
+    lead = db.get_lead(lead_id)
+    if not lead or lead["partner_id"] != p["id"]:
+        return _go(f"/agent/{token}/deals", "ไม่พบดีลนี้ อาจถูกลบหรือโอนไปแล้ว")
+    ok, msg = A.delete_lead(p, lead_id)
+    return _go(f"/agent/{token}/deals" if ok else f"/agent/{token}#lead{lead_id}", msg)
 
 
 @router.get("/agent/{token}/lead/{lead_id}/audit-state")
@@ -1514,6 +1537,8 @@ def admin_agents_action(request: Request, action: str, pid: int = Form(0), name:
         if not staff.is_owner(_staff_row(request)):
             return _go(f"/admin/sales-agents/{p['id']}", "รีเซ็ตบัญชีได้เฉพาะเจ้าของ")
         return _go(f"/admin/sales-agents/{p['id']}", A.reset_test(p["id"], confirm_email, who))
+    elif action == "rename" and A.is_agent(p):
+        return _go(f"/admin/sales-agents/{p['id']}", A.rename(p, name, who)[1])
     elif action == "photo-reset" and p:
         note = A.reset_photo_quota(p["id"], who)
     elif action in ("lead-on", "lead-off") and p:

@@ -146,4 +146,24 @@ LM.run(dt.datetime.now() + dt.timedelta(minutes=31)); assert LM._rows()[u8]["men
 db.link_tenant_line(dt_id, u8, "pg"); assert LM._bill(u8, "rt").startswith("menu_bill") and LM._care(u8, "rt") == "menu_care" and LM._stop_yes(u8, "rt") == "menu_stopped"
 assert LM.resync() == "" and LM.switch(False) == "" and not any(r["menu_id"] for r in LM._rows().values())
 print("line menus on postgres: ok")
+
+# ---------- ตัวแทนลบลีดที่เพิ่มเอง + แก้ชื่อ (ลบถาวร จึงต้องผ่านบน Postgres จริง) ----------
+import app.agents as AG9
+p9 = db.get_partner(db.add_partner(name="pg del", kind="agent", status="active", email=f"pg-del-{bid}@x.test", code=f"pgx{bid}"))
+p9b = db.get_partner(db.add_partner(name="pg other", kind="agent", status="active", email=f"pg-oth-{bid}@x.test", code=f"pgy{bid}"))
+new9 = lambda n: AG9.add_own_lead(p9, f"pgdel{n}-{bid}.co.th", "ร้าน", "0811111111", "", True)[0]
+has9 = lambda lid: len(db.list_lead_events(lid))
+x9, k9, q9 = new9("a"), new9("b"), new9("c")
+db.add_lead_contact(x9, name="A"); db.add_report_version(x9, "fp", "{}")
+assert AG9.delete_lead(p9b, x9)[0] is False and db.get_lead(x9)
+try:
+    db.delete_own_lead(x9, p9b["id"]); raise SystemExit("must fail")
+except LookupError:
+    assert db.get_lead(x9) and has9(x9) and db.list_lead_contacts(x9)          # ผิดเจ้าของ = ย้อนกลับทั้งหมด
+assert AG9.delete_lead(p9, x9) == (True, f"ลบ pgdela-{bid}.co.th แล้ว")
+assert db.get_lead(x9) is None and not has9(x9) and not db.list_lead_contacts(x9) and not db.list_report_versions(x9) and db.get_lead(k9) and has9(k9)
+db.add_quote(q9, f"PGQ-{bid}", f"pgq-{bid}-token", "growth", 9900, 0, 9900, False, 0, 9900, "2099-12-31")
+assert AG9.delete_lead(p9, q9)[0] is False and db.get_lead(q9) and not db.delete_own_lead(q9, p9["id"])
+assert AG9.rename(p9, "ชื่อใหม่", "pg")[0] and db.get_partner(p9["id"])["name"] == "ชื่อใหม่"
+print("delete own lead + rename on postgres: ok")
 print("ALL POSTGRES DB TESTS OK")

@@ -1,0 +1,7 @@
+{# ลบลีดที่ตัวแทนเพิ่มเอง · del_block: none = ไม่ใช่ลีดที่เพิ่มเอง · ว่าง = ลบได้ · ข้อความ = เหตุผลที่ลบไม่ได้ #}
+{% if del_block is not none %}<details style="margin-top:14px" id="delete{{ l.id }}"><summary class="mk-small mk-muted" style="cursor:pointer">ลบลีดนี้</summary>
+  {% if del_block %}<p class="mk-small" style="margin:6px 0 0">{{ del_block }}</p>
+  {% else %}<p class="mk-small" style="margin:6px 0">ใช้เมื่อเพิ่มผิดหรือซ้ำ · ข้อมูลติดต่อ โน้ต และผลตรวจเว็บจะถูกลบถาวร กู้คืนไม่ได้ ลิงก์รายงานที่ส่งให้ลูกค้าไปแล้วจะเปิดไม่ได้</p>
+  <form method="post" action="{{ base }}/lead/{{ l.id }}/delete" data-name="{{ l.domain }}" onsubmit="return confirm('ลบ '+this.dataset.name+' ถาวร? กู้คืนไม่ได้')">{{ csrf_input(request) }}
+    <button class="mk-btn mk-btn-ghost" type="submit" style="color:#ff9a8c;border-color:rgba(255,122,107,.55)">ลบลีดถาวร</button></form>{% endif %}
+</details>{% endif %}

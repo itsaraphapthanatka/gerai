@@ -398,6 +398,7 @@
           <label class="mk-skip" for="ln{{ l.id }}">โน้ต</label>
           <input id="ln{{ l.id }}" name="note" maxlength="1000" placeholder="จดโน้ต เช่น คุยแล้ว ลูกค้าอยากได้ไทย+อังกฤษ" autocomplete="off" style="flex:1 1 200px">
           <button class="mk-btn mk-btn-primary" type="submit">บันทึก</button></form>
+        {% include "mk/_agent_delete.html" %}
       </article>{% endfor %}
     </div>
     {% else %}<p class="mk-muted">ยังไม่มีลีด — แชร์ลิงก์หน้า sale page หรือตรวจเว็บให้ลูกค้าด้วยลิงก์ของคุณ</p>{% endif %}
@@ -419,6 +420,7 @@
           <label class="mk-skip" for="ln{{ l.id }}">โน้ต</label>
           <input id="ln{{ l.id }}" name="note" maxlength="1000" placeholder="จดโน้ต เช่น โทรแล้ว นัดพฤหัสบ่าย" autocomplete="off" style="flex:1 1 220px">
           <button class="mk-btn mk-btn-primary" type="submit">บันทึก</button></form>
+        {% set del_block = l.del_block %}{% include "mk/_agent_delete.html" %}
       </article>{% endfor %}
     </div>
     {% else %}<p class="mk-muted">ยังไม่มีลีด — แชร์ลิงก์หน้า sale page หรือตรวจเว็บให้ลูกค้าด้วยลิงก์ของคุณ</p>{% endif %}
@@ -513,6 +515,9 @@
   <div class="ag-box" id="account">
     <h2>บัญชีของคุณ</h2>
     <p style="margin:0;color:#e6e1da">รหัสตัวแทน {{ p.code }}{% if p.email %} · {{ p.email }}{% endif %}</p>
+    <form class="ag-row" method="post" action="{{ base }}/name" style="flex-wrap:wrap;align-items:end;max-width:420px" id="name">{{ csrf_input(request) }}
+      <label class="mk-small" style="flex:1 1 220px">ชื่อของคุณ (ลูกค้าและทีมเห็นชื่อนี้)<input class="ag-in" name="name" value="{{ p.display_name or p.name or '' }}" required minlength="2" maxlength="80" autocomplete="name" style="width:100%"></label>
+      <button class="mk-btn mk-btn-primary" type="submit">บันทึกชื่อ</button></form>
     <form class="mk-stack" method="post" action="{{ base }}/password" style="gap:10px;max-width:420px" id="password">
       {{ csrf_input(request) }}
       <h3 style="margin:6px 0 0;font-size:18px">{{ 'เปลี่ยนรหัสผ่าน' if has_pw and not pw_temp else 'ตั้งรหัสผ่าน' }}</h3>
