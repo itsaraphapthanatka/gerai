@@ -28,7 +28,8 @@
   <form method="post" action="{{ base }}/lead/{{ lead.id }}/prep" class="ag-box">{{ csrf_input(request) }}
     <h2>เลือก {{ max_pick }} จุดที่จะโชว์</h2>
     {% if v.checked %}<p class="mk-small mk-muted" style="margin:0">ตรวจเว็บ {{ v.n_checks }} ข้อ ต้องแก้ {{ v.n_fail }} ข้อ{% if v.asked %} · ถาม {{ v.engine }} {{ v.asked }} คำถาม เอ่ยถึงธุรกิจนี้ {{ v.hit|length }} ข้อ{% if v.ai_at %} (ตรวจ {{ v.ai_at }}){% endif %}{% endif %}{% if report %} · <a class="link" style="color:#ff8a6c" href="{{ report }}" target="_blank" rel="noopener">เปิดรายงานที่โชว์ลูกค้าได้</a>{% endif %}</p>
-    {% else %}<p class="ag-warn" style="margin:0">เว็บนี้ยังไม่มีผลตรวจ เปิดหน้าตรวจเว็บด้วยลิงก์ของคุณก่อนคุย จะได้มีหลักฐานโชว์</p>{% endif %}
+    {% elif audit.state == 'running' %}<p class="ag-note" style="margin:0" role="status">{{ audit.note }} โหลดหน้านี้ใหม่เมื่อครบเวลา</p>
+    {% else %}<div class="ag-warn" style="margin:0">{{ audit.note if audit.state == 'failed' else "เว็บนี้ยังไม่มีผลตรวจ" }} ตรวจก่อนคุย จะได้มีหลักฐานโชว์<div style="margin-top:8px"><button class="mk-btn mk-btn-ghost" type="submit" formaction="{{ base }}/lead/{{ lead.id }}/audit" formnovalidate name="back" value="prep">{{ "ตรวจอีกครั้ง" if audit.state == 'failed' else "ตรวจเว็บ" }}</button></div></div>{% endif %}
     {% if v.checked and not v.asked %}<p class="ag-fine" style="margin:0">ระบบยังไม่ได้ถาม AI ให้เว็บนี้ ใช้การถามสดในจังหวะ “ดู” แทน</p>{% endif %}
     {% for x in v.points %}<label class="pr-pick"><input type="checkbox" name="picks" value="{{ x.key }}" {% if x.key in v.picks %}checked{% endif %}><span><span class="ag-fine">{{ x.kind }}</span><br><b style="color:#fff">{{ x.label }}</b>{% if x.why %}<br><span class="mk-small">{{ x.why }}</span>{% endif %}</span></label>{% endfor %}
     {% if v.checked and not v.points %}<p style="margin:0">ไม่พบข้อที่ต้องแก้ บอกลูกค้าตามจริงว่าทำได้ดีแล้ว และชวนดูคำถามที่เจาะจงขึ้น</p>{% endif %}

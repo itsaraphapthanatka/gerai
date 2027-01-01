@@ -90,6 +90,8 @@ def mark(lead_id: int, query: str = "", title: str = "") -> None:
 def held(lead) -> bool:
     """ลีดนี้อยู่ในกองหรือมีตัวแทนรับไปแล้ว → ระบบห้ามทักเอง"""
     A = _A()
+    if (lead["source"] or "") == "agent" and lead["partner_id"]:
+        return True                                  # ตัวแทนเพิ่มเอง: สัญญาไว้ว่าระบบไม่ทักแทน (มีผลตรวจเว็บแล้วก็ไม่ทัก)
     if not A._get(lead, "pool_at"):
         return False
     return on() or bool(A._get(lead, "partner_id"))

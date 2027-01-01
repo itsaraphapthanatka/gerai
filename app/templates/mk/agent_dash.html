@@ -198,7 +198,7 @@
   {% if tab == 'find' %}
   <div class="ag-box" id="addlead">
     <h2>เพิ่มลีดที่หาเอง</h2>
-    <p class="mk-small mk-muted">ธุรกิจที่คุณรู้จักหรือคุยไว้แล้ว เพิ่มเป็นดีลของคุณได้เลย · ระบบไม่ทักลูกค้าแทนคุณ · ธุรกิจที่มีในระบบแล้วเพิ่มซ้ำไม่ได้</p>
+    <p class="mk-small mk-muted">ธุรกิจที่คุณรู้จักหรือคุยไว้แล้ว เพิ่มเป็นดีลของคุณได้เลย · ระบบตรวจเว็บให้ทันที ผลอยู่ในดีล · ระบบไม่ทักลูกค้าแทนคุณ · ธุรกิจที่มีในระบบแล้วเพิ่มซ้ำไม่ได้</p>
     <form method="post" action="{{ base }}/leads/new" class="mk-stack" style="gap:6px">{{ csrf_input(request) }}
       <label class="mk-small" for="al-site">เว็บไซต์ของธุรกิจ</label><input class="ag-in" id="al-site" name="site" required maxlength="200" placeholder="example.co.th">
       <label class="mk-small" for="al-name">ชื่อธุรกิจ</label><input class="ag-in" id="al-name" name="name" maxlength="120">
@@ -327,7 +327,7 @@
       {% for l in leads %}<article class="ag-thread{% if l.stage == 'new' %} wait{% endif %}" id="lead{{ l.id }}">
         <header><b style="color:#fff;font-size:15px">{{ l.domain or 'ลีด #' ~ l.id }}</b><span>เข้ามา {{ l.at }}</span><span class="ag-pill">{{ l.stage_label }}</span>
           {% if l.stage == 'nurture' and l.follow_at %}<span>กลับมาคุย {{ l.follow_at }}</span>{% endif %}
-          {% if l.report %}<a class="link" style="color:#ff8a6c" href="{{ l.report }}" target="_blank" rel="noopener">ดูผลตรวจเว็บ</a>{% endif %}
+          {% include "mk/_agent_audit.html" %}
           {% if l.stage in ('new', 'contacted') %}<a class="link" style="color:#ff8a6c" href="{{ base }}/find#draft">ให้ AI ร่างข้อความทัก</a>{% endif %}
           {% if l.stage not in ('lost', 'paid') %}<a class="link" style="color:#ff8a6c" href="{{ base }}/lead/{{ l.id }}/prep">ใบเตรียมคุย</a>{% endif %}
           {% if l.stage != 'lost' %}<a class="link" style="color:#ff8a6c" href="{{ base }}/lead/{{ l.id }}/call">{{ "บันทึกหลังคุย ✓" if l.call else "บันทึกหลังคุย" }}</a>{% endif %}</header>
@@ -411,7 +411,7 @@
     {% if leads %}<div class="mk-stack" style="gap:12px">
       {% for l in leads %}<article id="lead{{ l.id }}" class="ag-thread{% if l.status == 'new' %} wait{% endif %}">
         <header><b style="color:#fff;font-size:15px">{{ l.domain or 'ลีด #' ~ l.id }}</b><span>เข้ามา {{ l.at }}</span><span>ทีม: {{ l.team_status }}</span>
-          {% if l.report %}<a class="link" style="color:#ff8a6c" href="{{ l.report }}" target="_blank" rel="noopener">ดูผลตรวจเว็บ</a>{% endif %}</header>
+          {% include "mk/_agent_audit.html" %}</header>
         {% for n in l.notes %}<div class="mk-small" style="color:#d9d4cd"><span class="mk-muted">{{ n.at }}</span> · {{ n.text }}</div>{% endfor %}
         <form class="ag-row" method="post" action="{{ base }}/lead/{{ l.id }}" style="flex-wrap:wrap">{{ csrf_input(request) }}
           <label class="mk-skip" for="ls{{ l.id }}">สถานะ</label>
@@ -719,6 +719,7 @@
 </script>
 </div>
 </section>
+{% include "mk/_agent_audit_js.html" %}
 <script>
 (function(){ // ข้อความแจ้งผลย้ายไปอยู่ตรงดีล/กล่องที่เพิ่งกด (หน้าเลื่อนไปตรงนั้น ข้อความบนสุดจึงมองไม่เห็น) · ไม่มี JS = อยู่บนสุดเหมือนเดิม
   var n=document.getElementById('notice'),id=location.hash.slice(1),t=id&&document.getElementById(id);

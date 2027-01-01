@@ -146,7 +146,8 @@ def trigger(lead, now: dt.datetime) -> dict | None:
     if lead["status"] == "new" and not lead["email"] and lead["audit_json"] and (lead["score"] or 0) >= 30:
         d = _data(lead)
         m = d.get("maps") or {}
-        if d.get("phone"):                                  # ไม่มีอีเมลให้ทัก แต่มีเบอร์ (ส่วนใหญ่จาก Google Maps) → โทรเปิดตัวพร้อมผลตรวจ
+        from . import agent_pool
+        if d.get("phone") and not agent_pool.held(lead):                                  # ไม่มีอีเมลให้ทัก แต่มีเบอร์ (ส่วนใหญ่จาก Google Maps) → โทรเปิดตัวพร้อมผลตรวจ
             pop = m.get("reviews") or 0
             why = "ยังไม่มีอีเมล แต่มีเบอร์" + (f" · Google Maps {pop:,} รีวิว" + (f" ★{m['rating']}" if m.get("rating") else "") if m else "") \
                   + f" · เว็บยังอ่อน ({lead['score']}/100)"

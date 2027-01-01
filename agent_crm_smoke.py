@@ -18,7 +18,9 @@ import app.agent_pool as POOL
 import app.partners as PT
 import app.pipeline as P
 from app.main import app
+import app.snapshot as SNAP
 
+SNAP.start = lambda *a, **k: "started"                # เพิ่มลีดแล้วตรวจเว็บต่อ ทดสอบแยกใน agent_lead_audit_smoke.py (ไม่ต่อเน็ตที่นี่)
 db.init_db()
 db.set_setting("agent_welcome", "0")                  # วิดีโอต้อนรับตัวแทนทดสอบแยกใน agent_welcome_smoke.py
 P.alert_admins = lambda *a, **kw: None
