@@ -227,13 +227,13 @@ def case_card(who: str, trend: dict, extra: list[str], channel: str, base_url: s
         return None
 
 
-def render_png(html: str) -> bytes:
+def render_png(html: str, width: int = 1080, height: int = 1080) -> bytes:
     if RENDER:
         return RENDER(html)
     import httpx
     r = httpx.post(f"{PDF_URL.rstrip('/')}/forms/chromium/screenshot/html",
                    files={"files": ("index.html", html.encode("utf-8"), "text/html")},
-                   data={"width": "1080", "height": "1080", "format": "png", "clip": "true",
+                   data={"width": str(width), "height": str(height), "format": "png", "clip": "true",
                          **({"waitDelay": "1s"} if "fonts.googleapis.com" in html else {})}, timeout=60)   # รอฟอนต์เว็บโหลด
     r.raise_for_status()
     return r.content

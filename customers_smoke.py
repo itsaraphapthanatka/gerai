@@ -140,7 +140,7 @@ print("filters: ค้นหา · แผน · ต้องดูแล · ค�
 r = a.get("/admin/customers"); assert r.status_code == 200
 t = r.text
 for s in ("Alpha Shop", "Bravo Agency", "ราคาตั้งเอง", "65,637", "787,640", "ค้างชำระ 9 วัน", "10,593", "ทีมดูแล", "ใช้เอง", "กลับเป็นแผนฟรี",
-          "ผลไม่ขยับ 4 สัปดาห์", "+15.0", "1→3", f"/admin/leads/{lA}", f"/brands/{bA}/report", "/bill/inv-tok-a", "ครบรอบบิลใน 30 วัน", "VAT 693"):
+          "ผลไม่ขยับ 4 สัปดาห์", "+15.0", "1→3", f"/admin/leads/{lA}", f"/brands/{bA}/report", f'/brands/{bA}/channels">เชื่อมเพจ<', "/bill/inv-tok-a", "ครบรอบบิลใน 30 วัน", "VAT 693"):
     assert s in t, s
 assert "Golf Free" not in t and "ops@example.com" not in t
 assert t.index("Alpha Shop") < t.index("Echo Store") < t.index("Delta Hotel") < t.index("Bravo Agency")

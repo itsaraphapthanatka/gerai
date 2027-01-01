@@ -156,6 +156,24 @@ def _tables() -> list[str]:
             posted_at TEXT,
             post_url TEXT
         )""",
+        # คลังภาพแบรนด์ (app/brand_art.py): source = รูปจริงต้นทาง · queued → making → review → approved / rejected / failed
+        f"""CREATE TABLE IF NOT EXISTS brand_art (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            recipe TEXT NOT NULL,
+            status TEXT NOT NULL,
+            source_id INTEGER,
+            name TEXT,
+            origin TEXT,
+            page_url TEXT,
+            file TEXT,
+            tone TEXT,
+            cost_usd REAL,
+            error TEXT,
+            made_by TEXT,
+            reviewed_by TEXT,
+            created_at TEXT NOT NULL
+        )""",
         # บัญชีโซเชียลที่ลูกค้าเชื่อมให้ระบบโพสต์แทน (app/social_connect.py) · token เข้ารหัส · status active / expired
         f"""CREATE TABLE IF NOT EXISTS brand_channels (
             id {_PK},
@@ -1040,6 +1058,9 @@ def init_db() -> None:
         _ensure_column(c, "offsite_posts", "approved_by", "TEXT")
         _ensure_column(c, "offsite_posts", "error", "TEXT")
         _ensure_column(c, "offsite_posts", "image_url", "TEXT")
+        _ensure_column(c, "offsite_posts", "art_id", "INTEGER")     # ภาพจากคลังภาพแบรนด์ที่ใช้กับโพสต์นี้
+        _ensure_column(c, "brands", "art_brief", "TEXT")            # แบรนด์ขายอะไร (บริบทให้โมเดลภาพ)
+        c.execute(q("CREATE INDEX IF NOT EXISTS idx_brand_art_brand ON brand_art(brand_id, status)"))
         c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_brand_channels_bc ON brand_channels(brand_id, channel)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_citations_brand ON citations(brand_id, checked_at)"))
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_pattern_cards_brand ON pattern_cards(brand_id, created_at)"))

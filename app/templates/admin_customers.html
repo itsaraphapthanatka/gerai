@@ -138,7 +138,7 @@
         </div>
       </div>
       <div class="cu-links">
-        {% if r.brand %}<a href="/brands/{{ r.brand.id }}">แบรนด์</a><a href="/brands/{{ r.brand.id }}/report">รายงานเดือน</a>{% endif %}
+        {% if r.brand %}<a href="/brands/{{ r.brand.id }}">แบรนด์</a><a href="/brands/{{ r.brand.id }}/report">รายงานเดือน</a><a href="/brands/{{ r.brand.id }}/channels">เชื่อมเพจ</a>{% endif %}
         {% if r.lead_id %}<a href="/admin/leads/{{ r.lead_id }}">ลีด</a>{% endif %}
         {% if r.quote_token %}<a href="/q/{{ r.quote_token }}" target="_blank" rel="noopener">ใบเสนอราคา {{ r.quote_number }}</a>{% endif %}
         {% if r.pay.invoice %}<a href="/bill/{{ r.pay.invoice.token }}" target="_blank" rel="noopener">ใบแจ้งหนี้ {{ r.pay.invoice.number }}</a>{% endif %}

@@ -277,6 +277,19 @@
   </div>{% endcall %}
 {% endcall %}
 
+{% call ui.fold("art-key", "สร้างภาพโพสต์ (OpenAI)", "รูปจริงของลูกค้าผสมฉากจาก ChatGPT ในคลังภาพแบรนด์", "ตั้งแล้ว" if art.set else "ยังไม่มีคีย์", art.set, False) %}
+  <p class="muted" style="margin:0 0 12px">คีย์นี้ใช้สร้างภาพอย่างเดียว แยกจากคีย์ ChatGPT ที่ใช้วัดว่า AI พูดถึงแบรนด์ไหม · สร้างเฉพาะตอนทีมงานกดในหน้าคลังภาพของแบรนด์ ไม่สร้างเอง</p>
+  <form method="post" action="/admin/settings/art">{{ csrf_input(request) }}
+    <label>OpenAI API key สำหรับสร้างภาพ {% if art.set %}<span class="pill ok" style="font-size:9px">ตั้งแล้ว</span>{% endif %}</label>
+    <input type="password" name="ai_key_openai_image" placeholder="{{ 'ตั้งค่าแล้ว — เว้นว่างเพื่อคงเดิม' if art.set else 'วางคีย์จาก platform.openai.com' }}" autocomplete="off">
+    {% if art.mask %}<div class="keymask">ในระบบ: <code>{{ art.mask }}</code></div>{% endif %}
+    <label style="margin-top:12px">วงเงินต่อแบรนด์ใน 30 วัน (ดอลลาร์)</label>
+    <input type="number" name="art_budget_usd" min="0" max="100" step="0.5" value="{{ art.budget }}" style="max-width:120px">
+    <div class="muted" style="font-size:11.5px;margin-top:4px">ราว $0.06 ต่อภาพ · ชุดแรก 12 ภาพราว $0.75</div>
+    <div style="margin-top:16px"><button type="submit">บันทึก</button></div>
+  </form>
+{% endcall %}
+
 {% call ui.fold("models", "โมเดลต่องาน", "เลือกว่าแต่ละงานเขียนใช้โมเดลไหน", (llm_tasks|length) ~ " งาน", False, False) %}
   <p class="muted" style="margin:0 0 12px">
     งานเขียนทุกอย่างใช้โมเดลในเครื่องผ่าน proxy (<code>{{ llm_status.questions.local_model }}</code>) ·
