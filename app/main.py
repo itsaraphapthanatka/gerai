@@ -96,6 +96,7 @@ app = FastAPI(title="GEO Platform", dependencies=[Depends(_staff_guard)],
 app.add_middleware(SessionMiddleware, secret_key=config.session_secret())   # ไม่ได้ตั้ง/ยังเป็นค่าตัวอย่าง = ไม่เริ่มแอป
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 templates = Jinja2Templates(directory=str(BASE / "templates"))
+templates.env.globals["step_up_left"] = lambda r: __import__("app.line_login_web", fromlist=["step_up_left"]).step_up_left(r)
 
 
 @app.middleware("http")
