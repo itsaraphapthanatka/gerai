@@ -3447,6 +3447,7 @@ def brand_offsite(request: Request, brand_id: int):
         "msg": request.query_params.get("msg"),
         "auto": social_connect.active_channels(brand_id), "has_art": bool(__import__("app.brand_art", fromlist=["rows"]).rows(brand_id, "approved")),
         "approved": db.list_offsite_posts(brand_id, status="approved"),
+        "pa": __import__("app.post_auto", fromlist=["status"]).status(brand), "staff": _is_admin(request),
     })
 
 
@@ -3703,8 +3704,31 @@ def offsite_unapprove(request: Request, brand_id: int, post_id: int):
     if not p:
         return _redirect("/login")
     if p["status"] == "approved":
-        db.unapprove_offsite_post(post_id)
+        from . import post_auto
+        if post_auto.cancelled(p):
+            return _redirect(f"/brands/{brand_id}/offsite?msg=autopaused#auto")
     return _redirect(f"/brands/{brand_id}/offsite?msg=unapproved#p{post_id}")
+
+
+@app.post("/brands/{brand_id}/offsite-auto", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_auto(request: Request, brand_id: int, on: str = Form(""), consent: str = Form("")):
+    """เปิด/ปิดอนุมัติโพสต์อัตโนมัติ (app/post_auto.py) · เจ้าของแบรนด์หรือทีมงาน — ทีมงานต้องยืนยันว่าลูกค้ายินยอม · ตัวแทนเปิดไม่ได้"""
+    from . import post_auto
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/login")
+    back = f"/brands/{brand_id}/offsite?msg="
+    if not on:
+        post_auto.turn_off(brand_id)
+        return _redirect(back + "autooff#auto")
+    if not consent:
+        return _redirect(back + "autoconsent#auto")
+    if not post_auto.turn_on(brand, _who_owner(request)):
+        return _redirect(back + "autonotyet#auto")
+    if _is_admin(request) and brand["tenant_id"] != _tid(request):
+        db.add_notification(brand["tenant_id"], f"🤖 {brand['name']}: ทีมงานเปิดอนุมัติโพสต์อัตโนมัติแล้ว ปิดได้ทุกเมื่อในหน้าโพสต์นอกเว็บ",
+                            f"/brands/{brand_id}/offsite#auto", "offsite")
+    return _redirect(back + "autoon#auto")
 
 
 def _kit_sample(brand_id: int, brand) -> dict:

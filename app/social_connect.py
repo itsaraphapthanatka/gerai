@@ -352,17 +352,19 @@ def publish(post, brand) -> str:
         raise PublishError(f"ยังไม่ได้เชื่อม {CHANNELS.get(post['channel'], post['channel'])}")
     if conn["status"] != "active":
         raise AuthError(f"การเชื่อม {CHANNELS.get(post['channel'], post['channel'])} หมดอายุ — เชื่อมใหม่")
+    auto = post["approved_by"] == "auto"                 # ระบบอนุมัติเอง = ต้องได้ภาพที่คนอนุมัติ ทำภาพไม่ได้ให้หยุดรอคน
     if post["channel"] == "facebook":
-        return _fb_publish(conn, post["text"], post["link"], ensure_image(post, brand))
+        return _fb_publish(conn, post["text"], post["link"], ensure_image(post, brand, required=auto))
     if post["channel"] == "instagram":
         return _ig_publish(conn, post["text"], ensure_image(post, brand, required=True))
     if post["channel"] == "gbp":
-        return _gbp_publish(conn, post["text"], post["link"], ensure_image(post, brand))
+        return _gbp_publish(conn, post["text"], post["link"], ensure_image(post, brand, required=auto))
     raise PublishError("ช่องทางนี้ยังโพสต์อัตโนมัติไม่ได้")
 
 
 def publish_due(now: _dt.datetime | None = None, limit: int = 10) -> dict:
     """โพสต์ที่อนุมัติแล้วและถึงเวลา · เรียกจากลูปทุกนาที · คืนจำนวนที่โพสต์ได้/ไม่ได้"""
+    from . import post_auto
     now = now or _dt.datetime.now()
     done = failed = 0
     for post in db.due_approved_posts(now.isoformat(timespec="seconds"), limit):
@@ -371,7 +373,10 @@ def publish_due(now: _dt.datetime | None = None, limit: int = 10) -> dict:
             continue
         label = CHANNELS.get(post["channel"], post["channel"])
         try:
-            url = publish(post, brand)
+            if why := post_auto.before_publish(brand, post):
+                post_auto.stop(brand, post, why)
+                continue
+            url = publish(db.get_offsite_post(post["id"]), brand)
         except AuthError as e:
             db.set_brand_channel_status(brand["id"], post["channel"], "expired", str(e)[:300])
             db.unapprove_offsite_post(post["id"], f"การเชื่อม {label} ใช้ไม่ได้แล้ว — เชื่อมใหม่แล้วอนุมัติอีกครั้ง")
@@ -405,6 +410,11 @@ def publish_tick() -> dict | None:
     from . import scheduler_lease
     if not scheduler_lease.acquire(LEASE):
         return None
+    from . import post_auto
+    try:
+        post_auto.sweep()
+    except Exception as e:                               # ตรวจล้ม = ไม่อนุมัติเพิ่ม แต่โพสต์ที่คนอนุมัติแล้วต้องออกตามเวลา
+        print(f"post-auto · ล้ม: {type(e).__name__}")
     return publish_due()
 
 

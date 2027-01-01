@@ -610,7 +610,8 @@ def agent_care_offsite(request: Request, token: str, brand_id: int, post_id: int
         return _go(f"/agent/{token}/care/{brand_id}", "อนุมัติแล้ว ระบบจะโพสต์ให้เมื่อถึงวันที่กำหนด")
     if act == "unapprove":
         if post["status"] == "approved":
-            db.unapprove_offsite_post(post_id)
+            from . import post_auto
+            post_auto.cancelled(post)
             db.log_partner_action(brand_id, p["id"], "unapprove", f"#{post_id}")
         return _go(f"/agent/{token}/care/{brand_id}", "ยกเลิกการอนุมัติแล้ว")
     if act == "skip":
