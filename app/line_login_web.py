@@ -296,6 +296,23 @@ def line_invite_go(request: Request, tok: str):
     return _leave(request, "invite", tok=tok)
 
 
+@router.post("/auth/line/invite/{tok}/enter", dependencies=CSRF)
+def line_invite_enter(request: Request, tok: str):
+    """เข้าแดชบอร์ดจากลิงก์เลย ไม่ผ่านหน้า LINE (ซึ่งอาจถามอีเมล/รหัสของ LINE) · ใช้ลิงก์ครั้งเดียวเหมือนกัน · ปิดการเข้าด้วยอีเมลแล้ว = ต้องผูก LINE เท่านั้น"""
+    from . import partners
+    _need()
+    p = LL.invite_partner(tok)
+    if not p:
+        return _page(request, "invite_bad", 404)
+    if LL.agent_email_off():
+        return _go(f"/auth/line/invite/{tok}")
+    if not LL.use_invite(tok):                             # กดพร้อมกันสองเครื่อง = เข้าได้เครื่องเดียว
+        return _page(request, "invite_bad", 404)
+    _sign_in(request, p)
+    partners._record(p["id"], "เข้าสู่ระบบด้วยลิงก์จากคำเชิญผูก LINE")
+    return _go(f"/agent/{p['token']}", "" if A._get(p, "line_uid") else "เข้าสู่ระบบแล้ว · ผูก LINE หรือตั้งรหัสผ่านที่หน้า \"ตั้งค่า\" ครั้งหน้าจะได้เข้าเองโดยไม่ต้องขอลิงก์")
+
+
 @router.post("/agent/{token}/line-connect", dependencies=CSRF)
 def agent_line_connect(request: Request, token: str):
     from .agents_web import _agent
