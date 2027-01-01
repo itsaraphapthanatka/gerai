@@ -1059,6 +1059,10 @@ def init_db() -> None:
         _ensure_column(c, "offsite_posts", "error", "TEXT")
         _ensure_column(c, "offsite_posts", "image_url", "TEXT")
         _ensure_column(c, "offsite_posts", "art_id", "INTEGER")     # ภาพจากคลังภาพแบรนด์ที่ใช้กับโพสต์นี้
+        # อนุมัติโพสต์อัตโนมัติ (app/post_auto.py): post_auto = JSON {by, at, cancels} ว่าง = ปิด · auto_hold = เหตุผลที่ระบบไม่อนุมัติเอง · auto_at = ตรวจล่าสุด
+        _ensure_column(c, "brands", "post_auto", "TEXT")
+        _ensure_column(c, "offsite_posts", "auto_hold", "TEXT")
+        _ensure_column(c, "offsite_posts", "auto_at", "TEXT")
         _ensure_column(c, "brands", "art_brief", "TEXT")            # แบรนด์ขายอะไร (บริบทให้โมเดลภาพ)
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_brand_art_brand ON brand_art(brand_id, status)"))
         c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_brand_channels_bc ON brand_channels(brand_id, channel)"))
@@ -2055,8 +2059,37 @@ def set_offsite_post(post_id: int, status: str, post_url: str | None = None, tex
 
 def approve_offsite_post(post_id: int, channel: str, by: str) -> None:
     with get_conn() as c:
-        c.execute(q("UPDATE offsite_posts SET status='approved', channel=?, approved_at=?, approved_by=?, error=NULL WHERE id=?"),
+        c.execute(q("UPDATE offsite_posts SET status='approved', channel=?, approved_at=?, approved_by=?, error=NULL, auto_hold=NULL WHERE id=?"),
                   (channel, now(), by, post_id))
+
+
+def auto_approve_offsite_post(post_id: int, channel: str, by: str, due_at: str) -> bool:
+    """ระบบอนุมัติเอง — เฉพาะที่ยังรออยู่ และแบรนด์ยังเปิดอนุมัติอัตโนมัติ (กันชนกับคนที่เพิ่งกดข้าม/ปิด)"""
+    with get_conn() as c:
+        return c.execute(q("UPDATE offsite_posts SET status='approved', channel=?, approved_at=?, approved_by=?, due_at=?, auto_hold=NULL, auto_at=? "
+                           "WHERE id=? AND status='ready' AND brand_id IN (SELECT id FROM brands WHERE post_auto IS NOT NULL)"),
+                         (channel, now(), by, due_at, now(), post_id)).rowcount > 0
+
+
+def hold_offsite_post(post_id: int, why: str, at: str | None = None) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE offsite_posts SET auto_hold=?, auto_at=? WHERE id=? AND status='ready'"), (why, at or now(), post_id))
+
+
+def post_auto_brands():
+    with get_conn() as c:
+        return c.execute("SELECT * FROM brands WHERE post_auto IS NOT NULL ORDER BY id").fetchall()
+
+
+def set_post_auto(brand_id: int, val: str | None) -> None:
+    """ปิด (None) = โพสต์ที่ระบบอนุมัติไว้กลับไปรอคน · เปิด = ตรวจโพสต์ที่รออยู่ใหม่ทันที"""
+    with get_conn() as c:
+        was = c.execute(q("SELECT post_auto FROM brands WHERE id=?"), (brand_id,)).fetchone()
+        c.execute(q("UPDATE brands SET post_auto=? WHERE id=?"), (val, brand_id))
+        if val is None:
+            c.execute(q("UPDATE offsite_posts SET status='ready', approved_at=NULL, approved_by=NULL WHERE brand_id=? AND status='approved' AND approved_by='auto'"), (brand_id,))
+        elif was and not was["post_auto"]:
+            c.execute(q("UPDATE offsite_posts SET auto_at=NULL WHERE brand_id=? AND status='ready'"), (brand_id,))
 
 
 def unapprove_offsite_post(post_id: int, error: str | None = None) -> None:
@@ -2091,6 +2124,9 @@ def set_offsite_image(post_id: int, url: str) -> None:
 def save_brand_channel(brand_id: int, channel: str, account_id: str, account_name: str, token_enc: str,
                        extra: str | None, by: str) -> None:
     """เชื่อมใหม่ทับของเดิม (หนึ่งแบรนด์ หนึ่งบัญชีต่อช่องทาง)"""
+    was = get_brand_channel(brand_id, channel)
+    if was and was["account_id"] != account_id:          # เพจใหม่ = ต้องไว้ใจกันใหม่ ปิดอนุมัติอัตโนมัติ
+        set_post_auto(brand_id, None)
     with get_conn() as c:
         c.execute(q("DELETE FROM brand_channels WHERE brand_id=? AND channel=?"), (brand_id, channel))
         c.execute(q("INSERT INTO brand_channels(brand_id,channel,account_id,account_name,token_enc,extra,status,connected_by,created_at,updated_at) "
@@ -2117,7 +2153,8 @@ def set_brand_channel_status(brand_id: int, channel: str, status: str, error: st
 
 
 def delete_brand_channel(brand_id: int, channel: str) -> None:
-    """ยกเลิกการเชื่อม: ลบโทเคน · โพสต์ที่อนุมัติไว้ทางช่องทางนี้กลับเป็น ready"""
+    """ยกเลิกการเชื่อม: ลบโทเคน · โพสต์ที่อนุมัติไว้ทางช่องทางนี้กลับเป็น ready · ปิดอนุมัติอัตโนมัติ"""
+    set_post_auto(brand_id, None)
     with get_conn() as c:
         c.execute(q("DELETE FROM brand_channels WHERE brand_id=? AND channel=?"), (brand_id, channel))
         c.execute(q("UPDATE offsite_posts SET status='ready', approved_at=NULL, approved_by=NULL WHERE brand_id=? AND channel=? AND status='approved'"),

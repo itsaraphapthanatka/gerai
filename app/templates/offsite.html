@@ -10,6 +10,11 @@
 {% elif msg == 'skipped' %}<div class="ok-banner">{{ _("ข้ามโพสต์นี้แล้ว") }}</div>
 {% elif msg == 'approved' %}<div class="ok-banner">{{ _("อนุมัติแล้ว — ระบบจะโพสต์ให้เมื่อถึงวันที่ควรโพสต์") }}</div>
 {% elif msg == 'unapproved' %}<div class="ok-banner">{{ _("ยกเลิกการอนุมัติแล้ว") }}</div>
+{% elif msg == 'autoon' %}<div class="ok-banner">{{ _("เปิดอนุมัติอัตโนมัติแล้ว ระบบจะตรวจโพสต์ที่รออยู่ภายในไม่กี่นาที") }}</div>
+{% elif msg == 'autooff' %}<div class="ok-banner">{{ _("ปิดอนุมัติอัตโนมัติแล้ว โพสต์ที่ระบบอนุมัติไว้กลับมารอคนตรวจ") }}</div>
+{% elif msg == 'autopaused' %}<div class="ok-banner">{{ _("ยกเลิกแล้ว และปิดอนุมัติอัตโนมัติ เพราะมีการยกเลิกโพสต์ที่ระบบอนุมัติหลายครั้ง") }}</div>
+{% elif msg == 'autoconsent' %}<div class="err" role="alert">{{ _("ติ๊กยืนยันก่อนเปิดอนุมัติอัตโนมัติ") }}</div>
+{% elif msg == 'autonotyet' %}<div class="err" role="alert">{{ _("ยังเปิดไม่ได้ ต้องครบเงื่อนไขทุกข้อก่อน") }}</div>
 {% elif msg == 'noconn' %}<div class="card" style="padding:10px 16px;border-color:#e11d48">{{ _("ยังไม่ได้เชื่อมช่องทางนี้ — เชื่อมก่อนแล้วจึงอนุมัติ") }}</div>
 {% elif msg == 'badurl' %}<div class="card" style="padding:10px 16px;border-color:#e11d48">{{ _("ลิงก์ไม่ถูกต้อง — ต้องเป็นลิงก์ของโพสต์นั้นบนช่องทางที่เลือก (เช่น facebook.com/ชื่อเพจ/posts/…) ลิงก์แบบ permalink.php ใช้ไม่ได้ ให้กดปุ่มสามจุดที่โพสต์ แล้วเลือกคัดลอกลิงก์") }}</div>{% endif %}
 
@@ -24,6 +29,30 @@
 <div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีแผนช่องทาง — ต้องมีข้อมูลแหล่งอ้างอิงพอก่อน ระบบจึงจะเขียนโพสต์ให้") }}</p></div>
 {% endif %}
 
+<div class="card" id="auto">
+  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+    <b style="font-size:16px">{{ _("อนุมัติอัตโนมัติ") }}</b>
+    <span class="pill{% if pa.on %} ok{% endif %}">{{ _("เปิดอยู่") if pa.on else _("ปิดอยู่") }}</span>
+  </div>
+  {% if pa.on %}
+  <p class="muted" style="margin:8px 0 12px">{{ _("โพสต์ที่ผ่านการตรวจจะถูกอนุมัติเอง และแจ้งล่วงหน้าอย่างน้อย {n} ชั่วโมงก่อนโพสต์").replace("{n}", pa.hours|string) }} · {{ _("โพสต์ที่ไม่ผ่านยังรอคนตรวจ") }} · {{ _("ยกเลิกโพสต์ที่ระบบอนุมัติ {n} ครั้ง ระบบจะปิดเอง").replace("{n}", pa.cancels|string) }}</p>
+  <form method="post" action="/brands/{{ brand['id'] }}/offsite-auto" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ปิดอนุมัติอัตโนมัติ") }}</button></form>
+  {% else %}
+  <p class="muted" style="margin:8px 0">{{ _("เปิดได้เมื่อครบทุกข้อ ระหว่างนี้คนอนุมัติทีละโพสต์ตามปกติ") }}</p>
+  <ul style="list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px;font-size:14px">
+    <li>{{ '✅' if pa.connected else '⬜' }} {{ _("เชื่อมเพจแล้ว") }}</li>
+    <li>{{ '✅' if pa.posts >= pa.need else '⬜' }} {{ _("คนอนุมัติและโพสต์สำเร็จแล้ว") }} {{ pa.posts }}/{{ pa.need }}</li>
+    <li>{{ '✅' if pa.arts >= pa.min_art else '⬜' }} <a class="link" href="/brands/{{ brand['id'] }}/art">{{ _("ภาพอนุมัติในคลังภาพแบรนด์") }}</a> {{ pa.arts }}/{{ pa.min_art }}</li>
+  </ul>
+  {% if pa.ready %}
+  <form method="post" action="/brands/{{ brand['id'] }}/offsite-auto" style="margin:0;display:grid;gap:10px;justify-items:start">{{ csrf_input(request) }}<input type="hidden" name="on" value="1">
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:0"><input type="checkbox" name="consent" value="1" required style="width:auto;margin-top:4px"><span>{{ _("เจ้าของแบรนด์ยินยอมให้ระบบโพสต์เองโดยไม่ต้องกดอนุมัติทีละโพสต์") if staff else _("ยินยอมให้ระบบโพสต์เองโดยไม่ต้องกดอนุมัติทีละโพสต์ ปิดได้ทุกเมื่อ") }}</span></label>
+    <button class="btn sm" type="submit">{{ _("เปิดอนุมัติอัตโนมัติ") }}</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+
 <h2>{{ _("รอโพสต์") }}</h2>
 {% for p in ready %}
 <div class="card" id="p{{ p['id'] }}">
@@ -33,6 +62,7 @@
   </div>
   <pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6;background:#f8fafc;border-radius:10px;padding:12px;margin:10px 0">{{ p['text'] }}</pre>
   {% if p['error'] %}<div style="color:#b42318;font-size:13px;margin-bottom:8px">{{ p['error'] }}</div>{% endif %}
+  {% if pa.on and p['auto_hold'] %}<div style="background:#fff6e6;color:#7a5200;border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:8px">✋ {{ _("รอคนตรวจ") }}: {% for w in p['auto_hold'].split(',') %}{{ _(pa.why.get(w, w)) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
   {% if auto %}
   <p style="margin:0 0 8px;font-size:13px"><a class="link" href="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/card" target="_blank" rel="noopener">{{ _("ดูรูปที่จะโพสต์คู่กัน") }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/brand-kit">{{ _("แก้ชุดแบรนด์") }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/art">{{ _("คลังภาพแบรนด์") }}</a></p>
   <form method="post" action="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/approve" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">{{ csrf_input(request) }}
@@ -61,7 +91,9 @@
 <h2>{{ _("รอโพสต์อัตโนมัติ") }}</h2>
 {% for p in approved %}
 <div class="card" id="p{{ p['id'] }}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13.5px">
-  <div style="flex:1;min-width:220px"><span class="muted">{{ (p['due_at'] or '')[:16]|replace('T', ' ') }} · {{ channels.get(p['channel'], p['channel']) }}</span> — {{ p['question'] }}</div>
+  <div style="flex:1;min-width:220px"><span class="muted">{{ (p['due_at'] or '')[:16]|replace('T', ' ') }} · {{ channels.get(p['channel'], p['channel']) }}</span>{% if p['approved_by'] == 'auto' %} <span class="pill">{{ _("ระบบอนุมัติ") }}</span>{% endif %} — {{ p['question'] }}
+    {% if p['approved_by'] == 'auto' %}<details style="margin-top:6px"><summary class="link" style="cursor:pointer">{{ _("ดูข้อความ") }}</summary><pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6;background:#f8fafc;border-radius:10px;padding:12px;margin:8px 0 0">{{ p['text'] }}</pre></details>{% endif %}
+    <div style="margin-top:4px"><a class="link" href="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/card" target="_blank" rel="noopener">{{ _("ดูรูปที่จะโพสต์คู่กัน") }}</a></div></div>
   <form method="post" action="/brands/{{ brand['id'] }}/offsite/{{ p['id'] }}/unapprove" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ยกเลิกการอนุมัติ") }}</button></form>
 </div>
 {% endfor %}
