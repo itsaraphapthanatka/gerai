@@ -2689,6 +2689,11 @@ def count_events(kind: str, since_ts: str) -> int:
         return c.execute(q("SELECT COUNT(*) AS n FROM lead_events WHERE kind=? AND created_at >= ?"), (kind, since_ts)).fetchone()["n"]
 
 
+def count_actor_events(kind: str, actor: str, since_ts: str) -> int:
+    with get_conn() as c:
+        return c.execute(q("SELECT COUNT(*) AS n FROM lead_events WHERE kind=? AND actor=? AND created_at >= ?"), (kind, actor, since_ts)).fetchone()["n"]
+
+
 def get_lead_by_line_user(uid: str):
     with get_conn() as c:
         return c.execute(q("SELECT * FROM leads WHERE line_user_id=? ORDER BY id DESC LIMIT 1"), (uid,)).fetchone()

@@ -782,7 +782,7 @@ def lead_rows(p) -> list:
                     "quote": ({"id": q["id"], "number": q["number"], "status": q["status"], "first": q["first_total"],
                                "url": f"{partners._base()}/q/{q['token']}", "pending": _get(q, "approval") == "pending",
                                "catalog": bool(_get(q, "catalog")), "plan": _plan_state(q)} if q is not None else None),
-                    "has_email": bool(l["email"]),
+                    "has_email": bool(l["email"]), "audit": audit_state(l),
                     "report": f"{partners._base()}/audit/{l['token']}" if l["token"] and l["audit_at"] else "",
                     "notes": [{"at": (e["created_at"] or "")[5:16].replace("T", " "), "text": e["note"]} for e in evs[:5]]})
         if closing:
@@ -1067,7 +1067,7 @@ def dash_sub(frag: str) -> str:
 
 def add_own_lead(p, site: str, name: str = "", contact: str = "", note: str = "", consent: bool = False) -> tuple[int | None, str]:
     """ตัวแทนเพิ่มลีดที่หาเอง → เป็นดีลของตัวแทนทันที · ระบบไม่ทักเอง (source=agent ไม่อยู่ในรายการที่ SDR ติดตาม)
-    กันซ้ำ: ธุรกิจที่มีในระบบแล้ว (ลูกค้า/ลีดของคนอื่น) เพิ่มไม่ได้ ต้องขอทีมโอนให้"""
+    ตรวจเว็บเบื้องหลังต่อให้ที่ start_audit · กันซ้ำ: ธุรกิจที่มีในระบบแล้ว (ลูกค้า/ลีดของคนอื่น) เพิ่มไม่ได้ ต้องขอทีมโอนให้"""
     import re
     from . import leads as L, agent_pool
     if not is_agent(p) or p["status"] != "active":
@@ -1089,6 +1089,48 @@ def add_own_lead(p, site: str, name: str = "", contact: str = "", note: str = ""
     db.update_lead(lid, partner_id=p["id"], agent_status="new", industry=agent_pool.industry_of(name, note, dom), notes=note or None)
     db.add_lead_event(lid, "agent_note", f"{name_of(p)} เพิ่มลีดเอง" + (f": {note}" if note else ""), f"agent:{p['id']}")
     return lid, f"เพิ่ม {dom} ในดีลของคุณแล้ว"
+
+
+AUDITS_PER_AGENT_PER_DAY = 20                         # ตรวจเว็บให้ลีดของตัวเอง · เท่าเพดานบัญชีที่ล็อกอินของหน้าตรวจเว็บฟรี
+
+
+def audit_state(lead) -> dict:
+    """ผลตรวจเว็บของลีดสำหรับหน้าตัวแทน: none | running | done | failed (เปิดเว็บไม่ได้ก็นับเป็น failed ให้กดตรวจใหม่ได้)"""
+    from . import partners, snapshot
+    url = f"{partners._base()}/audit/{lead['token']}" if lead["token"] and lead["audit_at"] else ""
+    snap = snapshot.view(lead)
+    st = snap.get("state")
+    if st in ("queued", "running"):
+        return {"state": "running", "url": "", "note": "กำลังตรวจเว็บ ราว 1–2 นาที"}
+    if st == "failed":
+        return {"state": "failed", "url": "", "note": "ตรวจเว็บไม่สำเร็จ"}
+    if st in snapshot.DONE_STATES and snap.get("home_ok") is False:
+        return {"state": "failed", "url": url, "note": "เปิดเว็บนี้ไม่ได้ เช็กที่อยู่เว็บอีกครั้ง"}
+    return {"state": "done", "url": url, "note": ""} if url and lead["audit_json"] else {"state": "none", "url": "", "note": "ยังไม่ได้ตรวจเว็บ"}
+
+
+def start_audit(p, lead_id: int) -> tuple[bool, str]:
+    """ตรวจเว็บของลีดตัวเองเบื้องหลัง ผลเข้าดีลเดิม (ไม่สร้างลีดใหม่) · ไม่ทักลูกค้า · ไม่ถาม AI (ชั้นที่เสียเงินต่อครั้ง)"""
+    from . import leads as L, netguard, snapshot
+    lead = db.get_lead(lead_id)
+    if not is_agent(p) or p["status"] != "active" or not lead or lead["partner_id"] != p["id"]:
+        return False, "ตรวจเว็บไม่ได้ ดีลนี้ไม่ใช่ของคุณ หรือบัญชียังไม่เปิดใช้งาน"
+    st = audit_state(lead)["state"]
+    if st == "running":
+        return True, "กำลังตรวจเว็บอยู่แล้ว"
+    if st == "done":
+        return True, "มีผลตรวจเว็บแล้ว"
+    site = L.normalize_url(lead["site_url"] or "")
+    if not site or not netguard.url_public(site):       # ชื่อที่ชี้เข้า IP ภายใน = ไม่ตรวจ (กัน SSRF)
+        return False, "ตรวจเว็บนี้ไม่ได้ เช็กที่อยู่เว็บอีกครั้ง"
+    since = (dt.datetime.now() - dt.timedelta(hours=24)).isoformat(timespec="seconds")
+    if db.count_actor_events("agent_audit", f"agent:{p['id']}", since) >= AUDITS_PER_AGENT_PER_DAY:
+        return False, f"ตรวจเว็บครบ {AUDITS_PER_AGENT_PER_DAY} ครั้งใน 24 ชม. แล้ว ลองใหม่พรุ่งนี้"
+    if not lead["token"]:
+        db.update_lead(lead_id, token=L.new_token())
+    if snapshot.start(lead_id, site) == "started":
+        db.add_lead_event(lead_id, "agent_audit", f"{name_of(p)} ตรวจเว็บ {lead['domain']}", f"agent:{p['id']}")
+    return True, "เริ่มตรวจเว็บให้แล้ว รอราว 1–2 นาที"
 
 
 def lead_is_agents(lead) -> bool:

@@ -726,12 +726,43 @@ def agent_lead_page(request: Request, token: str, lead_id: int, notice: str = ""
     return _show(request, token, "lead", notice, lead_id)
 
 
+def _start_audit(p, lead_id: int) -> str:
+    """เริ่มตรวจไม่ได้ = ลีดยังอยู่ครบ แค่บอกให้กดตรวจเอง"""
+    try:
+        return A.start_audit(p, lead_id)[1]
+    except Exception:
+        return "เริ่มตรวจเว็บไม่สำเร็จ กดตรวจเว็บที่ดีลอีกครั้ง"
+
+
+@router.post("/agent/{token}/lead/{lead_id}/audit", dependencies=CSRF)
+def agent_lead_audit(request: Request, token: str, lead_id: int, back: str = Form("")):
+    _need(request)
+    p = _agent(request, token)
+    lead = db.get_lead(lead_id)
+    if not lead or lead["partner_id"] != p["id"]:
+        _404()
+    msg = _start_audit(p, lead_id)
+    return _go(f"/agent/{token}/lead/{lead_id}/prep" if back == "prep" else f"/agent/{token}#lead{lead_id}", msg)
+
+
+@router.get("/agent/{token}/lead/{lead_id}/audit-state")
+def agent_lead_audit_state(request: Request, token: str, lead_id: int):
+    _need(request)
+    p = _agent(request, token, api=True)
+    lead = db.get_lead(lead_id)
+    if not lead or lead["partner_id"] != p["id"]:
+        _404()
+    return JSONResponse(A.audit_state(lead), headers={"Cache-Control": "no-store"})
+
+
 @router.post("/agent/{token}/leads/new", dependencies=CSRF)
 def agent_add_lead(request: Request, token: str, site: str = Form(""), name: str = Form(""), contact: str = Form(""),
                    note: str = Form(""), consent: str = Form("")):
     _need(request)
     p = _agent(request, token)
     lid, msg = A.add_own_lead(p, site, name, contact, note, bool(consent))
+    if lid:
+        msg += " · " + _start_audit(p, lid)
     return _go(f"/agent/{token}#lead{lid}" if lid else f"/agent/{token}#addlead", msg)
 
 
@@ -916,6 +947,7 @@ def agent_prep_page(request: Request, token: str, lead_id: int, notice: str = ""
     from . import agent_meet as AM, agent_prep as PR, partners
     return _render(request, "mk/agent_prep.html", {"p": p, "lead": dict(lead), "v": PR.build(p, lead, ind), "meet": AM.card(p, lead), "industries": A.INDUSTRIES,
                                                    "max_pick": PR.MAX_PICK, "notice": notice, "cases": _published_cases(),
+                                                   "audit": A.audit_state(lead),
                                                    "report": f"{partners._base()}/audit/{lead['token']}" if lead["token"] and lead["audit_at"] else ""})
 
 

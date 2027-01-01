@@ -115,9 +115,10 @@ def plan(now: dt.datetime | None = None) -> list[int]:
     # Prospecting: หาช่องทางติดต่อซ้ำ
     if not _exists_today("prospecting", "refind"):
         cut = (now - dt.timedelta(days=1)).isoformat(timespec="seconds")
+        from . import agent_pool
         cands = []
         for l in db.list_leads("new", 2000):
-            if l["email"] or not l["audit_json"] or (l["created_at"] or "") > cut:
+            if l["email"] or not l["audit_json"] or (l["created_at"] or "") > cut or agent_pool.held(l):
                 continue
             try:
                 has_phone = bool(json.loads(l["call_json"] or "{}").get("phone")) if l["call_json"] else False
