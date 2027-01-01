@@ -21,12 +21,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlparse
 
-from . import db, brand_kit as BK
+from . import db, brand_kit as BK, brand_art_check as CK
 
 DIR = Path(__file__).parent / "static" / "gen" / "art"
 MODEL = os.getenv("ART_MODEL", "gpt-image-2.6-sunburst")
 SIZE = "1088x1360"                      # 4:5 ที่ใกล้ 1080×1350 ที่สุดซึ่งหารด้วย 16 ลงตัว
-EST_USD = 0.08                          # กันเงินไว้ต่อภาพก่อนรู้ราคาจริง (ลองจริง ~0.06)
+EST_USD = 0.09                          # กันเงินไว้ต่อภาพก่อนรู้ราคาจริง (ลองจริง สร้าง ~0.06 + ตรวจ ~0.01)
 PRICE = {"text": 5, "image": 8, "out": 30}          # USD ต่อ 1M token
 KEY_SPEC = {"db_key": "ai_key_openai_image", "env": "OPENAI_IMAGE_API_KEY"}
 MAX_PICK, MAX_SOURCES, WORKERS, STALE_MIN = 3, 24, 3, 20
@@ -317,7 +317,9 @@ def sweep(brand_id: int) -> None:
     """งานค้างจากการรีสตาร์ต → ไม่สำเร็จ · ภาพที่ส่งคำขอไปแล้วนับเงินไว้ก่อน (อาจถูกคิดเงินแล้ว)"""
     old = (dt.datetime.now() - dt.timedelta(minutes=STALE_MIN)).isoformat(timespec="seconds")
     for r in rows(brand_id, "queued", "making"):
-        if r["created_at"] < old:
+        if r["created_at"] < old and r["file"]:                     # ภาพเสร็จแล้ว ค้างแค่ขั้นตรวจ
+            _set(r["id"], status="review")
+        elif r["created_at"] < old:
             _set(r["id"], status="failed", error="ระบบเริ่มใหม่ระหว่างสร้าง กดสร้างใหม่ได้", cost_usd=EST_USD if r["status"] == "making" else 0)
 
 
@@ -385,9 +387,34 @@ def _make(r, kit: dict, brand, stop: threading.Event) -> None:
             return _set(r["id"], status="failed", error=why, cost_usd=0)
         from PIL import Image
         im = Image.open(io.BytesIO(base64.b64decode(data["data"][0]["b64_json"]))).convert("RGB")
-        _set(r["id"], status="review", file=_save(im, f"{r['brand_id']}-art"), tone=tone_of(im, RECIPES[r["recipe"]][2]), cost_usd=cost_of(data.get("usage")), error=None)
+        _set(r["id"], file=_save(im, f"{r['brand_id']}-art"), tone=tone_of(im, RECIPES[r["recipe"]][2]), cost_usd=cost_of(data.get("usage")), error=None)
     except Exception as e:
-        _set(r["id"], status="failed", error=f"สร้างภาพไม่สำเร็จ ({type(e).__name__}) ลองใหม่ได้", cost_usd=EST_USD if sent else 0)
+        return _set(r["id"], status="failed", error=f"สร้างภาพไม่สำเร็จ ({type(e).__name__}) ลองใหม่ได้", cost_usd=EST_USD if sent else 0)
+    check(get(r["id"]))
+    _set(r["id"], status="review")
+
+
+def check(art) -> bool:
+    """ให้ AI เทียบกับรูปจริง แล้วเก็บผลไว้ให้คนอนุมัติดู · ล้ม = ไม่มีผล ภาพยังรออนุมัติตามปกติ"""
+    try:
+        src = get(art["source_id"]) if art["source_id"] else None
+        res, cost = CK.compare(key(), DIR / art["file"], DIR / src["file"] if src else None, RECIPES[art["recipe"]][1])
+    except Exception:
+        return False
+    _set(art["id"], cost_usd=round(float(art["cost_usd"] or 0) + cost, 4), **({"check_json": json.dumps(res, ensure_ascii=False)} if res else {}))
+    return bool(res)
+
+
+def check_waiting(brand_id: int) -> str:
+    """ตรวจภาพที่รออนุมัติและยังไม่มีผล · คืนรหัสข้อความ"""
+    todo = [a for a in rows(brand_id, "review") if a["file"] and not a["check_json"]]
+    if not key():
+        return "nokey"
+    if spent(brand_id) + CK.EST_USD * len(todo) > budget() + 1e-9:
+        return "budget"
+    with ThreadPoolExecutor(WORKERS) as ex:
+        done = sum(ex.map(check, todo))
+    return "checked" if done or not todo else "nocheck"
 
 
 def tone_of(im, space: str) -> str:

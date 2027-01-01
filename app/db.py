@@ -1063,6 +1063,7 @@ def init_db() -> None:
         _ensure_column(c, "brands", "post_auto", "TEXT")
         _ensure_column(c, "offsite_posts", "auto_hold", "TEXT")
         _ensure_column(c, "offsite_posts", "auto_at", "TEXT")
+        _ensure_column(c, "brand_art", "check_json", "TEXT")        # ผลที่ AI เทียบภาพกับรูปจริง (app/brand_art_check.py) · ว่าง = ยังไม่ได้ตรวจ
         _ensure_column(c, "brands", "art_brief", "TEXT")            # แบรนด์ขายอะไร (บริบทให้โมเดลภาพ)
         c.execute(q("CREATE INDEX IF NOT EXISTS idx_brand_art_brand ON brand_art(brand_id, status)"))
         c.execute(q("CREATE UNIQUE INDEX IF NOT EXISTS idx_brand_channels_bc ON brand_channels(brand_id, channel)"))
