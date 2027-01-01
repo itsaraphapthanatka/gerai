@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ _("ชุดแบรนด์") }} — {{ brand['name'] }}{% endblock %}
 {% block content %}
-<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/offsite">{{ _("โพสต์นอกเว็บ") }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/channels">{{ _("เชื่อมเพจให้โพสต์อัตโนมัติ") }}</a></p>
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/offsite">{{ _("โพสต์นอกเว็บ") }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/channels">{{ _("เชื่อมเพจให้โพสต์อัตโนมัติ") }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/art">{{ _("คลังภาพแบรนด์") }}</a></p>
 <h1>{{ _("ชุดแบรนด์") }}</h1>
-<p class="muted">{{ _("โลโก้ สี และฟอนต์ที่ระบบใช้ทำรูปประกอบโพสต์อัตโนมัติ · ระบบดึงจากเว็บของแบรนด์ให้ก่อน แก้เองได้ทุกค่า · ข้อความบนรูปมาจากโพสต์ที่อนุมัติเท่านั้น และใช้รูปจริงจากเว็บของแบรนด์ ไม่สร้างรูปสินค้าด้วย AI") }}</p>
+<p class="muted">{{ _("โลโก้ สี และฟอนต์ที่ระบบใช้ทำรูปประกอบโพสต์อัตโนมัติ · ระบบดึงจากเว็บของแบรนด์ให้ก่อน แก้เองได้ทุกค่า · ข้อความบนรูปมาจากโพสต์ที่อนุมัติเท่านั้น และใช้รูปจริงจากเว็บของแบรนด์ · ถ้ามีภาพที่อนุมัติแล้วในคลังภาพแบรนด์ ระบบจะใช้ภาพนั้นก่อน") }}</p>
 
 {% if msg == 'saved' %}<div class="ok-banner">{{ _("บันทึกแล้ว — โพสต์ที่ยังไม่ได้โพสต์จะใช้ค่าใหม่") }}</div>
 {% elif msg == 'detected' %}<div class="ok-banner">{{ _("ดึงจากเว็บใหม่แล้ว") }}</div>{% endif %}
@@ -39,6 +39,10 @@
       <input type="url" name="logo" value="{{ kit.logo }}" placeholder="https://" style="flex:1;min-width:240px">
     </div>
     <p class="muted" style="font-size:12.5px;margin:4px 0 0">{{ _("ไม่มีโลโก้ = ใช้ชื่อแบรนด์แทน · ใช้รูปพื้นใส (PNG หรือ SVG) จะสวยที่สุด") }}</p>
+
+    <label style="display:block;margin:14px 0 4px"><b>{{ _("โลโก้สำหรับพื้นเข้ม (ถ้ามี)") }}</b></label>
+    <input type="url" name="logo_dark" value="{{ kit.logo_dark }}" placeholder="https://">
+    <p class="muted" style="font-size:12.5px;margin:4px 0 0">{{ _("โลโก้สีขาวหรือสีอ่อน พื้นใส ใช้บนภาพเข้มในคลังภาพแบรนด์") }}</p>
 
     <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:14px">
       <label><b>{{ _("สีหลัก") }}</b><br><input type="color" name="primary" value="{{ kit.primary }}" id="kit-primary" style="width:64px;height:40px;padding:2px;margin-top:4px"></label>

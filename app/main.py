@@ -3444,7 +3444,7 @@ def brand_offsite(request: Request, brand_id: int):
         "wanted": offsite_content.wanted(plan), "made_month": len(db.list_offsite_posts(brand_id, since=since)),
         "plan_ready": plan.get("ready"), "channels": offsite_content.CHANNELS,
         "msg": request.query_params.get("msg"),
-        "auto": social_connect.active_channels(brand_id),
+        "auto": social_connect.active_channels(brand_id), "has_art": bool(__import__("app.brand_art", fromlist=["rows"]).rows(brand_id, "approved")),
         "approved": db.list_offsite_posts(brand_id, status="approved"),
     })
 
@@ -3739,13 +3739,13 @@ def brand_kit_page(request: Request, brand_id: int):
 
 @app.post("/brands/{brand_id}/brand-kit", dependencies=[Depends(_csrf.require_csrf)])
 def brand_kit_save(request: Request, brand_id: int, logo: str = Form(""), primary: str = Form(""),
-                   accent: str = Form(""), font: str = Form("")):
+                   accent: str = Form(""), font: str = Form(""), logo_dark: str = Form("")):
     from . import brand_kit as BK
     brand = _brand_for(request, brand_id)
     if not brand:
         return _redirect("/login")
     old = json.loads(brand["brand_kit"] or "{}") if brand["brand_kit"] else {}
-    kit = BK.clean({"logo": logo, "primary": primary, "accent": accent, "font": font})
+    kit = BK.clean({"logo": logo, "logo_dark": logo_dark, "primary": primary, "accent": accent, "font": font})
     kit["palette"] = old.get("palette") or []
     kit["photo"] = old.get("photo") or ""
     kit["logo_from"] = old.get("logo_from") if kit["logo"] == old.get("logo") else ("manual" if kit["logo"] else "")
@@ -3773,8 +3773,16 @@ def offsite_card_preview(request: Request, brand_id: int, post_id: int):
     if not p:
         return HTMLResponse("", status_code=404)
     import html as _h
+    from . import brand_art as BA
+    cw, ch = 1080, 1080
     if p["image_url"]:
-        inner = f"<img src='{_h.escape(p['image_url'], quote=True)}' style='width:100%;height:100%;display:block'>"
+        inner = f"<img src='{_h.escape(p['image_url'], quote=True)}' style='width:100%;height:100%;object-fit:contain;display:block'>"
+        if p["art_id"]:
+            cw, ch = BA.size_for(p["channel"])
+    elif art := BA.card_for(db.get_brand(brand_id), p):
+        cw, ch = art[2], art[3]
+        inner = (f"<iframe srcdoc=\"{_h.escape(art[0], quote=True)}\" sandbox='' scrolling='no' "
+                 f"style='width:{cw}px;height:{ch}px;border:0;transform-origin:0 0' id='c'></iframe>")
     else:
         brand = db.get_brand(brand_id)
         kit = BK.ensure(brand)
@@ -3787,9 +3795,117 @@ def offsite_card_preview(request: Request, brand_id: int, post_id: int):
     # ย่อการ์ด 1080×1080 ให้พอดีหน้าจอ (ตัวการ์ดอยู่ใน iframe sandbox ไม่รันสคริปต์)
     return HTMLResponse("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
                         "<style>body{margin:0;background:#e5e7eb;display:flex;align-items:center;justify-content:center;height:100vh}"
-                        "#w{width:min(92vw,92vh);height:min(92vw,92vh);overflow:hidden;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);background:#fff}</style>"
+                        f"#w{{width:min(92vw,{92 * cw / ch:.2f}vh);aspect-ratio:{cw}/{ch}}}" "#w{overflow:hidden;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);background:#fff}</style>"
                         f"</head><body><div id='w'>{inner}</div><script>(function(){{var w=document.getElementById('w'),c=document.getElementById('c');"
                         "function f(){if(c)c.style.transform='scale('+(w.clientWidth/1080)+')';}f();addEventListener('resize',f);})();</script></body></html>")
+
+
+# ---------- คลังภาพแบรนด์ (รูปจริง + ฉากจาก OpenAI) ----------
+def _art_page(brand_id: int, msg: str = ""):
+    return _redirect(f"/brands/{brand_id}/art" + (f"?msg={msg}" if msg else ""))
+
+
+@app.get("/brands/{brand_id}/art")
+def brand_art_page(request: Request, brand_id: int):
+    """สั่งสร้าง/จัดรูปต้นทาง = ทีมงานเท่านั้น (ใช้เงินและสิทธิ์รูป) · อนุมัติ/ไม่ใช้ = เจ้าของแบรนด์ได้ด้วย"""
+    from . import brand_art as BA
+    brand = _brand_for(request, brand_id)
+    if not brand:
+        return _redirect("/app" if _tid(request) else "/login")
+    BA.sweep(brand_id)
+    rows = BA.rows(brand_id)
+    pick = lambda *st: [r for r in rows if r["status"] in st]
+    return templates.TemplateResponse(request, "brand_art.html", {
+        "brand": brand, "BA": BA, "staff": _is_admin(request), "by_id": {r["id"]: r for r in rows}, "msg": request.query_params.get("msg"),
+        "sources": pick("source"), "busy": pick("queued", "making"), "waiting": pick("review"), "approved": pick("approved"),
+        "off": pick("rejected", "failed")[-12:], "spent": BA.spent(brand_id), "budget": BA.budget(), "has_key": bool(BA.key()),
+    })
+
+
+@app.post("/brands/{brand_id}/art/pull", dependencies=[Depends(_csrf.require_csrf)])
+def brand_art_pull(request: Request, brand_id: int):
+    from . import brand_art as BA
+    brand = _brand_for(request, brand_id) if _is_admin(request) else None
+    if not brand:
+        return _redirect("/login")
+    return _art_page(brand_id, "pulled" if BA.pull(brand) else "nopull")
+
+
+@app.post("/brands/{brand_id}/art/upload", dependencies=[Depends(_csrf.require_csrf)])
+async def brand_art_upload(request: Request, brand_id: int, photos: list[UploadFile] = File(default=[])):
+    from . import brand_art as BA
+    from starlette.concurrency import run_in_threadpool
+    if not _is_admin(request) or not _brand_for(request, brand_id):
+        return _redirect("/login")
+    n = 0
+    for f in photos[:6]:
+        n += bool(await run_in_threadpool(BA.add_upload, brand_id, await f.read()))
+    return _art_page(brand_id, "uploaded" if n else "badfile")
+
+
+@app.post("/brands/{brand_id}/art/make", dependencies=[Depends(_csrf.require_csrf)])
+def brand_art_make(request: Request, brand_id: int, src: list[int] = Form(default=[]), subject: str = Form(""),
+                   brief: str = Form(""), rights: str = Form("")):
+    from . import brand_art as BA
+    brand = _brand_for(request, brand_id) if _is_admin(request) else None
+    if not brand:
+        return _redirect("/login")
+    if len(src) > BA.MAX_PICK:
+        return _art_page(brand_id, "toomany")
+    if src and subject not in BA.SUBJECTS:
+        return _art_page(brand_id, "nosubject")
+    if src and not rights:
+        return _art_page(brand_id, "norights")
+    BA.set_brief(brand_id, brief)
+    return _art_page(brand_id, BA.order(db.get_brand(brand_id), BA.plan(brand_id, src, subject), _who_owner(request)) or "making")
+
+
+@app.post("/brands/{brand_id}/art/{art_id}/{act}", dependencies=[Depends(_csrf.require_csrf)])
+def brand_art_act(request: Request, brand_id: int, art_id: int, act: str):
+    from . import brand_art as BA
+    ok = _is_admin(request) or act in ("approve", "reject")
+    brand = _brand_for(request, brand_id) if ok else None
+    a = BA.get(art_id) if brand else None
+    if not a or a["brand_id"] != brand_id:
+        return _redirect("/login")
+    if act in ("approve", "reject"):
+        BA.review(a, act == "approve", _who_owner(request))
+    elif act == "crop" and a["status"] == "source":
+        BA.crop_bottom(a)
+    elif act == "remove":
+        BA.remove_source(a)
+    elif act == "again" and a["status"] in ("review", "rejected", "failed"):
+        bad = BA.order(brand, [(a["recipe"], a["source_id"])], _who_owner(request))
+        if not bad:
+            BA.retire(a)
+        return _art_page(brand_id, bad or "making")
+    return _art_page(brand_id)
+
+
+@app.post("/brands/{brand_id}/offsite/{post_id}/art", dependencies=[Depends(_csrf.require_csrf)])
+def offsite_change_art(request: Request, brand_id: int, post_id: int):
+    """เปลี่ยนเป็นภาพอื่นจากคลัง (เฉพาะโพสต์ที่ยังไม่อนุมัติ)"""
+    from . import brand_art as BA
+    p = _offsite_post_for(request, brand_id, post_id)
+    if not p:
+        return _redirect("/login")
+    if p["status"] == "ready":
+        BA.assign(db.get_brand(brand_id), p, avoid=p["art_id"] or 0)
+    return _redirect(f"/brands/{brand_id}/offsite/{post_id}/card")
+
+
+@app.post("/admin/settings/art", dependencies=[Depends(_csrf.require_csrf)])
+def admin_settings_art(request: Request, ai_key_openai_image: str = Form(""), art_budget_usd: str = Form("")):
+    """คีย์ OpenAI สำหรับสร้างภาพ (แยกจากคีย์วัดผล AI) + เพดานเงินต่อแบรนด์"""
+    if not _is_admin(request):
+        return _redirect("/login")
+    if ai_key_openai_image.strip():
+        db.set_setting("ai_key_openai_image", ai_key_openai_image.strip())
+    try:
+        db.set_setting("art_budget_usd", f"{max(0.0, min(100.0, float(art_budget_usd))):g}")
+    except ValueError:
+        pass
+    return templates.TemplateResponse(request, "admin_settings.html", _settings_ctx(request, saved=True))
 
 
 @app.get("/admin/settings/social")
@@ -5121,7 +5237,7 @@ def _settings_ctx(request: Request, saved=False, error=None):
         "line": {**line_oa.public_config(), **({} if own else {"link_code": ""})},      # รหัสผูกเจ้าของ: ใครพิมพ์ในแชตก็สั่งงาน CEO ได้ → เห็นเฉพาะเจ้าของ
         "line_staff": line_oa.staff_view(_staff_row(request)["id"]) if own else None, "company": _company(), "public_base": _public_base(), "prospect": prospecting.public_config(),
         "pool": __import__("app.agent_pool", fromlist=["public_config"]).public_config(),
-        "stripe": stripe_pay.public_config(),
+        "stripe": stripe_pay.public_config(), "art": __import__("app.brand_art", fromlist=["public_config"]).public_config(),
         "domain": {"saved": __import__("app.site_url", fromlist=["saved"]).saved(), "active": __import__("app.site_url", fromlist=["canonical"]).canonical(), "own": own,
                    "env_host": __import__("app.site_url", fromlist=["host_of"]).host_of(__import__("app.site_url", fromlist=["env_base"]).env_base())},
         "saved": saved, "error": error,

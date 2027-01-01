@@ -6,7 +6,8 @@
   ฟอนต์ ← Google Fonts ที่เว็บโหลด · font-family ตัวแรกที่ไม่ใช่ฟอนต์ระบบ
 เจ้าของ/แอดมินแก้เองได้ทุกค่า (source = manual) · ค่าที่หาไม่เจอใช้ค่ากลาง
 การ์ด 3 แบบ หมุนตามเลขโพสต์: headline (พื้นสีหลัก) · list (พื้นอ่อน + ข้อ ๆ) · photo (รูปจริงจากหน้าที่โพสต์ลิงก์ไป)
-ข้อความบนการ์ดมาจากแคปชันที่อนุมัติแล้วเท่านั้น (ไม่แต่งเพิ่ม) · รูปจริงของลูกค้าเท่านั้น ไม่ให้ AI สร้างรูปสินค้า
+ข้อความบนการ์ดมาจากแคปชันที่อนุมัติแล้วเท่านั้น (ไม่แต่งเพิ่ม) · การ์ด 3 แบบนี้ใช้รูปจริงเท่านั้น
+แบรนด์ที่มีภาพอนุมัติแล้วในคลังภาพแบรนด์ (app/brand_art.py) ใช้ภาพจากคลังแทนการ์ด 3 แบบนี้
 ฟังก์ชันตรวจ/สร้าง HTML ไม่ยิงเน็ต (ส่ง fetch เข้ามาได้) — เทสต์ได้ตรง ๆ"""
 from __future__ import annotations
 
@@ -199,6 +200,7 @@ def get(brand) -> dict:
     out["accent"] = norm_hex(out["accent"]) or DEFAULT["accent"]
     out["font"] = safe_font(out.get("font"))
     out["logo"] = out["logo"] if safe_src(out.get("logo")) else ""
+    out["logo_dark"] = out.get("logo_dark") if safe_src(out.get("logo_dark")) else ""
     return out
 
 
@@ -238,7 +240,9 @@ def clean(form: dict) -> dict:
     font = safe_font(form.get("font"))
     if logo and not safe_src(logo):
         logo = ""
-    return {"logo": logo, "primary": norm_hex(form.get("primary")) or DEFAULT["primary"],
+    dark = (form.get("logo_dark") or "").strip()[:500]
+    dark = dark if re.match(r"https?://", dark) and safe_src(dark) else ""
+    return {"logo": logo, "logo_dark": dark, "primary": norm_hex(form.get("primary")) or DEFAULT["primary"],
             "accent": norm_hex(form.get("accent")) or DEFAULT["accent"], "font": font, "source": "manual"}
 
 
@@ -406,6 +410,10 @@ def render_card(brand, post, template: str | None = None, fetch=None, fetch_byte
     from . import post_studio, db
     kit = ensure(brand, fetch)
     brand = db.get_brand(brand["id"]) or brand
+    if template is None:
+        from . import brand_art
+        if art := brand_art.card_for(brand, post, embed=True):       # มีภาพอนุมัติแล้วในคลังภาพแบรนด์ → ใช้ก่อนการ์ดเดิม
+            return post_studio.render_png(art[0], art[2], art[3]), art[1]
     photo = to_data_url(post_photo(brand, post, fetch), fetch_bytes) if (template in (None, "photo")) else None
     tpl = template or pick_template(post["id"], bool(photo))
     html = card_html(kit, brand["name"], brand["domain"] or "", card_text(post["text"], post["question"] or ""), tpl,
