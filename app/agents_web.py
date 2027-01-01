@@ -550,7 +550,8 @@ def _clink(b) -> dict:
     from . import connect_link as CL, line_oa
     v = CL.latest(b["id"]) or {}
     if v.get("url"):
-        v["share"] = CL.share_url(CL.invite_text(b["name"], v["url"], CL.video_url()))
+        v["text"] = CL.invite_text(b["name"], v["url"], CL.video_url())
+        v["share"] = CL.share_url(v["text"])
     v["line_targets"] = len(db.line_users_of_brand(b["id"])) if line_oa.config() else 0
     v["conns"] = [(SC_LABELS.get(r["channel"], r["channel"]), r["account_name"] or r["account_id"], r["status"] == "active") for r in db.list_brand_channels(b["id"])]
     return v

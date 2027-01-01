@@ -3512,7 +3512,8 @@ def _clink_view(brand) -> dict | None:
     from . import connect_link as CL, line_oa
     v = CL.latest(brand["id"]) or {}
     if v.get("url"):
-        v["share"] = CL.share_url(CL.invite_text(brand["name"], v["url"], CL.video_url()))
+        v["text"] = CL.invite_text(brand["name"], v["url"], CL.video_url())
+        v["share"] = CL.share_url(v["text"])
     v["line_targets"] = len(db.line_users_of_brand(brand["id"])) if line_oa.config() else 0
     return v
 
@@ -3883,6 +3884,15 @@ def brand_art_make(request: Request, brand_id: int, src: list[int] = Form(defaul
         return _art_page(brand_id, "norights")
     BA.set_brief(brand_id, brief)
     return _art_page(brand_id, BA.order(db.get_brand(brand_id), BA.plan(brand_id, src, subject), _who_owner(request)) or "making")
+
+
+@app.post("/brands/{brand_id}/art/check", dependencies=[Depends(_csrf.require_csrf)])
+def brand_art_check(request: Request, brand_id: int):
+    """ให้ AI เทียบภาพที่รออนุมัติกับรูปจริง (ภาพที่สร้างก่อนมีตัวตรวจ หรือตรวจไม่สำเร็จ)"""
+    from . import brand_art as BA
+    if not _is_admin(request) or not _brand_for(request, brand_id):
+        return _redirect("/login")
+    return _art_page(brand_id, BA.check_waiting(brand_id))
 
 
 @app.post("/brands/{brand_id}/art/{art_id}/{act}", dependencies=[Depends(_csrf.require_csrf)])

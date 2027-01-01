@@ -92,6 +92,8 @@ url1 = re.search(r'value="(https://jerai\.net/connect/k/[^"]+)"', h).group(1)
 tok1 = url1.rsplit("/", 1)[1]
 share = re.search(r'href="(https://line\.me/R/share\?text=[^"]+)"', h).group(1)
 assert url1 in unquote(share.replace("&amp;", "&")) and not PUSHED
+assert url1 in re.search(r'data-line-text="([^"]+)"', h).group(1)
+assert url1 in re.search(r'data-t="([^"]+)"', h).group(1)                            # ปุ่มคัดลอก = ลิงก์จริง ไม่ต้องพิมพ์ตาม
 row = db.connect_links_of_brand(bid, 1)[0]
 assert tok1 not in (row["token_hash"] + row["token_enc"])                           # เก็บแฮช + เข้ารหัส ไม่เก็บรหัสตรง ๆ
 print("ไม่มี LINE ลูกค้า → ได้ลิงก์ + ปุ่มแชร์ทาง LINE · รหัสไม่เก็บตรง ๆ OK")

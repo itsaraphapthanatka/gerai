@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 import app.db as db
 import app.brand_kit as BK
 import app.brand_art as BA
+import app.brand_art_check as CK
 import app.post_studio as PS
 import app.social_connect as SC
 import app.main as M
@@ -103,6 +104,19 @@ def fake(ep, body):
                  "usage": {"input_tokens_details": {"text_tokens": 400, "image_tokens": 1000}, "output_tokens": 1600}}
 
 
+# ตัวตรวจภาพ (app/brand_art_check.py) — ปลอม
+CHK, SAY = [], [{}]
+
+
+def fake_check(body):
+    CHK.append(body)
+    if SAY[0] is None:
+        return 500, {}
+    d = {"seen": "x", **{k: "ok" for k in CK.POINTS}, "note_th": "", **SAY[0]}
+    return 200, {"output": [{"type": "reasoning"}, {"type": "message", "content": [{"type": "output_text", "text": json.dumps(d)}]}], "usage": {"input_tokens": 3000, "output_tokens": 400}}
+
+
+CK.POST = fake_check
 BA.POST = fake
 assert go(adm, "/art/make", src=bag["id"], rights="1").endswith("nosubject")
 assert go(adm, "/art/make", src=bag["id"], subject="product").endswith("norights")
@@ -118,12 +132,33 @@ e = next(b for ep, b in CALLS if ep == "edits")
 assert e["size"] == "1088x1360" and e["images"][0]["image_url"].startswith("data:image/jpeg") and "กาแฟคั่วสด" in e["prompt"] and "Do not add any text" in e["prompt"]
 assert all("{" not in b["prompt"] for _, b in CALLS)
 rv = BA.rows(bid, "review")
-assert len(rv) == 6 and all(abs(a["cost_usd"] - .058) < 1e-6 for a in rv) and abs(BA.spent(bid) - .348) < 1e-6
+assert len(rv) == 6 and all(abs(a["cost_usd"] - .068) < 1e-6 for a in rv) and abs(BA.spent(bid) - .408) < 1e-6
 assert next(a for a in rv if a["recipe"] == "b_light")["tone"] == "light" and next(a for a in rv if a["recipe"] == "p_studio")["tone"] == "dark"
 n = len(CALLS)
 assert go(adm, "/art/make", src=bag["id"], rights="1", subject="product").endswith("nothing") and len(CALLS) == n       # กดซ้ำไม่จ่ายซ้ำ
 assert {k for k, _ in BA.plan(bid, [src[0]["id"]], "place")} == {"s_light", "s_use", "s_model"}
 print("สร้าง: ต้องยืนยันสิทธิ์ + มีคีย์ + อยู่ในวงเงิน · 3 แนว + 3 พื้นหลัง · นับเงินจริง · กดซ้ำไม่จ่ายซ้ำ · คีย์ไม่โผล่ในหน้า OK")
+
+# ---------- AI เทียบกับรูปจริง ----------
+assert sorted(len(b["input"][0]["content"]) for b in CHK) == [2, 2, 2, 3, 3, 3] and not any(b["store"] for b in CHK)      # มีรูปจริง = ส่งคู่ · พื้นหลัง = ภาพเดียว
+assert all(CK.view(a["check_json"])["state"] == "ok" for a in rv) and "AI ไม่พบจุดที่ต่าง" in own.get(f"/brands/{bid}/art").text
+x = next(a for a in rv if a["recipe"] == "p_life")
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE brand_art SET check_json=NULL WHERE id=?"), (x["id"],))
+assert own.post(f"/brands/{bid}/art/check", follow_redirects=False).headers["location"] == "/login"
+n, SAY[0] = len(CHK), None
+assert go(adm, "/art/check").endswith("nocheck") and CK.view(BA.get(x["id"])["check_json"]) is None                        # ตรวจล้ม = ไม่มีผล ไม่ใช่ผ่าน
+SAY[0] = {"text": "different", "note_th": "ชื่อบนถุงสะกดผิด <b>"}
+assert go(adm, "/art/check").endswith("checked") and len(CHK) == n + 2
+a = BA.get(x["id"])
+assert a["status"] == "review" and CK.view(a["check_json"]) == {"state": "look", "points": [CK.POINTS["text"]], "note": "ชื่อบนถุงสะกดผิด <b>"}   # เตือนเฉย ๆ ไม่ตัดทิ้งเอง
+h = own.get(f"/brands/{bid}/art").text
+assert "AI พบจุดที่ควรดู" in h and "สะกดผิด &lt;b&gt;" in h and "สะกดผิด" not in own.get(f"/brands/{bid}/art?lang=en").text
+own.get(f"/brands/{bid}/art?lang=th")
+SAY[0] = {}
+assert go(adm, "/art/check").endswith("checked") and len(CHK) == n + 2                                                      # ตรวจแล้วไม่จ่ายซ้ำ
+assert CK.view("{}") is None and CK.view(json.dumps({**{k: "ok" for k in CK.POINTS}, "count": "unsure"}))["state"] == "unsure"
+print("AI ตรวจภาพ: เทียบคู่กับรูปจริง · เตือนแต่ไม่ตัดสินแทนคน · ล้ม = ไม่มีผล · นับเงิน · ไม่ตรวจซ้ำ OK")
 
 # ---------- ล้มเหลว ----------
 b2 = brand(own_t, "B2", "")
@@ -144,8 +179,11 @@ assert BA.get(f["id"])["status"] == "removed" and BA.spent(b2) == BA.EST_USD    
 a = BA._add(b2, "b_form", "making")
 with db.get_conn() as c:
     c.execute(db.q("UPDATE brand_art SET created_at='2026-01-01T00:00:00' WHERE id=?"), (a,))
+half = BA._add(b2, "b_form", "making", file="x.jpg", cost_usd=.06)
+with db.get_conn() as c:
+    c.execute(db.q("UPDATE brand_art SET created_at='2026-01-01T00:00:00' WHERE id=?"), (half,))
 BA.sweep(b2)
-assert BA.get(a)["status"] == "failed"
+assert BA.get(a)["status"] == "failed" and BA.get(half)["status"] == "review" and BA.get(half)["cost_usd"] == .06           # ภาพเสร็จแล้ว ค้างแค่ขั้นตรวจ = ไม่ทิ้ง
 BA.POST = fake
 print("ล้มเหลว: คีย์เสียหยุดทั้งชุด · หมดเวลานับเงินไว้ · งานค้างถูกเก็บกวาด OK")
 

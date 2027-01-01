@@ -1,0 +1,13 @@
+{# ปุ่มแชร์ทาง LINE: line.me/R/share ใช้ได้เฉพาะ iOS/Android (คอมเด้งไปหน้าแรก LINE) → บนคอมคัดลอกข้อความให้วางในแชตแทน
+   ใช้กับ <a data-line-text="ข้อความ" data-done="ข้อความหลังคัดลอก"> #}
+<script>
+document.addEventListener('click',function(e){
+  var a=e.target.closest&&e.target.closest('a[data-line-text]');if(!a)return;
+  if(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1))return;
+  e.preventDefault();
+  var t=a.dataset.lineText,ok=function(){a.textContent=a.dataset.done},old=function(){
+    var x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();
+    var y=document.execCommand('copy');x.remove();if(y)ok();else window.prompt('Ctrl+C',t)};
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(ok,old);else old();
+});
+</script>
