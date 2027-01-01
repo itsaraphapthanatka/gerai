@@ -178,6 +178,19 @@ assert r.status_code == 409 and alerts and db.get_partner(bob["id"])["line_uid"]
 assert LL.invite_partner(u)                                                                        # ไม่สำเร็จ = ลิงก์ยังใช้ได้
 u2 = LL.new_invite(bob["id"], "admin").rsplit("/", 1)[1].split("?")[0]
 assert LL.invite_partner(u2) and not LL.invite_partner(u)                                          # ออกใหม่ = ลิงก์เก่าใช้ไม่ได้
+# เข้าเลยจากลิงก์ ไม่ผ่าน LINE: ไม่แตะ LINE ที่ผูกไว้ · ต้องมี CSRF · ใช้ครั้งเดียว · ปิดอีเมลแล้ว = ไม่มีทางนี้
+v2 = client(); h = v2.get(f"/auth/line/invite/{u2}").text; vt = csrf(v2, f"/auth/line/invite/{u2}")
+assert "เข้าสู่ระบบเลย" in h and "ไม่ใช่รหัสของเจอ.AI" in h
+client().post(f"/auth/line/invite/{u2}/enter", data={"csrf_token": "x"}); assert LL.invite_partner(u2)
+db.set_setting("agent_email_login_off", "1")
+assert "เข้าสู่ระบบเลย" not in v2.get(f"/auth/line/invite/{u2}").text
+v2.post(f"/auth/line/invite/{u2}/enter", data={"csrf_token": vt})
+assert LL.invite_partner(u2) and v2.get("/agent/me").headers["location"] == "/agent/login"
+db.set_setting("agent_email_login_off", "0")
+r = v2.post(f"/auth/line/invite/{u2}/enter", data={"csrf_token": vt})
+assert r.status_code == 303 and r.headers["location"] == f"/agent/{bob['token']}" and v2.get("/agent/me").headers["location"] == f"/agent/{bob['token']}"
+assert db.get_partner(bob["id"])["line_uid"] == U["c"] and v2.post(f"/auth/line/invite/{u2}/enter", data={"csrf_token": vt}).status_code == 404
+print("เข้าเลยจากลิงก์ผูก LINE: ครั้งเดียว · CSRF · เคารพโหมด LINE เท่านั้น OK")
 dup = mk_agent("dup", uid=U["d"]); mk_agent("dup2", uid=U["d"])
 alerts.clear(); c = client(); tk = csrf(c, "/agent/login")
 assert back(c, start(), U["d"]).status_code == 409 and alerts and c.get("/agent/me").headers["location"].startswith("/agent/login")
