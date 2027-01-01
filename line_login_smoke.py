@@ -247,12 +247,22 @@ assert r.status_code == 303 and r.headers["location"] == "/admin/confirm-passwor
 assert s.post(f"/admin/staff/{mgr}/perms", data={"csrf_token": sc, "role": "owner"}).headers["location"].startswith("/admin/confirm-password") and db.get_tenant(mgr)["staff_role"] == "sales"
 assert s.post(f"/admin/staff/{mgr}/perms", data={"role": "owner"}, headers={"x-requested-with": "fetch"}).json()["error"] == "confirm_password"
 assert "confirm-password" not in s.post("/admin/line/cards/event/send", data={"csrf_token": sc}).headers.get("location", "")   # เรื่องทั่วไปไม่ถาม
+# ถามรหัสในหน้าเดิมก่อนส่งฟอร์ม → สิ่งที่กรอกไว้ไม่หาย
+js = {"x-requested-with": "fetch"}
+assert 'id="step-up"' in s.get("/admin/settings").text and 'id="step-up"' not in o.get("/admin/settings").text
+need = lambda p: s.get("/admin/confirm-password", params={"check": p}).json()["need"]
+assert need("/admin/settings/art") and need(f"/admin/staff/{mgr}/perms") and not need("/admin/line/cards/event/send")
+r = s.post("/admin/confirm-password", data={"csrf_token": sc, "password": "no"}, headers=js)
+assert r.status_code == 400 and r.json()["error"] and need("/admin/settings/art")
 assert s.post("/admin/confirm-password", data={"csrf_token": sc, "password": "no"}).status_code == 400
 assert s.post("/admin/confirm-password", data={"csrf_token": sc, "password": "Owner-pass-1", "next": "//evil.test"}).headers["location"] == "/admin"
 assert "confirm-password" not in s.post(f"/admin/staff/{mgr}/perms", data={"csrf_token": sc, "role": "sales"}).headers["location"]
 time.time = lambda: real() + LW.CONFIRM_MIN * 60 + 60
 try:
     assert s.post(f"/admin/staff/{mgr}/perms", data={"csrf_token": sc, "role": "owner"}).headers["location"].startswith("/admin/confirm-password")
+    assert need("/admin/settings/art") and s.post("/admin/confirm-password", data={"csrf_token": sc, "password": "Owner-pass-1"}, headers=js).json()["ok"] and not need("/admin/settings/art")
+    s.post("/admin/settings/art", data={"csrf_token": sc, "ai_key_openai_image": "sk-test-image", "art_budget_usd": "3"})
+    assert db.get_setting("ai_key_openai_image") == "sk-test-image"
 finally:
     time.time = real
 assert "confirm-password" not in o.post(f"/admin/staff/{mgr}/perms", data={"csrf_token": ot, "role": "sales"}).headers["location"]   # เข้าด้วยรหัสผ่าน = ไม่ถามซ้ำ

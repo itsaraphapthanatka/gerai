@@ -369,10 +369,16 @@ class NeedPassword(Exception):
     pass
 
 
-def check_step_up(request: Request, area: str | None) -> None:
+def step_up_left(request: Request) -> int | None:
+    """ทีมงานที่เข้าด้วย LINE: เหลือเวลาที่ยืนยันรหัสไว้กี่วินาที (0 = ต้องยืนยันใหม่) · None = ไม่ต้องยืนยันเลย"""
     s = request.session
-    if (area in SENSITIVE and s.get("auth_via") == "line" and request.method not in ("GET", "HEAD", "OPTIONS")
-            and int(time.time()) - int(s.get("pw_at") or 0) > CONFIRM_MIN * 60):
+    if not s.get("is_admin") or s.get("auth_via") != "line":
+        return None
+    return max(0, int(s.get("pw_at") or 0) + CONFIRM_MIN * 60 - int(time.time()))
+
+
+def check_step_up(request: Request, area: str | None) -> None:
+    if area in SENSITIVE and request.method not in ("GET", "HEAD", "OPTIONS") and step_up_left(request) == 0:
         raise NeedPassword()
 
 
@@ -391,17 +397,23 @@ def _confirm(request: Request, next: str, error: str = "", status: int = 200):
 
 
 @router.get("/admin/confirm-password")
-def confirm_page(request: Request, next: str = "/admin"):
+def confirm_page(request: Request, next: str = "/admin", check: str = ""):
     _me(request)
+    if check:                                              # หน้าเว็บถามก่อนส่งฟอร์ม (_step_up.html)
+        from . import staff
+        return JSONResponse({"need": staff.area_for(check) in SENSITIVE and step_up_left(request) == 0})
     return _confirm(request, next)
 
 
 @router.post("/admin/confirm-password", dependencies=CSRF)
 def confirm_save(request: Request, password: str = Form(""), next: str = Form("/admin")):
     err = _password_ok(request, _me(request), password)
+    js = request.headers.get("x-requested-with") == "fetch"
     if err:
-        return _confirm(request, next, err, 400)
+        return JSONResponse({"ok": False, "error": err}, status_code=400) if js else _confirm(request, next, err, 400)
     request.session["pw_at"] = int(time.time())
+    if js:
+        return JSONResponse({"ok": True, "left": CONFIRM_MIN * 60})
     return _go(safe_next(next, "/admin") or "/admin")
 
 
