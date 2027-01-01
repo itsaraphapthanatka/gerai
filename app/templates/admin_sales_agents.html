@@ -117,7 +117,7 @@
   <div style="display:flex;gap:6px;margin-top:8px"><input id="ll" readonly value="{{ login_link.url }}" aria-label="ลิงก์เข้าสู่ระบบ" style="flex:1;min-width:0" onclick="this.select()">
   <button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('ll').value);this.textContent='คัดลอกแล้ว'">คัดลอก</button></div></div>{% endif %}
 {% if line_invite %}<div class="card" style="margin:0 0 16px;border:2px solid #06C755">
-  <b>ลิงก์ผูก LINE ของ {{ line_invite.name }}</b> {{ "ส่งทางอีเมลแล้ว" if line_invite.emailed else "ยังส่งอีเมลไม่ได้ คัดลอกส่งให้เจ้าตัวเอง" }} · ใช้ได้ครั้งเดียว ภายใน {{ line_invite.days }} วัน · ส่งให้เจ้าตัวเท่านั้น คนที่เปิดลิงก์จะเข้าบัญชีนี้ได้
+  <b>ลิงก์ผูก LINE ของ {{ line_invite.name }}</b> {{ "ส่งทางอีเมลแล้ว" if line_invite.emailed else "ยังส่งอีเมลไม่ได้ คัดลอกส่งให้เจ้าตัวเอง" }} · ใช้ได้ครั้งเดียว ภายใน {{ line_invite.days }} วัน ·{% if not line_stats.email_off %} เปิดแล้วกด "เข้าสู่ระบบเลย" ได้ ไม่ต้องใส่รหัส หรือจะผูก LINE ก็ได้ ·{% endif %} ส่งให้เจ้าตัวเท่านั้น คนที่เปิดลิงก์จะเข้าบัญชีนี้ได้
   <div style="display:flex;gap:6px;margin-top:8px"><input id="lli" readonly value="{{ line_invite.url }}" aria-label="ลิงก์ผูก LINE" style="flex:1;min-width:0" onclick="this.select()">
   <button class="btn sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('lli').value);this.textContent='คัดลอกแล้ว'">คัดลอก</button></div></div>{% endif %}
 

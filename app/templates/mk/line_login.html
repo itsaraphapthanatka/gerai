@@ -43,9 +43,14 @@
         <p class="mk-small mk-muted" style="margin:0">ไม่เจออีเมลใน 5 นาที ดูในโฟลเดอร์ขยะ หรือทักผู้ดูแลทาง LINE</p>
       {% elif state == 'invite' %}
         <span class="ag-badge">ตัวแทนอิสระของเจอ.AI</span>
-        <h1>ผูก LINE กับบัญชีของคุณ</h1>
+        {% if email_off %}<h1>ผูก LINE กับบัญชีของคุณ</h1>
         <p class="mk-muted">บัญชีตัวแทน <b style="color:#f4f1ec">{{ name }}</b> จะเข้าระบบด้วย LINE ที่คุณกดอนุญาต และรับแจ้งเตือนงานในแชตเดียวกัน</p>
+        {% else %}<h1>เข้าสู่ระบบตัวแทน</h1>
+        <p class="mk-muted">บัญชีตัวแทน <b style="color:#f4f1ec">{{ name }}</b> กดปุ่มเดียวเข้าได้เลย ไม่ต้องใส่อีเมลหรือรหัสผ่าน ลิงก์นี้ใช้ได้ครั้งเดียว</p>
+        <form method="post" action="/auth/line/invite/{{ tok }}/enter" style="margin:0">{{ csrf_input(request) }}{{ ui.button("เข้าสู่ระบบเลย", type="submit") }}</form>
+        <p class="mk-muted" style="margin:0"><b style="color:#f4f1ec">หรือผูก LINE</b> เพื่อให้ครั้งหน้าแตะเดียวเข้าได้ และรับแจ้งเตือนงานในแชต</p>{% endif %}
         {{ line_btn(request, "/auth/line/invite/" ~ tok, {}, "ผูก LINE") }}
+        <p class="mk-small mk-muted" style="margin:0">ถ้า LINE ถามอีเมลและรหัสผ่าน นั่นคือรหัสของแอป LINE ไม่ใช่รหัสของเจอ.AI</p>
         <p class="mk-small mk-muted" style="margin:0">ถ้าไม่ใช่ชื่อของคุณ ปิดหน้านี้ได้เลย</p>
       {% elif state == 'invite_bad' %}
         <h1>ลิงก์นี้ใช้ไม่ได้แล้ว</h1>

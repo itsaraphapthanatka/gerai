@@ -2515,11 +2515,12 @@ def clean_email(email: str) -> str:
 
 def mail_line_invite(p, url: str, valid: str) -> bool:
     """อีเมลลิงก์ผูก LINE ถึงตัวแทน · คืน False = ส่งไม่ได้ (ไม่มี SMTP/อีเมลใช้ไม่ได้)"""
-    from . import mailer
+    from . import line_login, mailer
     if not (mailer.config() and mailer.is_deliverable(p["email"])):
         return False
-    text = (f"สวัสดีครับ {name_of(p)}\n\nเข้าแดชบอร์ดตัวแทนเจอ.AI ด้วย LINE ได้แล้ว ไม่ต้องจำรหัสผ่าน\n1. กดลิงก์ด้านล่าง\n2. กดปุ่ม \"ผูก LINE\" แล้วกดอนุญาต\n\n"
-            f"{url}\n\nลิงก์นี้เป็นของคุณคนเดียว ใช้ได้ครั้งเดียว ภายใน {valid} อย่าส่งต่อ คนที่เปิดลิงก์จะเข้าบัญชีของคุณด้วย LINE ของเขาได้")
+    text = (f"สวัสดีครับ {name_of(p)}\n\nเข้าแดชบอร์ดตัวแทนเจอ.AI ด้วย LINE ได้แล้ว ไม่ต้องจำรหัสผ่าน\n1. กดลิงก์ด้านล่าง\n2. กดปุ่ม \"ผูก LINE\" แล้วกดอนุญาต"
+            + ("" if line_login.agent_email_off() else " หรือกด \"เข้าสู่ระบบเลย\" ถ้ายังไม่สะดวกผูก LINE") + "\n\n"
+            f"{url}\n\nลิงก์นี้เป็นของคุณคนเดียว ใช้ได้ครั้งเดียว ภายใน {valid} อย่าส่งต่อ คนที่เปิดลิงก์จะเข้าบัญชีของคุณได้")
     MAILS.append((p["email"], url))
     import html as _html
     try:
