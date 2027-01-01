@@ -452,7 +452,7 @@
       <span class="mk-small mk-muted">{% if cb.clink.line_targets %}LINE ลูกค้า {{ cb.clink.line_targets }} บัญชี{% else %}ระบบยังไม่มี LINE ของลูกค้า — ได้ลิงก์ไปแชร์เอง{% endif %}</span></form>{% endif %}
     {% if cb.clink.url %}<p class="mk-small mk-muted" style="margin:0">ลิงก์ล่าสุด: {% if cb.clink.state == 'used' %}ลูกค้าเชื่อมแล้ว{% elif cb.clink.opened_at %}ลูกค้าเปิดลิงก์แล้ว {{ cb.clink.opened_at[:16]|replace('T', ' ') }}{% elif cb.clink.sent_at %}ส่งเข้า LINE แล้ว {{ cb.clink.sent_at[:16]|replace('T', ' ') }}{% else %}ยังไม่ได้ส่ง{% endif %} · หมดอายุ {{ cb.clink.expires_at[:10] }}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input class="ag-in" readonly value="{{ cb.clink.url }}" onclick="this.select()" style="flex:1;min-width:220px">
-      <a class="mk-btn mk-btn-primary" href="{{ cb.clink.share }}" target="_blank" rel="noopener">แชร์ทาง LINE</a></div>{% endif %}
+      <a class="mk-btn mk-btn-primary" href="{{ cb.clink.share }}" data-line-text="{{ cb.clink.text }}" data-done="คัดลอกแล้ว วางในแชต LINE ได้เลย" target="_blank" rel="noopener">แชร์ทาง LINE</a>{% include "_line_share.html" %}</div>{% endif %}
   </div>
   <div class="ag-box" id="posts">
     <h2>โพสต์นอกเว็บที่รอโพสต์</h2>

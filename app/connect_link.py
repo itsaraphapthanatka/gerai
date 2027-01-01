@@ -120,7 +120,7 @@ def invite_text(brand_name: str, link: str, video: str | None) -> str:
 
 
 def share_url(text: str) -> str:
-    """เปิด LINE ให้เลือกแชตที่จะส่งข้อความนี้ (ใช้เมื่อระบบไม่มี LINE ของลูกค้า)"""
+    """เปิด LINE ให้เลือกแชตที่จะส่งข้อความนี้ (ใช้เมื่อระบบไม่มี LINE ของลูกค้า) · เฉพาะมือถือ บนคอมใช้ _line_share.html"""
     return "https://line.me/R/share?text=" + quote(text, safe="")
 
 

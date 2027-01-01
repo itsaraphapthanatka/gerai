@@ -56,7 +56,7 @@
     <div><span class="muted">{{ _("ลิงก์ล่าสุด") }}:</span> <input readonly value="{{ clink.url }}" onclick="this.select()" style="width:100%;max-width:520px;font-size:12.5px"></div>
     <div class="muted">{% if clink.state == 'used' %}{{ _("ลูกค้าเชื่อมแล้ว") }}: {{ clink.used_note }}{% elif clink.opened_at %}{{ _("ลูกค้าเปิดลิงก์แล้ว") }} {{ clink.opened_at[:16]|replace('T', ' ') }}{% elif clink.sent_at %}{{ _("ส่งเข้า LINE แล้ว") }} {{ clink.sent_at[:16]|replace('T', ' ') }}{% else %}{{ _("ยังไม่ได้ส่ง") }}{% endif %} · {{ _("หมดอายุ") }} {{ clink.expires_at[:16]|replace('T', ' ') }}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-      <a class="btn ghost sm" href="{{ clink.share }}" target="_blank" rel="noopener">{{ _("แชร์ทาง LINE") }}</a>
+      <a class="btn ghost sm" href="{{ clink.share }}" data-line-text="{{ clink.text }}" data-done="{{ _('คัดลอกแล้ว วางในแชต LINE ได้เลย') }}" target="_blank" rel="noopener">{{ _("แชร์ทาง LINE") }}</a>{% include "_line_share.html" %}
       <button class="btn ghost sm" type="button" data-t="{{ clink.text }}" onclick="navigator.clipboard.writeText(this.dataset.t).then(()=>{this.textContent='{{ _('คัดลอกแล้ว ✓') }}'})">{{ _("คัดลอกข้อความพร้อมลิงก์") }}</button>
       <form method="post" action="/brands/{{ brand['id'] }}/channels/link/revoke" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ยกเลิกลิงก์") }}</button></form>
     </div>
