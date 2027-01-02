@@ -40,12 +40,40 @@
 </div>
 {% endif %}
 
+<div class="card" id="bline">
+  <h2 style="margin-top:0">{{ _("LINE ของลูกค้า") }}</h2>
+  <p class="muted" style="margin:0 0 10px">{{ _("ลูกค้ากดลิงก์ผูก LINE ครั้งเดียว จากนั้นระบบส่งลิงก์เชื่อมเพจและแจ้งเตือนของแบรนด์นี้เข้า LINE ให้เอง · ใช้รับข้อความเท่านั้น ไม่ได้ให้สิทธิ์เข้าบัญชี") }}</p>
+  {% if bl == 'remove' %}<div class="ok-banner">{{ _("เอา LINE นี้ออกแล้ว") }}</div>{% elif bl == 'revoke' %}<div class="ok-banner">{{ _("ยกเลิกลิงก์แล้ว") }}</div>{% elif bl == 'new' and bline.url %}<div class="ok-banner">{{ _("สร้างลิงก์ผูก LINE แล้ว ส่งให้ลูกค้าในแชตได้เลย") }}</div>{% endif %}
+  {% for x in bline.people %}
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0">
+    <span style="flex:1;min-width:180px;overflow-wrap:anywhere"><b>{{ x.name }}</b> <span class="muted" style="font-size:12.5px">{{ x.at[:10] }}{% if not x.reach %} · {{ _("ยังไม่ได้เพิ่มเพื่อน หรือบล็อกอยู่") }}{% endif %}</span></span>
+    <form method="post" action="/brands/{{ brand['id'] }}/channels/line/remove" style="margin:0" onsubmit="return confirm({{ _('เอา LINE นี้ออก? ระบบจะไม่ส่งข้อความของแบรนด์นี้ไปที่ LINE นี้อีก')|tojson|forceescape }})">{{ csrf_input(request) }}<input type="hidden" name="row" value="{{ x.id }}"><button class="btn ghost sm" type="submit">{{ _("เอาออก") }}</button></form>
+  </div>
+  {% else %}<p class="muted" style="margin:0 0 10px">{{ _("ยังไม่มีใครผูก LINE กับแบรนด์นี้") }}</p>{% endfor %}
+  {% if not bline.on %}<p class="muted" style="margin:0">{{ _("ต้องเปิด LINE Login และเชื่อม LINE OA ในหน้าตั้งค่าก่อน จึงจะผูก LINE ได้") }}</p>
+  {% else %}
+  {% if bline.url %}
+  <div style="margin:10px 0;font-size:13px;line-height:1.9">
+    <input readonly value="{{ bline.url }}" aria-label="{{ _('ลิงก์ผูก LINE') }}" onclick="this.select()" style="width:100%;max-width:520px;font-size:12.5px">
+    <div class="muted">{% if bline.opened_at %}{{ _("ลูกค้าเปิดลิงก์แล้ว") }} {{ bline.opened_at[:16]|replace('T', ' ') }} · {% endif %}{{ _("หมดอายุ") }} {{ bline.expires_at[:16]|replace('T', ' ') }}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <a class="btn sm" href="{{ bline.share }}" data-line-text="{{ bline.text }}" data-done="{{ _('คัดลอกแล้ว วางในแชต LINE ได้เลย') }}" target="_blank" rel="noopener">{{ _("แชร์ทาง LINE") }}</a>
+      <button class="btn ghost sm" type="button" data-t="{{ bline.text }}" onclick="navigator.clipboard.writeText(this.dataset.t).then(()=>{this.textContent='{{ _('คัดลอกแล้ว ✓') }}'})">{{ _("คัดลอกข้อความพร้อมลิงก์") }}</button>
+      <form method="post" action="/brands/{{ brand['id'] }}/channels/line/revoke" style="margin:0">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ยกเลิกลิงก์") }}</button></form>
+    </div>
+  </div>{% if not clink.url %}{% include "_line_share.html" %}{% endif %}
+  {% else %}
+  <form method="post" action="/brands/{{ brand['id'] }}/channels/line/new" style="margin:0">{{ csrf_input(request) }}<button class="btn" type="submit">{{ _("สร้างลิงก์ผูก LINE") }}</button></form>
+  {% endif %}{% endif %}
+</div>
+
 <div class="card" id="clink">
   <h2 style="margin-top:0">{{ _("ให้ลูกค้าเชื่อมเพจเอง") }}</h2>
   <p class="muted" style="margin:0 0 10px">{{ _("กดปุ่มเดียว ระบบส่งลิงก์เชื่อมเพจพร้อมวิดีโอสอนเข้า LINE ของลูกค้าแบรนด์นี้ ลูกค้าไม่ต้องล็อกอินเจอ.AI · ลิงก์ใช้ได้ 7 วัน และใช้กับแบรนด์นี้เท่านั้น") }}</p>
   {% if lsent == 'revoked' %}<div class="ok-banner">{{ _("ยกเลิกลิงก์แล้ว") }}</div>
   {% elif lsent == 'recent' %}<div class="ok-banner">{{ _("เพิ่งส่งเข้า LINE ไปไม่ถึง 10 นาที — รอลูกค้าเปิดก่อน") }}</div>
-  {% elif lsent in ('noline', 'linefail', 'made') %}<div class="ok-banner">{{ _("สร้างลิงก์แล้ว แต่ระบบยังไม่มี LINE ของลูกค้าแบรนด์นี้ — กด “แชร์ทาง LINE” แล้วเลือกแชตของลูกค้า") }}</div>
+  {% elif lsent == 'linefail' %}<div class="ok-banner">{{ _("สร้างลิงก์แล้ว แต่ส่งเข้า LINE ไม่สำเร็จ ลูกค้าอาจยังไม่ได้เพิ่มเพื่อนหรือบล็อกอยู่ — กด “แชร์ทาง LINE” แล้วเลือกแชตของลูกค้า") }}</div>
+  {% elif lsent in ('noline', 'made') %}<div class="ok-banner">{{ _("สร้างลิงก์แล้ว แต่ระบบยังไม่มี LINE ของลูกค้าแบรนด์นี้ — กด “แชร์ทาง LINE” แล้วเลือกแชตของลูกค้า") }}</div>
   {% elif lsent %}<div class="ok-banner">{{ _("ส่งลิงก์เข้า LINE ลูกค้าแล้ว {n} บัญชี").format(n=lsent) }}</div>{% endif %}
   <form method="post" action="/brands/{{ brand['id'] }}/channels/link/send" style="margin:0">{{ csrf_input(request) }}
     <button class="btn" type="submit">{% if clink.line_targets %}{{ _("ส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้า") }}{% else %}{{ _("สร้างลิงก์เชื่อมเพจ") }}{% endif %}</button>

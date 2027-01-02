@@ -957,6 +957,9 @@ def _welcome(user_id: str, reply_token: str | None) -> None:
     """เพิ่มเพื่อนแล้ว: มีรายงานที่เพิ่งขอไว้ = ส่งรายงาน · ไม่มี = ข้อความทักทาย + การ์ดช่องกรอกเว็บไซต์"""
     from . import line_login, line_scan
     hello = lambda: line_oa.reply_messages(reply_token, line_scan.welcome_messages())
+    from . import brand_line
+    if brand_line.on_follow(user_id, reply_token):              # ผูก LINE กับแบรนด์ไว้แล้ว เพิ่งเพิ่มเพื่อน = ส่งการ์ดของแบรนด์แทน
+        return
     if not line_login.gate_on():
         hello()
         return

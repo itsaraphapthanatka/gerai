@@ -124,18 +124,41 @@ def share_url(text: str) -> str:
     return "https://line.me/R/share?text=" + quote(text, safe="")
 
 
-def line_messages(brand_name: str, link: str) -> list[dict]:
+def line_messages(brand_name: str, link: str, days: int = DAYS, expired: str = "") -> list[dict]:
+    """expired = ชื่อช่องทางที่การเชื่อมหมดอายุ (ชวนเชื่อมใหม่แทนการชวนครั้งแรก)"""
     from . import line_cards
     vid = video_url()
-    out = [line_cards.connect_invite(brand_name, link, f"{link}#video" if vid else "", DAYS)]
+    out = [line_cards.connect_invite(brand_name, link, f"{link}#video" if vid else "", days, expired)]
     pos = poster_url()
     if vid and pos:
         out.append({"type": "video", "originalContentUrl": vid, "previewImageUrl": pos})
     return out
 
 
+def for_line(brand, by: str) -> tuple[dict, list[dict]]:
+    """ลิงก์ที่ลูกค้าถืออยู่ยังใช้ได้ = ใช้ลิงก์เดิม (ไม่ทำให้ลิงก์ที่ส่งไปแล้วเสีย) ไม่งั้นสร้างใหม่ → (แถว, ข้อความ LINE)"""
+    r = latest(brand["id"])
+    left = (_dt.datetime.fromisoformat(r["expires_at"]) - _now()).days if r and r["state"] == "active" and r["url"] else 0
+    if left < 1:
+        token, r = create(brand["id"], by)
+        r["url"], left = url(token), DAYS
+    return r, line_messages(brand["name"], r["url"], left)
+
+
+def mark_sent(row: dict, n: int) -> None:
+    db.update_connect_link(row["id"], sent_at=db.now(), sent_via="line", sent_count=(row.get("sent_count") or 0) + n)
+
+
+def channel_expired(brand, label: str) -> bool:
+    """การเชื่อมเพจใช้ไม่ได้แล้ว → ส่งลิงก์เชื่อมใหม่เข้า LINE ลูกค้าที่ผูกไว้ · ไม่มี LINE = ไม่สร้างลิงก์ทิ้งไว้"""
+    from . import line_oa
+    if not line_oa.config() or not db.line_users_of_brand(brand["id"]):
+        return False
+    return bool(send(brand["id"], "ระบบ", label).get("sent"))
+
+
 # ---------------------------------------------------------------- ปุ่มเดียว: สร้าง + ส่ง
-def send(brand_id: int, by: str) -> dict:
+def send(brand_id: int, by: str, expired: str = "") -> dict:
     """สร้างลิงก์ใหม่แล้วส่งเข้า LINE ลูกค้าแบรนด์นี้ทันที (ถ้ามี) · คืนผลให้หน้าจอบอกคนกด
     {"ok", "sent": จำนวนบัญชีที่ส่งถึง, "url", "share": ลิงก์แชร์ LINE, "text", "reason"}"""
     from . import line_oa
@@ -143,7 +166,7 @@ def send(brand_id: int, by: str) -> dict:
     if not brand:
         return {"ok": False, "reason": "nobrand"}
     last = db.connect_links_of_brand(brand_id, 1)
-    if last and last[0]["sent_via"] == "line" and last[0]["sent_at"] and state(dict(last[0])) == "active" \
+    if not expired and last and last[0]["sent_via"] == "line" and last[0]["sent_at"] and state(dict(last[0])) == "active" \
             and _now() - _dt.datetime.fromisoformat(last[0]["sent_at"]) < RESEND_GAP:
         return {"ok": False, "reason": "recent", **latest(brand_id)}
     token, row = create(brand_id, by)
@@ -152,7 +175,7 @@ def send(brand_id: int, by: str) -> dict:
     targets = db.line_users_of_brand(brand_id) if line_oa.config() else []
     sent = 0
     if targets:
-        msgs = line_messages(brand["name"], link)
+        msgs = line_messages(brand["name"], link, expired=expired)
         for uid in targets:
             try:
                 if line_oa.push_messages(uid, msgs):

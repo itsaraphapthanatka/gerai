@@ -102,10 +102,11 @@ def send_report(c: dict, month: int) -> bool:
     """คืน True เมื่อ LINE รับแล้ว · ไม่มี LINE / ขอไม่รับ / ไม่ใช่ภาษาไทย / LINE ล่ม = False (อีเมลและแจ้งในแอปส่งไปแล้ว)"""
     from . import line_oa, success
     try:
-        uid = c["lead"]["line_user_id"]
-        if not uid or c["lead"]["unsub_at"] or not line_oa.config() or success.lang_of(c) != "th":
+        uids = list(dict.fromkeys(u for u in (c["lead"]["line_user_id"], *(r["line_user_id"] for r in db.brand_lines(c["brand"]["id"]))) if u))
+        if not uids or c["lead"]["unsub_at"] or not line_oa.config() or success.lang_of(c) != "th":
             return False
-        return line_oa.push_messages(uid, [report_card(data(c, month))])
+        card = report_card(data(c, month))
+        return any([line_oa.push_messages(u, [card]) for u in uids])
     except Exception as e:
         print(f"customer-line · รายงาน {c['lead']['id']} ล้ม: {type(e).__name__}")
         return False

@@ -551,12 +551,14 @@ def _care_view(b) -> dict:
 
 def _clink(b) -> dict:
     """ลิงก์เชื่อมเพจล่าสุด + ช่องทางที่เชื่อมแล้ว + จำนวน LINE ลูกค้าที่ระบบส่งถึง (ตัวแทนไม่เห็นตัวบัญชี LINE)"""
-    from . import connect_link as CL, line_oa
+    from . import brand_line as BL, connect_link as CL, line_oa
     v = CL.latest(b["id"]) or {}
     if v.get("url"):
         v["text"] = CL.invite_text(b["name"], v["url"], CL.video_url())
         v["share"] = CL.share_url(v["text"])
     v["line_targets"] = len(db.line_users_of_brand(b["id"])) if line_oa.config() else 0
+    bl = BL.view(b)
+    v["bl"] = {**bl, "people": len(bl["people"])}                               # จำนวนเท่านั้น ไม่บอกชื่อ
     v["conns"] = [(SC_LABELS.get(r["channel"], r["channel"]), r["account_name"] or r["account_id"], r["status"] == "active") for r in db.list_brand_channels(b["id"])]
     return v
 
@@ -564,7 +566,7 @@ def _clink(b) -> dict:
 SC_LABELS = {"facebook": "Facebook", "instagram": "Instagram", "gbp": "Google Business Profile"}
 
 
-CARE_LABELS = {"connect_link": "ส่งลิงก์เชื่อมเพจ", "connected": "ลูกค้าเชื่อมเพจแล้ว", "facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว",
+CARE_LABELS = {"line_link": "สร้างลิงก์ผูก LINE", "line_linked": "ลูกค้าผูก LINE แล้ว", "connect_link": "ส่งลิงก์เชื่อมเพจ", "connected": "ลูกค้าเชื่อมเพจแล้ว", "facts": "แก้ข้อมูลธุรกิจ", "posted": "บันทึกลิงก์โพสต์", "skip": "ข้ามโพสต์", "review_url": "ตั้งลิงก์หน้ารีวิว",
                "approve": "อนุมัติโพสต์อัตโนมัติ", "unapprove": "ยกเลิกอนุมัติโพสต์"}
 
 
@@ -653,11 +655,25 @@ def agent_care_connect_link(request: Request, token: str, brand_id: int):
         db.log_partner_action(brand_id, p["id"], "connect_link", f"ส่ง LINE {r['sent']} บัญชี" if r["sent"] else "สร้างลิงก์")
     if r.get("sent"):
         msg = f"ส่งลิงก์เชื่อมเพจเข้า LINE ลูกค้าแล้ว {r['sent']} บัญชี — ระบบแจ้งคุณเมื่อลูกค้าเชื่อมเสร็จ"
+    elif r.get("reason") == "linefail":
+        msg = "สร้างลิงก์แล้ว แต่ส่งเข้า LINE ไม่สำเร็จ ลูกค้าอาจยังไม่ได้เพิ่มเพื่อนหรือบล็อกอยู่ — กด \"แชร์ทาง LINE\" แล้วเลือกแชตของลูกค้า"
     elif r.get("reason") == "recent":
         msg = "เพิ่งส่งเข้า LINE ไปไม่ถึง 10 นาที — รอลูกค้าเปิดก่อน"
     else:
         msg = "สร้างลิงก์แล้ว แต่ระบบยังไม่มี LINE ของลูกค้า — กด \"แชร์ทาง LINE\" แล้วเลือกแชตของลูกค้า"
     return _go(f"/agent/{token}/care/{brand_id}#connect", msg)
+
+
+@router.post("/agent/{token}/care/{brand_id}/line-link", dependencies=CSRF)
+def agent_care_line_link(request: Request, token: str, brand_id: int):
+    """ลิงก์ให้ลูกค้าผูก LINE กับแบรนด์ (ตัวแทนเห็นจำนวนที่ผูก ไม่เห็นชื่อ และเอาออกไม่ได้)"""
+    from . import brand_line as BL
+    p, b = _care_write(request, token, brand_id)
+    if not BL.on():
+        return _go(f"/agent/{token}/care/{brand_id}#connect", "ยังผูก LINE ไม่ได้ ติดต่อผู้ดูแล")
+    BL.create(brand_id, f"agent:{p['id']}")
+    db.log_partner_action(brand_id, p["id"], "line_link", "")
+    return _go(f"/agent/{token}/care/{brand_id}#bline", "สร้างลิงก์ผูก LINE แล้ว ส่งให้ลูกค้าในแชตได้เลย")
 
 
 @router.get("/agent/{token}")

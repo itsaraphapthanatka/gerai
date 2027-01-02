@@ -478,5 +478,77 @@
   "zh": "已复制，请粘贴到 LINE 聊天",
   "ja": "コピーしました。LINEのトークに貼り付けてください",
   "ko": "복사됨. LINE 채팅에 붙여넣으세요"
+ },
+ "LINE ของลูกค้า": {
+  "en": "Customer's LINE",
+  "zh": "客户的 LINE",
+  "ja": "お客様の LINE",
+  "ko": "고객의 LINE"
+ },
+ "ลูกค้ากดลิงก์ผูก LINE ครั้งเดียว จากนั้นระบบส่งลิงก์เชื่อมเพจและแจ้งเตือนของแบรนด์นี้เข้า LINE ให้เอง · ใช้รับข้อความเท่านั้น ไม่ได้ให้สิทธิ์เข้าบัญชี": {
+  "en": "The customer links LINE once, then the system sends this brand's connect links and alerts to their LINE · For receiving messages only, it gives no account access",
+  "zh": "客户只需绑定一次 LINE，之后系统会将该品牌的连接链接和通知发送到其 LINE · 仅用于接收消息，不提供账户访问权限",
+  "ja": "お客様が一度 LINE を連携すると、このブランドの連携リンクと通知が LINE に届きます · メッセージの受信専用で、アカウントへのアクセス権は付与されません",
+  "ko": "고객이 LINE을 한 번 연결하면 이 브랜드의 연결 링크와 알림이 LINE으로 전송됩니다 · 메시지 수신 전용이며 계정 접근 권한은 주지 않습니다"
+ },
+ "เอา LINE นี้ออกแล้ว": {
+  "en": "LINE account removed",
+  "zh": "已移除该 LINE",
+  "ja": "この LINE を解除しました",
+  "ko": "이 LINE을 제거했습니다"
+ },
+ "สร้างลิงก์ผูก LINE แล้ว ส่งให้ลูกค้าในแชตได้เลย": {
+  "en": "LINE link created, send it to the customer in chat",
+  "zh": "LINE 绑定链接已创建，可在聊天中发送给客户",
+  "ja": "LINE 連携リンクを作成しました。お客様にトークで送ってください",
+  "ko": "LINE 연결 링크를 만들었습니다. 채팅으로 고객에게 보내세요"
+ },
+ "ยังไม่ได้เพิ่มเพื่อน หรือบล็อกอยู่": {
+  "en": "not a friend yet, or blocked",
+  "zh": "尚未添加好友或已屏蔽",
+  "ja": "友だち未追加、またはブロック中",
+  "ko": "친구 추가 전이거나 차단됨"
+ },
+ "เอา LINE นี้ออก? ระบบจะไม่ส่งข้อความของแบรนด์นี้ไปที่ LINE นี้อีก": {
+  "en": "Remove this LINE? The system will stop sending this brand's messages to it",
+  "zh": "移除该 LINE？系统将不再向其发送该品牌的消息",
+  "ja": "この LINE を解除しますか？このブランドのメッセージは届かなくなります",
+  "ko": "이 LINE을 제거할까요? 이 브랜드의 메시지를 더 이상 보내지 않습니다"
+ },
+ "เอาออก": {
+  "en": "Remove",
+  "zh": "移除",
+  "ja": "解除",
+  "ko": "제거"
+ },
+ "ยังไม่มีใครผูก LINE กับแบรนด์นี้": {
+  "en": "No one has linked LINE to this brand yet",
+  "zh": "还没有人将 LINE 绑定到该品牌",
+  "ja": "このブランドに LINE を連携した人はまだいません",
+  "ko": "아직 이 브랜드에 LINE을 연결한 사람이 없습니다"
+ },
+ "ต้องเปิด LINE Login และเชื่อม LINE OA ในหน้าตั้งค่าก่อน จึงจะผูก LINE ได้": {
+  "en": "Turn on LINE Login and connect the LINE OA in settings before linking",
+  "zh": "请先在设置中启用 LINE Login 并连接 LINE OA",
+  "ja": "連携するには、先に設定で LINE Login を有効にし LINE OA を接続してください",
+  "ko": "연결하려면 먼저 설정에서 LINE Login을 켜고 LINE OA를 연결하세요"
+ },
+ "ลิงก์ผูก LINE": {
+  "en": "LINE link",
+  "zh": "LINE 绑定链接",
+  "ja": "LINE 連携リンク",
+  "ko": "LINE 연결 링크"
+ },
+ "สร้างลิงก์ผูก LINE": {
+  "en": "Create LINE link",
+  "zh": "创建 LINE 绑定链接",
+  "ja": "LINE 連携リンクを作成",
+  "ko": "LINE 연결 링크 만들기"
+ },
+ "สร้างลิงก์แล้ว แต่ส่งเข้า LINE ไม่สำเร็จ ลูกค้าอาจยังไม่ได้เพิ่มเพื่อนหรือบล็อกอยู่ — กด “แชร์ทาง LINE” แล้วเลือกแชตของลูกค้า": {
+  "en": "Link created, but sending to LINE failed. The customer may not have added us as a friend, or has blocked us — press \"Share on LINE\" and pick their chat",
+  "zh": "链接已创建，但发送到 LINE 失败。客户可能尚未添加好友或已屏蔽 — 点击“通过 LINE 分享”并选择客户的聊天",
+  "ja": "リンクを作成しましたが、LINE への送信に失敗しました。友だち未追加かブロック中の可能性があります — 「LINE で共有」を押してお客様のトークを選んでください",
+  "ko": "링크를 만들었지만 LINE 전송에 실패했습니다. 고객이 친구 추가를 하지 않았거나 차단했을 수 있습니다 — \"LINE으로 공유\"를 누르고 고객의 채팅을 선택하세요"
  }
 }

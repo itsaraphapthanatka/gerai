@@ -68,6 +68,7 @@
           {% if kind in ('agent', 'main', 'app') %}{{ line_btn(request, "/auth/line/start", {"kind": kind, "safe": "1"}, "ลองอีกครั้ง") }}
           {% elif kind == 'tenant_link' %}<p style="margin:0"><a class="link" style="{{ lk }}" href="/account/password#line">กลับหน้าบัญชี</a></p>
           {% elif kind == 'report' %}<p class="mk-muted" style="margin:0">กลับไปที่หน้ารายงาน แล้วกดปุ่ม "รับรายงานทาง LINE" อีกครั้ง</p>
+          {% elif kind == 'brand' %}<p class="mk-muted" style="margin:0">เปิดลิงก์เดิมที่ได้รับอีกครั้ง แล้วกด "ผูก LINE" ลิงก์ยังใช้ได้</p>
           {% elif kind == 'invite' %}<p class="mk-muted" style="margin:0">เปิดลิงก์ผูก LINE เดิมอีกครั้ง ลิงก์ยังใช้ได้</p>
           {% elif kind == 'test' %}<p style="margin:0"><a class="link" style="{{ lk }}" href="/admin/settings#line-login">กลับหน้าตั้งค่า LINE Login</a></p>
           {% elif kind == 'staff_link' %}<p style="margin:0"><a class="link" style="{{ lk }}" href="/admin/my-line">กลับหน้าเข้าด้วย LINE ของฉัน</a></p>
