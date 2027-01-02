@@ -214,6 +214,27 @@ def _tables() -> list[str]:
             used_note TEXT,
             revoked_at TEXT
         )""",
+        # LINE ของลูกค้าที่ผูกกับแบรนด์ (app/brand_line.py) · รับข้อความอย่างเดียว ไม่ใช่สิทธิ์เข้าระบบ (ดู tenant_lines)
+        f"""CREATE TABLE IF NOT EXISTS brand_lines (
+            id {_PK},
+            brand_id INTEGER NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+            line_user_id TEXT NOT NULL,
+            display_name TEXT,
+            via TEXT,
+            created_at TEXT NOT NULL,
+            welcomed_at TEXT,
+            UNIQUE (brand_id, line_user_id)
+        )""",
+        # ลิงก์ผูก LINE ล่าสุดของแบรนด์ (แบรนด์ละลิงก์ · สร้างใหม่ = ทับของเก่า)
+        """CREATE TABLE IF NOT EXISTS brand_line_links (
+            brand_id INTEGER PRIMARY KEY REFERENCES brands(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            token_enc TEXT NOT NULL,
+            created_by TEXT,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            opened_at TEXT
+        )""",
         # รายชื่อลูกค้าของแบรนด์ที่ยินยอมรับข้อความ (ระยะ 5 ขอรีวิว) · status pending → sent / unsubscribed
         f"""CREATE TABLE IF NOT EXISTS review_contacts (
             id {_PK},
@@ -2205,16 +2226,80 @@ def revoke_connect_links(brand_id: int, except_id: int | None = None) -> int:
 
 
 def line_users_of_brand(brand_id: int) -> list[str]:
-    """บัญชี LINE ของลูกค้าแบรนด์นี้ (ลีดในใบเสนอราคาของแบรนด์ + บัญชีที่คุยเรื่องลีดนั้น) · ไม่รวมลีดที่ขอไม่รับข้อความ"""
+    """บัญชี LINE ของลูกค้าแบรนด์นี้ (ที่ผูกกับแบรนด์เอง + ลีดในใบเสนอราคาของแบรนด์ + บัญชีที่คุยเรื่องลีดนั้น) · ไม่รวมลีดที่ขอไม่รับข้อความ"""
     with get_conn() as c:
         rows = c.execute(q("SELECT DISTINCT l.id FROM quotes qt JOIN leads l ON l.id=qt.lead_id WHERE qt.brand_id=? AND l.unsub_at IS NULL"),
                          (brand_id,)).fetchall()
-    out: list[str] = []
+    out: list[str] = [r["line_user_id"] for r in brand_lines(brand_id)]
     for r in rows:
         for uid in line_users_of_lead(r["id"]):
             if uid and uid not in out:
                 out.append(uid)
     return out
+
+
+# ---- LINE ที่ผูกกับแบรนด์ (app/brand_line.py) ----
+def set_brand_line_link(brand_id: int, token_hash: str, token_enc: str, by: str, expires_at: str) -> None:
+    with get_conn() as c:
+        c.execute(q("INSERT INTO brand_line_links(brand_id,token_hash,token_enc,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?) ON CONFLICT (brand_id) DO UPDATE SET "
+                    "token_hash=excluded.token_hash, token_enc=excluded.token_enc, created_by=excluded.created_by, created_at=excluded.created_at, "
+                    "expires_at=excluded.expires_at, opened_at=NULL"), (brand_id, token_hash, token_enc, (by or "")[:120], now(), expires_at))
+
+
+def get_brand_line_link(token_hash: str):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM brand_line_links WHERE token_hash=?"), (token_hash,)).fetchone()
+
+
+def brand_line_link_of(brand_id: int):
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM brand_line_links WHERE brand_id=?"), (brand_id,)).fetchone()
+
+
+def open_brand_line_link(brand_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brand_line_links SET opened_at=? WHERE brand_id=? AND opened_at IS NULL"), (now(), brand_id))
+
+
+def drop_brand_line_link(brand_id: int) -> None:
+    with get_conn() as c:
+        c.execute(q("DELETE FROM brand_line_links WHERE brand_id=?"), (brand_id,))
+
+
+def brand_lines(brand_id: int) -> list:
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM brand_lines WHERE brand_id=? ORDER BY id"), (brand_id,)).fetchall()
+
+
+def link_brand_line(brand_id: int, uid: str, name: str, via: str) -> bool:
+    """True = เพิ่งผูกใหม่ · ผูกอยู่แล้ว = อัปเดตชื่อเท่านั้น"""
+    with get_conn() as c:
+        if c.execute(q("INSERT INTO brand_lines(brand_id,line_user_id,display_name,via,created_at) VALUES(?,?,?,?,?) ON CONFLICT (brand_id, line_user_id) DO NOTHING RETURNING id"),
+                     (brand_id, uid, (name or "")[:120], via, now())).fetchone():
+            return True
+        c.execute(q("UPDATE brand_lines SET display_name=? WHERE brand_id=? AND line_user_id=?"), ((name or "")[:120], brand_id, uid))
+        return False
+
+
+def unlink_brand_line(brand_id: int, row_id: int) -> bool:
+    with get_conn() as c:
+        return bool(c.execute(q("DELETE FROM brand_lines WHERE id=? AND brand_id=? RETURNING id"), (row_id, brand_id)).fetchone())
+
+
+def claim_brand_line_welcome(brand_id: int, uid: str):
+    """จองส่งการ์ดต้อนรับ (callback กับ follow มาพร้อมกันได้) · None = ส่งไปแล้ว"""
+    with get_conn() as c:
+        return c.execute(q("UPDATE brand_lines SET welcomed_at=? WHERE brand_id=? AND line_user_id=? AND welcomed_at IS NULL RETURNING via"), (now(), brand_id, uid)).fetchone()
+
+
+def reset_brand_line_welcome(brand_id: int, uid: str) -> None:
+    with get_conn() as c:
+        c.execute(q("UPDATE brand_lines SET welcomed_at=NULL WHERE brand_id=? AND line_user_id=?"), (brand_id, uid))
+
+
+def brand_lines_waiting(uid: str) -> list:
+    with get_conn() as c:
+        return c.execute(q("SELECT * FROM brand_lines WHERE line_user_id=? AND welcomed_at IS NULL ORDER BY id"), (uid,)).fetchall()
 
 
 def get_channel_pending(brand_id: int, kind: str):

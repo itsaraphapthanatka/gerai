@@ -372,6 +372,8 @@ def publish_due(now: _dt.datetime | None = None, limit: int = 10) -> dict:
         if not brand:
             continue
         label = CHANNELS.get(post["channel"], post["channel"])
+        conn = db.get_brand_channel(brand["id"], post["channel"])
+        was_on = bool(conn) and conn["status"] == "active"
         try:
             if why := post_auto.before_publish(brand, post):
                 post_auto.stop(brand, post, why)
@@ -382,6 +384,12 @@ def publish_due(now: _dt.datetime | None = None, limit: int = 10) -> dict:
             db.unapprove_offsite_post(post["id"], f"การเชื่อม {label} ใช้ไม่ได้แล้ว — เชื่อมใหม่แล้วอนุมัติอีกครั้ง")
             db.add_notification(brand["tenant_id"], f"⚠️ {brand['name']}: การเชื่อม {label} หมดอายุ ระบบยังไม่ได้โพสต์ — กดเชื่อมใหม่",
                                 f"/brands/{brand['id']}/channels", "offsite")
+            if was_on:                                       # เพิ่งหลุดครั้งนี้ → บอกลูกค้าครั้งเดียว ไม่ใช่ทุกโพสต์ที่ค้าง
+                try:
+                    from . import connect_link
+                    connect_link.channel_expired(brand, label)
+                except Exception as x:
+                    print(f"social · แจ้งลูกค้าให้เชื่อมใหม่ แบรนด์ {brand['id']} ล้ม: {type(x).__name__}")
             failed += 1
             continue
         except Exception as e:

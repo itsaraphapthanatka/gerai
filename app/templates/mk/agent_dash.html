@@ -456,6 +456,15 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input class="ag-in" readonly value="{{ cb.clink.url }}" onclick="this.select()" style="flex:1;min-width:220px">
       <a class="mk-btn mk-btn-primary" href="{{ cb.clink.share }}" data-line-text="{{ cb.clink.text }}" data-done="คัดลอกแล้ว วางในแชต LINE ได้เลย" target="_blank" rel="noopener">แชร์ทาง LINE</a>{% include "_line_share.html" %}</div>{% endif %}
   </div>
+  {% set bl = cb.clink.bl %}
+  {% if bl.on %}<div class="ag-box" id="bline">
+    <h2>LINE ของลูกค้า</h2>
+    <p class="mk-small mk-muted">{% if bl.people %}ผูกกับแบรนด์นี้แล้ว {{ bl.people }} บัญชี{% else %}ยังไม่มีใครผูก{% endif %} · ลูกค้ากดลิงก์ผูกครั้งเดียว ระบบจะส่งลิงก์เชื่อมเพจและแจ้งเตือนเข้า LINE ให้เอง</p>
+    {% if bl.url %}<div style="display:flex;gap:8px;flex-wrap:wrap"><input class="ag-in" readonly value="{{ bl.url }}" aria-label="ลิงก์ผูก LINE" onclick="this.select()" style="flex:1;min-width:220px">
+      <a class="mk-btn mk-btn-primary" href="{{ bl.share }}" data-line-text="{{ bl.text }}" data-done="คัดลอกแล้ว วางในแชต LINE ได้เลย" target="_blank" rel="noopener">แชร์ทาง LINE</a>{% if not cb.clink.url %}{% include "_line_share.html" %}{% endif %}</div>
+    <p class="mk-small mk-muted" style="margin:8px 0 0">หมดอายุ {{ bl.expires_at[:10] }}{% if bl.opened_at %} · ลูกค้าเปิดลิงก์แล้ว{% endif %}</p>
+    {% elif p.status == 'active' %}<form method="post" action="{{ base }}/care/{{ cb.id }}/line-link" style="margin:0">{{ csrf_input(request) }}<button class="mk-btn mk-btn-primary" type="submit">สร้างลิงก์ผูก LINE</button></form>{% endif %}
+  </div>{% endif %}
   <div class="ag-box" id="posts">
     <h2>โพสต์นอกเว็บที่รอโพสต์</h2>
     <p class="mk-small mk-muted">{% if cb.auto %}อนุมัติให้ระบบโพสต์ผ่านเพจที่เจ้าของเชื่อมไว้ หรือ{% endif %}คัดลอกไปโพสต์บนเพจของลูกค้า แล้ววางลิงก์โพสต์กลับมา ระบบจะนับเป็นแหล่งที่ AI อ้างอิงได้</p>
