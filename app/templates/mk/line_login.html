@@ -1,0 +1,82 @@
+{% extends "mk/base.html" %}
+{% import "mk/_ui.html" as ui with context %}
+{% from "_line_btn.html" import line_btn with context %}
+{# หน้าระหว่างทางของ LINE Login · state: unknown | staff | sent | invite | invite_bad | stop | error #}
+{% set nav_dark = True %}
+{% block title %}เข้าสู่ระบบด้วย LINE · เจอ.AI{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
+{% block content %}
+{% set lk = "color:#ff8a6c" %}
+<section class="mk-dark ag-hero jx-gate">
+  <div class="mk-wrap" style="max-width:560px">
+    <div class="mk-glass mk-check mk-stack" style="padding:clamp(20px,3vw,32px);gap:16px">
+      {% if state == 'unknown' %}
+        <h1>ยังไม่รู้จักบัญชี LINE นี้</h1>
+        {% if kind == 'app' %}<p class="mk-muted">LINE{% if name %} ชื่อ <b style="color:#f4f1ec">{{ name }}</b>{% endif %} ยังไม่ได้ผูกกับบัญชีลูกค้า เข้าด้วยอีเมลครั้งแรก แล้วกดผูก LINE ที่เมนู "รหัสผ่าน" ครั้งต่อไปเข้าด้วย LINE ได้เลย</p>
+        <div>{{ ui.button("เข้าด้วยอีเมล", "/login") }}</div>
+        {% else %}
+        <p class="mk-muted">{% if name %}LINE ชื่อ <b style="color:#f4f1ec">{{ name }}</b> ยังไม่ได้ผูกกับบัญชีในระบบ{% else %}LINE นี้ยังไม่ได้ผูกกับบัญชีในระบบ{% endif %} ผูกครั้งเดียว ครั้งหน้าแตะเดียวเข้าได้เลย</p>
+        {% if agents_on and not email_off %}
+        <form class="mk-stack" method="post" action="/auth/line/request" style="gap:14px">
+          {{ csrf_input(request) }}
+          {{ ui.field("ll-email", "ตัวแทน: อีเมลที่ใช้สมัคร", name="email", type="email", required=True, autocomplete="email") }}
+          <div>{{ ui.button("ส่งลิงก์ผูก LINE ให้ฉัน", type="submit") }}</div>
+        </form>
+        {% elif agents_on %}<p class="mk-muted" style="margin:0">ตัวแทน: ทักผู้ดูแลขอลิงก์ผูก LINE</p>{% endif %}
+        {% if kind != 'agent' %}<p class="mk-small mk-muted" style="margin:0">ทีมงาน: <a class="link" style="{{ lk }}" href="/login">เข้าด้วยอีเมล</a> แล้วเปิดใช้ที่เมนู "เข้าด้วย LINE ของฉัน" · ลูกค้า: ใช้อีเมลและรหัสผ่านเหมือนเดิม</p>
+        {% elif not email_off %}<p class="mk-small mk-muted" style="margin:0"><a class="link" style="{{ lk }}" href="/agent/login?email=1">เข้าด้วยอีเมลแทน</a></p>{% endif %}
+        {% endif %}
+      {% elif state == 'staff' %}
+        <h1>ผูก LINE กับบัญชีทีมงาน</h1>
+        <p class="mk-muted">{% if name %}LINE ชื่อ <b style="color:#f4f1ec">{{ name }}</b> {% else %}LINE นี้{% endif %}ยังไม่ได้เปิดใช้เข้าหลังบ้าน ใส่อีเมลและรหัสผ่านทีมงานครั้งเดียว ครั้งหน้าแตะเดียวเข้าได้เลย</p>
+        {% if error %}<div class="ag-err" role="alert">{{ error }}</div>{% endif %}
+        <form class="mk-stack" method="post" action="/auth/line/staff" style="gap:14px">
+          {{ csrf_input(request) }}
+          {{ ui.field("ls-email", "อีเมลทีมงาน", name="email", type="email", value=email or "", required=True, autocomplete="username") }}
+          {{ ui.field("ls-pw", "รหัสผ่าน", name="password", type="password", required=True, autocomplete="current-password") }}
+          <div>{{ ui.button("ผูก LINE แล้วเข้าหลังบ้าน", type="submit") }}</div>
+        </form>
+        <p class="mk-small mk-muted" style="margin:0">ถ้าไม่ใช่ LINE ของคุณ ปิดหน้านี้ได้เลย{% if agents_on %} · ตัวแทน: <a class="link" style="{{ lk }}" href="/agent/login">เข้าที่หน้าตัวแทน</a>{% endif %}</p>
+      {% elif state == 'sent' %}
+        <h1>เช็กอีเมลของคุณ</h1>
+        <div class="ag-note" role="status">ถ้าอีเมลนี้เป็นของตัวแทน เราส่งลิงก์ผูก LINE ไปให้แล้ว เปิดลิงก์แล้วกดปุ่ม LINE อีกครั้งก็เสร็จ</div>
+        <p class="mk-small mk-muted" style="margin:0">ไม่เจออีเมลใน 5 นาที ดูในโฟลเดอร์ขยะ หรือทักผู้ดูแลทาง LINE</p>
+      {% elif state == 'invite' %}
+        <span class="ag-badge">ตัวแทนอิสระของเจอ.AI</span>
+        {% if email_off %}<h1>ผูก LINE กับบัญชีของคุณ</h1>
+        <p class="mk-muted">บัญชีตัวแทน <b style="color:#f4f1ec">{{ name }}</b> จะเข้าระบบด้วย LINE ที่คุณกดอนุญาต และรับแจ้งเตือนงานในแชตเดียวกัน</p>
+        {% else %}<h1>เข้าสู่ระบบตัวแทน</h1>
+        <p class="mk-muted">บัญชีตัวแทน <b style="color:#f4f1ec">{{ name }}</b> กดปุ่มเดียวเข้าได้เลย ไม่ต้องใส่อีเมลหรือรหัสผ่าน ลิงก์นี้ใช้ได้ครั้งเดียว</p>
+        <form method="post" action="/auth/line/invite/{{ tok }}/enter" style="margin:0">{{ csrf_input(request) }}{{ ui.button("เข้าสู่ระบบเลย", type="submit") }}</form>
+        <p class="mk-muted" style="margin:0"><b style="color:#f4f1ec">หรือผูก LINE</b> เพื่อให้ครั้งหน้าแตะเดียวเข้าได้ และรับแจ้งเตือนงานในแชต</p>{% endif %}
+        {{ line_btn(request, "/auth/line/invite/" ~ tok, {}, "ผูก LINE") }}
+        <p class="mk-small mk-muted" style="margin:0">ถ้า LINE ถามอีเมลและรหัสผ่าน นั่นคือรหัสของแอป LINE ไม่ใช่รหัสของเจอ.AI</p>
+        <p class="mk-small mk-muted" style="margin:0">ถ้าไม่ใช่ชื่อของคุณ ปิดหน้านี้ได้เลย</p>
+      {% elif state == 'invite_bad' %}
+        <h1>ลิงก์นี้ใช้ไม่ได้แล้ว</h1>
+        <p class="mk-muted">ลิงก์ผูก LINE ใช้ได้ครั้งเดียวและมีวันหมดอายุ ถ้าเคยผูกแล้ว กดเข้าสู่ระบบด้วย LINE ได้เลย ถ้ายังไม่เคย ขอลิงก์ใหม่จากผู้ดูแล</p>
+        {{ line_btn(request, "/auth/line/start", {"kind": "agent"}, "เข้าสู่ระบบด้วย LINE") }}
+      {% elif state == 'stop' %}
+        <h1>{{ title }}</h1>
+        <div class="ag-err" role="alert">{{ text }}</div>
+        <p class="mk-small mk-muted" style="margin:0"><a class="link" style="{{ lk }}" href="/agent/login">กลับหน้าเข้าสู่ระบบตัวแทน</a></p>
+      {% else %}
+        <h1>{{ {'denied': 'ยังไม่ได้เข้าด้วย LINE', 'off': 'LINE Login ปิดอยู่'}.get(code, 'เข้าด้วย LINE ไม่สำเร็จ') }}</h1>
+        <p class="mk-muted">{{ {'denied': 'คุณกดยกเลิกในหน้า LINE ลองใหม่ได้ทุกเมื่อ', 'off': 'ใช้อีเมลเข้าสู่ระบบไปก่อน',
+          'state': 'LINE พากลับมาคนละเบราว์เซอร์ หรือหน้านี้เปิดค้างไว้นานเกินไป กดลองใหม่จากหน้านี้ได้เลย'}.get(code, 'ติดต่อ LINE ไม่ได้ชั่วคราว ลองอีกครั้ง') }}</p>
+        {% if code != 'off' %}
+          {% if kind in ('agent', 'main', 'app') %}{{ line_btn(request, "/auth/line/start", {"kind": kind, "safe": "1"}, "ลองอีกครั้ง") }}
+          {% elif kind == 'tenant_link' %}<p style="margin:0"><a class="link" style="{{ lk }}" href="/account/password#line">กลับหน้าบัญชี</a></p>
+          {% elif kind == 'report' %}<p class="mk-muted" style="margin:0">กลับไปที่หน้ารายงาน แล้วกดปุ่ม "รับรายงานทาง LINE" อีกครั้ง</p>
+          {% elif kind == 'brand' %}<p class="mk-muted" style="margin:0">เปิดลิงก์เดิมที่ได้รับอีกครั้ง แล้วกด "ผูก LINE" ลิงก์ยังใช้ได้</p>
+          {% elif kind == 'invite' %}<p class="mk-muted" style="margin:0">เปิดลิงก์ผูก LINE เดิมอีกครั้ง ลิงก์ยังใช้ได้</p>
+          {% elif kind == 'test' %}<p style="margin:0"><a class="link" style="{{ lk }}" href="/admin/settings#line-login">กลับหน้าตั้งค่า LINE Login</a></p>
+          {% elif kind == 'staff_link' %}<p style="margin:0"><a class="link" style="{{ lk }}" href="/admin/my-line">กลับหน้าเข้าด้วย LINE ของฉัน</a></p>
+          {% else %}<p style="margin:0"><a class="link" style="{{ lk }}" href="/agent/login">ไปหน้าเข้าสู่ระบบ</a></p>{% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% include "mk/_email_clean.html" %}
+{% endblock %}

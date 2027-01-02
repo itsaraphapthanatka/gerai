@@ -1,0 +1,35 @@
+{# stage 06A-2: การ์ดนัดคุย 1 รายการ (ใช้ในหน้าลีดและหน้ารวมนัด) · ต้องส่ง a (แถว appointments) + AP #}
+{% set rc = MT.recap_state('t', a) %}{% set past = a['slot_start'] and AP.parse(a['slot_start']) <= AP.now() %}
+<div style="font-size:13.5px;line-height:1.7">
+  <b>{{ AP.label(a['slot_start']) if a['slot_start'] else 'ยังไม่เลือกเวลา' }}</b>
+  <span class="pill">{{ AP.STATUS_LABEL.get(a['status'], a['status']) }}</span>
+  <span class="muted">{{ a['duration_min'] }} นาที · {{ AP.FORMAT_LABEL.get(a['format'], a['format']) }} · เวอร์ชัน {{ a['version'] }}{% if a['confirmed_by'] %} · ยืนยันโดย {{ a['confirmed_by'] }}{% endif %}</span>
+  {% if a['topic'] and MT.TOPICS.get(a['topic']) %}<div>อยากคุยเรื่อง{{ MT.TOPICS[a['topic']] }}</div>{% endif %}
+  {% if a['attend_at'] and a['status'] == 'confirmed' %}<div style="color:#138a4b"><b>ลูกค้ายืนยันว่ามา</b></div>{% endif %}
+  {% if a['token'] and a['status'] == 'confirmed' and a['format'] == 'video' and not past %}
+  <form method="post" action="/admin/appointments/{{ a['id'] }}/url" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">{{ csrf_input(request) }}
+    <input type="url" name="url" value="{{ a['url'] or '' }}" maxlength="500" aria-label="ลิงก์ประชุมเฉพาะนัดนี้" placeholder="ลิงก์ประชุมเฉพาะนัดนี้ (ว่าง = ใช้ลิงก์ประจำของทีม)" style="flex:1 1 240px"><button type="submit" class="btn ghost sm">บันทึกลิงก์</button></form>{% endif %}
+  {% if a['status'] == 'pending_confirmation' %}
+  <div class="muted" style="font-size:12px">ลูกค้าเลือกเวลานี้ใน LINE แต่<b>ยังไม่ใช่นัดที่ยืนยัน</b> · กดยืนยันเมื่อทีมว่างจริง แล้วแจ้งลูกค้าใน LINE OA Manager (ระบบยังไม่ส่งข้อความเอง)</div>
+  {% endif %}
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+    {% if a['status'] == 'pending_confirmation' %}
+    <form method="post" action="/admin/appointments/{{ a['id'] }}/confirm">{{ csrf_input(request) }}<input type="hidden" name="version" value="{{ a['version'] }}">
+      <button type="submit" class="btn sm">ยืนยันนัดนี้</button></form>{% endif %}
+    {% if a['status'] in ('requested', 'pending_confirmation', 'confirmed') and not (past and a['token']) %}
+    <form method="post" action="/admin/appointments/{{ a['id'] }}/cancel">{{ csrf_input(request) }}{% if a['token'] %}<input name="reason" maxlength="200" aria-label="เหตุผลที่ยกเลิก" placeholder="เหตุผล (ลูกค้าจะเห็น)" style="width:200px">{% else %}<input type="hidden" name="reason" value="ทีมยกเลิก">{% endif %}
+      <button type="submit" class="btn ghost sm">ยกเลิกนัด</button></form>{% endif %}
+    {% if a['status'] in ('confirmed', 'needs_review') and past %}
+    <form method="post" action="/admin/appointments/{{ a['id'] }}/complete" style="flex:1 1 100%">{{ csrf_input(request) }}
+      {% if rc == 'ready' %}<label class="muted" style="display:block">สรุปถึงลูกค้าทาง LINE (ไม่บังคับ) บรรทัดละ 1 เรื่อง ลูกค้าเห็นทุกคำ
+      <textarea name="recap" rows="3" maxlength="{{ MT.RECAP_MAX }}" style="display:block;width:100%;max-width:560px;margin:4px 0 6px"></textarea></label>{% endif %}
+      <button type="submit" class="btn sm">คุยแล้ว</button>
+      <button type="submit" class="btn ghost sm" formaction="/admin/appointments/{{ a['id'] }}/no-show">ลูกค้าไม่มา</button></form>{% endif %}
+  </div>
+  {% if a['status'] == 'completed' and rc == 'ready' %}<form method="post" action="/admin/appointments/{{ a['id'] }}/recap" style="margin-top:6px">{{ csrf_input(request) }}<textarea name="recap" rows="3" maxlength="{{ MT.RECAP_MAX }}" required aria-label="สรุปหลังคุยถึงลูกค้า" placeholder="สรุปถึงลูกค้าทาง LINE บรรทัดละ 1 เรื่อง ลูกค้าเห็นทุกคำ" style="display:block;width:min(420px,100%);margin-bottom:6px"></textarea><button type="submit" class="btn ghost sm">ส่งสรุปให้ลูกค้า</button></form>
+  {% elif rc == 'sent' %}<div class="muted" style="font-size:12px">ส่งสรุปหลังคุยให้ลูกค้าแล้ว</div>{% endif %}
+  {% if a['status'] == 'confirmed' and not a['token'] %}<details style="margin-top:6px"><summary class="muted">ข้อความยืนยันสำหรับคัดลอก (ใช้เมื่อระบบส่งเองไม่ได้)</summary>
+    <textarea readonly rows="3" style="width:100%">{{ AP.message_text('confirmed', a) }}</textarea></details>{% endif %}
+  <details style="margin-top:4px"><summary class="muted">ประวัติ</summary>
+    {% for h in AP.history(a) %}<div class="muted" style="font-size:12px">{{ h.at[:16].replace('T',' ') }} · {{ AP.STATUS_LABEL.get(h['from'], h['from'] or '—') }} → {{ AP.STATUS_LABEL.get(h.to, h.to) }}{% if h.slot %} · {{ AP.label(h.slot) }}{% endif %} · {{ h.by }}{% if h.reason %} · {{ h.reason }}{% endif %}</div>{% endfor %}</details>
+</div>

@@ -175,7 +175,8 @@ _UNSUB_ANY = _re.compile(r"(?:<br>\s*)*—\s*เจอ\.AI \([^)<]*\)[^<]*?(http
 
 
 def _base_url() -> str:
-    return (_os.getenv("PUBLIC_BASE_URL") or _os.getenv("GEO_BASE_URL") or "https://geo.appreview.cloud").rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 def _company() -> dict:
@@ -266,7 +267,7 @@ def wrap_html(title: str, body_html: str, footer: str = "", cta=None, preheader:
   <tr><td style="padding:22px 40px 30px;text-align:right;font-size:15px;line-height:1.6;color:#2d2d3d"><b>{thanks}</b><br>{sig}</td></tr>
   <tr><td bgcolor="#efeaff" style="background:#efeaff;padding:22px 30px;text-align:center;font-size:13px;line-height:1.7;color:#4b4b63">
       <div style="font-size:16px;font-weight:700;color:#4a23b8">{_h.escape(co['name'])}</div>{_h.escape(info)}{tax}
-      <div style="margin-top:8px"><a href="{base}" style="color:#5b2bd9;text-decoration:none;font-weight:600">geo.appreview.cloud</a></div></td></tr>
+      <div style="margin-top:8px"><a href="{base}" style="color:#5b2bd9;text-decoration:none;font-weight:600">{_h.escape(base.split("://", 1)[-1])}</a></div></td></tr>
 </table>
 <div style="max-width:600px;color:#8a8a99;font-size:12px;line-height:1.6;padding:14px 10px;text-align:center">{footer}{unsub_html}</div>
 </td></tr></table></body></html>"""

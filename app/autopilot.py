@@ -14,11 +14,12 @@ import datetime
 
 STEPS = [("sov", "มอนิเตอร์ SoV"), ("rank", "อันดับ Google"), ("gsc", "Search Console"), ("health", "สุขภาพเว็บ"),
          ("speed", "ความเร็วเว็บ"), ("ai", "ผู้ช่วย AI"), ("aiserp", "Google AI Overview / AI Mode"),
-         ("content", "เขียนคอนเทนต์ปิดช่องว่าง"), ("report", "รายงาน + อีเมล"), ("notify", "แจ้งเตือน")]
+         ("citations", "จัดประเภทแหล่งอ้างอิง"), ("plan", "วางแผนช่องทาง"), ("patterns", "อ่านหน้าที่ AI อ้าง"), ("content", "เขียนคอนเทนต์ปิดช่องว่าง"), ("offsite", "เขียนโพสต์นอกเว็บ"), ("reviews", "ขอรีวิวจากลูกค้า"), ("report", "รายงาน + อีเมล"), ("notify", "แจ้งเตือน")]
 LABEL = dict(STEPS)
 MODES = {"draft": "สร้างเป็นร่าง — คนตรวจก่อนเผยแพร่", "publish": "สร้างแล้วเผยแพร่เลย"}
 FRESH_COSTLY_DAYS = 3        # ai, aiserp
 FRESH_CHEAP_HOURS = 20       # sov, rank, gsc, health, speed
+FRESH_PATTERN_DAYS = 28      # patterns: อ่านหน้าที่ AI อ้าง → การ์ดรูปแบบ เดือนละครั้ง
 COSTLY = ("ai", "aiserp")
 MEASURE = ("sov", "rank", "gsc", "health", "speed", "ai", "aiserp")
 OK, SKIP, ERROR = "ok", "skip", "error"
@@ -43,6 +44,8 @@ def plan_steps(last: dict, now: datetime.datetime, content_n: int) -> dict:
             out[step] = (False, f"เพิ่งทำเมื่อ {age:.0f} ชม.ก่อน" if age >= 1 else "เพิ่งทำไปไม่ถึงชั่วโมง")
         else:
             out[step] = (True, "")
+    age = _age_hours(last.get("patterns"), now)
+    out["patterns"] = (True, "") if age is None or age >= FRESH_PATTERN_DAYS * 24 else (False, f"ทำแล้วเมื่อ {age / 24:.0f} วันก่อน (เดือนละครั้ง)")
     out["content"] = (content_n > 0, "" if content_n > 0 else "ตั้งไว้ 0 ชิ้น (วัดอย่างเดียว)")
     out["report"] = (True, "")
     out["notify"] = (True, "")
@@ -76,6 +79,27 @@ def summarize_step(step: str, res) -> str:
                 return r["skip"][:80]
             ov, md = r["by_kind"]["overview"], r["by_kind"]["mode"]
             return f"AI Overview {ov['cited'] + ov['named']}/{ov['shown']} · AI Mode {md['cited'] + md['named']}/{md['shown']}"
+        if step == "citations":
+            # รูปแบบตายตัวให้หน้าภาษาอื่นแปลด้วยแบบจับใน tools.json ได้ ({label} แปลต่อเป็นชื่อประเภท)
+            top = max((t for t in r.get("types") or [] if t.get("links")), key=lambda t: t["links"], default=None)
+            if not top:
+                return "ยังไม่มีลิงก์ที่ AI อ้าง"
+            return f"{r.get('answers', 0)} คำตอบ · มากสุด {top['label']} {top['share']}%" + ("" if r.get("enough") else " · ข้อมูลยังน้อย")
+        if step == "plan":
+            from .channel_plan import summary_text
+            return summary_text(r)
+        if step == "patterns":
+            if r.get("skip"):
+                return r["skip"]
+            return f"อ่าน {r.get('pages', 0)} หน้า · การ์ด {r.get('cards', 0)} ประเภท"
+        if step == "reviews":
+            if r.get("skip"):
+                return r["skip"]
+            return f"ส่งคำขอรีวิว {r.get('sent', 0)} ฉบับ" + (f" · ส่งไม่สำเร็จ {r['failed']}" if r.get("failed") else "")
+        if step == "offsite":
+            if r.get("skip"):
+                return r["skip"]
+            return f"เขียนโพสต์ {r.get('made', 0)} ชิ้น รอคัดลอกไปโพสต์"
         if step == "content":
             made = [x for x in r if x.get("id")]
             quota = [x for x in r if x.get("status") == "quota"]
@@ -133,5 +157,5 @@ def notify_text(brand: dict, log: dict) -> str:
     done = [s for s in log["steps"] if s["status"] == OK and s["step"] not in ("notify", "report")]
     errs = log.get("errors", 0)
     head = f"🤖 Autopilot {brand['name']}: ทำ {len(done)} ขั้น" + (f" · ผิดพลาด {errs}" if errs else "")
-    bits = [s["detail"] for s in done if s["step"] in ("sov", "gsc", "content", "health")]
+    bits = [s["detail"] for s in done if s["step"] in ("sov", "gsc", "content", "offsite", "health")]
     return (head + " — " + " · ".join(bits))[:300]

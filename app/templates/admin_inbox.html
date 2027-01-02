@@ -1,23 +1,33 @@
 {% extends "base.html" %}
 {% block title %}อีเมลตอบกลับ — เจอ.AI{% endblock %}
 {% block content %}
+{% import "_ui_admin.html" as ui %}
 <h1>อีเมลตอบกลับ</h1>
-<p class="muted">อีเมลที่ลีดตอบกลับมาที่ {{ addr }} ระบบอ่านแล้วทำต่อให้ · ธุรกิจใหม่ที่อีเมลมาเอง (โดเมนธุรกิจ ไม่ใช่ Gmail/Hotmail) → สร้างลีดใหม่ ตรวจเว็บ แล้วทำต่อแบบเดียวกัน · อีเมลอื่นที่ไม่ใช่ลีดไม่เก็บเนื้อหา: สนใจ → CEO ทำใบเสนอราคา · ถามคำถาม → CEO ร่างคำตอบให้คุณอนุมัติ · ไม่สนใจ → ปิดลีด · ขอไม่รับ → ไม่ติดต่ออีก · ตอบกลับอัตโนมัติ → ไม่นับ · อีเมลเด้ง → ล้างอีเมลนั้นออก ทุกกรณีหยุดข้อความติดตามผลทันที</p>
-{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+<p class="ui-lead">อีเมลที่ลูกค้าเป้าหมายตอบกลับมาที่ {{ addr }} และสิ่งที่ระบบทำต่อให้</p>
+{% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
 {% if pending %}<div class="card"><b>ร่างคำตอบรออนุมัติ {{ pending|length }} ฉบับ</b> — <a class="link" href="/admin/decisions">ไปที่หน้าการตัดสินใจ</a></div>{% endif %}
+<div class="ui" id="ui">
+{{ ui.tabs("หมวดของหน้าอีเมลตอบกลับ", [("mail", "อีเมลเข้า", rows|length, "ฉบับ"), ("setup", "วิธีรับอีเมล", 0, "")]) }}
+
+<section class="ui-panel" id="tab-mail" role="tabpanel" aria-labelledby="tb-mail">
 <div class="card" style="padding:0;overflow:hidden">
   {% if rows %}<div style="overflow-x:auto"><table>
     <thead><tr><th>เมื่อ</th><th>จาก</th><th>ประเภท</th><th>ข้อความ</th><th>ระบบทำ</th></tr></thead>
-    <tbody>{% for r in rows %}<tr>
+    <tbody data-more="20">{% for r in rows %}<tr>
       <td class="muted" style="white-space:nowrap;font-size:12px">{{ r['received_at'][5:16].replace('T',' ') }}</td>
       <td style="font-size:12.5px">{% if r['lead_id'] %}<a class="link" href="/admin/leads/{{ r['lead_id'] }}">{{ r['from_addr'] }}</a>{% else %}<span class="muted">{{ r['from_addr'] or '—' }}</span>{% endif %}</td>
       <td><span class="pill {{ 'ok' if r['category'] == 'interested' else ('no' if r['category'] in ('not_interested','unsubscribe','bounce') else '') }}" style="font-size:10.5px">{{ cats.get(r['category'], r['category'] == 'unmatched' and 'ไม่ใช่ลีด' or r['category']) }}</span></td>
       <td style="font-size:12.5px;max-width:360px">{{ (r['body'] or '')[:220] }}</td>
       <td class="muted" style="font-size:12px">{{ r['action'] }}</td></tr>{% endfor %}</tbody></table></div>
-  {% else %}<div style="text-align:center;padding:30px"><p class="muted">ยังไม่มีอีเมลตอบกลับ{% if not imap.ready %} — ตั้งค่ากล่องอีเมลด้านล่างก่อน{% endif %}</p></div>{% endif %}
+  {% else %}<div style="text-align:center;padding:30px"><p class="muted">ยังไม่มีอีเมลตอบกลับ{% if not imap.ready %} — <a class="link" href="#tab-setup">ตั้งค่ากล่องอีเมลก่อน</a>{% endif %}</p></div>{% endif %}
 </div>
-<div class="card">
-  <h2 style="margin-top:0;font-size:15px">ทางที่ 1: อ่านจากกล่องอีเมลที่รับต่อ (IMAP)</h2>
+{% call ui.fold("inbox-how", "ระบบทำอะไรกับอีเมลแต่ละแบบ", "สนใจ ถาม ไม่สนใจ ขอไม่รับ", "", False, False) %}
+<p class="muted" style="line-height:1.75">อีเมลที่ลีดตอบกลับมาที่ {{ addr }} ระบบอ่านแล้วทำต่อให้ · ธุรกิจใหม่ที่อีเมลมาเอง (โดเมนธุรกิจ ไม่ใช่ Gmail/Hotmail) → สร้างลีดใหม่ ตรวจเว็บ แล้วทำต่อแบบเดียวกัน · อีเมลอื่นที่ไม่ใช่ลีดไม่เก็บเนื้อหา: สนใจ → CEO ทำใบเสนอราคา · ถามคำถาม → CEO ร่างคำตอบให้คุณอนุมัติ · ไม่สนใจ → ปิดลีด · ขอไม่รับ → ไม่ติดต่ออีก · ตอบกลับอัตโนมัติ → ไม่นับ · อีเมลเด้ง → ล้างอีเมลนั้นออก ทุกกรณีหยุดข้อความติดตามผลทันที</p>
+{% endcall %}
+</section>
+
+<section class="ui-panel" id="tab-setup" role="tabpanel" aria-labelledby="tb-setup">
+{% call ui.fold("imap", "ทางที่ 1: อ่านจากกล่องอีเมล (IMAP)", "ระบบเข้าไปอ่านทุก 10 นาที", "ตั้งแล้ว" if imap.ready else "ยังไม่ตั้ง", imap.ready, not imap.ready) %}
   <p class="muted" style="font-size:12.5px">อีเมลถึง {{ addr }} ถูก Cloudflare ส่งต่อไปกล่องของคุณ ระบบจะเข้าไปอ่านทุก 10 นาที <b>เฉพาะฉบับที่ส่งถึง {{ addr }}</b> แบบอ่านอย่างเดียว ไม่เปลี่ยนสถานะอ่านแล้ว ไม่ลบอะไร · Gmail: เปิด IMAP ในการตั้งค่า แล้วใช้ <b>รหัสผ่านสำหรับแอป</b> (myaccount.google.com → ความปลอดภัย → รหัสผ่านสำหรับแอป) ไม่ใช่รหัสผ่านหลัก</p>
   <form method="post" action="/admin/inbox/settings" style="display:grid;gap:8px;max-width:460px">
     <label>IMAP server</label><input type="text" name="host" value="{{ imap.host }}" placeholder="imap.gmail.com">
@@ -28,9 +38,8 @@
   </form>
   <form method="post" action="/admin/inbox/poll" style="margin-top:10px"><button class="btn ghost sm" type="submit" {% if not imap.ready %}disabled{% endif %}>อ่านตอนนี้</button>
     {% if last %}<span class="muted" style="font-size:12px">รอบล่าสุด {{ last.at[:16].replace('T',' ') }} · ตรวจ {{ last.checked }} · ใหม่ {{ last.processed }}</span>{% endif %}</form>
-</div>
-<div class="card">
-  <h2 style="margin-top:0;font-size:15px">ทางที่ 2: Cloudflare Email Worker (ทันทีทุกฉบับ ไม่ต้องใช้รหัสผ่านอีเมล)</h2>
+{% endcall %}
+{% call ui.fold("worker", "ทางที่ 2: Cloudflare Email Worker", "ได้ทันทีทุกฉบับ ไม่ต้องใช้รหัสผ่านอีเมล", "", False, False) %}
   <p class="muted" style="font-size:12.5px">Cloudflare → appreview.cloud → Email → Email Routing → Email Workers → สร้าง Worker วางโค้ดนี้ แล้วตั้ง Routing rule ของ {{ addr }} ให้ส่งไปที่ Worker (Worker ส่งต่อเข้ากล่องเดิมให้ด้วย)</p>
   <pre style="font-size:11.5px;background:var(--canvas);padding:10px;border-radius:8px;overflow-x:auto">export default {
   async email(message, env, ctx) {
@@ -40,5 +49,8 @@
   }
 }</pre>
   <p class="muted" style="font-size:11.5px">ลิงก์นี้มีรหัสลับ อย่าเผยแพร่</p>
+{% endcall %}
+</section>
+
 </div>
 {% endblock %}

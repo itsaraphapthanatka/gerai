@@ -1,5 +1,6 @@
 # หน้าเข้าสู่ระบบ บัญชี และพันธมิตร (account.json)
 login.html
+_pw_eye.html
 register.html
 unsubscribe.html
 account_password.html
@@ -8,3 +9,4 @@ partner_dash.html
 pay.html
 upgrade.html
 _public_head.html
+review_unsub.html

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>ผูก LINE{% if brand %} {{ brand['name'] }}{% endif %} — เจอ.AI</title>
+<meta name="theme-color" content="#16110E">
+<link rel="icon" href="/static/favicon-32.png">
+{% include "_connect_style.html" %}
+</head>
+<body>
+<div class="head">
+  <div class="logo"><i></i>เจอ.AI</div>
+  {% if brand %}<h1>ผูก LINE กับ {{ brand['name'] }}</h1>
+  <p>สำหรับเจ้าของหรือทีมของแบรนด์นี้</p>
+  {% else %}<h1>ลิงก์นี้ใช้ไม่ได้แล้ว</h1>{% endif %}
+</div>
+<main>
+{% if brand %}
+  {% set at = "l" %}
+  <div class="card">{% include "_brand_line_card.html" %}</div>
+  {% if line not in ('ok', 'add') %}<div class="card muted">ถ้าคุณไม่ได้ดูแล {{ brand['name'] }} ปิดหน้านี้ได้เลย · ถ้า LINE ถามอีเมลและรหัสผ่าน นั่นคือรหัสของแอป LINE ไม่ใช่รหัสของเจอ.AI</div>{% endif %}
+{% else %}
+  <div class="card"><p>ลิงก์หมดอายุ ถูกยกเลิก หรือมีลิงก์ใหม่แทนแล้ว</p>
+  <p class="muted" style="margin-top:8px">ขอลิงก์ใหม่ได้จากทีมงานหรือตัวแทนที่ดูแลแบรนด์ของคุณ</p></div>
+{% endif %}
+  <p class="foot">เจอ.AI · <a href="/privacy">นโยบายความเป็นส่วนตัว</a> · <a href="/terms">ข้อกำหนดการใช้บริการ</a></p>
+</main>
+</body>
+</html>

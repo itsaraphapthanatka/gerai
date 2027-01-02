@@ -69,6 +69,6 @@ req = Request({"type": "http", "method": "GET", "path": "/admin/settings", "head
 m.ai_client._read_setting = lambda k: db.get_setting(k)
 m.ai_client._gemini_conf = lambda: (None, "gemini-3.8-flash", "https://generativelanguage.googleapis.com")
 html = m.templates.TemplateResponse(req, "admin_settings.html", m._settings_ctx(req)).body.decode()
-assert "โมเดลต่องาน — ตัวคิดคำถาม" in html and 'value="gemini" selected' in html and "ยังไม่มีคีย์ Gemini" in html
+assert "<b>โมเดลต่องาน</b>" in html and 'value="gemini" selected' in html and "ยังไม่มีคีย์ Gemini" in html
 print("admin_settings.html: การ์ดเลือกโมเดล + สถานะไม่มีคีย์ OK")
 print("\nllm_smoke: ผ่านทั้งหมด")

@@ -1,0 +1,73 @@
+# CI ของ branch docs/rebuild-stage-00 — ประตูของ sandbox-geo.appreview.cloud
+#
+# branch นี้แยกจาก main ตั้งแต่ 14 พ.ย. จึงยังไม่มี .github/workflows/ci.yml ที่ main เพิ่มทีหลัง
+# (merge main เข้ามาตรง ๆ ติด conflict 9 ไฟล์ รวม app/main.py และ app/db.py — เป็นงานของ PR #1 ไม่ใช่ของไฟล์นี้)
+# ชื่อไฟล์/ชื่อ job ตั้งไม่ให้ชนกับ ci.yml ของ main เพื่อให้วันที่รวม branch แล้วไม่ต้องแก้อะไร
+#
+# job "sandbox" = เช็กที่ autodeploy.sh บนเซิร์ฟเวอร์รอให้ผ่านก่อนอัป sandbox — ตั้งใจให้เร็ว
+#   พิสูจน์แค่สามอย่างที่ทำให้ deploy พัง: image build ไม่ขึ้น, SQL ที่ผ่าน SQLite แต่พังบน Postgres, แอปบูตไม่ขึ้น
+# job "smoke" = สเมอก์ครบชุด ไม่ใช่ประตู deploy — sandbox คือที่ไว้ลองของ ของที่ยังไม่เรียบร้อยต้องขึ้นไปให้เห็นได้
+name: sandbox
+
+on:
+  push:
+    branches: [docs/rebuild-stage-00]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -q -t geo-platform-sandbox:ci .
+
+      # sandbox รันบน Postgres เหมือน production แต่สเมอก์ส่วนใหญ่รันบน SQLite — ขั้นนี้คือที่เดียวที่จับ SQL ต่างสำเนียงได้
+      - name: Postgres and boot checks
+        run: |
+          docker run -d --name ci-pg -e POSTGRES_USER=geo -e POSTGRES_PASSWORD=ci-only -e POSTGRES_DB=geo_platform \
+            -p 127.0.0.1:55432:5432 postgres:16
+          for i in $(seq 60); do docker exec ci-pg pg_isready -h 127.0.0.1 -U geo -d geo_platform -q && break; sleep 1; done
+          DB=postgresql://geo:ci-only@127.0.0.1:55432/geo_platform
+
+          docker run --rm --network host -v "$PWD:/src" -w /src -e DATABASE_URL="$DB" geo-platform-sandbox:ci python pg_smoke.py
+
+          docker run -d --name ci-app --network host -e DATABASE_URL="$DB" -e SESSION_SECRET=ci-only-not-a-real-secret \
+            geo-platform-sandbox:ci
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:8095/login && break; sleep 1; done
+          curl -fsS -o /dev/null http://127.0.0.1:8095/login || { docker logs ci-app; exit 1; }
+          # autodeploy เช็กสุขภาพที่ "/" — ถ้าหน้าแรกพังแต่ /login ยังดี sandbox จะถูกย้อนกลับทุกครั้งโดยไม่รู้สาเหตุ
+          curl -fsS -o /dev/null http://127.0.0.1:8095/ || { docker logs ci-app; exit 1; }
+          echo "pg_smoke OK · แอปบูตบน Postgres และตอบ 200 ที่ / และ /login"
+          docker rm -f ci-app ci-pg > /dev/null
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -q -t geo-platform-sandbox:ci .
+
+      # pg_smoke.py ต้องมี Postgres จริง — รันไปแล้วใน job sandbox
+      - name: Smoke tests
+        run: |
+          mkdir -p ci-logs
+          ls *_smoke.py | grep -vx 'pg_smoke.py' \
+            | xargs -P 4 -I{} sh -c 'docker run --rm -v "$PWD:/src" -w /src -e SESSION_SECRET=ci-only-not-a-real-secret geo-platform-sandbox:ci python {} > ci-logs/{}.log 2>&1 && echo "PASS {}" || echo "FAIL {}"' \
+            | sort > results.txt
+          cat results.txt
+          echo "ผ่าน $(grep -c '^PASS' results.txt) / ตก $(grep -c '^FAIL' results.txt)"
+          for f in $(grep '^FAIL' results.txt | awk '{print $2}'); do echo "=== $f ==="; tail -30 "ci-logs/$f.log"; done
+          ! grep -q '^FAIL' results.txt

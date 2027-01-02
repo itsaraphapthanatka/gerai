@@ -72,6 +72,8 @@ for lg, s in (("ja", "先にパートナー規約への同意にチェックし�
     data = {"name": "Test", "email": "p1@example.com"} if lg != "ko" else {"name": "Test", "email": "bad", "agree": "1"}
     check(c, "/partners", lg, method="post", data=data, must=[s])
 check(c, "/partners", "en", method="post", data={"name": "Test Person", "email": "p2@example.com", "agree": "1"}, must=["We've received your application"])
+for lg, s in (("en", '"Show password"'), ("ja", "pw-eye")):                       # ปุ่มตาดูรหัสผ่านในหน้าเข้าสู่ระบบ
+    check(c, "/login", lg, must=[s])
 print("public: /login · /partners × 4 ภาษา · ข้อผิดพลาดจากโค้ดแปลได้ · ไทยคงเดิม OK")
 
 # ---- ขอไม่รับการติดต่อ ----

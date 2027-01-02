@@ -54,7 +54,7 @@ a.post(f"/admin/leads/{lead['id']}/quote", data={"package": "pro", "cycle": "yea
 q = db.list_quotes(lead["id"])[0]
 assert q["status"] == "draft" and q["package"] == "pro" and q["setup"] == 1 and q["cycle"] == "year" and q["first_total"] == 98604 and q["setup_price"] == 0 and q["number"].startswith("Q"), dict(q)   # รายปี (Setup ฟรี)
 assert c.get(f"/q/{q['token']}", follow_redirects=False).status_code == 303                           # ร่างยังไม่เปิดสาธารณะ
-print("reply: เปิดอ่าน → ขอนัดคุย (ไม่มีใบเอง) → เจ้าของสร้างใบเป็นร่าง (Pro + GEO Setup) OK")
+print("reply: เปิดอ่าน → ขอนัดคุย (ไม่มีใบเอง) → เจ้าของสร้างใบเป็นร่าง (Pro + AI SEO Setup) OK")
 
 # ---- 3) เจ้าของกดส่ง → ลูกค้าเปิดดู/ยืนยัน → สัญญา + PDF ----
 sent.clear(); a.post(f"/admin/quotes/{q['id']}/send")
@@ -170,18 +170,34 @@ def ev(text, uid="U123", rt="rt"): return json.dumps({"events": [{"type": "messa
 body = json.dumps({"events": [{"type": "follow", "replyToken": "rt0", "source": {"userId": "U123"}}]}).encode()
 pushes.clear(); assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["follow"]
 assert "นี่คือ Hop" in pushes[-1][1]["messages"][0]["text"] and "เจอ.AI" not in pushes[-1][1]["messages"][0]["text"]
+wc = pushes[-1][1]["messages"][1]; wj = json.dumps(wc, ensure_ascii=False)                     # การ์ดต้อนรับ: ช่องกรอก = ปุ่มเปิดคีย์บอร์ดพร้อม https://
+assert wc["type"] == "flex" and '"inputOption": "openKeyboard"' in wj and '"fillInText": "https://"' in wj and "ส่งตรวจฟรี" in wj and "Hop" in wc["altText"]
 pushes.clear(); body = ev("ช่วยตรวจ four.co.th หน่อยครับ")
 assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["started"]
 l4 = db.find_lead_by_domain("four.co.th"); assert l4["source"] == "line" and l4["line_user_id"] == "U123" and l4["audit_json"] and l4["contact"] == "LINE"
-assert any(p[0] == "/message/reply" for p in pushes) and any(p[0] == "/message/push" and "ผลตรวจ four.co.th" in p[1]["messages"][0]["text"] for p in pushes), pushes
+assert any(p[0] == "/message/reply" for p in pushes) and any(p[0] == "/message/push" and "ผลตรวจ four.co.th" in p[1]["messages"][0]["altText"] for p in pushes), pushes
 body = ev("four.co.th"); assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["cached"]
 body = ev("สนใจครับ"); assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["replied"]
 assert "30 นาที" in pushes[-1][1]["messages"][0]["text"] and "ใบเสนอราคา" not in pushes[-1][1]["messages"][0]["text"]
 l4 = db.get_lead(l4["id"]); assert l4["status"] == "call" and l4["consent"] == 1 and "wants_call" in kinds(l4["id"])
+def pb(data, uid="U123"): return json.dumps({"events": [{"type": "postback", "replyToken": "rtp", "source": {"userId": uid}, "postback": {"data": data}}]}).encode()
+from app import line_scan as LS
+cj = json.dumps(LS.report_messages(l4)[0], ensure_ascii=False)
+assert f"sc:explain:{l4['id']}" in cj and "ขอให้ทีมงานช่วยอธิบาย" in cj and "ดูรายงานเต็ม" in cj and l4["token"] in cj and "รับประกัน" in cj
+body = pb("sc:open"); assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["scan_open"]
+body = pb(f"sc:explain:{l4['id']}", uid="UOTHER"); pushes.clear()
+assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["postback_ignored"] and not pushes   # LINE อื่นกดแทนไม่ได้
+body = pb(f"sc:explain:{l4['id']}"); pushes.clear()
+assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["scan_explain"]
+assert pushes and pushes[-1][0] == "/message/reply" and "รับเรื่องแล้ว" in pushes[-1][1]["messages"][0]["altText"]
+assert any(e["kind"] == "replied" and "ช่วยอธิบาย" in (e["detail"] if "detail" in e.keys() else str(dict(e))) for e in db.list_lead_events(l4["id"], 50))
 assert not any(d["kind"] == "quote" and d["lead_id"] == l4["id"] for d in db.list_decisions(None, 200)) and not db.list_quotes(l4["id"])
 body = ev("สวัสดี"); assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["help"]
 code = LO.link_code(); body = ev(code, uid="UOWNER")
 assert c.post("/line/webhook", content=body, headers={"X-Line-Signature": sign(body)}).json()["handled"] == ["owner_linked"] and LO.owner_id() == "UOWNER" and LO.link_code() != code
+pushes.clear(); assert LS.send_samples().startswith("ส่งการ์ดตัวอย่าง 3 ใบ") and pushes[-1][1]["to"] == "UOWNER" and len(pushes[-1][1]["messages"]) == 3
+assert all(m["type"] == "flex" for m in pushes[-1][1]["messages"]) and "ทดสอบ" in pushes[-1][1]["messages"][1]["altText"]   # ตัวอย่างให้เจ้าของ
+assert 'action="/admin/settings/line-scan-sample#line-scan"' in a.get("/admin/settings").text
 pushes.clear(); res = X.morning_digest("https://x")
 assert "LINE" in res["sent_to"] and "ด่านเฟส 2" in res["text"] and any(p[1].get("to") == "UOWNER" for p in pushes)
 r = a.get("/admin/settings"); assert "พร้อม" in r.text and "UOWN" in r.text

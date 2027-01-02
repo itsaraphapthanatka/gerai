@@ -21,10 +21,10 @@ PLACEHOLDERS = {
 # ชื่อเรียกแทนเมื่อบัญชีไม่มีชื่อ — ต่อท้ายคำทักในเนื้อหาเริ่มต้น ("สวัสดีคุณ{name}" / "Hi {name}," / "{name} 様")
 # ไม่ใส่ในคลังคำแปลกลาง เพราะ "ลูกค้า" เป็นคำทั่วไปที่หน้าเว็บใช้ในความหมายอื่น (ป้าย "ลูกค้า")
 NAME_FALLBACK = {"th": "ลูกค้า", "en": "there", "zh": "客户", "ja": "ご担当者", "ko": "고객"}
-DEFAULT_SUBJECT = "รายงาน GEO ประจำเดือน — {brand}"
+DEFAULT_SUBJECT = "รายงาน AI SEO ประจำเดือน — {brand}"
 DEFAULT_BODY = """สวัสดีคุณ{name}
 
-สรุปผล GEO ของ **{brand}** ({domain}) ช่วง {period}
+สรุปผล AI SEO ของ **{brand}** ({domain}) ช่วง {period}
 
 - Share of Voice: **{sov}%** ({sov_delta} จุดจากรอบก่อน)
 - ติดอันดับ Google: {rank}

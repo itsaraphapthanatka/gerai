@@ -1,0 +1,142 @@
+{# ชุดแท็บ + ส่วนพับได้ของหน้าหลังบ้าน
+   ใช้:  {% import "_ui_admin.html" as ui %}
+         <div class="ui" id="ui">{{ ui.tabs("หมวดของหน้านี้", [(key, ชื่อ, ตัวเลข, คำอธิบายตัวเลข)]) }}
+           <section class="ui-panel" id="tab-<key>" role="tabpanel" aria-labelledby="tb-<key>"> … </section></div>
+         {{ ui.base() }} = สไตล์กลางสำหรับหน้าที่ไม่มีแท็บ
+         {% call ui.fold("id", "หัวข้อ", "คำอธิบายสั้น", "สถานะ", ok, open) %} … {% endcall %}
+   เซิร์ฟเวอร์ส่งทุกส่วนมาครบ · JS ตั้ง data-tab แล้ว CSS ซ่อนส่วนอื่น (ไม่มี JS = เห็นทุกส่วน)
+   ลิงก์ #id จากที่อื่น (LINE/แจ้งเตือน) เปิดแท็บที่ id นั้นอยู่ กางส่วนที่พับ แล้วเลื่อนไปหา · บันทึกฟอร์มแล้วกลับแท็บเดิม (sessionStorage) #}
+{% macro base() %}
+<style>
+  .ui { font-size: 14px; line-height: 1.5; }
+  .ui-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 0 0 20px; }
+  .ui-tabs a { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 13px; min-height: 44px; color: var(--cool); text-decoration: none; font-weight: 500; font-size: 14.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; border-radius: 8px 8px 0 0; }
+  .ui-tabs a:hover { color: var(--ink); background: #fff; }
+  .ui-tabs a[aria-selected=true] { color: var(--ink); font-weight: 600; border-bottom-color: var(--coral); }
+  .ui-tabs a:focus-visible, .ui summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .ui-n { background: var(--border); color: var(--ink); font-size: 11.5px; font-weight: 600; min-width: 20px; padding: 1px 6px; border-radius: 99px; text-align: center; }
+  .ui-panel { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; margin-bottom: 14px; }
+  .ui-panel > * { margin: 0; scroll-margin-top: 70px; }
+  .ui h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: 0; border: 0; padding: 0; }
+  .ui h3 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: 0; }
+  .ui .muted { color: var(--cool); }
+  .ui p { margin: 0; }
+  .ui .card > h2 { margin-bottom: 10px; }
+  .ui label { font-size: 13px; }
+  .ui input:not([type=checkbox]):not([type=radio]):not([type=file]), .ui select, .ui textarea { font-size: 14px; padding: 9px 11px; min-height: 42px; }
+  .ui button[type=submit]:not(.sm):not(.btn), .ui .btn:not(.sm) { padding: 10px 20px; font-size: 14px; }
+  .ui .btn, .ui button { white-space: nowrap; }
+  .ui .card > table { margin-top: 0; }
+  .ui-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+  .ui-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .ui-act form { margin: 0; }
+  .ui-empty { color: var(--cool); text-align: center; padding: 26px 10px; margin: 0; }
+  .ui-scroll { overflow-x: auto; }
+  /* ตัวเลขสรุป · ป้ายกรอง · ช่องค้น · แสดงเพิ่ม */
+  .ui-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+  .ui-stats > * { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; color: inherit; text-decoration: none; min-width: 0; }
+  .ui-stats span { display: block; color: var(--cool); font-size: 12.5px; }
+  .ui-stats b { font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .ui-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .ui .ui-chips > a, .ui .ui-chips > button { background: #fff; color: var(--cool); border: 1px solid var(--border); border-radius: 99px; padding: 6px 13px; font-size: 13px; font-weight: 500; text-decoration: none; min-height: 34px; display: inline-flex; align-items: center; gap: 6px; }
+  .ui .ui-chips > a:hover, .ui .ui-chips > button:hover { color: var(--ink); border-color: var(--ink); }
+  .ui .ui-chips > [aria-current], .ui .ui-chips > [aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .ui-chips small { font-size: 11.5px; opacity: .75; }
+  .ui [hidden] { display: none !important; }
+  .ui-morebtn { text-align: center; padding: 12px; }
+  .ui .ui-find { max-width: 260px; border-radius: 99px; padding-left: 16px; }
+  /* ส่วนที่พับได้ */
+  .ui summary { cursor: pointer; }
+  .ui .ui-fold > summary, .ui .ui-more > summary { list-style: none; display: flex; align-items: center; gap: 10px; }
+  .ui .ui-fold > summary::-webkit-details-marker, .ui .ui-more > summary::-webkit-details-marker { display: none; }
+  .ui .ui-fold > summary::after, .ui .ui-more > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.8px solid var(--cool); border-bottom: 1.8px solid var(--cool); transform: rotate(45deg); margin: -4px 4px 0 0; flex: none; }
+  .ui .ui-fold[open] > summary::after, .ui .ui-more[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+  .ui .ui-fold { padding: 0; }
+  .ui .ui-fold > summary { padding: 15px 20px; min-height: 62px; border-radius: 16px; }
+  .ui .ui-fold > summary:hover { background: var(--canvas); }
+  .ui .ui-fold[open] > summary { border-radius: 16px 16px 0 0; }
+  .ui-ft { flex: 1; min-width: 0; }
+  .ui-ft b { display: block; font-size: 15px; font-weight: 600; }
+  .ui-ft small { display: block; color: var(--cool); font-size: 13px; line-height: 1.45; }
+  .ui-fold > .ui-in { padding: 4px 20px 20px; }
+  .ui .ui-more > summary { color: var(--cool); font-weight: 500; font-size: 13.5px; width: max-content; max-width: 100%; min-height: 32px; border-radius: 8px; }
+  .ui .ui-more > .ui-in { padding-top: 8px; }
+  .ui-lead, .ui .ui-lead { color: var(--cool); font-size: 14px; margin: 0 56px 18px 0; line-height: 1.5; }
+  @media (max-width: 700px) {
+    .ui-tabs { display: grid; grid-template-columns: repeat(var(--cols,3), minmax(0,1fr)); gap: 6px; border: 0; margin-bottom: 14px; }
+    .ui-tabs a { border: 1px solid var(--border); background: #fff; border-radius: 10px; padding: 8px 4px; font-size: 13.5px; margin: 0; gap: 5px; white-space: normal; text-align: center; line-height: 1.25; }
+    .ui-tabs a[aria-selected=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .ui .ui-chips > a, .ui .ui-chips > button { min-height: 40px; }
+    .ui .ui-find { max-width: none; }
+    .ui-stats { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+    .ui-stats > * { padding: 10px 12px; }
+    .ui-stats b { font-size: 19px; }
+    .ui-n { min-width: 18px; padding: 0 5px; }
+    .ui .card:not(.ui-fold) { padding: 16px; }
+    .ui .ui-fold > summary { padding: 13px 16px; }
+    .ui-fold > .ui-in { padding: 4px 16px 16px; }
+    .ui-lead, .ui .ui-lead { margin-right: 0; }
+    .ui input:not([type=checkbox]):not([type=radio]):not([type=file]), .ui select, .ui textarea { font-size: 16px; }
+    .ui .btn.sm, .ui button.sm, .ui .ui-more > summary { min-height: 40px; }
+    .ui .ui-panel .btn, .ui .ui-panel button { white-space: normal; }
+  }
+</style>
+<script>
+addEventListener('DOMContentLoaded',function(){          // ช่องค้น data-find="<id รายการ>" · รายการยาว data-more="20" = โชว์ 20 แรก
+  document.querySelectorAll('[data-more]').forEach(function(box){
+    var n=+box.dataset.more,rows=[].slice.call(box.children),b=null,host=box.closest('table')||box;
+    function lim(all){rows.forEach(function(r,i){r.hidden=!all&&i>=n})}
+    if(rows.length>n+3){lim();b=document.createElement('div');b.className='ui-morebtn';b.innerHTML='<button type="button" class="btn ghost sm">แสดงอีก '+(rows.length-n)+' รายการ</button>';
+      (host.closest('.ui-scroll')||host).insertAdjacentElement('afterend',b);b.firstChild.onclick=function(){lim(1);b.remove();b=null}}
+    box.refine=function(q){if(b)b.hidden=!!q;rows.forEach(function(r,i){r.hidden=q?r.textContent.toLowerCase().indexOf(q)<0:!!b&&i>=n})};
+  });
+  document.querySelectorAll('[data-find]').forEach(function(f){var box=document.getElementById(f.dataset.find);
+    var none=document.createElement('p'),host=box.closest('.ui-scroll')||box.closest('table')||box;none.className='ui-empty';none.setAttribute('role','status');none.hidden=true;none.textContent='ไม่พบรายการที่ตรงกับคำค้น';host.insertAdjacentElement('afterend',none);
+    f.addEventListener('input',function(){var q=f.value.trim().toLowerCase(),rows=[].slice.call(box.children);if(box.refine)box.refine(q);else rows.forEach(function(r){r.hidden=!!q&&r.textContent.toLowerCase().indexOf(q)<0});none.hidden=!q||rows.some(function(r){return !r.hidden})});
+    f.addEventListener('keydown',function(e){if(e.key==='Enter')e.preventDefault()})});
+});
+</script>
+{% endmacro %}
+
+{% macro tabs(label, items, default="") %}
+{{ base() }}<style>.ui-tabs { --cols: {{ 2 if items|length in (2, 4) else 3 }} }
+  {% for t in items %}.ui[data-tab={{ t[0] }}] .ui-panel:not(#tab-{{ t[0] }}){{ ", " if not loop.last }}{% endfor %} { display: none; }
+</style>
+<nav class="ui-tabs" role="tablist" aria-label="{{ label }}">{% for t in items %}<a role="tab" id="tb-{{ t[0] }}" href="#tab-{{ t[0] }}" aria-controls="tab-{{ t[0] }}" aria-selected="false">{{ t[1] }}{% if t[2] %}<span class="ui-n" title="{{ t[3] }} {{ t[2] }}">{{ t[2] }}</span>{% endif %}</a>{% endfor %}</nav>
+<script>
+(function(){
+  var ui=document.getElementById('ui'),tabs=[].slice.call(ui.querySelectorAll('.ui-tabs [role=tab]')),key=function(t){return t.id.slice(3)},keys=tabs.map(key),dflt={{ (default or items[0][0])|tojson }},forced={{ (default != "")|tojson }},K='ui:'+{{ label|tojson }},back=null;
+  try{back=JSON.parse(sessionStorage.getItem(K));sessionStorage.removeItem(K)}catch(e){}
+  if(back&&(Date.now()-back.at>120000||keys.indexOf(back.tab)<0))back=null;
+  function show(k){ui.dataset.tab=k;tabs.forEach(function(t){var on=key(t)===k;t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1})}
+  function target(){return location.hash.length>1?document.getElementById(decodeURIComponent(location.hash.slice(1))):null}
+  function first(){var h=location.hash.replace(/^#(tab-)?/,'');return keys.indexOf(h)>=0?h:forced?dflt:back?back.tab:dflt}
+  function pick(t){show(key(t));history.replaceState(null,'','#tab-'+key(t))}
+  function reveal(){
+    var el=target(),p=el&&ui.contains(el)&&el.closest('.ui-panel');
+    if(!p){if(location.hash)show(first());return}
+    show(p.id.slice(4));if(el===p)return scrollTo(0,0);
+    for(var d=el;d&&d!==p;d=d.parentElement)if(d.tagName==='DETAILS')d.open=true;
+    var n=document.querySelector('[data-notice]');if(n){for(d=el;d.parentElement!==p;)d=d.parentElement;d.insertAdjacentElement('beforebegin',n);el=n}   // ผลการบันทึกอยู่ติดกับส่วนที่เพิ่งแก้
+    el.scrollIntoView();
+  }
+  show(first());
+  tabs.forEach(function(t,i){
+    t.addEventListener('click',function(e){if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();pick(t)});
+    t.addEventListener('keydown',function(e){var to={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1,' ':i}[e.key];if(to===undefined)return;
+      e.preventDefault();to=tabs[(to+tabs.length)%tabs.length];pick(to);to.focus()});
+  });
+  ui.addEventListener('submit',function(e){var f=e.target,d=f.closest('details[id]');if((f.method||'').toLowerCase()!=='post'&&!f.dataset.keep)return;
+    try{sessionStorage.setItem(K,JSON.stringify({tab:ui.dataset.tab,fold:d?d.id:'',at:Date.now()}))}catch(x){}});
+  addEventListener('hashchange',reveal);
+  addEventListener('DOMContentLoaded',function(){if(back&&back.fold&&!location.hash){var d=document.getElementById(back.fold);if(!d)return;d.open=true;var n=document.querySelector('[data-notice]');if(n){d.insertAdjacentElement('beforebegin',n);addEventListener('load',function(){n.scrollIntoView({block:'start'});scrollBy(0,-16)})}}});
+  addEventListener('load',function(){reveal();setTimeout(reveal,60)});          // เบราว์เซอร์เลื่อนไปหา # เองหลัง load อีกรอบ
+})();
+</script>
+{% endmacro %}
+
+{% macro fold(id, title, hint="", status="", ok=False, open=False) %}<details class="card ui-fold" id="{{ id }}"{{ " open" if open }}>
+  <summary><span class="ui-ft"><b>{{ title }}</b>{% if hint %}<small>{{ hint }}</small>{% endif %}</span>{% if status %}<span class="pill{{ ' ok' if ok }}">{{ status }}</span>{% endif %}</summary>
+  <div class="ui-in">{{ caller() }}</div></details>{% endmacro %}
+
+{% macro more(title, id="", open=False) %}<details class="ui-more"{% if id %} id="{{ id }}"{% endif %}{{ " open" if open }}><summary>{{ title }}</summary><div class="ui-in">{{ caller() }}</div></details>{% endmacro %}

@@ -247,7 +247,7 @@ rp = got["receipt"][0]
 assert rp["text"].startswith("สวัสดีครับ\n\nขอบคุณที่ชำระค่าบริการครับ แนบใบเสร็จรับเงินมาให้\n\n• ใบเสร็จรับเงิน เลขที่ ") and rp["text"].endswith("\n\nฝ่ายบัญชี เจอ.AI")
 assert "ภาษาไทย ซึ่งเป็นฉบับ" not in rp["text"]                                                     # หมายเหตุเอกสารภาษาไทยเฉพาะลูกค้าภาษาอื่น
 cm = got["campaign"][0]
-assert cm["subj"] == "รายงาน GEO ประจำเดือน — Alex Example" or cm["subj"].startswith("รายงาน GEO ประจำเดือน — ")
+assert cm["subj"] == "รายงาน AI SEO ประจำเดือน — Alex Example" or cm["subj"].startswith("รายงาน AI SEO ประจำเดือน — ")
 assert cm["text"].startswith("สวัสดีคุณ") and "**สิ่งที่ควรทำต่อ**" in cm["text"]
 assert got["autopilot"][0]["subj"].startswith("Autopilot รายสัปดาห์ — ") and "**Autopilot รอบนี้ทำ**\n- มอนิเตอร์ SoV: SoV 3/10 คำถาม" in got["autopilot"][0]["text"]
 fu = got["followup"]

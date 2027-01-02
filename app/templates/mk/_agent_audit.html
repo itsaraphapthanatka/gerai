@@ -1,0 +1,6 @@
+{# ผลตรวจเว็บของลีดตัวแทน · ต้องมี l.id, l.audit, base · ระหว่างตรวจถามสถานะทุก 4 วินาที เสร็จแล้วเปลี่ยนเป็นลิงก์เอง #}
+<span class="ag-audit" {% if l.audit.state == 'running' %}data-audit="{{ base }}/lead/{{ l.id }}/audit-state" role="status"{% endif %}>
+{%- if l.audit.state == 'done' %}<a class="link" style="color:#ff8a6c" href="{{ l.audit.url }}" target="_blank" rel="noopener">ดูผลตรวจเว็บ</a>
+{%- elif l.audit.state == 'running' %}{{ l.audit.note }}…
+{%- else %}{% if l.audit.state == 'failed' %}{{ l.audit.note }} {% endif %}<form method="post" action="{{ base }}/lead/{{ l.id }}/audit" style="display:inline">{{ csrf_input(request) }}<button type="submit" class="link" style="color:#ff8a6c;background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer">{{ "ตรวจอีกครั้ง" if l.audit.state == 'failed' else "ตรวจเว็บ" }}</button></form>{% endif -%}
+</span>

@@ -1,6 +1,7 @@
 # หน้าเครื่องมือหลังล็อกอิน (เนื้อหาใน block ของแต่ละหน้า — base.html แปลแยก)
 content.html
 ai.html
+ai_history.html
 aiserp.html
 rank.html
 speed.html
@@ -12,3 +13,7 @@ report.html
 run.html
 autopilot.html
 assets.html
+citations.html
+offsite.html
+reviews.html
+brand_partner.html

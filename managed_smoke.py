@@ -63,7 +63,7 @@ inv_token = "tok" + "x" * 20
 inv = db.add_acct_doc(kind="invoice", number="INV-0001", token=inv_token, lead_id=lid, tenant_id=t["id"], subtotal=4900, total=4900, status="open")
 
 B = f"/brands/{bid}"
-VIEWS = ["/app", B, B + "/questions", B + "/monitor", B + "/content", f"/content/{cid}", B + "/wp", B + "/ai", B + "/ai-serp",
+VIEWS = ["/app", B, B + "/questions", B + "/monitor", B + "/content", f"/content/{cid}", B + "/wp", B + "/ai", B + "/ai/history", B + "/ai-serp",
          B + "/rank", B + "/speed", B + "/health", B + "/gsc", B + "/impact", B + "/progress", B + "/report", f"/runs/{rid}",
          B + "/autopilot", B + "/assets", B + "/chat", "/notifications", "/upgrade", "/account/password"]
 # ฟอร์ม/ลิงก์ที่ลูกค้า managed ต้องไม่เห็น (action ของ route ที่เปลี่ยนข้อมูล)
@@ -101,10 +101,10 @@ print("ค่าเริ่มต้น: ไม่มีแถว = ปิด �
 
 # ---- สวิตช์ที่ /admin ----
 ca, ta = login("admin@example.com", "Site Admin", admin=True)
-r = ca.get("/admin"); assert r.status_code == 200 and 'action="/admin/agency-mode"' in r.text and "เปิดโหมดเอเจนซี" in r.text
+r = ca.get("/admin/accounts"); assert r.status_code == 200 and 'action="/admin/agency-mode"' in r.text and "เปิดโหมดเอเจนซี" in r.text
 c.post("/admin/agency-mode", data={"on": "1"}); assert db.get_setting("agency_mode") == "0", "ลูกค้าสลับโหมดเองไม่ได้"
 ca.post("/admin/agency-mode", data={"on": "1"}); assert db.get_setting("agency_mode") == "1"
-assert "ปิดโหมดเอเจนซี" in ca.get("/admin").text
+assert "ปิดโหมดเอเจนซี" in ca.get("/admin/accounts").text
 print("สวิตช์ /admin: แอดมินสลับได้ · ลูกค้าสลับไม่ได้ OK")
 
 # ---- โหมดเปิด: ทุกหน้าดูผลได้ ครบ 5 ภาษา · ไม่มีปุ่มลงมือทำ · ป้ายแปลแล้ว ----

@@ -7,7 +7,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ _("รายงาน GEO") }} — {{ d.brand.name }} ({{ d.period.to }})</title>
+<title>{{ _("รายงาน AI SEO") }} — {{ d.brand.name }} ({{ d.period.to }})</title>
 {% if not pdf %}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700{% if font_css is defined and font_css() %}&family={{ font_css() }}{% endif %}&display=swap">{% endif %}
 <style>
   :root { --ink:#1c1c2b; --rmuted:#6b6b7b; --line:#e6e6ee; --purple:#ff5530; --green:#149e61; --red:#d92d20; --amber:#b26a00; --soft:#f6f6fa; }
@@ -58,10 +58,10 @@
 
 <header>
   <div>
-    <h1>{{ _("รายงาน GEO รายเดือน") }} — {{ d.brand.name }}</h1>
+    <h1>{{ _("รายงาน AI SEO รายเดือน") }} — {{ d.brand.name }}</h1>
     <div class="sub">{{ d.site }} · {{ _("ช่วง {start} ถึง {end} ({days} วัน)", start=d.period["from"], end=d.period.to, days=d.period.days) }} · {{ _("คำถามเป้าหมาย {n} ข้อ", n=d.n_questions) }}</div>
   </div>
-  <div class="brandmark">{% include "_logo.html" %}<small>GEO Platform · {{ _("สร้าง {at}", at=d.generated_at.replace('T', ' ')) }}</small></div>
+  <div class="brandmark">{% include "_logo.html" %}<small>AI SEO · {{ _("สร้าง {at}", at=d.generated_at.replace('T', ' ')) }}</small></div>
 </header>
 
 {% set sov = d.sov %}{% set rk = d.rank %}{% set ai = d.ai %}{% set g = d.gsc %}

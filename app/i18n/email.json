@@ -293,17 +293,17 @@
   "ja": "（{pct}% 割引で月額 {net} バーツ）",
   "ko": ", {pct}% 할인되어 월 {net} 바트"
  },
- "• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท": {
-  "en": "• GEO Setup (fixing your site's structure so bots can read it), one-time {price} THB",
-  "zh": "• GEO Setup（调整网站结构，让爬虫能读取），一次性 {price} 泰铢",
-  "ja": "• GEO Setup（ボットが読めるようにサイト構造を修正）、初回のみ {price} バーツ",
-  "ko": "• GEO Setup(봇이 읽을 수 있도록 사이트 구조 수정), 1회 {price} 바트"
+ "• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว {price} บาท": {
+  "en": "• AI SEO Setup (fixing your site's structure so bots can read it), one-time {price} THB",
+  "zh": "• AI SEO Setup（调整网站结构，让爬虫能读取），一次性 {price} 泰铢",
+  "ja": "• AI SEO Setup（ボットが読めるようにサイト構造を修正）、初回のみ {price} バーツ",
+  "ko": "• AI SEO Setup(봇이 읽을 수 있도록 사이트 구조 수정), 1회 {price} 바트"
  },
- "• GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ฟรีเมื่อจ่ายรายปี (ปกติ {price} บาท)": {
-  "en": "• GEO Setup (fixing your site's structure so bots can read it): free with yearly billing (normally {price} THB)",
-  "zh": "• GEO Setup（调整网站结构，让爬虫能读取）：年付免费（原价 {price} 泰铢）",
-  "ja": "• GEO Setup（ボットが読めるようにサイト構造を修正）：年払いなら無料（通常 {price} バーツ）",
-  "ko": "• GEO Setup(봇이 읽을 수 있도록 사이트 구조 수정): 연간 결제 시 무료(정상가 {price} 바트)"
+ "• AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ฟรีเมื่อจ่ายรายปี (ปกติ {price} บาท)": {
+  "en": "• AI SEO Setup (fixing your site's structure so bots can read it): free with yearly billing (normally {price} THB)",
+  "zh": "• AI SEO Setup（调整网站结构，让爬虫能读取）：年付免费（原价 {price} 泰铢）",
+  "ja": "• AI SEO Setup（ボットが読めるようにサイト構造を修正）：年払いなら無料（通常 {price} バーツ）",
+  "ko": "• AI SEO Setup(봇이 읽을 수 있도록 사이트 구조 수정): 연간 결제 시 무료(정상가 {price} 바트)"
  },
  " · ใบเสนอราคาใช้ได้ถึง {date}": {
   "en": " · quote valid until {date}",
@@ -353,11 +353,11 @@
   "ja": " + VAT {vat}% = {payable} バーツ",
   "ko": " + VAT {vat}% = {payable} 바트"
  },
- " · GEO Setup ฟรี": {
-  "en": " · GEO Setup free",
-  "zh": " · GEO Setup 免费",
-  "ja": " · GEO Setup 無料",
-  "ko": " · GEO Setup 무료"
+ " · AI SEO Setup ฟรี": {
+  "en": " · AI SEO Setup free",
+  "zh": " · AI SEO Setup 免费",
+  "ja": " · AI SEO Setup 無料",
+  "ko": " · AI SEO Setup 무료"
  },
  "• แพ็กเกจ {label} รายปี {total} บาท/ปี (เทียบ {net} บาท/เดือน จากปกติ {price}": {
   "en": "• {label} plan, yearly: {total} THB/year (works out to {net} THB/month, normally {price}",
@@ -377,11 +377,11 @@
   "ja": "、さらに特別割引 {pct}%",
   "ko": ", 추가 특별 할인 {pct}%"
  },
- " + GEO Setup {price} บาท": {
-  "en": " + GEO Setup {price} THB",
-  "zh": " + GEO Setup {price} 泰铢",
-  "ja": " + GEO Setup {price} バーツ",
-  "ko": " + GEO Setup {price} 바트"
+ " + AI SEO Setup {price} บาท": {
+  "en": " + AI SEO Setup {price} THB",
+  "zh": " + AI SEO Setup {price} 泰铢",
+  "ja": " + AI SEO Setup {price} バーツ",
+  "ko": " + AI SEO Setup {price} 바트"
  },
  "ทีมดูแลลูกค้า เจอ.AI": {
   "en": "The เจอ.AI customer success team",
@@ -665,17 +665,17 @@
   "ja": "年間のまとめ：",
   "ko": "연간 성과 요약:"
  },
- "รายงาน GEO ประจำเดือน — {brand}": {
-  "en": "Monthly GEO report — {brand}",
-  "zh": "GEO 月度报告 — {brand}",
-  "ja": "GEO 月次レポート — {brand}",
-  "ko": "월간 GEO 보고서 — {brand}"
+ "รายงาน AI SEO ประจำเดือน — {brand}": {
+  "en": "Monthly AI SEO report — {brand}",
+  "zh": "AI SEO 月度报告 — {brand}",
+  "ja": "AI SEO 月次レポート — {brand}",
+  "ko": "월간 AI SEO 보고서 — {brand}"
  },
- "สวัสดีคุณ{name}\n\nสรุปผล GEO ของ **{brand}** ({domain}) ช่วง {period}\n\n- Share of Voice: **{sov}%** ({sov_delta} จุดจากรอบก่อน)\n- ติดอันดับ Google: {rank}\n- ถูกพูดถึงบนผู้ช่วย AI: {ai_rate}%\n- คลิกจาก Google 28 วัน: {clicks} (impressions {impressions})\n- หน้าคอนเทนต์อยู่ใน index: {indexed}\n- คอนเทนต์เผยแพร่ใหม่: {published} ชิ้น\n\n**สิ่งที่ควรทำต่อ**\n{next_steps}\n\nรายละเอียดทั้งหมด: {report_url}\n": {
-  "en": "Hi {name},\n\nHere's the GEO summary for **{brand}** ({domain}) for {period}\n\n- Share of Voice: **{sov}%** ({sov_delta} pts vs. last period)\n- Google rankings: {rank}\n- Mentioned by AI assistants: {ai_rate}%\n- Clicks from Google (28 days): {clicks} (impressions {impressions})\n- Content pages in the index: {indexed}\n- New content published: {published}\n\n**What to do next**\n{next_steps}\n\nFull details: {report_url}\n",
-  "zh": "{name}，您好：\n\n以下是 **{brand}**（{domain}）在 {period} 期间的 GEO 成果总结\n\n- Share of Voice：**{sov}%**（较上期 {sov_delta} 个百分点）\n- Google 排名：{rank}\n- 在 AI 助手中被提及：{ai_rate}%\n- 28 天内来自 Google 的点击：{clicks}（展示次数 {impressions}）\n- 已被收录的内容页面：{indexed}\n- 新发布内容：{published} 篇\n\n**下一步建议**\n{next_steps}\n\n完整详情：{report_url}\n",
-  "ja": "{name} 様\n\n**{brand}**（{domain}）の {period} の GEO 成果をまとめました。\n\n- Share of Voice：**{sov}%**（前回比 {sov_delta} ポイント）\n- Google 掲載順位：{rank}\n- AI アシスタントでの言及率：{ai_rate}%\n- Google からのクリック（28日間）：{clicks}（表示回数 {impressions}）\n- インデックス済みのコンテンツページ：{indexed}\n- 新規公開コンテンツ：{published} 件\n\n**次に取り組むこと**\n{next_steps}\n\n詳細はこちら：{report_url}\n",
-  "ko": "{name}님, 안녕하십니까.\n\n**{brand}**({domain})의 {period} GEO 성과 요약입니다.\n\n- Share of Voice: **{sov}%** (지난 기간 대비 {sov_delta}포인트)\n- Google 순위: {rank}\n- AI 어시스턴트 언급률: {ai_rate}%\n- Google 클릭(28일): {clicks} (노출 {impressions})\n- 색인된 콘텐츠 페이지: {indexed}\n- 새로 게시한 콘텐츠: {published}건\n\n**다음에 할 일**\n{next_steps}\n\n전체 내용: {report_url}\n"
+ "สวัสดีคุณ{name}\n\nสรุปผล AI SEO ของ **{brand}** ({domain}) ช่วง {period}\n\n- Share of Voice: **{sov}%** ({sov_delta} จุดจากรอบก่อน)\n- ติดอันดับ Google: {rank}\n- ถูกพูดถึงบนผู้ช่วย AI: {ai_rate}%\n- คลิกจาก Google 28 วัน: {clicks} (impressions {impressions})\n- หน้าคอนเทนต์อยู่ใน index: {indexed}\n- คอนเทนต์เผยแพร่ใหม่: {published} ชิ้น\n\n**สิ่งที่ควรทำต่อ**\n{next_steps}\n\nรายละเอียดทั้งหมด: {report_url}\n": {
+  "en": "Hi {name},\n\nHere's the AI SEO summary for **{brand}** ({domain}) for {period}\n\n- Share of Voice: **{sov}%** ({sov_delta} pts vs. last period)\n- Google rankings: {rank}\n- Mentioned by AI assistants: {ai_rate}%\n- Clicks from Google (28 days): {clicks} (impressions {impressions})\n- Content pages in the index: {indexed}\n- New content published: {published}\n\n**What to do next**\n{next_steps}\n\nFull details: {report_url}\n",
+  "zh": "{name}，您好：\n\n以下是 **{brand}**（{domain}）在 {period} 期间的 AI SEO 成果总结\n\n- Share of Voice：**{sov}%**（较上期 {sov_delta} 个百分点）\n- Google 排名：{rank}\n- 在 AI 助手中被提及：{ai_rate}%\n- 28 天内来自 Google 的点击：{clicks}（展示次数 {impressions}）\n- 已被收录的内容页面：{indexed}\n- 新发布内容：{published} 篇\n\n**下一步建议**\n{next_steps}\n\n完整详情：{report_url}\n",
+  "ja": "{name} 様\n\n**{brand}**（{domain}）の {period} の AI SEO 成果をまとめました。\n\n- Share of Voice：**{sov}%**（前回比 {sov_delta} ポイント）\n- Google 掲載順位：{rank}\n- AI アシスタントでの言及率：{ai_rate}%\n- Google からのクリック（28日間）：{clicks}（表示回数 {impressions}）\n- インデックス済みのコンテンツページ：{indexed}\n- 新規公開コンテンツ：{published} 件\n\n**次に取り組むこと**\n{next_steps}\n\n詳細はこちら：{report_url}\n",
+  "ko": "{name}님, 안녕하십니까.\n\n**{brand}**({domain})의 {period} AI SEO 성과 요약입니다.\n\n- Share of Voice: **{sov}%** (지난 기간 대비 {sov_delta}포인트)\n- Google 순위: {rank}\n- AI 어시스턴트 언급률: {ai_rate}%\n- Google 클릭(28일): {clicks} (노출 {impressions})\n- 색인된 콘텐츠 페이지: {indexed}\n- 새로 게시한 콘텐츠: {published}건\n\n**다음에 할 일**\n{next_steps}\n\n전체 내용: {report_url}\n"
  },
  "ไม่มีข้อเร่งด่วน ทำต่อเนื่องตามแผน": {
   "en": "Nothing urgent — keep going with the plan",
@@ -1234,5 +1234,233 @@
   "zh": "，在 {days} 天退款期过后支付",
   "ja": "（{days}日間の返金期間の経過後）",
   "ko": " ({days}일 환불 기간이 지난 후)"
+ },
+ "เริ่มงานกับเจอ.AI: สิ่งที่คุณต้องทำมีแค่ 2 อย่าง ({dom})": {
+  "en": "Getting started with เจอ.AI: just 2 things for you to do ({dom})",
+  "zh": "开始与 เจอ.AI 合作：您只需做 2 件事（{dom}）",
+  "ja": "เจอ.AI とのスタート：お客様にお願いするのは 2 つだけです（{dom}）",
+  "ko": "เจอ.AI 시작하기: 고객님이 하실 일은 2가지뿐입니다 ({dom})"
+ },
+ "คุณ": {
+  "en": "You",
+  "zh": "您",
+  "ja": "お客様",
+  "ko": "고객님"
+ },
+ "ทีมเจอ.AI": {
+  "en": "เจอ.AI team",
+  "zh": "เจอ.AI 团队",
+  "ja": "เจอ.AI チーム",
+  "ko": "เจอ.AI 팀"
+ },
+ "กรอกข้อมูลเริ่มงานครั้งเดียว ราว 1 นาที: บริการหลัก พื้นที่ ผู้อนุมัติงาน และใครเป็นคนแก้เว็บ": {
+  "en": "Fill in the start-up details once, about 1 minute: main service, service area, approver and who edits your website",
+  "zh": "一次性填写启动信息，约 1 分钟：主要服务、服务区域、审批人以及谁负责修改网站",
+  "ja": "開始情報を一度だけ入力（約 1 分）：主なサービス、対応エリア、承認者、サイトを編集する人",
+  "ko": "시작 정보를 한 번만 입력 (약 1분): 주요 서비스, 서비스 지역, 승인자, 웹사이트 수정 담당자"
+ },
+ "วัดผลตั้งต้นและร่างแผนจากผลตรวจเว็บของคุณ": {
+  "en": "Takes a baseline measurement and drafts a plan from your website audit",
+  "zh": "进行基线测量，并根据您的网站检查结果起草计划",
+  "ja": "初期値を測定し、サイト診断の結果から計画を作成します",
+  "ko": "기준 측정을 하고 웹사이트 점검 결과로 계획을 작성합니다"
+ },
+ "ดูแผนแล้วกดอนุมัติ — ไม่มีงานไหนเริ่มโดยที่คุณไม่รู้": {
+  "en": "Review the plan and approve it — no work starts without you knowing",
+  "zh": "查看计划并批准——任何工作都不会在您不知情的情况下开始",
+  "ja": "計画を確認して承認 — お客様の知らないうちに作業が始まることはありません",
+  "ko": "계획을 확인하고 승인 — 고객님 모르게 시작되는 작업은 없습니다"
+ },
+ "ลงมือและส่งงานให้ดูในหน้าเดียวกัน · งานที่ส่งแล้ว ถ้าไม่มีความเห็นภายใน 7 วัน ถือว่ารับงาน": {
+  "en": "Does the work and delivers it on the same page · delivered work with no feedback within 7 days counts as accepted",
+  "zh": "执行工作并在同一页面交付 · 已交付的工作如 7 天内无意见，视为已验收",
+  "ja": "作業を行い同じページで納品します · 納品後 7 日以内にご意見がなければ検収済みとみなします",
+  "ko": "작업 후 같은 페이지에서 전달합니다 · 전달된 작업에 7일 내 의견이 없으면 수령한 것으로 봅니다"
+ },
+ "ทำไมต้องกรอก: ถ้าเราเข้าใจบริการหรือพื้นที่ผิด งานทั้งเดือนจะผิดตาม และการชำระเงินไม่ได้แปลว่าเราแก้เว็บของคุณได้ — เราจะยังไม่แตะเว็บของคุณจนกว่าคุณบอกว่าใครเป็นคนแก้และอนุมัติแผน": {
+  "en": "Why: if we misunderstand your service or area, a whole month of work goes wrong, and payment does not mean we may edit your website — we will not touch your website until you tell us who edits it and approve the plan",
+  "zh": "为什么要填写：如果我们误解了您的服务或区域，整个月的工作都会出错；付款也不代表我们可以修改您的网站——在您告诉我们谁负责修改并批准计划之前，我们不会动您的网站",
+  "ja": "理由：サービスやエリアを誤解すると 1 か月分の作業がずれてしまいます。また、お支払いはサイト編集の許可ではありません — 編集担当者を教えていただき計画を承認いただくまで、サイトには触れません",
+  "ko": "이유: 서비스나 지역을 잘못 이해하면 한 달 작업이 모두 틀어지며, 결제했다고 해서 웹사이트를 수정해도 된다는 뜻은 아닙니다 — 수정 담당자를 알려 주시고 계획을 승인하시기 전까지 웹사이트를 건드리지 않습니다"
+ },
+ "ขอบคุณที่เลือกเจอ.AI ดูแล {dom} ครับ งานของเราเดินตามนี้": {
+  "en": "Thank you for choosing เจอ.AI to look after {dom}. Here is how our work goes",
+  "zh": "感谢您选择 เจอ.AI 照管 {dom}。我们的工作流程如下",
+  "ja": "{dom} の運用に เจอ.AI をお選びいただきありがとうございます。作業の流れは次のとおりです",
+  "ko": "{dom} 관리를 เจอ.AI에 맡겨 주셔서 감사합니다. 작업 순서는 다음과 같습니다"
+ },
+ "เริ่มที่นี่:": {
+  "en": "Start here:",
+  "zh": "从这里开始：",
+  "ja": "こちらから開始：",
+  "ko": "여기서 시작:"
+ },
+ "กรอกข้อมูลเริ่มงาน": {
+  "en": "Fill in start-up details",
+  "zh": "填写启动信息",
+  "ja": "開始情報を入力",
+  "ko": "시작 정보 입력"
+ },
+ "ขั้นต่อไป: กรอกข้อมูลเริ่มงานครั้งเดียวที่ {url} (ราว 1 นาที) — เราจะยังไม่แตะเว็บของคุณจนกว่าคุณบอกว่าใครเป็นคนแก้เว็บและอนุมัติแผน": {
+  "en": "Next step: fill in the start-up details once at {url} (about 1 minute) — we will not touch your website until you tell us who edits it and approve the plan",
+  "zh": "下一步：在 {url} 一次性填写启动信息（约 1 分钟）——在您告诉我们谁负责修改网站并批准计划之前，我们不会动您的网站",
+  "ja": "次のステップ：{url} で開始情報を一度だけ入力（約 1 分）— 編集担当者を教えていただき計画を承認いただくまで、サイトには触れません",
+  "ko": "다음 단계: {url} 에서 시작 정보를 한 번만 입력 (약 1분) — 수정 담당자를 알려 주시고 계획을 승인하시기 전까지 웹사이트를 건드리지 않습니다"
+ },
+ "มีคำถามพิมพ์ถามในแชตนี้ได้เลยครับ": {
+  "en": "If you have any questions, just reply in this chat.",
+  "zh": "如有任何问题，直接在此聊天中回复即可。",
+  "ja": "ご不明な点があれば、このチャットでそのままお尋ねください。",
+  "ko": "궁금한 점이 있으시면 이 채팅에 바로 남겨 주십시오."
+ },
+ "ยังไม่พบยอดนี้ในบัญชี": {
+  "en": "We could not find this payment in our account",
+  "zh": "账户中未找到这笔款项",
+  "ja": "口座でこの入金を確認できませんでした",
+  "ko": "계좌에서 이 입금을 확인하지 못했습니다"
+ },
+ "ยอดเงินไม่ตรงกับใบเสนอราคา": {
+  "en": "The amount does not match the quotation",
+  "zh": "金额与报价单不一致",
+  "ja": "金額が見積書と一致しません",
+  "ko": "금액이 견적서와 일치하지 않습니다"
+ },
+ "ภาพสลิปไม่ชัดหรือไม่ใช่สลิปโอนเงิน": {
+  "en": "The slip image is unclear or is not a transfer slip",
+  "zh": "凭证图片不清晰或不是转账凭证",
+  "ja": "画像が不鮮明か、振込明細ではありません",
+  "ko": "이미지가 흐리거나 이체 확인증이 아닙니다"
+ },
+ "สลิปนี้เคยใช้แล้ว": {
+  "en": "This slip has already been used",
+  "zh": "该凭证已被使用过",
+  "ja": "この明細はすでに使用されています",
+  "ko": "이미 사용된 이체 확인증입니다"
+ },
+ "สลิปของใบเสนอราคา {number} ยังไม่ผ่าน": {
+  "en": "Payment slip for quotation {number} was not accepted",
+  "zh": "报价单 {number} 的付款凭证未通过",
+  "ja": "見積書 {number} の振込明細が承認されませんでした",
+  "ko": "견적서 {number}의 이체 확인증이 승인되지 않았습니다"
+ },
+ "เราตรวจการชำระเงินของใบเสนอราคา {number} แล้ว ยังไม่ผ่าน: {reason}": {
+  "en": "We checked the payment for quotation {number} and could not accept it: {reason}",
+  "zh": "我们核对了报价单 {number} 的付款，暂未通过：{reason}",
+  "ja": "見積書 {number} のお支払いを確認しましたが、承認できませんでした：{reason}",
+  "ko": "견적서 {number}의 결제를 확인했지만 승인할 수 없었습니다: {reason}"
+ },
+ "แนบสลิปใหม่ได้ที่ {url}": {
+  "en": "Attach a new slip at {url}",
+  "zh": "请在此重新上传凭证：{url}",
+  "ja": "新しい明細はこちらから添付してください：{url}",
+  "ko": "새 확인증은 여기에서 첨부해 주세요: {url}"
+ },
+ "ตัดบัตรไม่ผ่าน: {dom}": {
+  "en": "Card payment failed: {dom}",
+  "zh": "银行卡扣款失败：{dom}",
+  "ja": "カード決済に失敗しました：{dom}",
+  "ko": "카드 결제 실패: {dom}"
+ },
+ "เราตัดบัตรค่าบริการของ {dom} ไม่ผ่าน ระบบจะลองใหม่วันที่ {date} ถ้าบัตรหมดอายุหรือวงเงินไม่พอ เปลี่ยนบัตรได้ที่ลิงก์นี้": {
+  "en": "We could not charge your card for {dom}. We will try again on {date}. If the card has expired or reached its limit, you can change it at this link.",
+  "zh": "{dom} 的服务费扣款失败，我们将在 {date} 重试。如银行卡已过期或额度不足，可通过此链接更换。",
+  "ja": "{dom} の利用料金をカードから引き落とせませんでした。{date} に再度お試しします。有効期限切れや限度額超過の場合は、こちらのリンクからカードを変更できます。",
+  "ko": "{dom} 서비스 요금을 카드로 결제하지 못했습니다. {date}에 다시 시도합니다. 카드가 만료되었거나 한도가 부족하면 이 링크에서 변경할 수 있습니다."
+ },
+ "เราตัดบัตรค่าบริการของ {dom} ไม่ผ่าน ถ้าบัตรหมดอายุหรือวงเงินไม่พอ เปลี่ยนบัตรได้ที่ลิงก์นี้": {
+  "en": "We could not charge your card for {dom}. If the card has expired or reached its limit, you can change it at this link.",
+  "zh": "{dom} 的服务费扣款失败。如银行卡已过期或额度不足，可通过此链接更换。",
+  "ja": "{dom} の利用料金をカードから引き落とせませんでした。有効期限切れや限度額超過の場合は、こちらのリンクからカードを変更できます。",
+  "ko": "{dom} 서비스 요금을 카드로 결제하지 못했습니다. 카드가 만료되었거나 한도가 부족하면 이 링크에서 변경할 수 있습니다."
+ },
+ "พักบริการของ {dom} ไว้ก่อน": {
+  "en": "Service paused for {dom}",
+  "zh": "{dom} 的服务已暂停",
+  "ja": "{dom} のサービスを一時停止しました",
+  "ko": "{dom} 서비스가 일시 중지되었습니다"
+ },
+ "เรายังไม่ได้รับค่าบริการรอบนี้ของ {dom} งานใหม่จึงหยุดไว้ก่อน ข้อมูลเดิมอยู่ครบ ชำระที่ลิงก์นี้แล้วเปิดบริการให้ต่อทันที": {
+  "en": "We have not received this period's payment for {dom}, so new work is paused. Your existing data is safe. Pay at this link and we will resume right away.",
+  "zh": "我们尚未收到 {dom} 本期的服务费，因此新工作已暂停。现有数据完好无损。通过此链接付款后将立即恢复。",
+  "ja": "{dom} の今期の利用料金をまだ確認できていないため、新しい作業を停止しています。既存のデータはそのまま残っています。こちらのリンクからお支払い後、すぐに再開します。",
+  "ko": "{dom}의 이번 기간 요금이 아직 확인되지 않아 새 작업을 중지했습니다. 기존 데이터는 그대로 있습니다. 이 링크에서 결제하면 바로 재개됩니다."
+ },
+ "ยกเลิกการต่ออายุของ {dom} แล้ว": {
+  "en": "Renewal cancelled for {dom}",
+  "zh": "已取消 {dom} 的续订",
+  "ja": "{dom} の更新をキャンセルしました",
+  "ko": "{dom} 갱신이 취소되었습니다"
+ },
+ "บริการของ {dom} จะไม่ต่ออายุ ใช้งานได้ถึงวันที่ {date} ผลงานที่ทำไว้ยังอยู่บนเว็บของคุณ ถ้าเปลี่ยนใจ ต่อบริการได้ที่ลิงก์นี้": {
+  "en": "The service for {dom} will not renew. You can use it until {date}. The work already published stays on your website. If you change your mind, continue at this link.",
+  "zh": "{dom} 的服务将不再续订，可使用至 {date}。已发布的内容仍保留在您的网站上。如改变主意，可通过此链接继续使用。",
+  "ja": "{dom} のサービスは更新されません。{date} までご利用いただけます。公開済みの成果物はサイトに残ります。継続をご希望の場合はこちらのリンクからどうぞ。",
+  "ko": "{dom} 서비스는 갱신되지 않으며 {date}까지 이용할 수 있습니다. 이미 게시된 작업물은 웹사이트에 그대로 남습니다. 마음이 바뀌면 이 링크에서 계속 이용하세요."
+ },
+ "บริการของ {dom} หมดแล้ว": {
+  "en": "The service for {dom} has ended",
+  "zh": "{dom} 的服务已结束",
+  "ja": "{dom} のサービスは終了しました",
+  "ko": "{dom} 서비스가 종료되었습니다"
+ },
+ "ขอบคุณที่ใช้บริการ ผลงานที่ทำไว้ของ {dom} ยังอยู่บนเว็บของคุณ กลับมาใช้ต่อได้ที่ลิงก์นี้": {
+  "en": "Thank you for using our service. The work published for {dom} stays on your website. You can come back any time at this link.",
+  "zh": "感谢您的使用。{dom} 已发布的内容仍保留在您的网站上。可随时通过此链接恢复使用。",
+  "ja": "ご利用ありがとうございました。{dom} の公開済みの成果物はサイトに残ります。再開はこちらのリンクからいつでも可能です。",
+  "ko": "이용해 주셔서 감사합니다. {dom}에 게시된 작업물은 웹사이트에 그대로 남습니다. 언제든 이 링크에서 다시 이용할 수 있습니다."
+ },
+ "บริการของ {dom} จะหมดวันที่ {date}": {
+  "en": "The service for {dom} ends on {date}",
+  "zh": "{dom} 的服务将于 {date} 结束",
+  "ja": "{dom} のサービスは {date} に終了します",
+  "ko": "{dom} 서비스가 {date}에 종료됩니다"
+ },
+ "บริการของ {dom} ใช้งานได้ถึงวันที่ {date} ถ้าต้องการใช้ต่อ กดที่ลิงก์นี้ได้เลย": {
+  "en": "You can use the service for {dom} until {date}. To keep using it, open this link.",
+  "zh": "{dom} 的服务可使用至 {date}。如需继续使用，请打开此链接。",
+  "ja": "{dom} のサービスは {date} までご利用いただけます。継続をご希望の場合はこちらのリンクを開いてください。",
+  "ko": "{dom} 서비스는 {date}까지 이용할 수 있습니다. 계속 이용하려면 이 링크를 여세요."
+ },
+ "ช่วงทดลองใช้เหลือ {n} วัน": {
+  "en": "{n} days left in your trial",
+  "zh": "试用期还剩 {n} 天",
+  "ja": "無料トライアルは残り {n} 日です",
+  "ko": "무료 체험이 {n}일 남았습니다"
+ },
+ "คุณใช้เจอ.AI ฟรีได้ถึงวันที่ {date} เลือกแพ็กเกจที่ลิงก์นี้เพื่อใช้ต่อ ข้อมูลและงานเดิมอยู่ครบ": {
+  "en": "You can use เจอ.AI free until {date}. Choose a plan at this link to continue. Your data and work stay in place.",
+  "zh": "您可免费使用 เจอ.AI 至 {date}。通过此链接选择套餐即可继续，现有数据和内容均会保留。",
+  "ja": "เจอ.AI は {date} まで無料でご利用いただけます。継続するにはこちらのリンクからプランをお選びください。データと成果物はそのまま残ります。",
+  "ko": "{date}까지 เจอ.AI를 무료로 이용할 수 있습니다. 계속 이용하려면 이 링크에서 요금제를 선택하세요. 기존 데이터와 작업물은 그대로 유지됩니다."
+ },
+ "หมดช่วงทดลองใช้แล้ว": {
+  "en": "Your trial has ended",
+  "zh": "试用期已结束",
+  "ja": "無料トライアルが終了しました",
+  "ko": "무료 체험이 종료되었습니다"
+ },
+ "ช่วงทดลองใช้เจอ.AI หมดเมื่อวันที่ {date} เลือกแพ็กเกจที่ลิงก์นี้เพื่อใช้ต่อ ข้อมูลและงานเดิมอยู่ครบ": {
+  "en": "Your เจอ.AI trial ended on {date}. Choose a plan at this link to continue. Your data and work stay in place.",
+  "zh": "您的 เจอ.AI 试用已于 {date} 结束。通过此链接选择套餐即可继续，现有数据和内容均会保留。",
+  "ja": "เจอ.AI の無料トライアルは {date} に終了しました。継続するにはこちらのリンクからプランをお選びください。データと成果物はそのまま残ります。",
+  "ko": "เจอ.AI 무료 체험이 {date}에 종료되었습니다. 계속 이용하려면 이 링크에서 요금제를 선택하세요. 기존 데이터와 작업물은 그대로 유지됩니다."
+ },
+ "สลิปของใบแจ้งหนี้ {number} ยังไม่ผ่าน": {
+  "en": "Payment slip for invoice {number} was not accepted",
+  "zh": "账单 {number} 的付款凭证未通过",
+  "ja": "請求書 {number} の振込明細が承認されませんでした",
+  "ko": "청구서 {number}의 이체 확인증이 승인되지 않았습니다"
+ },
+ "เราตรวจการชำระเงินแล้ว ยังไม่ผ่าน: {reason} แนบสลิปใหม่ได้ที่ลิงก์ด้านล่าง": {
+  "en": "We checked your payment and could not accept it: {reason}. Attach a new slip at the link below.",
+  "zh": "我们已核对您的付款，暂未通过：{reason}。请通过下方链接重新上传凭证。",
+  "ja": "お支払いを確認しましたが、承認できませんでした：{reason}。下のリンクから新しい明細を添付してください。",
+  "ko": "결제를 확인했지만 승인할 수 없었습니다: {reason}. 아래 링크에서 새 확인증을 첨부해 주세요."
+ },
+ "ยอดเงินไม่ตรงกับใบแจ้งหนี้": {
+  "en": "The amount does not match the invoice",
+  "zh": "金额与账单不一致",
+  "ja": "金額が請求書と一致しません",
+  "ko": "금액이 청구서와 일치하지 않습니다"
  }
 }

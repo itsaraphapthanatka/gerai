@@ -6,6 +6,7 @@ from __future__ import annotations
 from .redact import redact
 import datetime
 import html as _html
+import time
 import json
 import re
 import os
@@ -21,7 +22,8 @@ RUN_INLINE = False          # True = งานเบื้องหลัง (�
 
 
 def public_base() -> str:
-    return os.getenv("PUBLIC_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 def record(lead_id: int, kind: str, note: str = "", actor: str = "system") -> None:
@@ -58,6 +60,11 @@ def lead_lang(lead) -> str:
     return db.row_lang(lead)
 
 
+def _delivery_on() -> bool:
+    from . import delivery
+    return delivery.on()
+
+
 def _tl(lang: str):
     from . import i18n
     return lambda s, **kw: i18n.tr(s, lang, **kw)
@@ -74,7 +81,16 @@ def alert_admins(message: str, link: str, type_: str = "lead", subject: str | No
     db.notify_admins(message, link, type_)
     url = f"{public_base()}{link}"
     try:
-        line_oa.notify_owner(f"{message}\n{url}")
+        from . import line_cards
+        cards = [line_cards.alert(message, url)]
+    except Exception:
+        cards = None                                              # สร้างการ์ดไม่ได้ = ส่งข้อความล้วนแบบเดิม
+    try:
+        line_oa.notify_owner(f"{message}\n{url}", cards)
+    except Exception:
+        pass
+    try:
+        line_oa.notify_staff(f"{message}\n{url}", link, cards)          # ทีมงานที่ผูก LINE และมีสิทธิ์เปิดลิงก์นี้
     except Exception:
         pass
     if subject and mailer.config():
@@ -98,7 +114,11 @@ def _cancel_pending(lead_id: int, kinds: set, why: str) -> None:
 @office.track("cto", lambda lead_id, site, ip="": f"ตรวจเว็บ {leads.domain_of(site)}")
 def run_lead_audit(lead_id: int, site: str, ip: str = "") -> str:
     """ดึงเว็บจริงมาตรวจ (ราวครึ่งนาที) เก็บผล + คะแนน + token สำหรับหน้าผล · คืน token"""
-    report = site_health.run_checks(site)
+    return save_lead_audit(lead_id, site_health.run_checks(site), ip)
+
+
+def save_lead_audit(lead_id: int, report: dict, ip: str = "") -> str:
+    """เก็บผลตรวจ + คะแนน + token ของลีด (ใช้ทั้งตรวจแบบเดิมและ snapshot เบื้องหลัง) · คืน token"""
     lead = db.get_lead(lead_id)
     sc = leads.score_audit(report, leads.lead_ai(lead))          # ตรวจซ้ำ: ผลถาม AI รอบก่อนยังนับ
     token = lead["token"] or leads.new_token()
@@ -154,6 +174,9 @@ def ceo_propose(lead) -> int | None:
     """CEO คัด + ร่างข้อความทัก · CFO ตรวจราคากับกรอบ → แถวใน decisions (รอคน หรือทำเองถ้าเรื่องนั้นเป็น auto)"""
     if lead["status"] in leads.NO_CONTACT:
         return None                                  # ไม่ทักซ้ำคนที่ขอไม่รับ/ปิดไปแล้ว
+    from . import agent_pool
+    if agent_pool.held(lead):
+        return None                                  # อยู่ในกองลีดหรือตัวแทนรับไปแล้ว — ตัวแทนทักเอง (เจ้าของสั่ง 18 ธ.ค. 2026)
     if leads.customer_brand(lead["domain"]):
         return None                                  # เป็นลูกค้าอยู่แล้ว (มาลองตรวจเว็บฟรีเอง) — ไม่คัด ไม่เสนอขายซ้ำ
     report = json.loads(lead["audit_json"] or "{}") if lead["audit_json"] else {}
@@ -176,7 +199,20 @@ def ceo_propose(lead) -> int | None:
 
 
 def send_channel(lead) -> str:
-    """ช่องทางที่ระบบส่งถึงลูกค้ารายนี้ได้เอง ('' = ไม่มี): อีเมลที่ส่งได้ > LINE ที่เขาทักเรามา"""
+    """ช่องทางที่ระบบส่งถึงลูกค้ารายนี้ได้เอง ('' = ไม่มี): อีเมลที่ส่งได้ > LINE ที่เขาทักเรามา
+    stage 11 (flag sales_v2): ช่องทางเดียวที่มีที่มาของสิทธิ์ (sales.pick_channel) ไม่มี = ''"""
+    from . import sales as _sales
+    if _sales.enabled():
+        ch = _sales.pick_channel(lead)
+        if ch == "email":
+            return f"อีเมล {lead['email']}"
+        if ch == "line":
+            return "LINE (แชตที่ลูกค้าทักมา)"
+        if ch == "sms":
+            from . import sms
+            m = sms.lead_mobile(lead)
+            return f"SMS {m[:3]}-{m[3:6]}-{m[6:]}" if m and sms.available() else ""
+        return ""
     if lead["email"] and mailer.is_deliverable(lead["email"]):
         return f"อีเมล {lead['email']}"
     if lead["line_user_id"]:
@@ -188,12 +224,28 @@ def send_channel(lead) -> str:
     return ""
 
 
-def _send_text(lead, subject: str, body: str, plain: bool = False) -> str:
+# ประโยคที่เขียนไว้สำหรับอีเมล → ฉบับที่ใช้ในแชต LINE (ไม่ให้ลูกค้าใน LINE ถูกบอกให้ "ตอบอีเมลนี้")
+_EMAIL_TO_CHAT = {"มีคำถามตอบอีเมลนี้ได้เลยครับ": "มีคำถามพิมพ์ถามในแชตนี้ได้เลยครับ"}
+
+
+def _for_chat(body: str, lang: str) -> str:
+    t = _tl(lang)
+    for src, chat in _EMAIL_TO_CHAT.items():
+        body = body.replace(t(src), t(chat))
+    return body
+
+
+def _send_text(lead, subject: str, body: str, plain: bool = False, line: bool = True) -> str:
     """ส่งถึงลูกค้าทางที่มี: อีเมลที่ส่งได้ก่อน → LINE → ไม่มี (คืน '' ให้คนส่งเอง)
     plain = อีเมลทัก/ติดตามผล: ข้อความธรรมดาแบบคนพิมพ์ + หัวจดหมายเลิกรับคลิกเดียว (ไม่ให้ตกแท็บโปรโมชัน)
+    line=False = การ์ดเรื่องนี้ถึง LINE แล้ว ส่งเพิ่มได้แค่อีเมล
     ข้อความมาเป็นภาษาของลีดแล้ว (lead.lang) — กรอบอีเมลแปลตามภาษาเดียวกัน"""
     lang = lead_lang(lead)
-    if lead["email"] and mailer.is_deliverable(lead["email"]) and mailer.config():
+    from . import sales as _sales
+    only = _sales.pick_channel(lead) if _sales.enabled() else None      # stage 11: ช่องทางเดียว ไม่ไล่ข้ามช่องทางเมื่อส่งไม่ได้
+    if only == "":
+        return ""
+    if only in (None, "email") and lead["email"] and mailer.is_deliverable(lead["email"]) and mailer.config():
         from . import deliverability
         if not deliverability.mx_ok(lead["email"]):          # โดเมนผู้รับไม่มีเซิร์ฟเวอร์รับอีเมล → ส่งไปเด้งแน่ ไม่ส่ง และล้างอีเมลทิ้ง
             record(lead["id"], "note", f"ไม่ส่งถึง {lead['email']} — โดเมนนี้ไม่มีเซิร์ฟเวอร์รับอีเมล (ไม่มี MX) ล้างอีเมลออกแล้ว ใช้ช่องทางอื่นแทน", "deliv")
@@ -206,11 +258,15 @@ def _send_text(lead, subject: str, body: str, plain: bool = False) -> str:
         else:
             mailer.send(lead["email"], subject, mailer.wrap_html(subject, "<p>" + _html.escape(body).replace("\n", "<br>") + "</p>", lang=lang), text=body)
         return f"ส่งอีเมลถึง {lead['email']} แล้ว"
-    if lead["line_user_id"] and line_oa.push(lead["line_user_id"], [body[:4900]]):
+    if only == "email" or not line:
+        return ""
+    if only in (None, "line") and lead["line_user_id"] and line_oa.push(lead["line_user_id"], [_for_chat(body, lang)[:4900]]):
         return "ส่งทาง LINE แล้ว"
+    if only == "line":
+        return ""
     from . import sms
     m = sms.lead_mobile(lead)
-    if m and sms.available():
+    if only in (None, "sms") and m and sms.available():
         try:
             return sms.send(m, sms.compact(subject, body, unsubscribe_url(lead)))   # QuietHours โยนต่อ → ข้อเสนอค้างไว้ส่งรอบถัดไป
         except sms.QuietHours:
@@ -224,6 +280,12 @@ def execute_decision(d, who: str) -> str:
     """ทำตามข้อเสนอที่อนุมัติ (หรือ auto): ทัก · ปิดลูกค้าที่ไม่รับ · ส่งใบเสนอราคา · ยืนยันยอดเข้าแล้วเปิดบัญชี"""
     pl = json.loads(d["payload_json"] or "{}")
     lead = db.get_lead(d["lead_id"]) if d["lead_id"] else None
+    if d["kind"] in ("outreach", "reply", "followup") and lead:      # stage 11: เช็กความยินยอมกลางอีกครั้งตอนจะส่ง (ทุกช่องทาง)
+        from . import sales as _sales
+        blk = _sales.contact_block(db.get_lead(lead["id"]))
+        if blk:
+            record(lead["id"], "note", f"ไม่ส่ง{ {'outreach': 'ข้อความทัก', 'reply': 'คำตอบ', 'followup': 'ข้อความติดตาม'}[d['kind']] } — {blk}", who)
+            return f"ไม่ส่ง — {blk}"
     if d["kind"] == "outreach" and lead:
         if lead["status"] in leads.NO_CONTACT:
             return f"ไม่ส่ง — ลูกค้าอยู่ในสถานะ {leads.STATUS_LABEL.get(lead['status'], lead['status'])}"
@@ -362,7 +424,7 @@ def lead_replied(lead, message: str = "", via: str = "เว็บ", actor: str 
                      subject=f"💬 {lead['domain']} ตอบกลับ")
     try:
         from . import deep_audit
-        deep_audit.start(lead["id"], ai=True)          # สนใจจริง → วัด AI 20 คำถามให้ (ชั้น 2 มีค่าใช้จ่าย จึงรอสัญญาณซื้อ) — ข้อมูลไว้คุยในสาย
+        deep_audit.start(lead["id"], ai=True, reason="replied")   # สนใจจริง → วัด AI 20 คำถามให้ (ชั้น 2 มีค่าใช้จ่าย จึงรอสัญญาณซื้อ) — ข้อมูลไว้คุยในสาย
     except Exception:
         pass
     return None
@@ -381,7 +443,7 @@ def unsubscribe(lead, actor: str = "customer") -> None:
 def create_quote(lead, package: str = "pro", discount_pct: float = 0, setup: bool | None = None,
                  created_by: str = "ceo", notes: str = "", cycle: str = "month", custom: float | None = None,
                  custom_setup: float = 0, custom_year: float | None = None, custom_label: str | None = None, scope: list | None = None):
-    """custom = ราคา/เดือนที่เจ้าของตั้งเอง (≥ 0 ไม่ผูกตาราง) · custom_setup = ค่า GEO Setup ที่ใส่เอง · custom_year = ยอดทั้งปีที่ใส่เอง (รายปี)
+    """custom = ราคา/เดือนที่เจ้าของตั้งเอง (≥ 0 ไม่ผูกตาราง) · custom_setup = ค่า AI SEO Setup ที่ใส่เอง · custom_year = ยอดทั้งปีที่ใส่เอง (รายปี)
     · custom_label = ชื่อบริการ (แบบกำหนดเอง) · scope = ขอบเขตงานทีละบรรทัด · ไม่ใส่ custom = ใบแบบตารางเหมือนเดิม"""
     if custom is not None:
         pr = Q.custom_price_for(package, custom, cycle, custom_setup, custom_year if cycle == "year" else None)
@@ -400,6 +462,23 @@ def create_quote(lead, package: str = "pro", discount_pct: float = 0, setup: boo
                         custom_label=(custom_label or "").strip()[:80] or None,
                         scope_json=json.dumps([str(x).strip()[:300] for x in (scope or []) if str(x).strip()][:Q.MAX_SCOPE_LINES], ensure_ascii=False) if scope else None)
     db.update_lead(lead["id"], package=package, monthly_thb=pr["net"])
+    return db.get_quote(qid)
+
+
+def create_catalog_quote(lead, cycle: str, langs, promo_id=None, created_by: str = "agent", agent_id: int | None = None,
+                         approval: str | None = None, notes: str = ""):
+    """ใบเสนอราคาจากแคตตาล็อกตาม Bible — ราคาคำนวณจากตารางเท่านั้น (ไม่มีช่องใส่ราคา) · ใช้ระบบใบเสนอราคา/สัญญา/จ่ายเงิน/บัญชีเดิมทั้งหมด
+    approval = 'pending' (รอหัวหน้าทีม/ผู้ดูแลอนุมัติก่อนส่ง) · None = ส่งได้เลย"""
+    from . import catalog as C
+    promo = C.get_promo(promo_id) if promo_id else None
+    pr = C.price(cycle, langs, promo)
+    ym = db.now()[:7]
+    qid = db.add_quote(lead["id"], Q.number(ym, db.count_quotes_month(ym) + 1), leads.new_token(), pr["package"], pr["price"],
+                       pr["discount_pct"], pr["net"], False, 0, pr["first_total"], Q.valid_until(), created_by, notes,
+                       cycle=pr["cycle"], period_total=pr["period_total"], vat_pct=Q.vat_rate_now())
+    db.update_quote(qid, catalog=C.KEY, languages=pr["languages"], promo_id=pr["promo_id"], promo_label=pr["promo_label"],
+                    agent_id=agent_id, approval=approval)
+    db.update_lead(lead["id"], package=pr["package"], monthly_thb=pr["net"])
     return db.get_quote(qid)
 
 
@@ -424,7 +503,10 @@ def propose_quote(lead, package: str = "pro", discount_pct: float = 0, setup: bo
 
 
 def change_cycle(q, cycle: str, who: str = "customer") -> str:
-    """ลูกค้าสลับรายปี/รายเดือนก่อนยืนยัน (แพ็กเกจ ส่วนลด Setup เดิม) · คืนข้อความผิดพลาด ('' = สำเร็จ)"""
+    """ลูกค้าสลับรายปี/รายเดือนก่อนยืนยัน (แพ็กเกจ ส่วนลด Setup เดิม) · คืนข้อความผิดพลาด ('' = สำเร็จ)
+    · ใบแคตตาล็อก: สลับได้ระหว่าง รายปี / 2 งวด / 4 งวด (ภาษาเดิม · โปรเดิมถ้ายังใช้กับรอบนั้นได้)"""
+    if Q.is_catalog(q):
+        return _catalog_cycle(q, cycle, who)
     if cycle not in Q.CYCLES:
         return "รอบบิลไม่ถูกต้อง"
     if q["status"] not in ("draft", "sent", "viewed"):
@@ -440,6 +522,25 @@ def change_cycle(q, cycle: str, who: str = "customer") -> str:
     return ""
 
 
+def _catalog_cycle(q, cycle: str, who: str) -> str:
+    from . import catalog as C
+    if cycle not in C.CYCLES:
+        return "รอบจ่ายไม่ถูกต้อง"
+    if q["status"] not in ("draft", "sent", "viewed"):
+        return "ยืนยันข้อเสนอแล้ว เปลี่ยนรอบจ่ายไม่ได้ — ติดต่อตัวแทนหรือทีมเจอ.AI เพื่อขอใบใหม่"
+    if Q.cycle_of(q) == cycle:
+        return ""
+    promo = C.get_promo(q["promo_id"]) if q["promo_id"] else None
+    if promo is not None and not C.promo_usable(promo, cycle):
+        promo = None
+    pr = C.price(cycle, q["languages"], promo)
+    db.update_quote(q["id"], cycle=cycle, period_total=pr["period_total"], net=pr["net"], price=pr["price"], first_total=pr["first_total"],
+                    discount_pct=pr["discount_pct"], promo_id=pr["promo_id"], promo_label=pr["promo_label"])
+    db.update_lead(q["lead_id"], monthly_thb=pr["net"])
+    record(q["lead_id"], "note", f"{q['number']} เปลี่ยนเป็น{C.SHORT[cycle]} (งวดแรก {pr['first_total']:,} บาท)", who)
+    return ""
+
+
 REVISABLE = ("draft", "sent", "viewed", "accepted")
 
 
@@ -447,6 +548,8 @@ def revise_quote(q, package: str | None = None, discount_pct: float | None = Non
                  cycle: str | None = None, who: str = "owner") -> str:
     """ปรับใบเสนอราคาเดิม (ลิงก์เดิม เลขเดิม) — ใช้เมื่อเจ้าของสั่งเปลี่ยนเงื่อนไขของใบที่ยังไม่ได้จ่าย
     ใบที่ลูกค้ายืนยันแล้วต้องยืนยันใหม่ (เงื่อนไขเปลี่ยน) · ใบที่แจ้งชำระ/จ่ายแล้วแก้ไม่ได้ · คืนข้อความผิดพลาด ('' = สำเร็จ)"""
+    if Q.is_catalog(q):
+        return "ใบนี้ออกจากแคตตาล็อก แก้ราคาไม่ได้ — เปลี่ยนรอบจ่ายได้ในหน้าใบเสนอราคา หรือยกเลิกแล้วออกใบใหม่"
     if q["status"] not in REVISABLE:
         return {"claimed": "ลูกค้าแจ้งชำระใบนี้แล้ว — ตรวจยอดก่อน ไม่ควรเปลี่ยนเงื่อนไข", "paid": "ใบนี้ชำระแล้ว"}.get(q["status"], f"ใบนี้อยู่ในสถานะ {q['status']} แก้ไม่ได้")
     package = package if package in Q.PACKAGES else q["package"]
@@ -482,8 +585,12 @@ def send_quote(q, who: str = "admin", revised: bool = False) -> str:
              else t("ตามที่สนใจ ผมส่งใบเสนอราคาสำหรับเว็บ {dom} มาให้ครับ", dom=dom))
     body = (t("สวัสดีครับ คุณ{greet}", greet=greet) + f"\n\n{intro}\n\n{Q.summary_text(q, dom, lang)}\n\n"
             + t("เปิดดูรายละเอียด เงื่อนไข และยืนยันรับข้อเสนอได้ที่ {url}", url=url) + "\n" + t("มีคำถามตอบอีเมลนี้ได้เลยครับ") + outreach_footer(lead, lang))
+    from . import deal_line
+    carded = deal_line.quote_sent(q, lead, revised)                  # การ์ดใบเสนอราคาใน LINE (flag line_deal) · อีเมลยังส่งตามเดิม
     sent = _send_text(lead, (t("ปรับใบเสนอราคา {number} สำหรับ {dom}", number=num, dom=dom) if revised
-                             else t("ใบเสนอราคา {number} สำหรับ {dom}", number=num, dom=dom)), body)
+                             else t("ใบเสนอราคา {number} สำหรับ {dom}", number=num, dom=dom)), body, **({"line": False} if carded else {}))
+    if carded:
+        sent = " และ".join(x for x in (sent, "ส่งการ์ดใน LINE แล้ว") if x)
     db.update_quote(q["id"], status="sent", sent_at=db.now())
     db.update_lead(lead["id"], status="quoted", last_contacted_at=db.now())
     _cancel_pending(lead["id"], {"outreach", "lead_review"}, f"ส่งใบเสนอราคา {q['number']} แล้ว")
@@ -497,6 +604,11 @@ def view_quote(q) -> None:
     if q["status"] == "sent":
         db.update_quote(q["id"], status="viewed", viewed_at=db.now())
         record(q["lead_id"], "quote_viewed", q["number"], "customer")
+        try:
+            from . import agent_deals
+            agent_deals.on_viewed(q)                    # ใบของตัวแทน → แจ้งตัวแทนว่าลูกค้าเปิดดูแล้ว
+        except Exception:
+            pass
 
 
 def accept_quote(q, name: str, ip: str = "") -> str:
@@ -512,12 +624,14 @@ def accept_quote(q, name: str, ip: str = "") -> str:
     dom = db.get_lead(q["lead_id"])["domain"]
     alert_admins(f"✅ {dom} ยืนยันรับข้อเสนอ {q['number']} แล้ว (โดย {name.strip()[:60]}) รอชำระ {Q.baht(Q.payable(q))} บาท — เมื่อเงินเข้าแล้วกด \"ยืนยันยอดเข้า\" ระบบจะเปิดบัญชีให้",
                  f"/admin/leads/{q['lead_id']}", "lead", subject=f"✅ {dom} ยืนยันรับข้อเสนอ {q['number']} รอชำระ {Q.baht(Q.payable(q))} บาท")
+    from . import deal_line
+    deal_line.accepted(q["id"])
     return ""
 
 
 def claim_payment(q, slip_path: str | None) -> int:
     """ลูกค้าแจ้งชำระ (แนบสลิป) → CFO เสนอ 'ยืนยันยอดเข้า' ให้เจ้าของเช็กบัญชีแล้วกดอนุมัติ → เปิดบัญชี"""
-    db.update_quote(q["id"], status="claimed", claimed_at=db.now(), slip_path=slip_path)
+    db.update_quote(q["id"], status="claimed", claimed_at=db.now(), slip_path=slip_path, slip_note=None)
     lead = db.get_lead(q["lead_id"])
     record(lead["id"], "payment_claimed", f"{q['number']} ยอด {Q.baht(Q.payable(q))} บาท" + (" · แนบสลิป" if slip_path else ""), "customer")
     pl = {"quote_id": q["id"], "number": q["number"], "amount": Q.payable(q), "package": q["package"], "slip": bool(slip_path)}
@@ -526,7 +640,37 @@ def claim_payment(q, slip_path: str | None) -> int:
     did = db.add_decision("cfo", "payment", f"ยอดเข้า {Q.baht(Q.payable(q))} บาท — {lead['domain']}", proposal, pl, lead_id=lead["id"])
     alert_admins(f"💳 {lead['domain']} แจ้งชำระ {Q.baht(Q.payable(q))} บาท ({q['number']}) — เช็กบัญชีแล้วอนุมัติข้อเสนอของ CFO",
                  "/admin/decisions", "payment", subject=f"💳 {lead['domain']} แจ้งชำระ {Q.baht(Q.payable(q))} บาท รอยืนยันยอด")
+    from . import deal_line
+    deal_line.claimed(q["id"])
     return did
+
+
+def reject_payment(q, reason: str, who: str = "admin") -> str:
+    """สลิป/ยอดไม่ผ่าน → กลับไปรอชำระพร้อมเหตุผล · แจ้งลูกค้า (การ์ด LINE + อีเมล) · ปิดข้อเสนอ 'ยืนยันยอดเข้า' ของรอบนี้"""
+    reason = " ".join((reason or "").split())[:200]
+    if not reason:
+        return "ใส่เหตุผลที่สลิปไม่ผ่านก่อน ลูกค้าจะเห็นข้อความนี้"
+    with db.get_conn() as c:                             # กันชนกับคนที่กดยืนยันยอดพร้อมกัน
+        n = c.execute(db.q("UPDATE quotes SET status='accepted', slip_note=? WHERE id=? AND status='claimed'"), (reason, q["id"])).rowcount
+    if not n:
+        return "ใบนี้ไม่ได้รอตรวจสลิปแล้ว"
+    for d in db.list_decisions("proposed", 300):
+        if d["kind"] == "payment" and json.loads(d["payload_json"] or "{}").get("quote_id") == q["id"]:
+            db.set_decision(d["id"], "rejected", who, f"สลิปไม่ผ่าน: {reason}")
+    q, lead = db.get_quote(q["id"]), db.get_lead(q["lead_id"])
+    record(lead["id"], "note", f"สลิป {q['number']} ไม่ผ่าน: {reason}", who)
+    from . import deal_line
+    carded = deal_line.rejected(q, reason)
+    t = _tl(lead_lang(lead))
+    try:
+        sent = _send_text(lead, t("สลิปของใบเสนอราคา {number} ยังไม่ผ่าน", number=q["number"]),
+                          t("สวัสดีครับ") + "\n\n" + t("เราตรวจการชำระเงินของใบเสนอราคา {number} แล้ว ยังไม่ผ่าน: {reason}", number=q["number"], reason=t(reason)) + "\n\n"
+                          + t("แนบสลิปใหม่ได้ที่ {url}", url=quote_url(q)), **({"line": False} if carded else {}))
+    except Exception as e:
+        sent = ""
+        print(f"pipeline · แจ้งสลิปไม่ผ่านไม่สำเร็จ: {type(e).__name__}")
+    told = " และ".join(x for x in (sent, "ส่งการ์ดใน LINE แล้ว" if carded else "") if x)
+    return f"บันทึกว่าสลิป {q['number']} ไม่ผ่านแล้ว · " + (told or "ยังแจ้งลูกค้าไม่ได้ ไม่มีอีเมลหรือ LINE ที่ส่งถึง แจ้งลูกค้าเองด้วย")
 
 
 def provision_customer(q) -> dict:
@@ -543,7 +687,7 @@ def provision_customer(q) -> dict:
         db.set_tenant_lang(tid, lead_lang(lead))          # อีเมลถึงลูกค้าหลังเปิดบัญชีใช้ภาษาที่เขาเลือกบนเว็บ
         created = True
     db.set_plan(tid, q["package"])
-    if Q.is_custom(q):                               # ราคาตั้งเอง = บริการแบบเอเจนซีที่ทีมเราดูแล (สิทธิ์เท่า Agency แต่ลูกค้าไม่ต้องทำเอง)
+    if Q.is_custom(q) or Q.is_catalog(q):           # ราคาตั้งเอง/แคตตาล็อก Bible = บริการที่ทีมเราดูแลให้ (สิทธิ์เท่า Agency แต่ลูกค้าไม่ต้องทำเอง)
         db.set_tenant_self_serve(tid, False)
     elif q["package"] in db.SELF_SERVE_PLANS:        # ซื้อแพ็กเกจ Agency ตามตาราง = เอเจนซี/พันธมิตรที่ใช้แอปดูแลเว็บลูกค้าเอง
         db.set_tenant_self_serve(tid, True)
@@ -573,7 +717,8 @@ def confirm_payment(q, who: str = "admin") -> str:
     db.update_lead(lead["id"], status="won", package=q["package"], monthly_thb=q["net"])
     record(lead["id"], "paid", f"{q['number']} ยอด {Q.baht(Q.payable(q))} บาท", who)
     record(lead["id"], "provisioned", f"บัญชี #{prov['tenant_id']} ({'ใหม่' if prov['created'] else 'เดิม'}) · แบรนด์ #{prov['brand_id']}", who)
-    record(lead["id"], "won", f"แพ็กเกจ {q['package']} " + (f"รายปี {Q.period_total(q):,} บาท/ปี (เทียบ {q['net']:,}/เดือน)" if Q.cycle_of(q) == "year" else f"{q['net']:,} บาท/เดือน"), who)
+    record(lead["id"], "won", (f"แคตตาล็อก {Q.cycle_label(q)} · งวดละ {Q.period_total(q):,} บาท (เทียบ {q['net']:,}/เดือน)" if Q.is_catalog(q) else
+                               f"แพ็กเกจ {q['package']} " + (f"รายปี {Q.period_total(q):,} บาท/ปี (เทียบ {q['net']:,}/เดือน)" if Q.cycle_of(q) == "year" else f"{q['net']:,} บาท/เดือน")), who)
     base = public_base()
     lang = db.customer_lang(lead, db.get_tenant(prov["tenant_id"]))
     t = _tl(lang)
@@ -599,7 +744,9 @@ def confirm_payment(q, who: str = "admin") -> str:
         html = mailer.wrap_html(t("บัญชีของ {dom} พร้อมแล้ว", dom=dom),
                                 "<p>" + t("ขอบคุณที่ใช้บริการเจอ.AI ครับ เรายืนยันยอดชำระตามใบเสนอราคา {number} แล้ว", number=num) + "</p>"
                                 + "<p>" + t("เข้าสู่ระบบ:") + f" <a href='{base}/login'>{base}/login</a><br>" + t("อีเมล:") + f" {_html.escape(prov['email'])}</p>{pw_line}"
-                                + "<p>" + t("ขั้นต่อไป: เปิดแบรนด์ของคุณในระบบ → หน้า \"ติดตั้ง\" เพื่อเชื่อม /geo, llms.txt และ sitemap เข้ากับเว็บ จากนั้นระบบจะคิดคำถาม วัดผล และร่างคอนเทนต์ให้ทุกสัปดาห์ (เริ่มเป็นโหมดร่าง คุณตรวจก่อนเผยแพร่ได้)") + "</p>"
+                                + "<p>" + (t("ขั้นต่อไป: กรอกข้อมูลเริ่มงานครั้งเดียวที่ {url} (ราว 1 นาที) — เราจะยังไม่แตะเว็บของคุณจนกว่าคุณบอกว่าใครเป็นคนแก้เว็บและอนุมัติแผน", url=f"<a href='{base}/app/delivery'>{base}/app/delivery</a>")
+                                           if _delivery_on() else
+                                           t("ขั้นต่อไป: เปิดแบรนด์ของคุณในระบบ → หน้า \"ติดตั้ง\" เพื่อเชื่อม /geo, llms.txt และ sitemap เข้ากับเว็บ จากนั้นระบบจะคิดคำถาม วัดผล และร่างคอนเทนต์ให้ทุกสัปดาห์ (เริ่มเป็นโหมดร่าง คุณตรวจก่อนเผยแพร่ได้)")) + "</p>"
                                 + "<p>" + t("สัญญาบริการ:") + f" <a href='{base}/q/{q['token']}/contract'>{base}/q/{q['token']}/contract</a></p>",
                                 "ข้อความนี้ส่งจากระบบของเจอ.AI", lang=lang)
         try:
@@ -620,8 +767,22 @@ def confirm_payment(q, who: str = "admin") -> str:
         success.kickoff_quote(q)                       # ดูแลหลังการขายเริ่มทันที: แผน 30 วัน + Autopilot รอบแรก
     except Exception:
         pass
+    try:
+        from . import people
+        people.save_owner(prov["tenant_id"], lead)       # จำผู้ดูแลของลูกค้ารายนี้ (ตัวแทนหรือพนักงานที่ปิดการขาย)
+    except Exception as e:
+        print(f"people · บันทึกผู้ดูแล {q['number']} ไม่สำเร็จ: {type(e).__name__}")
+    try:
+        from . import agent_handoff
+        agent_handoff.on_paid(q["id"])                 # ลีดของตัวแทนขาย: เปิดใบส่งต่อ + แจ้งตัวแทน (flag agent_closing)
+    except Exception:
+        pass
+    from . import accounting
+    accounting.refresh_dates(q["tenant_id"])
+    from . import deal_line
+    deal_line.paid(q["id"], prov["created"], bool(prev))        # ยินดีต้อนรับ + ใบเสร็จใน LINE · แจ้งตัวแทนและหัวหน้าทีม (flag line_deal)
     if prev:
-        return f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · {lead['domain']} เป็น {q['package']} {'รายปี' if Q.cycle_of(q) == 'year' else 'รายเดือน'}" + note
+        return f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · {lead['domain']} เป็น {q['package']} {Q.cycle_label(q)}" + note
     return (f"ยืนยันยอด {Q.baht(Q.payable(q))} บาทแล้ว · เปิดบัญชี{'ใหม่' if prov['created'] else 'เดิม'} + แบรนด์{'ใหม่' if prov['brand_new'] else 'เดิม'} "
             f"แพ็กเกจ {q['package']} · ลูกค้า {lead['domain']} ปิดดีล" + note)
 
@@ -650,10 +811,35 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
     t = (text or "").strip()
     if t and t == line_oa.link_code():
         line_oa.set_owner(user_id)
-        line_oa.reply(reply_token, ["ผูกบัญชีเจ้าของแล้ว ✓ จากนี้สรุปเช้า lead ใหม่ และข้อเสนอที่รออนุมัติจะส่งมาที่นี่"])
+        line_oa.reply_result(reply_token, "ผูกบัญชีเจ้าของแล้ว", "จากนี้สรุปเช้า ลีดใหม่ และข้อเสนอที่รออนุมัติจะส่งมาที่นี่")
         return "owner_linked"
+    if t[:2].upper() == "ST" and t[2:].isdigit():             # รหัสทีมงาน STxxxxxxxx = ผูก LINE รับแจ้งเตือน
+        msg = line_oa.link_staff_code(user_id, t)
+        if msg:
+            _link_reply(reply_token, msg)
+            return "staff_linked"
+    from . import flags
+    if flags.enabled("sales_agents"):                          # ตัวแทนขายพิมพ์รหัส AGxxxxxx = ผูก LINE รับแจ้งเตือน
+        from . import agents
+        msg = agents.link_line(user_id, t)
+        if msg:
+            _link_reply(reply_token, msg)
+            return "agent_linked"
     if user_id and user_id == line_oa.owner_id():          # เจ้าของพิมพ์ = สั่งงาน CEO
         return owner_command(user_id, t, reply_token)
+    from . import line_plan
+    if line_plan.paused(user_id):                           # คนในทีมกำลังตอบห้องนี้เอง → บอทเงียบ (บันทึกไว้ในไทม์ไลน์)
+        lead = db.get_lead_by_line_user(user_id)
+        if lead:
+            record(lead["id"], "line", "ข้อความลูกค้าใน LINE (บอทพัก ทีมตอบเอง)", "customer")
+        return "paused"
+    from . import meet
+    branch = meet.text(user_id, t, reply_token)              # นัด / เลื่อนนัด / ยกเลิกนัด (flag line_meet)
+    if branch:
+        return branch
+    branch = line_plan.text(user_id, t, reply_token)        # stage 06A-1: รหัสจากรายงาน · เบอร์โทรที่ขอไว้ · ขอหยุดติดต่อ
+    if branch:
+        return branch
     url = leads.first_url(t)
     if url:
         return line_site_request(user_id, url, reply_token)
@@ -668,6 +854,9 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
             res = salesbot.handle("line", user_id, t, lead, noted=True)  # ถามจริง → ตอบก่อน แล้วบอกว่าเราจะติดต่อไปนัดคุย
             line_oa.reply(reply_token, [(res["answer"] + "\n\n" + promise)[:4900]])
             return "replied_answered"
+        if meet.ready_for(db.get_lead(lead["id"])):                        # เลือกเวลาเองได้เลย ไม่ต้องรอทีมโทรนัด
+            meet.offer(db.get_lead(lead["id"]), reply_token)
+            return "replied_meet"
         line_oa.reply(reply_token, [promise])
         return "replied"
     from . import salesbot
@@ -678,6 +867,15 @@ def line_text(user_id: str, text: str, reply_token: str | None = None) -> str:
         return "salesbot_escalated" if res.get("escalate") else "salesbot"
     line_oa.reply(reply_token, [f"พิมพ์ที่อยู่เว็บของคุณมาได้เลย (เช่น example.co.th) {line_oa.bot_name()} จะตรวจ 16 ข้อที่ทำให้เว็บไม่โผล่ใน Google และคำตอบของ AI ให้ฟรี ใช้เวลาราวครึ่งนาที"])
     return "help"
+
+
+def _link_reply(reply_token: str | None, msg: str) -> None:
+    """ผลการผูก LINE: "หัวข้อ ✓ รายละเอียด" = สำเร็จ · ไม่มี ✓ = ผูกไม่ได้"""
+    head, ok, rest = msg.partition(" ✓ ")
+    if ok:
+        line_oa.reply_result(reply_token, head, rest)
+    else:
+        line_oa.reply_result(reply_token, "ผูก LINE ไม่ได้", msg, "red")
 
 
 OWNER_REPLY_WAIT = 8          # วินาที — งานเสร็จทันใช้ reply (ฟรี) ไม่ทันส่ง "กำลังทำ" แล้ว push ผลตามไป
@@ -714,50 +912,96 @@ def owner_command(user_id: str, text: str, reply_token: str | None = None) -> st
 def line_site_request(user_id: str, url: str, reply_token: str | None = None) -> str:
     site = leads.normalize_url(url)
     if not site:
-        line_oa.reply(reply_token, ["อ่านที่อยู่เว็บไม่ออก ลองพิมพ์แบบ example.co.th"])
+        line_oa.reply_result(reply_token, "อ่านที่อยู่เว็บไม่ออก", "ลองพิมพ์แบบ example.co.th", "red")
         return "bad_url"
     since = (datetime.datetime.now() - datetime.timedelta(hours=leads.REUSE_AUDIT_HOURS)).isoformat(timespec="seconds")
     if db.count_line_audits_since(user_id, since) >= leads.LINE_AUDITS_PER_USER_PER_DAY:
-        line_oa.reply(reply_token, [f"วันนี้ตรวจครบ {leads.LINE_AUDITS_PER_USER_PER_DAY} เว็บแล้ว พรุ่งนี้ตรวจต่อได้ครับ"])
+        line_oa.reply_result(reply_token, f"วันนี้ตรวจครบ {leads.LINE_AUDITS_PER_USER_PER_DAY} เว็บแล้ว", "พรุ่งนี้ตรวจต่อได้ครับ", "blue")
         return "limit"
     dom = leads.domain_of(site)
     recent = db.find_lead_by_domain(dom)
+    if recent and not leads.reusable_for(recent, line_user_id=user_id):
+        mine = db.get_lead_by_line_user(user_id)        # ลีดล่าสุดของโดเมนเป็นของคนอื่น — ลองลีดล่าสุดของ LINE นี้เอง
+        recent = mine if (mine and mine["domain"] == dom) else None
+        # ไม่มีของตัวเอง → ห้ามผูก LINE นี้เข้าลีดคนอื่นและห้ามส่งลิงก์รายงานของเขา · ตรวจใหม่ในลีดของคนนี้เอง
     if recent and recent["audit_json"] and recent["token"] and (recent["audit_at"] or "") >= since:
-        if not recent["line_user_id"]:
-            db.update_lead(recent["id"], line_user_id=user_id)
         record(recent["id"], "line", f"ขอผลตรวจซ้ำ (ใช้ผลเดิมใน {leads.REUSE_AUDIT_HOURS} ชม.)", "customer")
-        line_oa.reply(reply_token, [line_result_message(db.get_lead(recent["id"]))])
+        from . import line_scan
+        line_oa.reply_messages(reply_token, line_scan.report_messages(db.get_lead(recent["id"])))
         return "cached"
-    if recent and not recent["line_user_id"]:
-        db.update_lead(recent["id"], line_user_id=user_id)
-        lid = recent["id"]
-    elif recent:
+    if recent:
         lid = recent["id"]
     else:
         lid = db.add_lead(site, dom, source="line")
         db.update_lead(lid, line_user_id=user_id, contact="LINE", src="line_chat")
     record(lid, "line", f"ขอตรวจ {dom}", "customer")
-    line_oa.reply(reply_token, [f"รับเรื่องแล้วครับ กำลังตรวจ {dom} ใช้เวลาราวครึ่งนาที เดี๋ยวส่งผลมาที่แชตนี้"])
+    line_oa.reply_result(reply_token, f"กำลังตรวจ {dom}", "รับเรื่องแล้วครับ ใช้เวลาราวครึ่งนาที เดี๋ยวส่งผลมาที่แชตนี้", "blue", "…")
 
     def work():
         try:
             run_lead_audit(lid, site)
-            line_oa.push(user_id, [line_result_message(db.get_lead(lid))])
+            from . import line_scan
+            line_oa.push_messages(user_id, line_scan.report_messages(db.get_lead(lid)))   # การ์ดรายงาน + ปุ่มขอให้ทีมงานช่วยอธิบาย
         except Exception as e:
-            line_oa.push(user_id, [f"ตรวจ {dom} ไม่สำเร็จ ({type(e).__name__}) ลองใหม่อีกครั้ง หรือเช็กว่าเว็บเปิดได้"])
+            print(f"line-scan · ตรวจ {dom} ล้ม: {type(e).__name__}")
+            from . import line_cards
+            line_oa.push_messages(user_id, [line_cards.result(f"ตรวจ {dom} ไม่สำเร็จ", "ลองส่งที่อยู่เว็บมาใหม่อีกครั้ง หรือเช็กว่าเว็บเปิดได้", "red")])
     _spawn(work)
     return "started"
 
 
+FOLLOW_WAIT = 4      # วินาที · เพิ่มเพื่อนจากหน้า LINE Login: follow มาถึงก่อนเบราว์เซอร์กลับมาผูกลีด จึงรอสั้นๆ แล้วส่งรายงานแทนการ์ดต้อนรับ
+
+
+def _welcome(user_id: str, reply_token: str | None) -> None:
+    """เพิ่มเพื่อนแล้ว: มีรายงานที่เพิ่งขอไว้ = ส่งรายงาน · ไม่มี = ข้อความทักทาย + การ์ดช่องกรอกเว็บไซต์"""
+    from . import line_login, line_scan
+    hello = lambda: line_oa.reply_messages(reply_token, line_scan.welcome_messages())
+    from . import brand_line
+    if brand_line.on_follow(user_id, reply_token):              # ผูก LINE กับแบรนด์ไว้แล้ว เพิ่งเพิ่มเพื่อน = ส่งการ์ดของแบรนด์แทน
+        return
+    if not line_login.gate_on():
+        hello()
+        return
+
+    def work():
+        if not RUN_INLINE:
+            time.sleep(FOLLOW_WAIT)
+        if not line_login.on_follow(user_id, reply_token):
+            hello()
+    _spawn(work)
+
+
 def handle_line_webhook(body: dict) -> list[str]:
     """รับ event ที่ตรวจลายเซ็นแล้ว · คืนรายการกิ่งที่เดิน (ไว้ log/ทดสอบ)"""
+    from . import line_menu
     out = []
     for ev in line_oa.parse_events(body):
+        if not db.claim_line_event(ev.get("event_id") or ""):
+            out.append("duplicate")                       # LINE ส่งซ้ำ (redelivery/retry) → ทำไปแล้ว ไม่ตอบ/ไม่ตรวจซ้ำ
+            continue
+        if ev["type"] == "postback" or (ev["type"] == "message" and ev["text"]):
+            db.note_line_in(ev["user_id"])
+        if ev["type"] == "unfollow":
+            db.set_line_friend(ev["user_id"], False)
+            line_menu.forget(ev["user_id"])
+            for lid in db.leads_of_line_user(ev["user_id"]):
+                db.add_lead_event(lid, "note", "บล็อก LINE OA แล้ว — ระบบหยุดส่งข้อความทาง LINE", "line")
+            out.append("unfollow")
+            continue
         if ev["type"] == "follow":
-            line_oa.reply(ev["reply_token"], [f"สวัสดีครับ นี่คือ {line_oa.bot_name()} 👋 พิมพ์ที่อยู่เว็บของคุณมาได้เลย เราจะตรวจฟรีว่าเว็บโผล่ใน Google และคำตอบของ AI หรือยัง"])
+            db.set_line_friend(ev["user_id"], True)
+            line_menu.forget(ev["user_id"])                        # เพิ่มเพื่อน (หรือเลิกบล็อก) = ตั้งเมนูให้ใหม่ในรอบถัดไป
+            _welcome(ev["user_id"], ev["reply_token"])
             out.append("follow")
         elif ev["type"] == "message" and ev["text"]:
             out.append(line_text(ev["user_id"], ev["text"], ev["reply_token"]))
+        elif ev["type"] == "postback":
+            from . import agent_line, line_plan
+            from . import deal_line, line_scan, meet, renew_line, team_line
+            d = ev.get("data") or ""
+            mod = agent_line if d.startswith("ag:") else line_scan if d.startswith("sc:") else meet if d.startswith("mt:") else deal_line if d.startswith("qt:") else renew_line if d.startswith("bl:") else team_line if d.startswith("tl:") else line_menu if d.startswith("mn:") else line_plan   # ag: = การ์ดตัวแทน · sc: = การ์ดตรวจเว็บ
+            out.append(mod.postback(ev["user_id"], ev.get("data") or "", ev["reply_token"]))
         else:
             out.append(ev["type"] or "ignored")
     return out

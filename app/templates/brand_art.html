@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{{ _("คลังภาพแบรนด์") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+<style>
+.ba-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.ba-g img{width:100%;display:block;border-radius:10px;background:#eef1f3;object-fit:cover}
+.ba-src img{aspect-ratio:4/3}.ba-art img{aspect-ratio:4/5}
+.ba-it{min-width:0;font-size:13px}.ba-it b{display:block;margin-top:8px;font-size:14px}
+.ba-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ba-act form{margin:0}
+.ba-pair{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:20px}
+.ba-pair .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
+.ba-pair figure{margin:0}.ba-pair img{width:100%;display:block;border-radius:10px;background:#eef1f3}
+.ba-ck{margin-top:10px;border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.55;background:#eef1f3;color:#374151}.ba-ck.ok{background:#e8f6ee;color:#14734a}.ba-ck.look{background:#fff6e6;color:#7a5200}
+.ba-pick{display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer}.ba-pick input{width:20px;height:20px;flex:none;margin:0}
+.ba-sub{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 14px}.ba-sub label{display:flex;gap:8px;align-items:center}.ba-sub input{width:auto;margin:0}
+</style>
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/brand-kit">{{ _("ชุดแบรนด์") }}</a> · <a class="link" href="/brands/{{ brand['id'] }}/offsite">{{ _("โพสต์นอกเว็บ") }}</a></p>
+<h1>{{ _("คลังภาพแบรนด์") }}</h1>
+<p class="muted">{{ _("รูปจริงของแบรนด์ผสมกับฉากที่ ChatGPT สร้าง ทำครั้งเดียวแล้วใช้ซ้ำกับหลายโพสต์ ข้อความและโลโก้วางทับภายหลัง ระบบใช้เฉพาะภาพที่อนุมัติแล้ว") }}</p>
+
+{% set says = {
+  'pulled': _("ดึงรูปมาแล้ว เลือกรูปที่จะใช้ด้านล่าง"), 'uploaded': _("เพิ่มรูปแล้ว"), 'checked': _("AI ตรวจภาพแล้ว ดูผลใต้แต่ละภาพ"), 'making': _("กำลังสร้างภาพ ใช้เวลาราว 1–5 นาที หน้านี้รีเฟรชเอง")} %}
+{% set bads = {
+  'nopull': _("ไม่เจอรูปใหม่ที่ใหญ่พอบนเว็บ ลองอัปโหลดรูปเอง"), 'badfile': _("ใช้ไฟล์นี้ไม่ได้ ต้องเป็น JPG, PNG หรือ WEBP ด้านยาวอย่างน้อย 800 พิกเซล"),
+  'toomany': _("เลือกได้ไม่เกิน 3 รูปต่อรอบ"), 'norights': _("ติ๊กยืนยันสิทธิ์ใช้รูปก่อนสร้าง"), 'nokey': _("ยังไม่ได้ใส่คีย์ OpenAI สำหรับสร้างภาพ"),
+  'nosubject': _("เลือกก่อนว่าในรูปเป็นสินค้าหรือสถานที่"),
+  'nocheck': _("AI ตรวจภาพไม่สำเร็จ ลองใหม่ หรือเทียบกับรูปจริงเอง"),
+  'nothing': _("รูปที่เลือกมีภาพครบทุกแนวแล้ว"), 'busy': _("กำลังสร้างอยู่ รอให้เสร็จก่อน"), 'budget': _("เกินวงเงินสร้างภาพของแบรนด์นี้ในรอบ 30 วัน")} %}
+{% if msg in says and (msg != 'making' or busy) %}<div class="ok-banner">{{ says[msg] }}</div>{% elif msg in bads %}<div class="card" role="alert" style="padding:10px 16px;border-color:#e11d48">{{ bads[msg] }}</div>{% endif %}
+
+{% macro act(a, name, label, ghost=True) %}<form method="post" action="/brands/{{ brand['id'] }}/art/{{ a['id'] }}/{{ name }}">{{ csrf_input(request) }}<button class="btn {{ 'ghost ' if ghost }}sm" type="submit">{{ label }}</button></form>{% endmacro %}
+
+{% if busy %}
+<div class="card" role="status"><b>{{ _("กำลังสร้างภาพ") }} · {{ _("เหลือ") }} {{ busy|length }}</b><p class="muted" style="margin:4px 0 0">{{ _("ปิดหน้านี้ได้ ภาพที่เสร็จแล้วจะมารออนุมัติที่นี่") }}</p></div>
+<script>setTimeout(function(){location.replace(location.pathname)},12000)</script>
+{% endif %}
+
+{% if waiting %}
+<h2>{{ _("รออนุมัติ") }} ({{ waiting|length }})</h2>
+<p class="muted">{{ _("เทียบกับรูปจริงก่อนอนุมัติ ดูรูปทรง สี ฉลาก โลโก้ และจำนวนชิ้น ถ้าเพี้ยนให้กดไม่ใช้") }} {{ _("AI ช่วยชี้จุดที่ต่างได้ แต่พลาดได้ คนต้องดูเองก่อนอนุมัติทุกครั้ง") }}</p>
+{% if staff and has_key and waiting|rejectattr('check_json')|list %}<form method="post" action="/brands/{{ brand['id'] }}/art/check" style="margin:0 0 14px">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ให้ AI ตรวจภาพที่ยังไม่ได้ตรวจ") }}</button></form>{% endif %}
+<div class="ba-pair">
+  {% for a in waiting %}{% set s = by_id.get(a['source_id']) %}{% set ck = BA.CK.view(a['check_json']) %}
+  <div class="card" style="margin:0">
+    <div class="two">
+      {% if s %}<figure><img src="{{ BA.url(s) }}" alt="{{ _('รูปจริง') }}"><figcaption class="muted">{{ _("รูปจริง") }}</figcaption></figure>{% endif %}
+      <figure><a href="{{ BA.url(a) }}" target="_blank" rel="noopener"><img src="{{ BA.url(a) }}" alt="{{ _(BA.RECIPES[a['recipe']][0]) }}"></a><figcaption class="muted">{{ _(BA.RECIPES[a['recipe']][0]) }}</figcaption></figure>
+    </div>
+    {% if ck %}<div class="ba-ck {{ ck.state }}">{% if ck.state == 'ok' %}{{ _("AI ไม่พบจุดที่ต่างจากรูปจริง") if s else _("AI ไม่พบตัวหนังสือหรือสิ่งผิดรูป") }}{% else %}<b>{{ _("AI พบจุดที่ควรดู") if ck.state == 'look' else _("AI ดูบางจุดไม่ชัด") }}</b>{% for p in ck.points %}<br>{{ _(p) }}{% endfor %}{% if ck.note and ui_lang() == 'th' %}<br><span>{{ ck.note }}</span>{% endif %}{% endif %}</div>{% endif %}
+    <div class="ba-act">{{ act(a, 'approve', _("อนุมัติ"), (ck and ck.state == 'look')) }}{{ act(a, 'reject', _("ไม่ใช้")) }}{% if staff %}{{ act(a, 'again', _("สร้างใหม่")) }}{% endif %}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2>{{ _("ภาพที่ใช้ได้") }} ({{ approved|length }})</h2>
+{% if approved %}
+<div class="ba-g ba-art">
+  {% for a in approved %}<div class="ba-it"><a href="{{ BA.url(a) }}" target="_blank" rel="noopener"><img src="{{ BA.url(a) }}" alt="{{ _(BA.RECIPES[a['recipe']][0]) }}" loading="lazy"></a><b>{{ _(BA.RECIPES[a['recipe']][0]) }}</b><div class="ba-act">{{ act(a, 'reject', _("เลิกใช้")) }}</div></div>{% endfor %}
+</div>
+{% else %}<div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีภาพที่อนุมัติ ตอนนี้โพสต์ใช้การ์ดจากชุดแบรนด์ไปก่อน") }}</p></div>{% endif %}
+
+{% if staff %}
+<h2>{{ _("สร้างภาพใหม่") }}</h2>
+<div class="card">
+  <p style="margin-top:0"><b>{{ _("ใช้ไปใน 30 วัน") }} ${{ '%.2f'|format(spent) }} / ${{ '%.2f'|format(budget) }}</b> <span class="muted">{{ _("ราว $0.07 ต่อภาพ") }}</span>{% if not has_key %} · <a class="link" href="/admin/settings#art-key">{{ _("ใส่คีย์ OpenAI ก่อน") }}</a>{% endif %}</p>
+  <div class="ba-act">
+    <form method="post" action="/brands/{{ brand['id'] }}/art/pull">{{ csrf_input(request) }}<button class="btn ghost sm" type="submit">{{ _("ดึงรูปจากเว็บของแบรนด์") }}</button></form>
+    <form method="post" action="/brands/{{ brand['id'] }}/art/upload" enctype="multipart/form-data" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{{ csrf_input(request) }}<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required aria-label="{{ _('เลือกรูป') }}" style="max-width:260px"><button class="btn ghost sm" type="submit">{{ _("อัปโหลด") }}</button></form>
+  </div>
+
+  {% if sources %}
+  <h3>{{ _("เลือกรูปจริงไม่เกิน 3 รูป") }}</h3>
+  <p class="muted">{{ _("เลือกรูปที่คมชัดและเห็นเต็มชิ้น ถ้ามีแถบโลโก้ทับด้านล่างให้กดตัดขอบล่างก่อน") }}</p>
+  <div class="ba-g ba-src">
+    {% for s in sources %}<div class="ba-it">
+      <label style="cursor:pointer"><img src="{{ BA.url(s) }}" alt="{{ s['name'] or _('รูปจริง') }}" loading="lazy"><span class="ba-pick"><input type="checkbox" name="src" value="{{ s['id'] }}" form="ba-make"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ s['name'] or _("ใช้รูปนี้") }}</span></span></label>
+      <div class="ba-act">{{ act(s, 'crop', _("ตัดขอบล่าง")) }}{{ act(s, 'remove', _("เอาออก")) }}</div>
+    </div>{% endfor %}
+  </div>
+  {% endif %}
+
+  <form id="ba-make" method="post" action="/brands/{{ brand['id'] }}/art/make" style="margin-top:18px">{{ csrf_input(request) }}
+    <b>{{ _("ในรูปคืออะไร") }}</b>
+    <div class="ba-sub">{% for k, v in BA.SUBJECTS.items() %}<label><input type="radio" name="subject" value="{{ k }}">{{ _(v) }}</label>{% endfor %}</div>
+    <label><b>{{ _("แบรนด์นี้ขายอะไร ให้ใคร") }}</b><input name="brief" maxlength="200" value="{{ brand['art_brief'] or '' }}" placeholder="{{ _('เช่น กาแฟคั่วสดสำหรับคนทำงาน') }}"></label>
+    <div class="ba-sub" style="margin-top:12px"><label><input type="checkbox" name="rights" value="1">{{ _("รูปที่เลือกเป็นของแบรนด์ หรือแบรนด์มีสิทธิ์ใช้ทำโฆษณา") }}</label></div>
+    <button class="btn" type="submit"{% if busy or not has_key %} disabled{% endif %}>{{ _("สร้างภาพ") }}</button>
+    <p class="muted" style="margin-bottom:0">{{ _("ได้รูปละ 3 แนว และพื้นหลังแบรนด์ 3 ภาพในรอบแรก เลือก 3 รูป = 12 ภาพ · รูปที่เลือกจะถูกส่งให้ OpenAI") }}</p>
+  </form>
+</div>
+
+{% if off %}
+<h2>{{ _("ไม่ใช้ / สร้างไม่สำเร็จ") }}</h2>
+<div class="ba-g ba-art">
+  {% for a in off %}<div class="ba-it">{% if a['file'] %}<img src="{{ BA.url(a) }}" alt="" loading="lazy" style="opacity:.55">{% endif %}<b>{{ _(BA.RECIPES[a['recipe']][0]) }}</b>{% if a['error'] %}<span style="color:#b42318">{{ _(a['error']) }}</span>{% endif %}
+    <div class="ba-act">{% if a['file'] %}{{ act(a, 'approve', _("นำกลับมาใช้")) }}{% endif %}{{ act(a, 'again', _("สร้างใหม่")) }}</div></div>{% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

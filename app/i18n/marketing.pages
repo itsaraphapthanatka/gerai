@@ -1,0 +1,6 @@
+# หน้าแรกชุดใหม่ (marketing_v2) และชิ้นส่วนที่หน้าแรกใช้ — คำแปลใน marketing.json
+mk/home.html
+mk/_nav.html
+mk/_footer.html
+mk/base.html
+mk/_ui.html

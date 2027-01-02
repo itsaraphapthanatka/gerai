@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ _("ประวัติคำตอบ AI") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+{% macro badge(st) %}{% if st == 'cited' %}<span class="pill ok">{{ _("อ้างอิง") }}</span>{% elif st == 'named' %}<span class="pill ok" style="opacity:.75">{{ _("เอ่ยชื่อ") }}</span>{% else %}<span class="pill no">{{ _("ไม่พูดถึง") }}</span>{% endif %}{% endmacro %}
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}/ai">← {{ _("การมองเห็นบน AI") }}</a></p>
+<h1>{{ _("ประวัติคำตอบ AI") }}</h1>
+<p class="muted">{{ brand['name'] }} · {{ brand['domain'] }} — {{ _("รวมทุกรอบที่เคยถาม AI จริง แต่ละรอบถามคำถามคนละชุดหมุนเวียนกัน ผลรอบล่าสุดรอบเดียวจึงไม่ใช่ภาพทั้งหมด") }}</p>
+
+{% if not h.rounds %}
+<div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีผลถาม AI") }}</p></div>
+{% else %}
+<div class="card" style="display:flex;gap:28px;flex-wrap:wrap">
+  <div><div class="muted">{{ _("คำถามที่ AI เคยแนะนำเรา") }}</div><div class="sov {{ 'pos' if h.won else 'no' }}">{{ h.won|length }}</div><div class="muted">{{ _("จาก {n} คำถามที่ได้คำตอบ", n=h.won|length + h.lost|length) }}</div></div>
+  <div><div class="muted">{{ _("คำตอบที่แนะนำเรา") }}</div><div class="sov {{ 'pos' if h.hits else 'no' }}">{{ h.hits }}</div><div class="muted">{{ _("จาก {n} คำตอบ", n=h.answered) }}</div></div>
+  <div><div class="muted">{{ _("จำนวนรอบ") }}</div><div class="sov">{{ h.rounds|length }}</div><div class="muted">{{ h.rounds[-1].at }} → {{ h.rounds[0].at }}</div></div>
+</div>
+
+<h2>{{ _("คำถามที่ AI เคยแนะนำเรา") }}</h2>
+{% for x in h.won %}
+<div class="card">
+  <b>{{ x.question }}</b>
+  <div class="muted" style="font-size:12.5px;margin:4px 0 8px">{{ _("แนะนำ {hits} จาก {n} คำตอบ", hits=x.hits|length, n=x.answered) }} · {{ _("ครั้งแรก {at}", at=x.hits[-1].at) }} · {{ _("ล่าสุดที่แนะนำ {at}", at=x.hits[0].at) }} · {{ _("ถามล่าสุด {at}", at=x.last_at) }}</div>
+  {% for a in x.hits %}
+  <details style="border-top:1px solid var(--line,#e5e7eb);padding:8px 0">
+    <summary style="cursor:pointer">{{ a.at }} · <b>{{ a.engine }}</b> {{ badge(a.status) }}</summary>
+    {% if a.answer %}<div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7;margin-top:8px">{{ a.answer }}</div>{% else %}<p class="muted">{{ _("รอบนี้ไม่ได้เก็บข้อความคำตอบไว้") }}</p>{% endif %}
+    {% for u in a.own_links %}<div style="font-size:12px;overflow-wrap:anywhere;margin-top:6px">{{ _("หน้าของเราที่ AI อ้าง") }}: <a class="link" href="{{ u }}" target="_blank" rel="noopener">{{ u }}</a></div>{% endfor %}
+  </details>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีคำถามที่ AI แนะนำเรา") }}</p></div>
+{% endfor %}
+
+<h2>{{ _("ผลรายรอบ") }}</h2>
+<div class="card" style="overflow-x:auto">
+  <table>
+    <tr><th>{{ _("วันที่") }}</th><th>{{ _("คำตอบที่แนะนำเรา") }}</th><th>{{ _("แยกตามเจ้า") }}</th><th>{{ _("หมายเหตุ") }}</th></tr>
+    {% for r in h.rounds %}
+    <tr><td>{{ r.at }}</td><td>{% if r.answered %}{{ r.hits }}/{{ r.answered }}{% else %}–{% endif %}</td>
+      <td>{% for label, v in r.engines.items() %}{{ label }} {{ v[0] }}/{{ v[1] }}{{ ' · ' if not loop.last }}{% endfor %}</td>
+      <td class="muted" style="font-size:12px">{% if r.failed %}{{ _("เรียกไม่สำเร็จ {n} ข้อ", n=r.failed) }} {% endif %}{% if r.unusable %}{{ _("ไม่ได้คำตอบที่ใช้วัดได้ {n} ข้อ", n=r.unusable) }}{% endif %}
+        {%- if staff_view %}{% for label, d in r.errors.items() %}<div style="overflow-wrap:anywhere">{{ label }}: {{ d.reason }}</div>{% endfor %}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+{% if h.lost %}
+<h2>{{ _("คำถามที่ AI ยังไม่เคยแนะนำเรา") }}</h2>
+<div class="card" style="overflow-x:auto">
+  <table>
+    <tr><th>{{ _("คำถาม") }}</th><th>{{ _("จำนวนคำตอบ") }}</th><th>{{ _("ถามล่าสุด") }}</th></tr>
+    {% for x in h.lost %}<tr><td>{{ x.question }}</td><td>{{ x.answered }}</td><td>{{ x.last_at }}</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+<p class="muted" style="font-size:12px">{{ _("นับเฉพาะคำตอบที่ AI ค้นเว็บแล้วตอบจริง · ข้อที่เรียกไม่สำเร็จไม่นับ · คำตอบของ AI เปลี่ยนได้ตลอด ผลเป็นของวันที่ตรวจเท่านั้น") }}</p>
+{% endif %}
+{% endblock %}

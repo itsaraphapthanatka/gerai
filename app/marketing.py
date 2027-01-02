@@ -24,7 +24,8 @@ SRC = {"line": "line", "facebook": "fb"}
 
 
 def _base() -> str:
-    return os.getenv("PUBLIC_BASE_URL", "https://geo.appreview.cloud").rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 # ---------- ตั้งค่า ----------
@@ -418,7 +419,7 @@ def ai_trend(brand_id: int) -> dict | None:
     runs = []
     for r in reversed(db.list_ai_visibility(brand_id, 50)):
         rows = [x for x in RS._rows(r["report"]) if x.get("status") != "skip"]
-        if not rows:
+        if not rows or any(x.get("status") == "error" for x in rows):  # เรียก AI ไม่สำเร็จบางข้อ = ถามไม่ครบ เทียบไม่ได้
             continue
         eng = {}
         for x in rows:

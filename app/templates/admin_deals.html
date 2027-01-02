@@ -46,12 +46,12 @@
   .dl-col > header .n{font-size:12px;font-weight:600;color:var(--cool);background:#fff;border:1px solid var(--border);border-radius:9999px;padding:0 8px;font-variant-numeric:tabular-nums}
   .dl-col > header .tot{margin-left:auto;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
   .dl-col > header .tot small{font-weight:500;color:var(--silver);font-size:12px}
-  .dl-drop{display:grid;gap:8px;padding:0 8px 10px;flex:1;min-height:60px;border-radius:0 0 14px 14px;transition:background .12s}
+  .dl-drop{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:0 8px 10px;flex:1;min-height:60px;border-radius:0 0 14px 14px;transition:background .12s}
   .dl-drop.over{background:var(--purple-tint);outline:2px dashed var(--coral);outline-offset:-4px}
   .dl-empty{font-size:12.5px;color:var(--silver);text-align:center;padding:18px 6px}
   .dl-more{font-size:12.5px;text-align:center;padding:4px}
 
-  .dl-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:grid;gap:6px;cursor:grab;position:relative}
+  .dl-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;cursor:grab;position:relative}
   .dl-card:hover{border-color:#c9ccd3}
   .dl-card.dragging{opacity:.45}
   .dl-card.is-late{border-color:#f3b8b2;box-shadow:inset 3px 0 0 var(--danger)}

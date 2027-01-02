@@ -1,0 +1,74 @@
+{# เวทีจุด (WebGL เขียนเอง ไม่มีไลบรารี ไม่มีไฟล์ภายนอก) · วางเป็นลูกตัวแรกของ .jx-stage
+   รูปทรง 4 แบบคำนวณไว้ล่วงหน้า แล้วแปลงกลับไปมาตามการเลื่อน: 0 ฉากเปิด ([data-jx-home]: word/halo) · 1 กระจาย · 2 หน้าเว็บที่มีช่องว่าง · 3 เป้า
+   เป็นภาพประกอบ ไม่ใช่ข้อมูลจริง (aria-hidden) · หยุดเมื่อพ้นจอ/สลับแท็บ/กดหยุด · ลดการเคลื่อนไหว = วาดภาพนิ่งตามฉาก #}
+<div class="jx-pin" aria-hidden="true"><canvas></canvas><div class="jx-view"></div></div>
+<script>
+(function(){
+var pin=document.currentScript.previousElementSibling,cv=pin.querySelector('canvas'),view=pin.querySelector('.jx-view'),root=document.documentElement;
+var gl=cv.getContext('webgl',{alpha:true,antialias:false,powerPreference:'low-power'});if(!gl)return;
+var small=innerWidth<700,N=small?7000:17000,NC=Math.round(N*.16),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var VS='attribute vec3 a,b;attribute vec4 s;uniform vec4 A,B;uniform vec2 R,P;uniform float m,t,d,z;varying float c,v;'+
+'void main(){float k=smoothstep(s.x*.4,s.x*.4+.6,m);vec2 p=mix(A.xy+a.xy*A.zw,B.xy+b.xy*B.zw,k);float f=sin(k*3.1416);float g=mix(a.z,b.z,k);'+
+'p+=vec2(sin(s.y*40.+t*.5),cos(s.z*40.+t*.4))*(f*70.+g*16.+.7)*d;p+=vec2(s.y-.5,s.z-.5)*f*190.*d;'+
+'vec2 q=p-P;float r=length(q),h=95.*d;p+=q/max(r,1.)*pow(max(0.,1.-r/h),2.)*52.*d;'+
+'gl_Position=vec4(p.x/R.x*2.-1.,1.-p.y/R.y*2.,0,1);c=s.w;v=(1.-g*.55)*(.5+.5*s.x);gl_PointSize=z*(1.+s.y*.7+s.w*.3)*(1.-g*.25);}';
+var FS='precision mediump float;varying float c,v;void main(){float r=length(gl_PointCoord-.5);float o=smoothstep(.5,.32,r)*v;gl_FragColor=vec4(mix(vec3(.957,.945,.925),vec3(1.,.333,.188),c)*o,o);}';
+function sh(t,s){var o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o;}
+var pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
+if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return;gl.useProgram(pr);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+var U={};['A','B','R','P','m','t','d','z'].forEach(function(n){U[n]=gl.getUniformLocation(pr,n);});
+var la=gl.getAttribLocation(pr,'a'),lb=gl.getAttribLocation(pr,'b'),ls=gl.getAttribLocation(pr,'s'),R=Math.random,TAU=6.28318;
+function buf(d){var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);return b;}
+function fill(fn){var d=new Float32Array(N*3);for(var i=0;i<N;i++){var p=fn(i<NC,i);d[i*3]=p[0];d[i*3+1]=p[1];d[i*3+2]=p[2]||0;}return d;}
+function disc(x,y,rx,ry){var a=R()*TAU,r=Math.sqrt(R());return [x+Math.cos(a)*r*rx,y+Math.sin(a)*r*ry];}
+/* พิกัด x,y ของแต่ละรูปทรงเป็นสัดส่วนของกล่องเป้าหมาย · z = ความฟุ้ง (0 คม, 1 ลอย) */
+function cloud(co){var a=R()*TAU,r=Math.sqrt(-2*Math.log(1-R()*.985))*.25;return [.54+Math.cos(a)*r,.5+Math.sin(a)*r*1.05,.4+R()*.6];}
+function page(co){var r=R(),x,y;
+  if(co){return [.08+R()*.84,.60+R()*.085+(R()-.5)*.004,0];}
+  if(r<.2){var e=R()*4;x=e<1?e:e<2?1:e<3?e-2:0;y=e<1?0:e<2?e-1:e<3?1:e-3;return [x,y,0];}
+  if(r<.24)return [R(),.1,0];
+  if(r<.27){var k=Math.floor(R()*3);return disc(.05+k*.045,.05,.011,.009);}
+  if(r<.45)return [.08+R()*.62,.17+R()*.075,0];
+  if(r<.72){var l=Math.floor(R()*3);return [.08+R()*[.84,.78,.5][l],.31+l*.07+R()*.018,0];}
+  var m=Math.floor(R()*3);return [.08+R()*[.8,.84,.4][m],.76+m*.07+R()*.018,0];}
+function target(co,asp){var x=.5,y=.5,q;if(co){q=disc(x,y,.15,.15*asp);return [q[0],q[1],0];}
+  var r=R(),a=R()*TAU;if(r<.9){var k=r<.22?.23:r<.5?.34:.47,w=k+(R()-.5)*(k>.4?.035:.008);return [x+Math.cos(a)*w,y+Math.sin(a)*w*asp,0];}
+  var h=Math.floor(R()*4)*TAU/4,l=.4+R()*.16;return [x+Math.cos(h)*l,y+Math.sin(h)*l*asp,0];}
+function halo(co,asp){var a=R()*TAU,k=co?.5:.5+Math.pow(R(),2.2)*.26,w=k+(R()-.5)*.012;return [.5+Math.cos(a)*w,.5+Math.sin(a)*w*asp,co?0:(k-.5)*1.6];}
+function word(box){var H=240,W=Math.max(200,Math.round(H*box.width/box.height)),c=document.createElement('canvas');c.width=W;c.height=H;var x=c.getContext('2d'),f=H;
+  function set(){x.font="700 "+f+"px 'IBM Plex Sans Thai',sans-serif";}set();var mt=x.measureText('เจอ');f*=H*.94/(mt.actualBoundingBoxAscent+mt.actualBoundingBoxDescent);set();var tw=x.measureText('เจอ').width,dot=f*.17,gap=f*.12,full=tw+dot*2+gap;
+  if(full>W*.98){f*=W*.98/full;set();tw=x.measureText('เจอ').width;dot=f*.17;gap=f*.12;}
+  mt=x.measureText('เจอ');var up=mt.actualBoundingBoxAscent,dn=mt.actualBoundingBoxDescent,by=(H+up-dn)/2;x.fillText('เจอ',dot*2+gap,by);
+  var d=x.getImageData(0,0,W,H).data,pts=[];for(var i=3,j=0;i<d.length;i+=4,j++)if(d[i]>120)pts.push(j);
+  var cy=by-up+up*.5;return function(co){var q;if(co||!pts.length){q=disc(dot,cy,dot,dot);return [q[0]/W,q[1]/H,0];}var p=pts[Math.floor(R()*pts.length)];return [((p%W)+R())/W,(Math.floor(p/W)+R())/H,0];};}
+
+var stage=pin.parentNode,home,scenes,btn;
+var seeds=new Float32Array(N*4);for(var i=0;i<N;i++){seeds[i*4]=R();seeds[i*4+1]=R();seeds[i*4+2]=R();seeds[i*4+3]=i<NC?1:0;}
+var sb=buf(seeds),forms=[],intro=0,cur=0,dpr=1,W=0,H=0,px=-9999,py=-9999,on=false,paused=false,raf=0,T=0,last=0;
+function build(){var h=home.getBoundingClientRect(),v=view.getBoundingClientRect(),asp=v.width/v.height;forms.forEach(function(b){gl.deleteBuffer(b);});
+  forms=[buf(fill(home.dataset.jxHome==='halo'?function(co){return halo(co,h.width/h.height);}:word(h))),buf(fill(cloud)),buf(fill(page)),buf(fill(function(co){return target(co,asp);}))];}
+function size(){var w=cv.clientWidth,h=cv.clientHeight;dpr=Math.min(devicePixelRatio||1,small?2:1.75);W=Math.round(w*dpr);H=Math.round(h*dpr);cv.width=W;cv.height=H;gl.viewport(0,0,W,H);}
+function want(){var vh=innerHeight,s=0;scenes.forEach(function(e){s+=Math.max(0,Math.min(1,(vh*.92-e.getBoundingClientRect().top)/(vh*.72)));});return s;}
+function box(i,o){var r=(i===0?home:view).getBoundingClientRect(),x=r.left,y=r.top,w=r.width,h=r.height;
+  if(i===0&&home.dataset.jxHome==='halo'){var s=Math.max(w,h)*1.12;x+=w/2-s/2;y+=h/2-s/2;w=h=s;}
+  if(i===2&&w/h>.82){var nw=h*.82;x+=(w-nw)/2;w=nw;}
+  return [(x-o.left)*dpr,(y-o.top)*dpr,w*dpr,h*dpr];}
+function at(l,b){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,l===ls?4:3,gl.FLOAT,false,0,0);}
+function draw(){var o=cv.getBoundingClientRect(),i,j,m;if(intro<1){i=1;j=0;m=intro;}else{i=Math.min(2,Math.floor(cur));j=i+1;m=cur-i;}
+  if(forms.length<4)return;gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);at(la,forms[i]);at(lb,forms[j]);at(ls,sb);
+  gl.uniform4fv(U.A,intro<1?box(0,o):box(i,o));gl.uniform4fv(U.B,box(j,o));gl.uniform2f(U.R,W,H);gl.uniform2f(U.P,(px-o.left)*dpr,(py-o.top)*dpr);
+  gl.uniform1f(U.m,m);gl.uniform1f(U.t,T);gl.uniform1f(U.d,dpr);gl.uniform1f(U.z,(small?1.7:2.1)*dpr);gl.drawArrays(gl.POINTS,0,N);}
+function tick(ts){raf=0;var dt=Math.min(.05,(ts-last)/1000||0);last=ts;T+=dt;if(intro<1)intro=Math.min(1,intro+dt/1.9);var w=want();cur+=(w-cur)*Math.min(1,dt*7);if(Math.abs(w-cur)<.0005)cur=w;draw();go();}
+function go(){if(on&&!paused&&!still&&!document.hidden&&!raf)raf=requestAnimationFrame(tick);}
+function snap(){if(on&&(paused||still)){intro=1;cur=still?Math.round(want()):want();draw();}}
+function start(){root.classList.add('jx-on');size();build();on=true;if(still){intro=1;if(btn)btn.remove();snap();}else go();
+  if('IntersectionObserver' in window)new IntersectionObserver(function(e){on=e[0].isIntersecting;go();snap();}).observe(stage);
+  addEventListener('scroll',snap,{passive:true});document.addEventListener('visibilitychange',go);
+  stage.addEventListener('pointermove',function(e){if(e.pointerType==='mouse'){px=e.clientX;py=e.clientY;}},{passive:true});stage.addEventListener('pointerleave',function(){px=py=-9999;});
+  var rt,lw=innerWidth;addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(function(){size();if(innerWidth!==lw){lw=innerWidth;build();}if(!raf)draw();},120);});
+  if(btn)btn.onclick=function(){paused=!paused;btn.setAttribute('aria-pressed',paused);btn.lastElementChild.textContent=paused?btn.dataset.play:btn.dataset.stop;if(paused){px=py=-9999;snap();}else go();};
+  cv.addEventListener('webglcontextlost',function(){on=false;root.classList.remove('jx-on');});}
+function boot(){home=stage.querySelector('[data-jx-home]');scenes=[].slice.call(stage.querySelectorAll('[data-jx-scene]'));btn=stage.querySelector('.jx-pause');if(!home||scenes.length!==3)return;var f=document.fonts,d=0;function s(){if(!d){d=1;start();}}if(f&&f.load&&home.dataset.jxHome==='word'){f.load("700 200px 'IBM Plex Sans Thai'",'เจอ').then(s,s);setTimeout(s,2500);}else s();}
+document.readyState==='loading'?addEventListener('DOMContentLoaded',boot):boot();
+})();
+</script>

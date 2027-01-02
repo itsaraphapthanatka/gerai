@@ -69,7 +69,7 @@ OPENROUTER = {"label": "OpenRouter", "db_key": "ai_key_openrouter", "env": "OPEN
 # slug บน OpenRouter — Gemini ต้องเป็น 3.x เพราะ 2.5 ไม่อยู่ในรายชื่อที่รองรับ native search
 OR_MODELS = {
     "claude":     os.getenv("GEO_OR_MODEL_CLAUDE", "anthropic/claude-opus-5.5"),
-    "chatgpt":    os.getenv("GEO_OR_MODEL_OPENAI", "openai/gpt-5"),
+    "chatgpt":    os.getenv("GEO_OR_MODEL_OPENAI", "openai/gpt-6.2-sol"),
     "perplexity": os.getenv("GEO_OR_MODEL_PPLX", "perplexity/sonar"),
     "gemini":     os.getenv("GEO_OR_MODEL_GEMINI", "google/gemini-3-flash"),
 }
@@ -158,7 +158,7 @@ def available_engines() -> list[str]:
 
 # ---------- judge: ตัดสินจากคำตอบที่ได้มาแล้ว ----------
 def judge_mention(text: str, citations: list, apex: str, brand_name: str,
-                  aliases=()) -> dict:
+                  aliases=(), own_urls=()) -> dict:
     """แยก 3 ระดับ เพราะความหมายทางธุรกิจต่างกันมาก
 
     cited  = ผู้ช่วยเอาเว็บแบรนด์ไปเป็นแหล่งอ้างอิง (ดีที่สุด คอนเทนต์เราถูกใช้จริง)
@@ -171,6 +171,10 @@ def judge_mention(text: str, citations: list, apex: str, brand_name: str,
     apex = (apex or "").lower()
     cited_hosts = [host_of(u) for u in (citations or []) if u]
     cited = apex in cited_hosts if apex else False
+    # AI อ้างโพสต์บนเพจโซเชียลของแบรนด์ = อ้างเรา (ก่อนหน้านี้นับเป็น "ไม่ถูกอ้าง" เพราะดูแค่โดเมนเว็บ)
+    if not cited and own_urls:
+        from .citation_types import own_url
+        cited = any(own_url(u, own_urls) for u in citations or [] if u)
 
     body = (text or "").lower()
     # ชื่อสั้นกว่า 3 ตัวอักษรเจอโดยบังเอิญได้ง่ายเกินไป เลยไม่นับ
@@ -364,6 +368,9 @@ _DEFAULT_PRICES = {
         "claude-haiku-4-5":  {"in": 1.00, "out": 5.00,  "search": 10.0},
     },
     "chatgpt": {   # web search $10/1k สำหรับ reasoning model + token ของผลค้นคิดตามโมเดล
+        "gpt-6.2-sol":   {"in": 2.00, "out": 10.00, "search": 10.0},   # 6.x: ราคา ณ 29 ธ.ค. 2026
+        "gpt-6.1-terra": {"in": 1.00, "out": 5.00,  "search": 10.0},
+        "gpt-6-luna":    {"in": 0.10, "out": 0.50,  "search": 10.0},
         "gpt-5":      {"in": 1.25, "out": 10.00, "search": 10.0},
         "gpt-5-mini": {"in": 0.25, "out": 2.00,  "search": 10.0},
         "gpt-5-nano": {"in": 0.05, "out": 0.40,  "search": 10.0},
@@ -412,7 +419,8 @@ def estimate_cost(engine: str, model: str, usage: dict) -> float:
 # และแก้ env ง่ายกว่ารอ deploy ใหม่เวลาผู้ให้บริการขยับชื่อโมเดล
 MODELS = {
     "claude":     os.getenv("GEO_AI_MODEL_CLAUDE", "claude-opus-5-5"),
-    "chatgpt":    os.getenv("GEO_AI_MODEL_OPENAI", "gpt-5"),
+    # gpt-5 ถูกปิด 11 ธ.ค. 2026 — OpenAI ให้ใช้ 6.2-sol แทน (developers.openai.com/api/docs/deprecations)
+    "chatgpt":    os.getenv("GEO_AI_MODEL_OPENAI", "gpt-6.2-sol"),
     # Agent API ใช้ชื่อแบบ provider/model — preset (fast/low/...) ใช้โมเดล OpenAI จึงไม่ใช้ เพราะเราวัด "Perplexity"
     "perplexity": os.getenv("GEO_AI_MODEL_PPLX", "perplexity/sonar"),
     # 2.5-flash ถูกปิดสำหรับคีย์ใหม่ (404 "no longer available to new users" 4 ต.ค. 2026) Google ชี้ให้ใช้ 3.8
@@ -564,7 +572,7 @@ def ask(engine: str, question: str) -> dict:
         # Use /v1/responses") ถ้าไม่เก็บ คนต้องยิงซ้ำด้วยมือเพื่อรู้ว่าต้องแก้อะไร
         body = ""
         try:
-            body = (e.response.text or "")[:300].replace("\n", " ")   # HTTPStatusError
+            body = redact(e.response.text or "")[:300].replace("\n", " ")   # HTTPStatusError
         except Exception:
             pass
         return {"ok": False, "skip": False, "text": "", "citations": [], "via": via,
@@ -590,10 +598,28 @@ def pick_questions(questions, reports=(), published=(), n: int = MAX_Q) -> list:
     return sorted(qs[:n], key=lambda qq: qq.get("id") or 0)
 
 
+def brand_social_urls(brand) -> list[str]:
+    """เพจโซเชียลของแบรนด์ (คอลัมน์ brands.social_urls) — แบรนด์ที่เป็น dict ในเทสต์ไม่มีคีย์นี้ก็ได้"""
+    from .citation_types import parse_urls
+    try:
+        raw = brand["social_urls"] if "social_urls" in brand.keys() else None
+    except Exception:
+        raw = None
+    urls = parse_urls(raw or "")
+    try:                                    # โพสต์นอกเว็บที่ลูกค้าโพสต์แล้ว (ระยะ 4) ก็นับเป็นของเรา
+        if "id" in brand.keys() and brand["id"]:
+            from . import db
+            urls += [u for u in parse_urls("\n".join(db.offsite_post_urls(brand["id"]))) if u not in urls]
+    except Exception:
+        pass
+    return urls
+
+
 def check_brand(brand, questions, aliases=()) -> dict:
     """ถามทุกเจ้า × ทุกคำถาม แล้วสรุปผล — brand ต้องมี name กับ domain"""
     from . import geo_content
     apex = host_of(geo_content._site_url(brand))
+    own = brand_social_urls(brand)
     engines = list(ENGINES)
     qs = [dict(qq) for qq in questions][:MAX_Q]
     checked_at = datetime.datetime.now().isoformat(timespec="microseconds")
@@ -612,7 +638,7 @@ def check_brand(brand, questions, aliases=()) -> dict:
                 # ตอบแต่ไม่ได้ค้นเว็บ (ถามกลับ/ตอบจากความจำ) — ไม่ใช่คำตอบที่ grounded จึงไม่ตัดสิน
                 v = {"status": UNSEARCHED, "cited": False, "named": False, "others": []}
             else:
-                v = judge_mention(r["text"], r["citations"], apex, brand["name"], aliases)
+                v = judge_mention(r["text"], r["citations"], apex, brand["name"], aliases, own)
             rows.append({"engine": e, "question_id": qq.get("id"), "question": text,
                          "status": v["status"], "cited": v["cited"], "named": v["named"],
                          "others": v["others"], "reason": r["reason"],
@@ -664,3 +690,54 @@ def summarize(rows: list, checked_at: str, apex: str = "") -> dict:
         "tokens_out": sum((r.get("usage") or {}).get("out", 0) for r in rows),
         "searches": sum((r.get("usage") or {}).get("searches", 0) for r in rows),
     }
+
+
+def engine_errors(rows) -> dict:
+    """{ชื่อเจ้า: {"n": จำนวนที่ล้ม, "all": ล้มทุกข้อ, "reason": ข้อความจริงจากผู้ให้บริการ}} — ข้อความดิบ ให้ทีมงานเห็นเท่านั้น"""
+    out, asked = {}, {}
+    for r in rows or []:
+        if r.get("status") == SKIP:
+            continue
+        e = r.get("engine") or ""
+        asked[e] = asked.get(e, 0) + 1
+        if r.get("status") == ERROR:
+            d = out.setdefault(e, {"n": 0, "reason": ""})
+            d["n"] += 1
+            d["reason"] = d["reason"] or redact(r.get("reason") or "")[:400]
+    return {ENGINES.get(e, {}).get("label") or e or "AI": {**d, "all": d["n"] == asked[e]} for e, d in out.items()}
+
+
+def history(reports, apex: str = "") -> dict:
+    """รวมผลถาม AI ทุกรอบเป็นรายคำถาม — แต่ละรอบหมุนถามไม่เกิน MAX_Q ข้อ รอบล่าสุดรอบเดียวจึงบอกไม่ได้ว่า AI เคยแนะนำข้อไหนบ้าง
+    reports = report JSON ใหม่ → เก่า · นับเฉพาะคำตอบที่ตัดสินได้ (เกณฑ์เดียวกับ summarize)"""
+    apex = host_of(apex)
+    rounds, qs = [], {}
+    for rep in reports:
+        try:
+            data = json.loads(rep) if isinstance(rep, str) else (rep or {})
+        except ValueError:
+            continue
+        rows = [r for r in data.get("rows") or [] if r.get("status") != SKIP]
+        if not rows:
+            continue
+        at = str(data.get("checked_at") or rows[0].get("checked_at") or "")[:10]
+        rd = {"at": at, "answered": 0, "hits": 0, "engines": {}, "errors": engine_errors(rows), "failed": sum(1 for r in rows if r.get("status") == ERROR),
+              "unusable": sum(1 for r in rows if r.get("status") in (UNSEARCHED, NO_ANSWER))}
+        for r in rows:
+            if r.get("status") not in (CITED, NAMED, ABSENT):
+                continue
+            hit = r["status"] != ABSENT
+            label = ENGINES.get(r.get("engine"), {}).get("label") or r.get("engine") or "AI"
+            e = rd["engines"].setdefault(label, [0, 0])
+            e[0] += hit; e[1] += 1
+            rd["hits"] += hit; rd["answered"] += 1
+            q = qs.setdefault(r.get("question") or "", {"question": r.get("question") or "", "answered": 0, "last_at": at, "hits": []})
+            q["answered"] += 1
+            if hit:
+                own = [u for u in r.get("citations") or [] if re.match(r"https?://", u, re.I)
+                       and apex and (host_of(u) == apex or host_of(u).endswith("." + apex))]
+                q["hits"].append({"at": at, "engine": label, "status": r["status"], "answer": (r.get("answer") or "").strip(), "own_links": own})
+        rounds.append(rd)
+    won = sorted((q for q in qs.values() if q["hits"]), key=lambda q: (len(q["hits"]), q["hits"][0]["at"]), reverse=True)
+    return {"rounds": rounds, "won": won, "lost": [q for q in qs.values() if not q["hits"]],
+            "hits": sum(r["hits"] for r in rounds), "answered": sum(r["answered"] for r in rounds)}

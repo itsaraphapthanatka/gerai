@@ -4,6 +4,7 @@
 {% from "_managed.html" import note, contacts with context %}
 <p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a></p>
 <h1>{{ _("การมองเห็นบน AI") }}</h1>
+<p><a class="link" href="/brands/{{ brand['id'] }}/ai/history">{{ _("ดูประวัติคำตอบ AI ทุกรอบ") }} →</a></p>
 <p class="muted">{{ brand['name'] }} · {{ brand['domain'] }} — {% if ai_live.n %}{{ _("ถาม {engines} ด้วยคำถามเป้าหมายจริง แล้วดูว่าแบรนด์ถูกเอ่ยถึงหรือถูกอ้างอิงไหม", engines=ai_live.text) }}{% else %}{{ _("ถามผู้ช่วย AI ด้วยคำถามเป้าหมายจริง แล้วดูว่าแบรนด์ถูกเอ่ยถึงหรือถูกอ้างอิงไหม") }}{% endif %}</p>
 
 {# ต่างจาก SoV: ตัวนั้นถาม search engine ว่าโดเมนโผล่ไหม ตัวนี้ถามผู้ช่วย AI ตรง ๆ
@@ -52,6 +53,11 @@
 </div>
 {% else %}
 
+{% if engine_errors %}
+<div class="err"><b>{{ _("AI บางเจ้าเรียกไม่สำเร็จ (เห็นเฉพาะทีมงาน)") }}</b>
+  {% for label, d in engine_errors.items() %}<div style="margin-top:6px;font-size:12.5px;overflow-wrap:anywhere"><b>{{ label }}</b> × {{ d.n }}: {{ d.reason }}</div>{% endfor %}
+</div>
+{% endif %}
 <div class="card" style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
   <div style="text-align:center">
     <div class="muted">{{ _("ถูกพูดถึง") }}</div>

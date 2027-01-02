@@ -38,7 +38,7 @@ assert not db.tenant_self_serve(db.get_tenant(tb["id"])) and db.tenant_self_serv
 print("ตามแผน: Pro = ทีมดูแล (สั่งงานเองไม่ได้) · Agency = เอเจนซี/พันธมิตรใช้เอง OK")
 
 adm, _ = login("admin@example.com", admin=True)
-r = adm.get("/admin"); assert "ใช้แอปเอง" in r.text and "ทีมดูแล (ดูผล)" in r.text
+r = adm.get("/admin/accounts"); assert "ใช้แอปเอง" in r.text and "ทีมดูแล (ดูผล)" in r.text
 adm.post(f"/admin/tenants/{ta['id']}/self-serve", data={"mode": "managed"})
 adm.post(f"/admin/tenants/{tb['id']}/self-serve", data={"mode": "self"})
 assert blocked(agy, ba) and not blocked(biz, bb)

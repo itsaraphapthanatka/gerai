@@ -20,6 +20,7 @@
       <span class="pill {{ 'ok' if s.state == 'win' else ('warn' if s.state in ('stalled','blocked') else '') }}" style="font-size:11px">{{ state_th.get(s.state, s.state) }}</span></h2>
     <div style="display:flex;gap:6px;align-items:center">
       {% if s.at %}<span class="muted" style="font-size:12px">รีวิว {{ s.at }}</span>{% endif %}
+      {% if can(request, 'customers.brands') %}<a class="btn ghost sm" href="/brands/{{ b.id }}/ai/history">ประวัติคำตอบ AI</a>{% endif %}
       <form method="post" action="/admin/results/run"><input type="hidden" name="bid" value="{{ b.id }}"><button class="btn ghost sm" type="submit">รีวิวตอนนี้</button></form>
     </div>
   </div>

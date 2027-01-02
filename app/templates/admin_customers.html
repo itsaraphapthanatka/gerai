@@ -138,7 +138,7 @@
         </div>
       </div>
       <div class="cu-links">
-        {% if r.brand %}<a href="/brands/{{ r.brand.id }}">แบรนด์</a><a href="/brands/{{ r.brand.id }}/report">รายงานเดือน</a>{% endif %}
+        {% if r.brand %}<a href="/brands/{{ r.brand.id }}">แบรนด์</a><a href="/brands/{{ r.brand.id }}/report">รายงานเดือน</a><a href="/brands/{{ r.brand.id }}/channels">เชื่อมเพจ</a>{% endif %}
         {% if r.lead_id %}<a href="/admin/leads/{{ r.lead_id }}">ลีด</a>{% endif %}
         {% if r.quote_token %}<a href="/q/{{ r.quote_token }}" target="_blank" rel="noopener">ใบเสนอราคา {{ r.quote_number }}</a>{% endif %}
         {% if r.pay.invoice %}<a href="/bill/{{ r.pay.invoice.token }}" target="_blank" rel="noopener">ใบแจ้งหนี้ {{ r.pay.invoice.number }}</a>{% endif %}
@@ -157,6 +157,8 @@
       {% endif %}
       <div class="sm" style="margin-top:6px">ลูกค้าตั้งแต่ {{ th_date(r.since|string) if r.since else '—' }}</div>
       {% if r.next_date %}<div class="sm">ครบรอบ <b class="num" style="color:var(--ink)">{{ th_date(r.next_date|string) }}</b> · <span class="nw">{% if r.next_in == 0 %}วันนี้{% else %}อีก {{ r.next_in }} วัน{% endif %}</span></div>{% endif %}
+      {% if r.cancel_at %}<div class="sm" style="color:var(--danger-text)">ไม่ต่ออายุ ใช้ได้ถึง <b class="num">{{ th_date(r.cancel_at|string) }}</b></div>
+      {% elif r.paid_until and r.active %}<div class="sm">จ่ายแล้วถึง <span class="num">{{ th_date(r.paid_until|string) }}</span>{% if r.contract_end and r.contract_end != r.paid_until %} · ครบสัญญา <span class="num">{{ th_date(r.contract_end|string) }}</span>{% endif %}</div>{% endif %}
     </td>
     <td class="c-pay">
       <span class="lbl-m">การชำระ</span>

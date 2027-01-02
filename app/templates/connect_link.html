@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>เชื่อมเพจ{% if brand %} {{ brand['name'] }}{% endif %} — เจอ.AI</title>
+<meta name="theme-color" content="#16110E">
+<link rel="icon" href="/static/favicon-32.png">
+{% include "_connect_style.html" %}
+</head>
+<body>
+<div class="head">
+  <div class="logo"><i></i>เจอ.AI</div>
+  {% if state in ('active', 'used') %}
+  <h1>เชื่อมเพจ {{ brand['name'] }}</h1>
+  <p>ให้เจอ.AI โพสต์ลง Facebook / Instagram ให้อัตโนมัติ ใช้เวลาประมาณ 1 นาที</p>
+  {% else %}
+  <h1>ลิงก์นี้ใช้ไม่ได้แล้ว</h1>
+  {% endif %}
+</div>
+<main>
+{% if state not in ('active', 'used') %}
+  <div class="card">
+    <p>{% if state == 'expired' %}ลิงก์หมดอายุแล้ว{% elif state == 'revoked' %}ลิงก์นี้ถูกยกเลิก เพราะมีการส่งลิงก์ใหม่ให้แล้ว{% else %}ไม่พบลิงก์นี้{% endif %}</p>
+    <p class="muted" style="margin-top:8px">ขอลิงก์ใหม่ได้จากทีมงานหรือตัวแทนที่ดูแลแบรนด์ของคุณ</p>
+  </div>
+{% else %}
+  {% if done %}<div class="note">เชื่อมเรียบร้อยแล้ว ขอบคุณครับ — ทีมงานได้รับแจ้งแล้ว ปิดหน้านี้ได้เลย{% if avail.google and 'gbp' not in conns %} หรือเชื่อม Google Business Profile ต่อด้านล่าง{% endif %}</div>{% endif %}
+  {% if err %}<div class="err">
+    {% if err == 'denied' %}ยังไม่ได้กดอนุญาต — กด "เชื่อม Facebook" อีกครั้ง แล้วกด "ดำเนินการต่อ" หรือ "อนุญาต"
+    {% elif err == 'nopages' %}บัญชี Facebook นี้ยังไม่ได้ดูแลเพจ หรือไม่ได้ติ๊กเลือกเพจตอนอนุญาต — กดเชื่อมใหม่ แล้วติ๊กเลือกเพจของแบรนด์
+    {% elif err == 'nolocations' %}บัญชี Google นี้ไม่ได้ดูแล Google Business Profile — ใช้บัญชีที่เป็นเจ้าของหรือผู้จัดการโปรไฟล์
+    {% elif err == 'expired' %}หมดเวลาเลือกเพจ — กดเชื่อมใหม่อีกครั้ง
+    {% elif err == 'noapp' %}ช่องทางนี้ยังไม่เปิดให้เชื่อม — ติดต่อทีมงาน
+    {% else %}เชื่อมไม่สำเร็จ — ลองกดเชื่อมใหม่อีกครั้ง{% endif %}
+  </div>{% endif %}
+
+  {% if choices.meta %}
+  <div class="card" id="choose">
+    <h2>เลือกเพจของ {{ brand['name'] }}</h2>
+    <form method="post" action="/connect/k/{{ token }}/meta/choose">{{ csrf_input(request) }}
+      {% for p in choices.meta %}
+      <label class="pick"><input type="radio" name="page_id" value="{{ p.id }}" required{% if loop.first %} checked{% endif %}><span><b>{{ p.name }}</b>{% if p.ig %}<br><span class="muted">Instagram @{{ p.ig }}</span>{% endif %}</span></label>
+      {% endfor %}
+      <label class="pick muted"><input type="checkbox" name="with_ig" value="1" checked><span>เชื่อม Instagram ที่ผูกกับเพจนี้ด้วย (ถ้ามี)</span></label>
+      <button class="btn" type="submit" style="margin-top:8px">ใช้เพจนี้</button>
+    </form>
+  </div>
+  {% endif %}
+  {% if choices.google %}
+  <div class="card" id="choose">
+    <h2>เลือก Google Business Profile ของ {{ brand['name'] }}</h2>
+    <form method="post" action="/connect/k/{{ token }}/google/choose">{{ csrf_input(request) }}
+      {% for l in choices.google %}
+      <label class="pick"><input type="radio" name="location" value="{{ l.id }}" required{% if loop.first %} checked{% endif %}><span><b>{{ l.name }}</b>{% if l.address %}<br><span class="muted">{{ l.address }}</span>{% endif %}</span></label>
+      {% endfor %}
+      <button class="btn" type="submit" style="margin-top:8px">ใช้โปรไฟล์นี้</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if not choices.meta and not choices.google %}
+  <div class="card">
+    <h2>3 ขั้นตอน</h2>
+    <ol class="steps">
+      <li><b class="n">1</b><span>กด <b>เชื่อม Facebook</b> ด้านล่าง</span></li>
+      <li><b class="n">2</b><span>ล็อกอิน Facebook ของคุณ (บัญชีที่เป็นผู้ดูแลเพจ) แล้วกด <b>อนุญาต</b></span></li>
+      <li><b class="n">3</b><span>เลือกเพจของแบรนด์ แล้วกด <b>ใช้เพจนี้</b> — เสร็จแล้ว</span></li>
+    </ol>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>ช่องทาง</h2>
+    {% for ch, label in labels.items() %}{% set c = conns.get(ch) %}{% set kind = 'google' if ch == 'gbp' else 'meta' %}
+    {% if ch != 'instagram' %}
+    <div class="ch">
+      <div class="nm"><b>{{ 'Facebook + Instagram' if ch == 'facebook' else label }}</b>
+        {% if c and c.active %}<small class="okp">เชื่อมแล้ว: {{ c.name }}{% if ch == 'facebook' and conns.get('instagram') %} · IG {{ conns.instagram.name }}{% endif %}</small>
+        {% elif ch == 'facebook' %}<small>Instagram ต้องเป็นบัญชีมืออาชีพที่ผูกกับเพจ</small>
+        {% else %}<small>ไม่บังคับ — ถ้ามีโปรไฟล์ธุรกิจบน Google</small>{% endif %}</div>
+      {% if avail[kind] %}
+      <form method="post" action="/connect/k/{{ token }}/{{ kind }}/start">{{ csrf_input(request) }}
+        <button class="btn {{ 'fb' if kind == 'meta' else 'g' }}" type="submit">{% if c and c.active %}เชื่อมใหม่{% elif kind == 'meta' %}เชื่อม Facebook{% else %}เชื่อม Google{% endif %}</button>
+      </form>
+      {% else %}<span class="muted">ยังไม่เปิดให้เชื่อม</span>{% endif %}
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+
+  {% if line_on %}
+  <div class="card" id="line">
+    {% include "_brand_line_card.html" %}
+  </div>
+  {% endif %}
+
+  {% if video %}
+  <div class="card" id="video">
+    <h2>วิดีโอสอนทีละขั้น</h2>
+    <video controls playsinline preload="metadata"{% if poster %} poster="{{ poster }}"{% endif %} src="{{ video }}"></video>
+  </div>
+  {% endif %}
+
+  <div class="card muted">
+    ระบบโพสต์เฉพาะโพสต์ที่อนุมัติแล้ว ไม่อ่านข้อความส่วนตัว และไม่โพสต์โฆษณาแทนคุณ · ยกเลิกการเชื่อมได้ทุกเมื่อที่ Facebook → การตั้งค่า → การเชื่อมต่อธุรกิจ · ลิงก์นี้ใช้ได้ {{ days }} วัน และใช้กับแบรนด์นี้เท่านั้น
+  </div>
+{% endif %}
+  <p class="foot">เจอ.AI · <a href="/privacy">นโยบายความเป็นส่วนตัว</a> · <a href="/terms">ข้อกำหนดการใช้บริการ</a></p>
+</main>
+</body>
+</html>

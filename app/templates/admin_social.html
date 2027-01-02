@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}แอปเชื่อมเพจลูกค้า — เจอ.AI{% endblock %}
+{% block content %}
+{# ข้อมูลแอป Meta / Google ที่ลูกค้าใช้เชื่อมเพจให้ระบบโพสต์อัตโนมัติ (app/social_connect.py) · Redirect URI ส่งให้คนยื่นขอสิทธิ์ #}
+<p class="muted"><a class="link" href="/admin/settings">← ตั้งค่า</a></p>
+<h1>แอปเชื่อมเพจลูกค้า</h1>
+<p class="muted">ใส่ข้อมูลแอป Meta และ Google ที่ยื่นขอสิทธิ์ตามเช็กลิสต์ ลูกค้าจะเห็นปุ่ม "เชื่อม" ในหน้า "เชื่อมเพจให้โพสต์อัตโนมัติ" ของแต่ละแบรนด์เมื่อใส่ข้อมูลครบ ก่อนผ่าน App Review ใช้ได้เฉพาะบัญชีที่มีบทบาทในแอป (Developer / Tester)</p>
+{% if saved %}<div class="ok-banner">บันทึกแล้ว</div>{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">Redirect URI ที่ต้องลงทะเบียน</h2>
+  <p style="margin:6px 0">Meta (Facebook Login for Business → Valid OAuth Redirect URIs)<br><code>{{ meta_redirect }}</code></p>
+  <p style="margin:6px 0">Google (OAuth client → Authorized redirect URIs)<br><code>{{ google_redirect }}</code></p>
+  <p class="muted" style="font-size:12.5px;margin:6px 0">สิทธิ์ Meta ที่ระบบขอ: {{ scopes|join(", ") }} · Google: {{ google_scope }}</p>
+</div>
+
+<form method="post" action="/admin/settings/social" class="card">{{ csrf_input(request) }}
+  <h2 style="margin-top:0">Meta (Facebook + Instagram)</h2>
+  <p class="muted" style="font-size:12.5px">แอปเดียวกับที่ใช้โพสต์เพจของเจอ.AI เอง</p>
+  <label>App ID<input name="meta_app_id" value="{{ meta_app_id }}" autocomplete="off"></label>
+  <label>App Secret {% if meta_has_secret %}<span class="muted">(มีแล้ว · ว่าง = คงเดิม)</span>{% endif %}<input name="meta_app_secret" type="password" autocomplete="new-password"></label>
+  <label>Configuration ID ของ Facebook Login for Business <span class="muted">(ไม่บังคับ · ว่าง = ขอสิทธิ์ตามรายการด้านบน)</span><input name="meta_config_id" value="{{ meta_config_id }}" autocomplete="off"></label>
+  <h2>Google Business Profile</h2>
+  <label>OAuth Client ID<input name="google_client_id" value="{{ google_client_id }}" autocomplete="off"></label>
+  <label>OAuth Client Secret {% if google_has_secret %}<span class="muted">(มีแล้ว · ว่าง = คงเดิม)</span>{% endif %}<input name="google_client_secret" type="password" autocomplete="new-password"></label>
+  <button class="btn" type="submit">บันทึก</button>
+</form>
+{% endblock %}

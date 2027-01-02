@@ -1,0 +1,41 @@
+{# ปุ่มตาในช่องรหัสผ่าน/คีย์ทุกช่องของหน้า — include ครั้งเดียวก่อน </body>
+   เห็นเฉพาะค่าที่กำลังพิมพ์ในช่อง · รหัสที่บันทึกแล้วไม่เคยถูกส่งกลับมาที่หน้าเว็บ #}
+<style>
+  .pw-wrap{position:relative;display:block;flex:1 1 auto;min-width:0}
+  .pw-wrap > input{width:100%!important;padding-right:46px!important}
+  .pw-wrap > input::-ms-reveal,.pw-wrap > input::-ms-clear{display:none}
+  .pw-wrap > .pw-eye{position:absolute;top:0;bottom:0;right:3px;width:40px;margin:0;padding:0;border:0;border-radius:10px;
+    background:transparent!important;color:#5f5f5f!important;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .pw-wrap > .pw-eye:hover{color:#0a0a0a!important;filter:none}
+  .pw-wrap > .pw-eye:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+  .mk-dark .pw-wrap > .pw-eye,.mk-night .pw-wrap > .pw-eye{color:#c9c4bd!important}
+  .mk-dark .pw-wrap > .pw-eye:hover,.mk-night .pw-wrap > .pw-eye:hover{color:#fff!important}
+  .pw-eye svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .pw-eye .off{display:none}
+  .pw-eye[data-shown="1"] .off{display:inline}
+</style>
+<script>
+(function () {
+  var SHOW = {{ _("แสดงรหัส")|tojson }}, HIDE = {{ _("ซ่อนรหัส")|tojson }};
+  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="off" d="M4 4l16 16"/></svg>';
+  document.querySelectorAll('input[type="password"]').forEach(function (inp) {
+    var wrap = document.createElement('span'); wrap.className = 'pw-wrap';
+    var hadFocus = document.activeElement === inp;
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    if (hadFocus) inp.focus();
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'pw-eye'; btn.innerHTML = ICON;
+    function set(show) {
+      inp.type = show ? 'text' : 'password';
+      btn.setAttribute('data-shown', show ? '1' : '0');
+      btn.title = show ? HIDE : SHOW;
+      btn.setAttribute('aria-label', btn.title);
+    }
+    set(false);
+    btn.addEventListener('click', function () { set(inp.type === 'password'); });
+    // ซ่อนกลับก่อนส่งฟอร์ม เบราว์เซอร์จะได้จำเป็นรหัสผ่าน ไม่ใช่ข้อความธรรมดา
+    if (inp.form) inp.form.addEventListener('submit', function () { set(false); });
+    wrap.appendChild(btn);
+  });
+})();
+</script>

@@ -162,5 +162,15 @@ assert "แทนอันเก่า" in SP.ensure_webhook("https://geo.apprev
 # บันทึก secret key ครั้งแรกโดยยังไม่มี webhook secret → ตั้งให้เอง
 db.set_setting("stripe_webhook_secret", ""); hooks["data"].clear()
 r = a.post("/admin/settings/stripe", data={"secret": "sk_test_zzzzzzzzzzzzzzzz", "whsec": ""}); assert SP.webhook_secret() and len(hooks["data"]) == 1
-print("admin: การ์ด Stripe · บันทึกคีย์ · ตั้ง webhook ให้เอง (สร้าง/มีแล้ว/แทนที่) OK")
+# ย้ายโดเมน: env เดิม sandbox-geo → โดเมนหลัก jerai.net · สร้างอันใหม่ แล้วลบอันโดเมนเดิม · ไม่แตะ endpoint เว็บจริง
+_env = os.environ.get("PUBLIC_BASE_URL"); os.environ["PUBLIC_BASE_URL"] = "https://sandbox-geo.appreview.cloud"
+db.set_setting("stripe_webhook_secret", ""); deleted.clear()
+hooks["data"][:] = [{"id": "we_old", "url": "https://sandbox-geo.appreview.cloud/stripe/webhook", "enabled_events": list(SP.EVENTS)},
+                    {"id": "we_prod", "url": "https://geo.appreview.cloud/stripe/webhook", "enabled_events": list(SP.EVENTS)}]
+note = SP.ensure_webhook("https://jerai.net")
+assert "ลบ webhook โดเมนเดิม 1 รายการ" in note and deleted == ["/webhook_endpoints/we_old"], (note, deleted)
+assert calls[-1][1]["url"] == "https://jerai.net/stripe/webhook" and calls[-1][1]["description"].startswith("jerai.net ")
+if _env is None: os.environ.pop("PUBLIC_BASE_URL")
+else: os.environ["PUBLIC_BASE_URL"] = _env
+print("admin: การ์ด Stripe · บันทึกคีย์ · ตั้ง webhook ให้เอง (สร้าง/มีแล้ว/แทนที่/ย้ายโดเมน) OK")
 print("\nstripe_smoke: ผ่านทั้งหมด")

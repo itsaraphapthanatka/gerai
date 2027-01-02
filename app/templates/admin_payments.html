@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}รอยืนยันสลิป — เจอ.AI{% endblock %}
+{% block content %}
+{% import "_ui_admin.html" as ui %}
+{{ ui.base() }}
+<style>
+  .py { display: grid; gap: 14px; margin-top: 18px; } .py .card { margin: 0; } .py ul { list-style: none; margin: 10px 0 0; padding: 0; } .py li { display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap; padding: 13px 0; border-top: 1px solid var(--border); }
+  .py li > div:first-child { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; } .py small { display: block; color: var(--cool); font-size: 12.5px; } .py form { margin: 0; } .py .amt { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; } .ui .py .btn { min-height: 40px; }
+  .py .bad { flex: 1 1 100%; font-size: 14px; } .py .bad summary { cursor: pointer; padding: 8px 0; color: var(--cool); width: max-content; } .py .bad form { display: grid; gap: 10px; max-width: 520px; padding: 6px 0 10px; } .py .bad p { margin: 0; }
+  .ui .py .bad fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; } .py .bad legend { font-weight: 600; margin-bottom: 4px; padding: 0; } .ui .py .bad fieldset label { display: flex; gap: 10px; align-items: center; min-height: 36px; margin: 0; } .ui .py .bad input[type=radio] { width: auto; margin: 0; } .py .bad .btn { justify-self: start; }
+</style>
+{% set edit = can(request, "finance", "edit") %}
+{% macro bad(action, key, doc="ใบเสนอราคา") %}<details class="bad"><summary>สลิปไม่ผ่าน</summary><form method="post" action="{{ action }}">{{ csrf_input(request) }}
+    <p class="muted">ใบนี้จะกลับไปรอชำระ และแจ้งเหตุผลให้ลูกค้าทาง LINE และอีเมล</p>
+    <fieldset><legend>เหตุผลที่ลูกค้าจะเห็น</legend>{% for x in reasons %}{% set r = x|replace("ใบเสนอราคา", doc) %}<label><input type="radio" name="reason" value="{{ r }}"{% if loop.first %} checked{% endif %}> {{ r }}</label>{% endfor %}</fieldset>
+    <label for="o{{ key }}">หรือพิมพ์เอง (ใช้แทนข้อที่เลือก)</label><input id="o{{ key }}" type="text" name="other" maxlength="200">
+    <button class="btn sm" type="submit">แจ้งลูกค้าว่าไม่ผ่าน</button></form></details>{% endmacro %}
+<div class="ui">
+<h1>รอยืนยันสลิป</h1>
+<p class="muted">ลูกค้าแจ้งโอนแล้ว ตรวจยอดในบัญชีธนาคารก่อนกดยืนยัน เพราะระบบเปิดบริการให้ทันที</p>
+{% if notice %}<div class="ok-banner" role="status">{{ notice }}</div>{% endif %}{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+<div class="py">
+{% if quotes %}<section class="card"><h2>ใบเสนอราคา ({{ quotes|length }})</h2><ul>{% for x in quotes %}{% set q = x.q %}<li id="q{{ q.id }}">
+  <div><b>{{ x.lead.domain if x.lead else q.number }}</b><small>{{ q.number }} · แพ็กเกจ {{ q.package }} · แจ้ง {{ (q.claimed_at or "")[:16].replace("T", " ") }}</small></div><span class="amt">฿{{ q_payable(q) }}</span>
+  <div class="ui-act">{% if q.slip_path %}<a class="btn ghost sm" href="/admin/quotes/{{ q.id }}/slip" target="_blank">ดูสลิป</a>{% else %}<span class="muted">ไม่ได้แนบสลิป</span>{% endif %}
+    {% if edit %}<form method="post" action="/admin/quotes/{{ q.id }}/confirm" onsubmit="return confirm('ยืนยันว่ายอด {{ q_payable(q) }} บาทเข้าบัญชีแล้ว? ระบบจะเปิดบัญชีและส่งอีเมลต้อนรับ')"><button class="btn sm" type="submit">ยืนยันยอดเข้า</button></form>{% endif %}</div>
+  {% if edit %}{{ bad("/admin/quotes/%d/reject"|format(q.id), "q%d"|format(q.id)) }}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+{% if invs %}<section class="card"><h2>ใบแจ้งหนี้รอบบิล ({{ invs|length }})</h2><ul>{% for x in invs %}{% set i = x.i %}<li>
+  <div><b>{{ x.lead.domain if x.lead else i.number }}</b><small>{{ i.number }} · ครบกำหนด {{ (i.due_date or "")[:10] }}</small></div><span class="amt">฿{{ "{:,.2f}".format(i.total) }}</span>
+  <div class="ui-act"><a class="btn ghost sm" href="/admin/accounting">ตรวจในหน้าบัญชี</a></div>
+  {% if edit %}{{ bad("/admin/acct/%d/reject"|format(i.id), "i%d"|format(i.id), "ใบแจ้งหนี้") }}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+{% if pending %}<section class="card"><h2>แพ็กเกจและบริการเสริม ({{ pending|length }})</h2><ul>{% for pay in pending %}<li>
+  <div><b>{{ pay.tenant_email }}</b><small>{{ plans[pay.plan].label if pay.plan in plans else addon_labels.get(pay.plan, pay.plan) }}{{ " (เสริม)" if pay.plan not in plans }} · แจ้ง {{ pay.created_at[:16].replace("T", " ") }}</small></div><span class="amt">฿{{ "{:,}".format(pay.amount) }}</span>
+  <div class="ui-act">{% if pay.slip_path %}<a class="btn ghost sm" href="/admin/slip/{{ pay.id }}" target="_blank">ดูสลิป</a>{% else %}<span class="muted">ไม่ได้แนบสลิป</span>{% endif %}
+    {% if edit %}<form method="post" action="/admin/payments/{{ pay.id }}/confirm" onsubmit="return confirm('ยืนยันว่าได้รับเงินแล้ว? ระบบจะเปิดแผน {{ pay.plan }} ให้ลูกค้าทันที')"><button class="btn sm" type="submit">ยืนยันและเปิดแผน</button></form>{% endif %}</div></li>{% endfor %}</ul></section>{% endif %}
+{% if not (quotes or invs or pending) %}<div class="card"><p class="ui-empty">ไม่มีสลิปรอยืนยัน</p></div>{% endif %}
+</div></div>
+{% endblock %}

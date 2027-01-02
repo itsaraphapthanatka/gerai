@@ -1,0 +1,15 @@
+<script>
+(function(){ // ผลตรวจเว็บเสร็จ → ขึ้นลิงก์เอง ไม่โหลดหน้าใหม่ (กันข้อความที่กำลังพิมพ์หาย)
+  document.querySelectorAll('[data-audit]').forEach(function(el){
+    var n=0;
+    function ask(){ if(++n>90)return;
+      fetch(el.dataset.audit,{credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(s){
+        if(s.state==='running')return setTimeout(ask,4000);
+        if(s.state==='done'&&s.url){var a=document.createElement('a');a.className='link';a.style.color='#ff8a6c';a.href=s.url;a.target='_blank';a.rel='noopener';a.textContent='ดูผลตรวจเว็บ';el.replaceChildren(a);}
+        else el.textContent=s.note+' โหลดหน้านี้ใหม่เพื่อตรวจอีกครั้ง';
+      }).catch(function(){setTimeout(ask,8000)});
+    }
+    setTimeout(ask,4000);
+  });
+})();
+</script>

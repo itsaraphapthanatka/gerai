@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}การตลาด (CMO) — เจอ.AI{% endblock %}
 {% block content %}
+{% import "_ui_admin.html" as ui %}
 <style>
   .mk{max-width:1120px}
   .mk-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;margin-bottom:6px}
@@ -95,16 +96,21 @@
   <div>
     <h1>การตลาด <span class="pill {{ 'ok' if cfg.enabled else '' }}">{{ 'เปิดอยู่' if cfg.enabled else 'ปิดอยู่' }}</span>
       <span class="pill {{ 'admin' if gate.on else '' }}">{{ 'โพสต์เอง' if gate.on else 'เสนอก่อนโพสต์' }}</span></h1>
-    <p class="mk-sub">CMO เผยแพร่คอนเทนต์ของเจอ.AI ที่ผ่าน QA และโพสต์ทาง LINE OA กับ Facebook Page ทุกลิงก์ติดรหัสช่องทาง จึงรู้ว่าลีดมาจากไหน{% if not gate.on %} · โพสต์ไปรออนุมัติที่<a class="link" href="/admin/decisions">หน้าการตัดสินใจ</a>{% endif %}</p>
+    <p class="mk-sub">โพสต์ ลีดจากแต่ละช่องทาง และการตั้งค่าที่เอเจนต์ CMO ใช้</p>
   </div>
   <form class="mk-run" method="post" action="/admin/marketing/run">
     <button class="btn" type="submit">รันรอบการตลาดตอนนี้</button>
     <span class="muted">ปกติรันเองทุกวัน 09:00</span>
   </form>
 </div>
-{% if notice %}<div class="ok-banner">{{ notice }}</div>{% endif %}
+{% if notice %}<div class="ok-banner" role="status" data-notice>{{ notice }}</div>{% endif %}
 {% if error %}<div class="err-banner">{{ error }}</div>{% endif %}
 
+<div class="ui" id="ui">
+{{ ui.tabs("หมวดของหน้าการตลาด", [("over", "ภาพรวม", 0, ""), ("posts", "โพสต์", posts|length, "โพสต์"), ("cases", "เคสศึกษา", 0, ""), ("set", "ตั้งค่าช่องทาง", 0, "")], "set" if error else "") }}
+
+<section class="ui-panel" id="tab-over" role="tabpanel" aria-labelledby="tb-over">
+{% if cfg.fb_missing or cfg.fb_valid == "0" %}<div class="err" style="margin:0">Facebook โพสต์ไม่ได้ตอนนี้ <a class="link" href="#tab-set">ดูวิธีแก้</a></div>{% endif %}
 <div class="mk-kpis">
   <div class="mk-kpi"><div class="lb">ลีด · 7 วัน</div><div class="n">{{ sum7 }}</div></div>
   <div class="mk-kpi"><div class="lb">ลีด · 28 วัน</div><div class="n">{{ sum28 }}</div></div>
@@ -113,7 +119,7 @@
   {% else %}<a class="mk-kpi" href="/admin/decisions"><div class="lb">รออนุมัติ</div><div class="n">{{ n_prop }}</div></a>{% endif %}
 </div>
 
-<div class="mk-grid" style="margin-top:14px">
+<div class="mk-grid">
   <div class="card">
     <div class="mk-card-h"><h2>ลีดจากช่องทาง</h2><span class="muted">จากตรวจเว็บฟรี</span></div>
     {% if keys %}
@@ -158,8 +164,13 @@
     </div>
   </div>
 </div>
+{% call ui.fold("mk-how", "CMO ทำงานอย่างไร", "การเผยแพร่ รหัสช่องทาง และการอนุมัติ", "", False, False) %}
+<p class="muted" style="line-height:1.75">CMO เผยแพร่คอนเทนต์ของเจอ.AI ที่ผ่าน QA และโพสต์ทาง LINE OA กับ Facebook Page ทุกลิงก์ติดรหัสช่องทาง จึงรู้ว่าลีดมาจากไหน{% if not gate.on %} · โพสต์ไปรออนุมัติที่<a class="link" href="/admin/decisions">หน้าการตัดสินใจ</a>{% endif %}</p>
+{% endcall %}
+</section>
 
-<div class="mk-section"><h2>โพสต์</h2>
+<section class="ui-panel" id="tab-posts" role="tabpanel" aria-labelledby="tb-posts">
+<div class="mk-section" style="margin:0"><h2>โพสต์</h2>
   {% if posts %}<div class="mk-filter" role="group" aria-label="กรองสถานะ">
     <button type="button" class="on" data-f="">ทั้งหมด {{ posts|length }}</button>
     <button type="button" data-f="published">โพสต์แล้ว {{ n_pub }}</button>
@@ -185,8 +196,10 @@
   </table>
   {% else %}<div style="padding:22px" class="muted">ยังไม่มีโพสต์ — เกิดเมื่อมีบทความใหม่ของเจอ.AI หรือกด "รันรอบการตลาดตอนนี้"</div>{% endif %}
 </div>
+</section>
 
-<div class="mk-section"><h2>เคสศึกษา — ใช้ชื่อแบรนด์ได้ไหม</h2></div>
+<section class="ui-panel" id="tab-cases" role="tabpanel" aria-labelledby="tb-cases">
+<div class="mk-section" style="margin:0"><h2>เคสศึกษา — ใช้ชื่อแบรนด์ได้ไหม</h2></div>
 <p class="mk-sub" style="margin:0 0 12px">CMO เขียนเคสศึกษาจากตัวเลขจริงของลูกค้าที่ใช้บริการ ≥ 28 วัน · ไม่อนุญาต = เล่าแบบไม่ระบุชื่อ ("ธุรกิจ…") · อนุญาต = ใช้ชื่อแบรนด์ได้ (ขอความยินยอมลูกค้าก่อน) · เคสศึกษารอคุณอนุมัติก่อนโพสต์เสมอ</p>
 <div class="mk-cases">
   {% for b in brands %}
@@ -198,8 +211,10 @@
   </form>
   {% else %}<div class="muted">ยังไม่มีแบรนด์ลูกค้า</div>{% endfor %}
 </div>
+</section>
 
-<details class="card mk-set" style="margin-top:34px" {% if error or cfg.fb_missing or cfg.fb_valid == '0' or not cfg.enabled %}open{% endif %}>
+<section class="ui-panel" id="tab-set" role="tabpanel" aria-labelledby="tb-set">
+<details class="card mk-set" open>
   <summary>
     <h2>ตั้งค่าช่องทาง</h2>
     <span class="chips">
@@ -236,6 +251,9 @@
       {% if cfg.fb_ready %}<button class="btn ghost" type="submit" formaction="/admin/marketing/fb-test">ทดสอบสิทธิ์โพสต์ Facebook (ไม่เผยแพร่)</button>{% endif %}</div>
   </form>
 </details>
+</section>
+
+</div>
 </div>
 
 <script>

@@ -21,7 +21,7 @@ from . import db, mailer, office
 
 VAT_RATE = 7
 WHT_RATE = 3
-INVOICE_LEAD = {"month": 7, "year": 30}          # ออกใบแจ้งหนี้ก่อนครบรอบกี่วัน
+INVOICE_LEAD = {"month": 7, "year": 30, "half": 14, "quarter": 14}          # ออกใบแจ้งหนี้ก่อนครบรอบกี่วัน
 REMIND_AFTER = (0, 3, 7)                         # วันหลังครบกำหนดที่ส่งเตือน (ครั้งละ 1 ฉบับ)
 OVERDUE_OWNER = 7
 SUSPEND_ASK = 14
@@ -33,7 +33,8 @@ HOOKS = {"pdf": None}                            # เทสต์ฉีดข�
 
 
 def _base() -> str:
-    return os.getenv("PUBLIC_BASE_URL", BASE_URL).rstrip("/")
+    from . import site_url
+    return site_url.base()
 
 
 def enabled() -> bool:
@@ -58,7 +59,8 @@ def seller() -> dict:
     vat = g("company_vat") == "1" and valid_tax_id(g("company_tax_id"))
     return {"name": g("company_name") or "เจอ.AI", "address": g("company_address"), "tax_id": g("company_tax_id"),
             "branch": g("company_branch") or "สำนักงานใหญ่", "phone": g("company_phone"), "email": g("company_email"),
-            "signer": g("company_signer"), "vat": vat}
+            "signer": g("company_signer"), "vat": vat,
+            "name_en": g("company_name_en"), "address_en": g("company_address_en")}     # หน้านโยบายภาษาอังกฤษ (ว่าง = ใช้ค่าภาษาไทย)
 
 
 def vat_on() -> bool:
@@ -132,6 +134,9 @@ def th_date(s) -> str:
 
 def _months(q) -> int:
     from . import quotes as Q
+    if Q.is_catalog(q):                                  # แคตตาล็อก Bible: รายปี 12 · 2 งวด 6 · 4 งวด 3 เดือนต่องวด
+        from . import catalog
+        return catalog.months(Q.cycle_of(q))
     return 12 if Q.cycle_of(q) == "year" else 1
 
 
@@ -173,19 +178,25 @@ def _items(q, first: bool) -> list[dict]:
     label = billing.PLANS[q["package"]]["label"]
     yearly = Q.cycle_of(q) == "year"
     disc = f" ลดพิเศษ {q['discount_pct']:.0f}%" if q["discount_pct"] else ""
+    if Q.is_catalog(q):                                  # แคตตาล็อก Bible: 1 บรรทัดต่องวด
+        c = Q.catalog_info(q)
+        n = c["instalments"]
+        return [{"desc": f"ค่าบริการ AI SEO {c['n_langs']} ภาษา ({c['lang_names']}) {c['short']}"
+                         + (f" งวดละ {c['months']} เดือน" if n > 1 else " 12 เดือน") + (f" · {c['promo']} ลด {c['pct']:g}%" if c["pct"] else ""),
+                 "amount": float(Q.period_total(q))}]
     if Q.is_custom(q):                                   # ราคาที่เจ้าของตั้งเอง: ตามขอบเขตงานที่ตกลง (ไม่มีส่วนลดตาราง)
         items = [{"desc": f"ค่าบริการเจอ.AI {Q.label_of(q)} ตามขอบเขตงานที่ตกลง {'รายปี' if yearly else 'รายเดือน'}", "amount": float(Q.period_total(q))}]
         if first and q["setup"] and q["setup_price"]:
-            items.append({"desc": "GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
+            items.append({"desc": "AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
         return items
     if yearly:
         items = [{"desc": f"ค่าบริการเจอ.AI แพ็กเกจ {label} รายปี (ลด {Q.yearly_discount():.0f}%{disc})", "amount": float(Q.period_total(q))}]
         if first and q["setup"]:
-            items.append({"desc": "GEO Setup (ฟรีเมื่อชำระรายปี)", "amount": 0.0})
+            items.append({"desc": "AI SEO Setup (ฟรีเมื่อชำระรายปี)", "amount": 0.0})
         return items
     items = [{"desc": f"ค่าบริการเจอ.AI แพ็กเกจ {label} รายเดือน{disc}", "amount": float(q["net"])}]
     if first and q["setup"] and q["setup_price"]:
-        items.append({"desc": "GEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
+        items.append({"desc": "AI SEO Setup (แก้โครงสร้างเว็บให้บอทอ่านได้) ครั้งเดียว", "amount": float(q["setup_price"])})
     return items
 
 
@@ -326,6 +337,10 @@ def issue_receipt(q, items: list[dict], source: str, period: tuple[str, str], st
         pass
     res = send(doc) if send_mail else "ไม่ส่งอีเมล"
     _record(q["lead_id"], "acct_receipt", f"{doc['number']} {doc['total']:,.0f} บาท ({SOURCE_TH.get(source, source)}) · {res}")
+    if send_mail and (stripe_ref or invoice is not None):     # งวดแรกไปพร้อมการ์ดยินดีต้อนรับ (deal_line.paid)
+        from . import deal_line, renew_line
+        if not renew_line.on():                               # รอบ 6 เปิด = ส่งการ์ด "ต่ออายุแล้ว" แทน (mark_paid / stripe_pay)
+            deal_line.receipt(doc)
     return db.get_acct_doc(did)
 
 
@@ -339,22 +354,26 @@ def first_receipt(q) -> None:
                   total=Q.payable(q))                       # ยอดที่จ่ายจริง (ราคา + VAT ที่บวกเพิ่ม) → แยก VAT ในใบเสร็จ
 
 
-def stripe_receipt(q, inv: dict) -> None:
+def stripe_period(inv: dict) -> tuple[str, str] | None:
+    """รอบบริการที่ใบแจ้งหนี้ของ Stripe ครอบคลุม (วันแรก, วันสุดท้าย)"""
+    per = (((inv.get("lines") or {}).get("data") or [{}])[0].get("period")) or {}
+    a, b = per.get("start") or inv.get("period_start"), per.get("end") or inv.get("period_end")
+    if not (a and b):
+        return None
+    return dt.date.fromtimestamp(int(a)).isoformat(), (dt.date.fromtimestamp(int(b)) - dt.timedelta(days=1)).isoformat()
+
+
+def stripe_receipt(q, inv: dict):
     """Stripe ต่ออายุสำเร็จ (invoice.paid ที่ไม่ใช่บิลแรก) → ใบเสร็จของเรา (ใบของ Stripe ไม่ใช่ใบกำกับภาษีไทย)"""
     if not enabled():
         return
     amt = round(int(inv.get("amount_paid") or 0) / 100, 2)
     if amt <= 0:
         return
-    per = (((inv.get("lines") or {}).get("data") or [{}])[0].get("period")) or {}
-    ts0, ts1 = per.get("start") or inv.get("period_start"), per.get("end") or inv.get("period_end")
-    if ts0 and ts1:
-        period = (dt.date.fromtimestamp(int(ts0)).isoformat(), (dt.date.fromtimestamp(int(ts1)) - dt.timedelta(days=1)).isoformat())
-    else:
-        period = period_of(q, dt.date.today())
+    period = stripe_period(inv) or period_of(q, dt.date.today())
     items = _items(q, first=False)
     items[0]["amount"] = amt
-    issue_receipt(q, items, "stripe", period, stripe_ref=inv.get("id"), total=amt)
+    return issue_receipt(q, items, "stripe", period, stripe_ref=inv.get("id"), total=amt)
 
 
 def capture_stripe_buyer(q, session: dict) -> None:
@@ -368,6 +387,107 @@ def capture_stripe_buyer(q, session: dict) -> None:
     tax = tax if valid_tax_id(tax) else ""
     db.update_quote(q["id"], buyer_name=(cd.get("name") or "")[:200] or None, buyer_tax_id=re.sub(r"\D", "", tax) or None,
                     buyer_address=addr[:400] or None)
+
+
+# ---------- วันที่ใช้ได้ถึง · ครบสัญญา · ไม่ต่ออายุ ----------
+def paid_until(q) -> dt.date | None:
+    """วันสุดท้ายที่จ่ายแล้วของใบนี้ = ไกลสุดจากงวดแรก ใบเสร็จที่ไม่ถูกยกเลิก และรอบที่ Stripe เก็บเงินแล้ว
+    Stripe ที่ยังไม่มีข้อมูลรอบ (ลูกค้าก่อนมีคอลัมน์นี้) = รอบปัจจุบัน ถ้าไม่ได้ค้างชำระ"""
+    from . import crm_customers as CC
+    start = _date(q["paid_at"])
+    if q["status"] != "paid" or not start:
+        return None
+    ds = [_date(period_of(q, start)[1]), _date(q["stripe_until"])]
+    ds += [_date(r["period_end"]) for r in db.list_acct_docs("receipt", lead_id=q["lead_id"], limit=1000) if r["quote_id"] == q["id"] and r["status"] != "void"]
+    best = max(d for d in ds if d)
+    if q["paid_via"] == "stripe" and not q["stripe_until"] and best < dt.date.today() and not CC._stripe_past_due(q["lead_id"]):
+        t = db.get_tenant(q["tenant_id"] or 0)
+        nxt = CC.next_renewal(q, dt.date.today() + dt.timedelta(days=1)) if t and t["plan"] != "free" else None
+        best = nxt - dt.timedelta(days=1) if nxt else best
+    return best
+
+
+def contract_end(q) -> dt.date | None:
+    """วันสุดท้ายของปีสัญญาที่จ่ายถึง (รายปี/แบ่งงวด) · รายเดือน = ไม่มีสัญญาผูกมัด"""
+    from . import quotes as Q
+    until, start = paid_until(q), _date(q["paid_at"])
+    if not until or Q.cycle_of(q) == "month":
+        return None
+    n = 1
+    while add_months(start, 12 * n) - dt.timedelta(days=1) < until:
+        n += 1
+    return add_months(start, 12 * n) - dt.timedelta(days=1)
+
+
+def refresh_dates(tenant_id: int | None = None) -> int:
+    """บันทึก tenants.paid_until / contract_end (ทุกราย หรือรายเดียว) · คืนจำนวนที่เปลี่ยน"""
+    from . import crm_customers as CC
+    n = 0
+    for tid, qs in CC._active_quotes()[0].items():
+        if tenant_id and tid != tenant_id:
+            continue
+        try:
+            t = db.get_tenant(tid)
+            iso = lambda xs: max((x for x in xs if x), default=None)
+            a, b = (x.isoformat() if x else None for x in (iso(map(paid_until, qs)), iso(map(contract_end, qs))))
+            if t and (t["paid_until"], t["contract_end"]) != (a, b):
+                db.set_service_dates(tid, a, b)
+                n += 1
+        except Exception as e:
+            print(f"accounting · คำนวณวันหมดอายุบัญชี {tid} ล้ม: {type(e).__name__}")
+    return n
+
+
+NO_RENEW = "ลูกค้าไม่ต่ออายุ"
+
+
+def set_renewal(q, renew: bool, who: str = "admin", tell: bool = True) -> str:
+    """ลูกค้า PromptPay ขอไม่ต่ออายุ → ใช้ได้ถึงวันที่จ่ายแล้ว (แบ่งงวด = จนครบปีสัญญา) หยุดออกบิลรอบหลังจากนั้น · เปลี่ยนใจ = ต่อตามเดิม"""
+    from . import renew_line
+    if q["status"] != "paid" or not q["tenant_id"]:
+        return "ใบนี้ยังไม่ได้ชำระ"
+    if q["paid_via"] == "stripe":
+        return "ลูกค้าจ่ายด้วยบัตร ให้ยกเลิกหรือต่ออายุใน Stripe หรือให้ลูกค้ากดเองที่หน้าจัดการการสมัคร"
+    t = db.get_tenant(q["tenant_id"])
+    if not t or t["plan"] == "free":
+        return "ลูกค้ารายนี้หมดบริการหรือถูกพักอยู่แล้ว"
+    if renew:
+        if not q["cancel_at"]:
+            return "ลูกค้ารายนี้ต่ออายุตามปกติอยู่แล้ว"
+        db.update_quote(q["id"], cancel_at=None)
+        _record(q["lead_id"], "note", f"กลับมาต่ออายุตามเดิม · โดย {who}")
+        if tell:
+            renew_line.kept(db.get_quote(q["id"]))
+        return "ต่ออายุตามเดิมแล้ว ระบบจะออกใบแจ้งหนี้รอบถัดไปให้"
+    if q["cancel_at"]:
+        return "บันทึกว่าไม่ต่ออายุไปแล้ว"
+    end = max(contract_end(q) or paid_until(q), dt.date.today())
+    later = [i for i in db.list_acct_docs("invoice", lead_id=q["lead_id"], limit=200)
+             if i["quote_id"] == q["id"] and i["status"] in ("open", "claimed") and (i["period_start"] or "") > end.isoformat()]
+    if any(i["status"] == "claimed" for i in later):
+        return "ลูกค้าแจ้งชำระรอบถัดไปแล้ว ตรวจสลิปนั้นให้เสร็จก่อน"
+    db.update_quote(q["id"], cancel_at=end.isoformat())
+    for i in later:
+        void(i, NO_RENEW, who)
+    _record(q["lead_id"], "note", f"ลูกค้าไม่ต่ออายุ ใช้ได้ถึง {th_date(end.isoformat())} · โดย {who}")
+    if tell:
+        renew_line.cancelled(db.get_quote(q["id"]), end)
+    return f"บันทึกว่าไม่ต่ออายุแล้ว ลูกค้าใช้ได้ถึง {th_date(end.isoformat())}" + (f" · ยกเลิกใบแจ้งหนี้ล่วงหน้า {len(later)} ใบ" if later else "")
+
+
+def end_due(today: dt.date) -> int:
+    """ถึงวันหลังวันสุดท้ายของลูกค้า PromptPay ที่ไม่ต่ออายุ → ปิดแผน (บัตร: Stripe แจ้งเอง)"""
+    from . import crm_customers as CC, renew_line
+    n = 0
+    for tid, qs in CC._active_quotes()[0].items():
+        t = db.get_tenant(tid)
+        if not t or t["plan"] == "free" or not all(q["cancel_at"] and q["cancel_at"][:10] < today.isoformat() and q["paid_via"] != "stripe" for q in qs):
+            continue                                          # ยังมีใบอื่นที่ใช้อยู่ = ไม่ปิดบัญชี
+        db.set_plan(tid, "free")
+        _record(qs[0]["lead_id"], "note", "หมดบริการตามที่ลูกค้าไม่ต่ออายุ (ปิดแผนแล้ว)")
+        renew_line.ended(qs[0])
+        n += 1
+    return n
 
 
 # ---------- ใบแจ้งหนี้รอบถัดไป (PromptPay) ----------
@@ -395,6 +515,9 @@ def issue_invoice(q, start: dt.date, send_mail: bool = True):
     doc = db.get_acct_doc(did)
     res = send(doc) if send_mail else "ไม่ส่งอีเมล"
     _record(q["lead_id"], "acct_invoice", f"{doc['number']} {doc['total']:,.0f} บาท ครบกำหนด {th_date(doc['due_date'])} · {res}")
+    if send_mail:
+        from . import renew_line
+        renew_line.invoice_sent(doc)
     return doc
 
 
@@ -406,9 +529,10 @@ def due_invoices(q, today: dt.date) -> list[dt.date]:
     out = []
     for n in range(1, 61):
         start = add_months(paid, months * n)
-        if start - dt.timedelta(days=lead_days) > today:
+        if start - dt.timedelta(days=lead_days) > today or (q["cancel_at"] and start.isoformat() > q["cancel_at"][:10]):
             break
-        if not db.find_acct_doc("invoice", quote_id=q["id"], period_start=start.isoformat()):
+        inv = db.find_acct_doc("invoice", quote_id=q["id"], period_start=start.isoformat())
+        if not inv or (inv["status"] == "void" and (inv["void_reason"] or "").startswith(NO_RENEW)):      # เคยไม่ต่ออายุแล้วเปลี่ยนใจ = ออกใบใหม่
             out.append(start)
     return out
 
@@ -430,6 +554,8 @@ def _overdue_steps(inv, today: dt.date) -> list[str]:
                                      else i18n.tr("เตือนชำระ {number} · เจอ.AI", lg, number=inv["number"])), intro=intro)
             db.update_acct_doc(inv["id"], reminders=i + 1)
             _record(inv["lead_id"], "acct_reminder", f"{inv['number']} เตือนครั้งที่ {i + 1} (เลยกำหนด {max(over, 0)} วัน) · {res}")
+            from . import renew_line
+            renew_line.invoice_sent(inv, f"d{d}", today)
             out.append(f"remind:{i + 1}")
             break
     done = [e["note"] or "" for e in db.list_lead_events(inv["lead_id"], 300) if e["kind"] == "acct_overdue"]
@@ -450,6 +576,11 @@ def _overdue_steps(inv, today: dt.date) -> list[str]:
 
 @office.track("acct", "บัญชี: ออกใบแจ้งหนี้ · ทวงชำระ")
 def run(now: dt.datetime | None = None) -> dict:
+    try:                                                      # วันหมดอายุและการไม่ต่ออายุ ไม่ขึ้นกับสวิตช์ฝ่ายบัญชี
+        end_due((now or dt.datetime.now()).date())
+        refresh_dates()
+    except Exception as e:
+        print(f"accounting · อัปเดตวันหมดอายุล้ม: {type(e).__name__}")
     if not enabled():
         res = {"skipped": "ปิดอยู่", "at": db.now()}
         db.set_setting("acct_last", json.dumps(res, ensure_ascii=False))
@@ -478,7 +609,9 @@ def run(now: dt.datetime | None = None) -> dict:
 # ---------- ลูกค้าแจ้งชำระ → เจ้าของยืนยัน → ใบเสร็จ ----------
 def claim(inv, slip_path: str | None) -> int:
     from . import pipeline
-    db.update_acct_doc(inv["id"], status="claimed", slip_path=slip_path or inv["slip_path"])
+    db.update_acct_doc(inv["id"], status="claimed", slip_path=slip_path or inv["slip_path"], slip_note=None)
+    from . import renew_line
+    renew_line.bill_claimed(db.get_acct_doc(inv["id"]))
     lead = db.get_lead(inv["lead_id"])
     _record(inv["lead_id"], "payment_claimed", f"{inv['number']} ยอด {inv['total']:,.0f} บาท" + (" · แนบสลิป" if slip_path else ""))
     pl = {"acct_doc_id": inv["id"], "number": inv["number"], "amount": inv["total"], "slip": bool(slip_path)}
@@ -489,6 +622,27 @@ def claim(inv, slip_path: str | None) -> int:
     pipeline.alert_admins(f"💳 {lead['domain']} แจ้งชำระ {inv['number']} {inv['total']:,.0f} บาท — เช็กบัญชีแล้วยืนยันยอด", "/admin/accounting", "payment",
                           subject=f"💳 {lead['domain']} แจ้งชำระ {inv['total']:,.0f} บาท")
     return did
+
+
+def reject_claim(inv, reason: str, who: str = "admin") -> str:
+    """สลิปของใบแจ้งหนี้ไม่ผ่าน → กลับไปรอชำระพร้อมเหตุผล แจ้งลูกค้าทาง LINE และอีเมล"""
+    from . import i18n, renew_line
+    reason = " ".join((reason or "").split())[:200]
+    if not reason:
+        return "ใส่เหตุผลที่สลิปไม่ผ่านก่อน ลูกค้าจะเห็นข้อความนี้"
+    with db.get_conn() as c:
+        n = c.execute(db.q("UPDATE acct_docs SET status='open', slip_note=? WHERE id=? AND kind='invoice' AND status='claimed'"), (reason, inv["id"])).rowcount
+    if not n:
+        return "ใบนี้ไม่ได้รอตรวจสลิปแล้ว"
+    for d in db.list_decisions("proposed", 300):
+        if d["kind"] == "payment" and json.loads(d["payload_json"] or "{}").get("acct_doc_id") == inv["id"]:
+            db.set_decision(d["id"], "rejected", who, f"สลิปไม่ผ่าน: {reason}")
+    inv = db.get_acct_doc(inv["id"])
+    _record(inv["lead_id"], "note", f"สลิป {inv['number']} ไม่ผ่าน: {reason} · โดย {who}")
+    carded, lg = renew_line.bill_rejected(inv, reason), doc_lang(inv)
+    res = send(inv, subject=i18n.tr("สลิปของใบแจ้งหนี้ {number} ยังไม่ผ่าน", lg, number=inv["number"]),
+               intro=i18n.tr("เราตรวจการชำระเงินแล้ว ยังไม่ผ่าน: {reason} แนบสลิปใหม่ได้ที่ลิงก์ด้านล่าง", lg, reason=i18n.tr(reason, lg)))
+    return f"บันทึกว่าสลิป {inv['number']} ไม่ผ่านแล้ว · {res}" + (" และส่งการ์ดใน LINE แล้ว" if carded else "")
 
 
 def mark_paid(inv, who: str = "admin", wht: bool = False) -> str:
@@ -504,8 +658,12 @@ def mark_paid(inv, who: str = "admin", wht: bool = False) -> str:
     rc = issue_receipt(q, items, "promptpay", (inv["period_start"], inv["period_end"]), invoice=inv, wht=w, total=inv["total"])
     db.update_acct_doc(inv["id"], status="paid", paid_at=db.now())
     t = db.get_tenant(q["tenant_id"]) if q["tenant_id"] else None
+    back = bool(t and t["plan"] == "free")
     if t and t["plan"] != q["package"]:
         db.set_plan(q["tenant_id"], q["package"])                     # เคยระงับเพราะค้างชำระ → คืนแผน
+    refresh_dates(q["tenant_id"])
+    from . import renew_line
+    renew_line.renewed(db.get_quote(q["id"]), rc["total"], rc, back)
     db.add_lead_event(inv["lead_id"], "paid", f"ต่ออายุ {inv['number']} {inv['total']:,.0f} บาท (PromptPay)" + (f" หัก ณ ที่จ่าย {w:,.2f}" if w else ""), who)
     for d in db.list_decisions("proposed", 300):
         if d["kind"] == "payment" and json.loads(d["payload_json"] or "{}").get("acct_doc_id") == inv["id"]:
@@ -529,6 +687,8 @@ def void(doc, reason: str, who: str = "admin") -> str:
         if inv and inv["status"] == "paid":
             db.update_acct_doc(inv["id"], status="open")
     _record(doc["lead_id"], "note", f"ยกเลิก{KIND_TH[doc['kind']]} {doc['number']}: {reason.strip()[:200]}")
+    if doc["kind"] == "receipt" and doc["tenant_id"]:
+        refresh_dates(doc["tenant_id"])
     return f"ยกเลิก {doc['number']} แล้ว (เลขที่นี้ไม่ถูกนำกลับมาใช้)"
 
 
@@ -539,12 +699,12 @@ def reissue(doc, who: str = "admin") -> str:
     q = db.get_quote(doc["quote_id"])
     db.update_acct_doc(doc["id"], status="void", void_reason=f"ออกใบใหม่แทน · โดย {who} {db.now()[:16]}")
     from . import partners
-    partners.void_for_receipt(doc)
     inv = db.get_acct_doc(doc["invoice_id"]) if doc["invoice_id"] else None
     did = _create("receipt", q, db.get_lead(q["lead_id"]), json.loads(doc["items_json"] or "[]"), (doc["period_start"], doc["period_end"]),
                   doc["source"], "issued", stripe_ref=None, invoice_id=inv["id"] if inv else None, wht=doc["wht"], total=doc["total"])
     new = db.get_acct_doc(did)
-    partners.accrue(new)
+    if not partners.move_for_reissue(doc, new):            # ค่าคอมเดิมตามไปใบใหม่ (จ่ายแล้วไม่จ่ายซ้ำ) · ไม่มีค่าคอมเดิม = คิดตามปกติ
+        partners.accrue(new)
     from . import i18n
     res = send(new, intro=i18n.tr("แนบใบเสร็จฉบับแก้ไขแทนเลขที่ {number} ครับ", doc_lang(new), number=doc["number"]))
     _record(q["lead_id"], "acct_receipt", f"{new['number']} ออกแทน {doc['number']} · {res}")
@@ -552,8 +712,13 @@ def reissue(doc, who: str = "admin") -> str:
 
 
 def suspend(q, who: str = "admin") -> str:
-    if q["tenant_id"]:
+    t = db.get_tenant(q["tenant_id"]) if q["tenant_id"] else None
+    if t and t["plan"] == "free":
+        return "บัญชีนี้พักบริการอยู่แล้ว"
+    if t:
         db.set_plan(q["tenant_id"], "free")
+        from . import renew_line
+        renew_line.suspended(q)
     db.add_lead_event(q["lead_id"], "note", "ระงับบริการเพราะค้างชำระ (ลดแผนเป็น free) — ชำระแล้วระบบคืนแผนให้เอง", who)
     return "ระงับบริการแล้ว — ยืนยันยอดเมื่อไหร่ระบบคืนแผนให้เอง"
 

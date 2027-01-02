@@ -1,0 +1,50 @@
+{# เข้าด้วย LINE แล้วกดบันทึกเรื่องเงิน/สิทธิ์/ตั้งค่า: ถามรหัสผ่านในหน้าเดิมแล้วส่งฟอร์มต่อ — สิ่งที่กรอกไว้ไม่หาย
+   ด่านจริงอยู่ที่ check_step_up ฝั่งเซิร์ฟเวอร์ ไฟล์นี้แค่ถามก่อนส่ง · ถ้า JS ใช้ไม่ได้ ยังมีหน้า /admin/confirm-password เดิม #}
+{% set left = step_up_left(request) %}
+{% if left is not none %}
+<style>.su-d{border:0;border-radius:18px;padding:22px;width:min(420px,calc(100vw - 32px));box-shadow:0 24px 60px rgba(0,0,0,.25)}.su-d::backdrop{background:rgba(10,10,10,.45)}.su-d h2{margin:0 0 6px}.su-d form{display:grid;gap:12px;margin-top:12px}</style>
+<dialog class="su-d" id="step-up" aria-labelledby="su-h">
+  <h2 id="su-h">ยืนยันรหัสผ่านก่อนบันทึก</h2>
+  <p class="muted" style="margin:0">คุณเข้าระบบด้วย LINE ใส่รหัสผ่านแล้วระบบจะบันทึกให้เลย ไม่ต้องกรอกใหม่</p>
+  <form method="post" action="/admin/confirm-password" data-no-busy>{{ csrf_input(request) }}
+    <label>รหัสผ่านของคุณ<input type="password" name="password" required autocomplete="current-password"></label>
+    <div class="err" role="alert" hidden></div>
+    <div style="display:flex;gap:8px"><button type="submit">ยืนยันและบันทึก</button><button type="button" class="btn ghost" data-close>ยกเลิก</button></div>
+  </form>
+</dialog>
+<script>
+(function(){
+  var d=document.getElementById('step-up'),pf=d.querySelector('form'),err=d.querySelector('.err'),pw=pf.querySelector('[name=password]');
+  var until=Date.now()+{{ left }}*1000,pass=null,wait=null,busy=false;
+  if(!d.showModal||!window.fetch||!pf.requestSubmit)return;
+  function go(){var w=wait;wait=null;if(!w)return;pass=w.f;w.f.requestSubmit(w.b);pass=null;}
+  function fail(m){err.textContent=m;err.hidden=false;}
+  window.addEventListener('submit',function(e){
+    var f=e.target;
+    if(f===pf){
+      e.preventDefault();e.stopImmediatePropagation();
+      if(busy)return;busy=true;err.hidden=true;
+      fetch('/admin/confirm-password',{method:'POST',body:new FormData(pf),headers:{'x-requested-with':'fetch'}})
+        .then(function(r){return r.json();})
+        .then(function(j){
+          if(!j.ok){fail(j.error||'ยืนยันไม่สำเร็จ ลองใหม่');pw.select();return;}
+          until=Date.now()+j.left*1000;var w=wait;d.close();wait=w;go();
+        }).catch(function(){fail('ยืนยันไม่สำเร็จ ลองใหม่ ถ้ายังไม่ได้ให้โหลดหน้านี้ใหม่');})
+        .then(function(){busy=false;});
+      return;
+    }
+    if(f===pass||(f.getAttribute('method')||'').toLowerCase()!=='post'||Date.now()<until-5000)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(wait)return;
+    wait={f:f,b:e.submitter||null};
+    var to=(e.submitter&&e.submitter.getAttribute('formaction'))||f.getAttribute('action')||location.href;
+    fetch('/admin/confirm-password?check='+encodeURIComponent(new URL(to,location.href).pathname),{headers:{'x-requested-with':'fetch'}})
+      .then(function(r){return r.json();})
+      .then(function(j){if(!j.need){go();return;}err.hidden=true;pw.value='';d.showModal();pw.focus();})
+      .catch(go);
+  },true);
+  d.querySelector('[data-close]').addEventListener('click',function(){d.close();});
+  d.addEventListener('close',function(){wait=null;pw.value='';});
+})();
+</script>
+{% endif %}

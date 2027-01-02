@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}คู่มือการใช้งาน · เจอ.AI{% endblock %}
+{% block content %}
+<style>
+.gx-hero{background:var(--ink);color:#fff;border-radius:20px;padding:24px 26px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:46px 0 18px}
+.gx-hero h1{color:#fff;margin:0 0 4px}
+.gx-hero p{margin:0;color:rgba(255,255,255,.75);font-size:14.5px;line-height:1.6;max-width:560px}
+.gx-hero button{margin-left:auto;background:var(--coral)}
+.gx-hero button:hover{background:var(--purple)}
+.gx-g{font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--silver);text-transform:uppercase;margin:22px 0 8px}
+.gx-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.gx{background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px 17px;display:flex;flex-direction:column;gap:8px}
+.gx h3{margin:0;font-size:17px;display:flex;gap:8px;align-items:center}
+.gx h3 small{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--silver)}
+.gx dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px;line-height:1.55}
+.gx dt{color:var(--purple-dark);font-weight:700;white-space:nowrap}
+.gx dd{margin:0;color:var(--charcoal)}
+.gx .go{margin-top:auto;padding-top:6px}
+</style>
+<div class="gx-hero">
+  <div><h1>คู่มือการใช้งาน</h1>
+  <p>ทุกโมดูลของหลังบ้านเจอ.AI ทำอะไร ใครทำ ทำเพื่ออะไร และทำแล้วได้อะไร · กด "ดูวิดีโอ" เพื่อเปิดหน้านั้นแล้วเล่นคู่มือบนหน้าจริง มีไฮไลท์และเสียงพากษ์ทุกขั้น · ระหว่างใช้งาน กดปุ่ม ▶ คู่มือ ข้างกระดิ่งได้ทุกหน้า</p></div>
+  <button type="button" onclick="window.JeraiGuide&&JeraiGuide.open('welcome')">🎬 ดูวิดีโอต้อนรับ</button>
+</div>
+{% set groups = [
+  ("เริ่มวันที่นี่", ["today", "admin", "leads", "app", "c360", "notifications"]),
+  ("ลูกค้าเข้ามา", ["contacts", "salesbot", "inbox"]),
+  ("ปิดการขาย", ["deals", "calls", "call", "appointments", "lead"]),
+  ("ลูกค้าปัจจุบัน", ["customers", "results", "delivery"]),
+  ("ตัวแทนและพันธมิตร", ["sales_agents", "sales_agent", "partners", "academy"]),
+  ("การตลาดและอีเมล", ["marketing", "email", "deliverability", "analytics"]),
+  ("การเงิน", ["accounting", "revenue"]),
+  ("เอเจนต์ AI", ["decisions", "ceo", "tasks", "office", "skills", "jobs"]),
+  ("ทีมและระบบ", ["settings", "staff", "staff_history"]),
+] %}
+{% set by = {} %}{% for g in guides %}{% set _ = by.update({g.key: g}) %}{% endfor %}
+{% for name, keys in groups %}
+<div class="gx-g">{{ name }}</div>
+<div class="gx-list">
+{% for k in keys if by[k] %}{% set g = by[k] %}
+  <article class="gx">
+    <h3>{{ g.title }}<small>{{ g.n }} ขั้นตอน</small></h3>
+    <dl><dt>ทำอะไร</dt><dd>{{ g.what }}</dd><dt>ใครทำ</dt><dd>{{ g.who }}</dd><dt>ทำเพื่ออะไร</dt><dd>{{ g.why }}</dd><dt>ได้อะไร</dt><dd>{{ g.result }}</dd></dl>
+    <div class="go">{% if g.url %}<a class="btn sm" href="{{ g.url }}?guide=1">▶ ดูวิดีโอบนหน้าจริง</a>{% else %}<span class="muted">เปิดหน้ารายการก่อน แล้วกดปุ่ม ▶ คู่มือ ในหน้านั้น</span>{% endif %}</div>
+  </article>
+{% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

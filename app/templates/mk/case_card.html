@@ -1,0 +1,27 @@
+{% extends "mk/base.html" %}
+{# การ์ดเคสลูกค้าจริงที่ตัวแทนแชร์ — ข้อมูลจากผลถาม AI ที่ระบบเก็บไว้ ไม่มีใครพิมพ์ตัวเลขเอง · เปิดได้เมื่อมีหนังสือยินยอมแล้ว #}
+{% set nav_dark = True %}
+{% block title %}ผลจริงของ {{ card.title }} · เจอ.AI{% endblock %}
+{% block head %}{% include "mk/_agent_styles.html" %}{% include "mk/_jx_styles.html" %}{% endblock %}
+{% block content %}
+<section class="mk-dark jx-dash jx-sub">
+<div class="mk-wrap mk-stack" style="gap:20px;max-width:900px">
+  <span class="ag-badge">ตัวอย่างผลจากลูกค้าจริง</span>
+  <h1>AI แนะนำ {{ card.title }} ในคำถามไหนบ้าง</h1>
+  <div class="ag-kpis">
+    <div class="ag-kpi"><b>{{ card.first_hit }}/{{ card.first_n }}</b><span>คำถามที่ AI แนะนำ · ตอนเริ่ม (ตรวจ {{ card.first_at }})</span></div>
+    <div class="ag-kpi"><b>{{ card.last_hit }}/{{ card.last_n }}</b><span>คำถามที่ AI แนะนำ · ล่าสุด (ตรวจ {{ card.last_at }})</span></div>
+  </div>
+  <div class="ag-box">
+    <h2>ผลการถาม AI ครั้งล่าสุด ({{ card.last_at }})</h2>
+    <table class="ag-tbl"><thead><tr><th>คำถามที่ถาม AI</th><th>AI ที่แนะนำ</th><th>ตอนเริ่ม</th></tr></thead><tbody>
+    {% for r in card.rows %}<tr><td>{{ r.question }}</td><td>{{ r.engines|join(', ') if r.engines else "ยังไม่แนะนำ" }}</td>
+      <td class="mk-small mk-muted">{{ "แนะนำ" if r.before else ("ยังไม่แนะนำ" if r.before is not none else "ยังไม่ได้ถาม") }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% if card.claim %}<p class="ag-lede" style="margin:0">{{ card.claim }}</p>{% endif %}
+  <p class="ag-fine" style="margin:0">{{ card.note }} · ข้อมูลจากการถาม AI ผู้ช่วยที่เปิดค้นเว็บจริงโดยระบบเจอ.AI ตามวันที่ระบุ คำตอบของ AI เปลี่ยนได้ตลอด</p>
+  <div><a class="mk-btn mk-btn-primary" href="/">ตรวจเว็บของคุณฟรี</a></div>
+</div>
+</section>
+{% endblock %}

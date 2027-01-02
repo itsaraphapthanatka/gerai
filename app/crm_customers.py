@@ -3,7 +3,7 @@
 
 ลูกค้า = บัญชีที่ไม่ใช่แอดมิน และอยู่แผนเสียเงิน หรือมีใบเสนอราคาที่ชำระแล้ว (บัญชีแผนฟรีที่เคยจ่าย = "กลับเป็นแผนฟรี" ยังโชว์ให้ตามต่อ แต่ไม่นับรายได้)
 รายได้ประจำต่อเดือน (MRR, บาท ไม่รวม VAT) ต่อใบที่ใช้อยู่ (ใบชำระล่าสุดของแต่ละลีด — ใบใหม่ของลีดเดิม = อัปเกรด/เปลี่ยนรอบ แทนใบเก่า):
-  รายเดือน = ยอดต่อเดือน · รายปี = ยอดทั้งปี ÷ 12 · ราคาตั้งเอง = ราคาที่เจ้าของตั้ง (รายปีใช้ยอดทั้งปีที่ใส่เองถ้ามี) · ค่า GEO Setup ครั้งเดียวไม่นับ
+  รายเดือน = ยอดต่อเดือน · รายปี = ยอดทั้งปี ÷ 12 · ราคาตั้งเอง = ราคาที่เจ้าของตั้ง (รายปีใช้ยอดทั้งปีที่ใส่เองถ้ามี) · ค่า AI SEO Setup ครั้งเดียวไม่นับ
   บัญชีแผนเสียเงินที่ไม่มีใบเสนอราคา (เปิดแผนให้ด้วยมือ) ไม่นับใน MRR — แจ้งแยกพร้อมราคาแพ็กเกจไว้เทียบ
 ครบรอบบิลถัดไป = วันชำระใบ + 1 เดือน (รายเดือน) / 1 ปี (รายปี) ทีละรอบ จนถึงวันแรกที่ยังไม่ผ่าน (แบบเดียวกับที่บัญชีออกใบแจ้งหนี้)
 สัญญาณเสี่ยง = เงื่อนไขเดียวกับดูแลหลังการขาย (success.step) และผลลัพธ์ (results.visibility) คำนวณจากสถานะปัจจุบัน"""
@@ -51,14 +51,14 @@ def period_amount(q) -> float:
 def monthly_of(q) -> float:
     """MRR ของใบนี้: รายปี = ยอดทั้งปี ÷ 12"""
     amt = period_amount(q)
-    return amt / 12 if Q.cycle_of(q) == "year" else amt
+    return amt / A._months(q)                             # รายปี ÷ 12 · แคตตาล็อก 2/4 งวด ÷ 6/3 · รายเดือน ÷ 1
 
 
 def next_renewal(q, today: dt.date) -> dt.date | None:
     paid = A._date(q["paid_at"])
     if not paid:
         return None
-    months = 12 if Q.cycle_of(q) == "year" else 1
+    months = A._months(q)
     for n in range(1, 1200):
         d = A.add_months(paid, months * n)
         if d >= today:
@@ -159,14 +159,15 @@ def ai_mentions(bid: int, vis: dict) -> dict | None:
 
 
 # ---------- รวม ----------
-def rows(today: dt.date | None = None, now: dt.datetime | None = None) -> list[dict]:
+def rows(today: dt.date | None = None, now: dt.datetime | None = None, only: set | None = None) -> list[dict]:
+    """only = เฉพาะบัญชีในชุดนี้ (หน้าตัวแทน)"""
     now = now or dt.datetime.now()
     today = today or now.date()
     active, first = _active_quotes()
     paid_plans = {k for k in billing.PLANS if k != "free"}
     out = []
     for t in db.list_all_tenants():
-        if t["is_admin"]:
+        if t["is_admin"] or (only is not None and t["id"] not in only):
             continue
         tid, plan = t["id"], (t["plan"] or "free")
         qs = active.get(tid, [])
@@ -178,7 +179,7 @@ def rows(today: dt.date | None = None, now: dt.datetime | None = None) -> list[d
         on = plan in paid_plans
         mrr = sum(monthly_of(q) for q in qs) if on else 0.0          # ไม่ปัดต่อแถว (รายปี ÷ 12 มีเศษ) — ปัดตอนแสดง
         vat = Q.vat_pct(q0) if q0 else 0.0
-        renewals = sorted((d, q) for q in qs if (d := next_renewal(q, today))) if on else []
+        renewals = sorted((d, q) for q in qs if not q["cancel_at"] and (d := next_renewal(q, today))) if on else []       # ไม่ต่ออายุ = ไม่นับเป็นรายได้ที่จะเข้า
         nxt, nq = renewals[0] if renewals else (None, None)
         since = first.get(tid) or _ts(t["created_at"])
         days = (now - since).days if since else 0
@@ -212,11 +213,12 @@ def rows(today: dt.date | None = None, now: dt.datetime | None = None) -> list[d
             "plan": plan, "plan_key": CUSTOM if custom else plan, "active": on,
             "plan_label": ("ราคาตั้งเอง" if custom else billing.PLANS.get(plan, {}).get("label", plan)),
             "custom_label": (Q._f(q0, "custom_label") or "") if custom else "",
-            "cycle": Q.cycle_of(q0) if q0 else None, "cycle_label": Q.CYCLES.get(Q.cycle_of(q0), "") if q0 else "",
+            "cycle": Q.cycle_of(q0) if q0 else None, "cycle_label": Q.cycle_label(q0) if q0 else "",
             "n_quotes": len(qs), "has_quote": bool(qs), "mrr": mrr, "vat_pct": vat,
             "period_amount": round(sum(period_amount(q) for q in qs), 2) if qs else 0.0,
             "list_price": float(billing.PLANS.get(plan, {}).get("price") or 0),
             "since": since.date() if since else None, "days": days,
+            "paid_until": A._date(t["paid_until"]), "contract_end": A._date(t["contract_end"]), "cancel_at": max((A._date(q["cancel_at"]) for q in qs), default=None) if on and qs and all(q["cancel_at"] for q in qs) else None,
             "next_date": nxt, "next_in": (nxt - today).days if nxt else None,
             "next_amount": period_amount(nq) if nq else 0.0, "next_vat": round(period_amount(nq) * Q.vat_pct(nq) / 100, 2) if nq else 0.0,
             "pay": pay, "sov": sov(brand["id"]) if brand else None, "ai": ai_mentions(brand["id"], vis) if brand else None,

@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}{{ _("แหล่งที่ AI อ้างอิง") }} — {{ brand['name'] }}{% endblock %}
+{% block content %}
+{% from "_managed.html" import note with context %}
+<p class="muted"><a class="link" href="/brands/{{ brand['id'] }}">← {{ brand['name'] }}</a></p>
+<h1>{{ _("แหล่งที่ AI อ้างอิง") }}</h1>
+<p class="muted">{{ brand['name'] }} · {{ brand['domain'] }} — {{ _("ตอนที่ AI ตอบคำถามเป้าหมายของเรา มันหยิบข้อมูลมาจากเว็บแบบไหน แต่ละแบบต้องแก้ด้วยงานคนละอย่าง") }}</p>
+
+{% if saved %}<div class="ok-banner">{{ _("บันทึกแล้ว") }}</div>{% endif %}
+
+{% if not s.answers %}
+<div class="card"><p class="muted" style="margin:0">{{ _("ยังไม่มีลิงก์ที่ AI อ้าง ใน {d} วันล่าสุด — ถาม AI ก่อนที่หน้า", d=s.days) }}
+  <a class="link" href="/brands/{{ brand['id'] }}/ai">{{ _("การมองเห็นบน AI") }}</a> {{ _("หรือ") }}
+  <a class="link" href="/brands/{{ brand['id'] }}/ai-serp">Google AI Overview / AI Mode</a></p></div>
+{% else %}
+
+{% if not s.enough %}
+<div class="card" style="border-color:var(--amber,#e0a800)">
+  <b>⚠️ {{ _("ข้อมูลยังน้อย") }}</b>
+  <p class="muted" style="margin:6px 0 0">{{ _("มี {n} คำตอบ จากที่ควรมีอย่างน้อย {m} คำตอบ — สัดส่วนยังแกว่งได้มาก ใช้ดูแนวโน้มได้ แต่ยังไม่ควรใช้ตัดสินใจว่าจะทำช่องทางไหน ระบบจะรวมผลทุกรอบใน {d} วันให้เอง", n=s.answers, m=s.min_answers, d=s.days) }}</p>
+</div>
+{% endif %}
+
+{# โดนัท: conic-gradient ไล่ตามสัดส่วนลิงก์ ไม่ต้องใช้ไลบรารีกราฟ #}
+{% set ns = namespace(at=0, stops=[]) %}
+{% for t in types %}{% set end = ns.at + (100 * t.links / s.links) %}{% set ns.stops = ns.stops + [t.color ~ ' ' ~ ('%.2f' % ns.at) ~ '% ' ~ ('%.2f' % end) ~ '%'] %}{% set ns.at = end %}{% endfor %}
+<div class="card" style="display:flex;gap:28px;flex-wrap:wrap;align-items:center">
+  <div style="position:relative;width:190px;height:190px;flex:none">
+    <div style="width:190px;height:190px;border-radius:50%;background:conic-gradient({{ ns.stops|join(', ') }})"></div>
+    <div style="position:absolute;inset:38px;border-radius:50%;background:var(--card,#fff);display:flex;flex-direction:column;align-items:center;justify-content:center">
+      <div style="font-size:30px;font-weight:700">{{ "{:,}".format(s.links) }}</div>
+      <div class="muted" style="font-size:12px">{{ _("ลิงก์ที่ถูกอ้าง") }}</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:260px">
+    {% for t in types %}
+    <div style="display:flex;align-items:center;gap:8px;margin:4px 0">
+      <span style="width:12px;height:12px;border-radius:3px;background:{{ t.color }};flex:none"></span>
+      <span style="flex:1">{{ _(t.label) }}</span>
+      <b>{{ t.share }}%</b><span class="muted" style="width:70px;text-align:right">{{ "{:,}".format(t.links) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div style="text-align:right;min-width:170px">
+    <div class="muted">{{ _("ช่วงข้อมูล") }}</div>
+    <div>{{ _("{d} วันล่าสุด", d=s.days) }}</div>
+    <div class="muted" style="font-size:12px">{{ _("{n} คำตอบ · อ้างเรา {y} คำตอบ", n=s.answers, y=s.you_answers) }}</div>
+  </div>
+</div>
+
+{# แผนช่องทางของเดือน (app/channel_plan.py) — วางแผนเฉพาะเมื่อข้อมูลพอ #}
+<h2>{{ _("แผนเดือนนี้") }}</h2>
+{% if not cplan.ready %}
+<div class="card"><p class="muted" style="margin:0">
+  {%- if cplan.reason == 'not_enough' %}{{ _("ยังวางแผนไม่ได้ — ต้องมีอย่างน้อย {m} คำตอบ ตอนนี้มี {n} คำตอบ ระบบจะวางแผนให้เองเมื่อข้อมูลพอ", m=cplan.min_answers, n=cplan.answers) }}
+  {%- else %}{{ _("ยังวางแผนไม่ได้ — ไม่มีช่องว่างให้ปิด") }}{% endif %}</p></div>
+{% else %}
+<div class="card" style="overflow-x:auto">
+  <p style="margin:0 0 12px">{{ _("{n} ชิ้นต่อเดือน แบ่งตามแหล่งที่ AI ใช้ตอบตอนไม่มีเรา", n=cplan.budget) if cplan.basis == 'gap' else _("{n} ชิ้นต่อเดือน แบ่งตามแหล่งที่ AI ใช้อยู่ (ถูกอ้างครบทุกคำตอบแล้ว)", n=cplan.budget) }}
+    · <b>{{ _("Autopilot เขียนบทความรอบละ {n} ชิ้น", n=round_n) if round_n else _("Autopilot ตั้งไว้วัดอย่างเดียว ไม่เขียนบทความ") }}</b></p>
+  <table>
+    <tr><th>{{ _("ช่องทาง") }}</th><th style="text-align:right">{{ _("ชิ้น/เดือน") }}</th><th style="text-align:right">{{ _("น้ำหนัก") }}</th><th>{{ _("ใครทำ") }}</th><th>{{ _("คำถามที่ควรทำก่อน") }}</th></tr>
+    {% for c in cplan.channels %}
+    <tr{% if not c.pieces %} style="opacity:.55"{% endif %}>
+      <td><b>{{ _(c.label) }}</b><div class="muted" style="font-size:12px">{{ _(c.how) }}</div>
+        {% if c.key == 'review' and c.pieces %}<div style="font-size:12px"><a class="link" href="/brands/{{ brand.id }}/reviews">{{ _("ส่งคำขอรีวิว →") }}</a></div>{% endif %}
+        {% if c.key == 'social' and c.pieces %}<div style="font-size:12px"><a class="link" href="/brands/{{ brand.id }}/offsite">{{ _("ดูโพสต์ที่ระบบเขียนให้ →") }}</a></div>{% endif %}
+        {% if c.hosts and c.key in ('press', 'directory', 'social') %}<div class="muted" style="font-size:12px">{{ _("ที่ AI อ้าง:") }} {% for h in c.hosts[:3] %}{{ h.host }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}</td>
+      <td style="text-align:right;font-size:18px"><b>{{ c.pieces if c.pieces else '–' }}</b></td>
+      <td style="text-align:right">{{ c.share }}%</td>
+      <td>{% if c.who == 'auto' %}<span class="pill ok">{{ _("ระบบทำเอง") }}</span>{% elif c.who == 'soon' %}<span class="pill">{{ _("คนทำ · เร็ว ๆ นี้ระบบทำ") }}</span>{% else %}<span class="pill">{{ _("คนทำ") }}</span>{% endif %}</td>
+      <td style="font-size:12.5px">{% for q in c.questions[:3] %}<div>{{ q.question }} <span class="muted">×{{ q.n }}</span></div>{% else %}<span class="muted">–</span>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">{{ _("ช่องทางที่น้ำหนักต่ำกว่า {n}% ไม่ทำเดือนนี้ · ทุกช่องทางได้อย่างน้อย 1 ชิ้นถ้าผ่านเกณฑ์ · คำถามที่ AI ใช้เว็บคู่แข่งตอบ ระบบเขียนเป็นหน้าเปรียบเทียบ", n=10) }}</p>
+</div>
+{% endif %}
+
+<h2>{{ _("แยกตามประเภท") }}</h2>
+<div class="card" style="overflow-x:auto">
+  <table>
+    <tr><th>{{ _("ประเภท") }}</th><th style="text-align:right">{{ _("ลิงก์") }}</th><th style="text-align:right">{{ _("โผล่ในคำตอบ") }}</th>
+        <th style="text-align:right" title="{{ _("นับเฉพาะคำตอบที่ไม่ได้อ้างเรา") }}">{{ _("ตอนที่ไม่มีเรา") }}</th><th>{{ _("ควรแก้ด้วย") }}</th><th>{{ _("โดเมนที่ถูกอ้างมากสุด") }}</th></tr>
+    {% for t in types %}
+    <tr>
+      <td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:{{ t.color }}"></span> <b>{{ _(t.label) }}</b></td>
+      <td style="text-align:right">{{ t.links }} <span class="muted">({{ t.share }}%)</span></td>
+      <td style="text-align:right">{{ t.answers }}</td>
+      <td style="text-align:right">{% if t.type == 'you' %}<span class="muted">–</span>{% else %}{{ t.gap }} <span class="muted">({{ t.gap_share }}%)</span>{% endif %}</td>
+      <td class="muted" style="font-size:12.5px">{{ _(t.fix) }}</td>
+      <td style="font-size:12.5px">{% for h in t.hosts[:4] %}{{ h.host }} <span class="muted">×{{ h.n }}</span>{{ ' · ' if not loop.last }}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="font-size:12px;margin:10px 0 0">{{ _('"ตอนที่ไม่มีเรา" = จาก {n} คำตอบที่ AI ไม่ได้อ้างเรา มีแหล่งประเภทนี้กี่คำตอบ — ประเภทที่สูงคือช่องทางที่ควรไปมีตัวตน', n=s.gap_answers) }}</p>
+</div>
+
+<h2>{{ _("หน้าที่ AI อ้างบ่อย") }}</h2>
+{% for t in types if t.urls %}
+<details class="card" style="padding:12px 16px"{% if loop.first %} open{% endif %}>
+  <summary style="cursor:pointer"><b>{{ _(t.label) }}</b> <span class="muted">— {{ _("{n} ลิงก์", n=t.links) }}</span></summary>
+  <div style="font-size:12.5px;margin-top:8px;line-height:1.8">
+    {% for u in t.urls %}
+    {% set h = u.url.replace('https://','').replace('http://','').replace('www.','') %}
+    <div style="word-break:break-all"><span class="muted">×{{ u.n }}</span> <a class="link" href="{{ u.url }}" target="_blank" rel="noopener nofollow">{{ h[:120] }}{{ '…' if h|length > 120 else '' }}</a></div>
+    {% endfor %}
+  </div>
+</details>
+{% endfor %}
+
+{# การ์ดรูปแบบ (app/cited_patterns.py) — ลักษณะของหน้าที่ AI อ้าง ไม่มีข้อความต้นฉบับ #}
+<h2 id="patterns">{{ _("หน้าที่ AI อ้างเขียนแบบไหน") }}</h2>
+{% if patterns_queued == 'started' or patterns_running %}<div class="card ok-banner" style="padding:10px 16px">{{ _("กำลังอ่านหน้าที่ AI อ้าง — ใช้เวลาไม่กี่นาที รีเฟรชหน้านี้ภายหลัง") }}</div>
+{% elif patterns_queued == 'wait' %}<div class="card" style="padding:10px 16px">{{ _("อ่านใหม่ได้วันละครั้ง") }}</div>
+{% elif patterns_queued == 'few' %}<div class="card" style="padding:10px 16px">{{ _("ข้อมูลแหล่งอ้างอิงยังน้อย — ยังอ่านไม่ได้") }}</div>{% endif %}
+<div class="card">
+  <p class="muted" style="margin:0 0 10px;font-size:13px">{{ _("ระบบอ่านหน้าที่ AI อ้างมากสุดประเภทละ 5 หน้า แล้วสรุปลักษณะการเขียน เก็บเฉพาะลักษณะ ไม่เก็บข้อความต้นฉบับ · Autopilot ใช้การ์ดของเว็บธุรกิจและคู่แข่งเป็นแนวเขียนบทความ · อ่านใหม่เดือนละครั้ง") }}</p>
+  {% if patterns %}<p class="muted" style="margin:0 0 10px;font-size:12px">{{ _("อ่านล่าสุด") }}: {{ patterns.created_at[:10] }}</p>{% endif %}
+  {% if not managed() %}
+  <form method="post" action="/brands/{{ brand.id }}/citations/patterns" style="margin:0">{{ csrf_input(request) }}<button class="btn" type="submit">{{ _("อ่านใหม่ตอนนี้") }}</button></form>
+  {% endif %}
+</div>
+{% if patterns %}
+{% for c in patterns.cards %}
+{% set st = c.stats or {} %}{% set sy = c.style or {} %}
+<div class="card" style="padding:14px 18px">
+  <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+    <b>{{ _(all_types[c.type].label) if c.type in all_types else c.type }}</b>
+    <span class="muted" style="font-size:12px">{{ _("อ่านได้ {n} หน้า", n=st.pages or 0) }}{% if c.unreadable %} · {{ _("อ่านไม่ได้ {n} หน้า", n=c.unreadable|length) }}{% endif %}</span>
+  </div>
+  {% if c.skipped %}
+  <p class="muted" style="margin:8px 0 0;font-size:13px">{{ _("อ่านได้ไม่ถึง 2 หน้า — ไม่สรุปประเภทนี้ (เช่น โซเชียลที่ต้องล็อกอิน)") }}</p>
+  {% else %}
+  <div style="display:flex;gap:18px;flex-wrap:wrap;margin:10px 0;font-size:13px">
+    <div><span class="muted">{{ _("ความยาว") }}</span> <b>~{{ st.words }}</b> {{ _("คำ") }}</div>
+    {% if st.headings %}<div><span class="muted">{{ _("หัวข้อย่อย") }}</span> <b>{{ st.headings }}</b></div>{% endif %}
+    <div><span class="muted">{{ _("มีลิสต์") }}</span> <b>{{ st.lists_pct }}%</b></div>
+    <div><span class="muted">{{ _("มีตาราง") }}</span> <b>{{ st.tables_pct }}%</b></div>
+    <div><span class="muted">FAQ</span> <b>{{ st.faq_pct }}%</b></div>
+    <div><span class="muted">{{ _("ใส่ราคา") }}</span> <b>{{ st.price_pct }}%</b></div>
+    {% if st.hashtags %}<div><span class="muted">{{ _("แฮชแท็ก") }}</span> <b>{{ st.hashtags }}</b></div>{% endif %}
+  </div>
+  {% if sy.structure %}<div style="font-size:13px;margin-bottom:6px"><span class="muted">{{ _("ลำดับเนื้อหา") }}:</span> {{ sy.structure|join(' → ') }}</div>{% endif %}
+  {% if sy.info %}<div style="font-size:13px;margin-bottom:6px"><span class="muted">{{ _("ข้อมูลที่ใส่") }}:</span> {{ sy.info|join(' · ') }}</div>{% endif %}
+  {% if sy.opening %}<div style="font-size:13px;margin-bottom:6px"><span class="muted">{{ _("เปิดเรื่อง") }}:</span> {{ sy.opening }}</div>{% endif %}
+  {% if sy.tone %}<div style="font-size:13px;margin-bottom:6px"><span class="muted">{{ _("น้ำเสียง") }}:</span> {{ sy.tone }}</div>{% endif %}
+  {% if sy.tips %}<ul style="font-size:13px;margin:6px 0 0;padding-left:18px">{% for x in sy.tips %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+  {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+{% endif %}
+
+<h2>{{ _("ตั้งค่าการนับ") }}</h2>
+{% if managed() %}{{ note() }}{% else %}
+<form class="card" method="post" action="/brands/{{ brand['id'] }}/citations/profile">{{ csrf_input(request) }}
+  <label><b>{{ _("เพจโซเชียลของแบรนด์") }}</b> <span class="muted">— {{ _("บรรทัดละ 1 ลิงก์ เช่น facebook.com/ชื่อเพจ · AI อ้างโพสต์ใต้เพจเหล่านี้ = นับว่าอ้างเรา") }}</span></label>
+  <textarea name="social_urls" rows="3" placeholder="https://www.facebook.com/yourpage">{{ social_urls or '' }}</textarea>
+  <label style="margin-top:12px"><b>{{ _("คู่แข่ง") }}</b> <span class="muted">— {{ _("บรรทัดละ 1 โดเมน") }}</span></label>
+  <textarea name="competitors" rows="4" placeholder="competitor.com">{{ competitors|join('\n') }}</textarea>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:6px">
+    <input type="checkbox" name="auto_competitors" value="1" style="width:auto" {% if competitors_guessed %}checked{% endif %}>
+    {{ _("ให้ระบบเดาคู่แข่งจากเว็บธุรกิจที่ AI อ้างแทนเราบ่อยที่สุด") }}</label>
+  {% if competitors_guessed %}<p class="muted" style="font-size:12px;margin:4px 0 0">{{ _("ตอนนี้เป็นรายชื่อที่ระบบเดา — เอาติ๊กออกแล้วแก้รายชื่อ เพื่อใช้รายชื่อของคุณแทน") }}</p>{% endif %}
+  <button class="btn" type="submit" style="margin-top:12px">{{ _("บันทึก") }}</button>
+</form>
+{% endif %}
+
+{% if is_admin and s.guessed %}
+<h2>{{ _("โดเมนที่ระบบยังเดาประเภท") }}</h2>
+<div class="card">
+  <p class="muted" style="font-size:12.5px;margin:0 0 10px">{{ _('ตอนนี้นับเป็น "เว็บธุรกิจอื่น" ไว้ก่อน · Autopilot ให้ AI จัดประเภทให้ทุกรอบ · ค่าที่แอดมินตั้งใช้กับทุกแบรนด์และ AI เขียนทับไม่ได้') }}</p>
+  {% for h in s.guessed[:30] %}
+  <form method="post" action="/brands/{{ brand['id'] }}/citations/host-type" style="display:flex;gap:8px;align-items:center;margin:4px 0">{{ csrf_input(request) }}
+    <input type="hidden" name="host" value="{{ h }}">
+    <span style="flex:1;font-size:13px">{{ h }}</span>
+    <select name="type" style="width:auto">{% for t in global_types %}<option value="{{ t }}" {{ 'selected' if t == 'corporate' }}>{{ _(all_types[t].label) }}</option>{% endfor %}</select>
+    <button class="btn" type="submit" style="padding:4px 10px">{{ _("ตั้ง") }}</button>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
+
+<p class="muted" style="font-size:12px">
+  {{ _("รวมลิงก์จากผู้ช่วย AI (ChatGPT, Claude, Perplexity, Gemini) และ AI ของ Google (AI Overview, AI Mode) ทุกรอบใน {d} วันล่าสุด", d=s.days) }} ·
+  {{ _("จัดประเภทจากโดเมน: เว็บและเพจของเรา → คู่แข่ง → ประเภทที่ตั้งไว้ → รายชื่อโดเมนที่รู้จัก → ไม่รู้จัก = เว็บธุรกิจอื่น") }} ·
+  {{ _("แก้คู่แข่งหรือเพจแล้ว ตัวเลขย้อนหลังเปลี่ยนตามทันที ไม่ต้องถาม AI ใหม่") }}
+</p>
+{% endblock %}

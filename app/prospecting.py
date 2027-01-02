@@ -9,7 +9,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from . import db, geo_worker, leads, pipeline
+from . import db, geo_worker, leads, netguard, pipeline
 from . import office
 
 DEFAULT_SEGMENTS = [
@@ -42,6 +42,11 @@ BLOCK_HOSTS = {
     "play.google.com", "amazon.com", "aliexpress.com", "alibaba.com", "quora.com", "reddit.com", "yelp.com", "foursquare.com",
     "thaifranchisecenter.com", "smeleader.com", "brandage.com", "marketingoops.com", "techsauce.co", "longtunman.com",
     "bing.com", "yahoo.com", "duckduckgo.com", "webstagram.one", "picuki.com",
+    # ไดเรกทอรี/รวมรายชื่อ · จัดอันดับ "Top 10" · พอร์ทัลอสังหา · ตลาดกลาง · บอร์ดงาน · ข่าว — ไม่ใช่ธุรกิจเดียวที่ทักขายได้ (เจอในกองลีดตัวแทน)
+    "lawzana.com", "dataforthai.com", "lawyerthailand.biz", "lawsiam.com", "siamhrm.com", "findthaiweb.com", "thdata.co", "worldorgs.com",
+    "thairanked.com", "top10inthailand.com", "top10thai.com", "topbestbrand.com", "topfivethailand.com", "topclinic.in.th",
+    "thaihometown.com", "lazudi.com", "fazwaz.co.th", "nayoo.co", "easyoffices.com", "petmap.co", "hdmall.co.th", "fastwork.co",
+    "jobtopgun.com", "lemon8-app.com", "thethaiger.com",
 }
 BLOCK_SUFFIXES = (".go.th", ".ac.th", ".or.th", ".mi.th", ".net.th", ".gov", ".edu", ".org")
 
@@ -111,7 +116,15 @@ def status_text() -> str:
         return f"หาลูกค้าเอง: {r['skipped']}"
     return (f"หาลูกค้าเอง: รอบ {r['at'][:16].replace('T', ' ')} พบ {r['found']} เว็บ" + (f" (Google Maps {r['maps']})" if r.get("maps") else "")
             + f" เพิ่ม {r['added']} ตรวจ {r['audited']} มีอีเมล {r['with_email']}" + (f" มีเบอร์ {r['with_phone']}" if r.get("with_phone") else "")
-            + f" เสนอทัก {r['proposed']}" + (f" ล้ม {r['errors']}" if r.get("errors") else ""))
+            + f" เสนอทัก {r['proposed']}" + (f" เข้ากองตัวแทน {r['pooled']}" if r.get("pooled") else "") + (f" ล้ม {r['errors']}" if r.get("errors") else ""))
+
+
+def _pooled(lid: int) -> bool:
+    try:
+        from . import agent_pool
+        return agent_pool.held(db.get_lead(lid))
+    except Exception:
+        return False
 
 
 def public_config() -> dict:
@@ -158,7 +171,7 @@ def next_queries(k: int = QUERIES_PER_RUN) -> list[str]:
 # ---------- หาช่องทางติดต่อบนเว็บ ----------
 def _fetch(url: str) -> str:
     try:
-        r = httpx.get(url, follow_redirects=True, timeout=15, headers={"User-Agent": UA, "Accept-Language": "th,en;q=0.8"})
+        r = netguard.get(url, follow_redirects=True, timeout=15, headers={"User-Agent": UA, "Accept-Language": "th,en;q=0.8"})
         if r.status_code >= 400 or "html" not in (r.headers.get("content-type") or "html"):
             return ""
         return r.text[:600_000]
@@ -318,6 +331,11 @@ def run(limit: int | None = None, search=None, contact=None, queries: list[str] 
         else:
             db.update_lead(lid, notes=f"พบจากคำค้น: {q}" + (f" · {title}" if title else ""), src="prospect")
             pipeline.record(lid, "prospect", f"คำค้น: {q}" + (f" · {title}" if title else ""), "prospecting")
+        try:                                             # กลุ่มธุรกิจ + เข้ากองลีดให้ตัวแทน (ถ้าเปิด) — ระบบจะไม่ทักลีดในกองเอง
+            from . import agent_pool
+            agent_pool.mark(lid, q, (place or {}).get("category") or title)
+        except Exception:
+            pass
         out["added"] += 1
         out["leads"].append(dom)
         try:
@@ -359,6 +377,11 @@ def run(limit: int | None = None, search=None, contact=None, queries: list[str] 
                     out["with_phone"] += 1
         except Exception:
             pass
+        if _pooled(lid):                                 # อยู่ในกองให้ตัวแทน → ตัวแทนทักเอง ระบบไม่เสนอทัก
+            out["pooled"] = out.get("pooled", 0) + 1
+            if c.get("email"):
+                out["with_email"] += 1
+            continue
         if not c.get("email") and mob:
             try:
                 from . import sms
