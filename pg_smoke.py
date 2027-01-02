@@ -96,6 +96,15 @@ PL.confirm_payment(db.get_quote(dq["id"]), "pg"); dt_id = db.get_quote(dq["id"])
 assert db.tenant_line_uids(dt_id) == [du] and LL.tenant_for(du)["id"] == dt_id and DL.run(ten, True) is not None
 db.unlink_tenant_lines(dt_id); assert LL.tenant_for(du) is None
 print("deal cards on postgres: ok")
+# ---------- ผูก LINE ของลูกค้ากับแบรนด์ (upsert ลิงก์ จองส่งครั้งเดียว ลบตามแบรนด์) ----------
+import app.brand_line as BL9
+b9 = db.create_brand(tid, "pg line", f"pgl{bid}.example"); t9a, t9b = BL9.create(b9, "pg"), BL9.create(b9, "pg")
+assert not BL9.lookup(t9a) and BL9.resolve("line", t9b) == b9; db.open_brand_line_link(b9)
+assert db.link_brand_line(b9, du, "ก", "line") and not db.link_brand_line(b9, du, "ข", "line") and db.brand_lines(b9)[0]["display_name"] == "ข"
+assert db.line_users_of_brand(b9) == [du] and len(db.brand_lines_waiting(du)) == 1 and db.claim_brand_line_welcome(b9, du)["via"] == "line" and not db.claim_brand_line_welcome(b9, du)
+db.reset_brand_line_welcome(b9, du); assert db.brand_lines_waiting(du) and not db.unlink_brand_line(bid, db.brand_lines(b9)[0]["id"]) and db.unlink_brand_line(b9, db.brand_lines(b9)[0]["id"])
+db.link_brand_line(b9, du, "ก", "line"); db.delete_brand(b9); assert not db.brand_lines(b9) and not db.brand_line_link_of(b9)
+print("brand line link on postgres: ok")
 # ---------- บิล ต่ออายุ พัก หมดสัญญา รอบ 6 (วันที่ใช้ได้ถึง ใบแจ้งหนี้ ไม่ต่ออายุ สลิปใบแจ้งหนี้ไม่ผ่าน) ----------
 import app.renew_line as RN, app.accounting as ACC
 RN.switch(True); q6 = db.get_quote(dq["id"]); today = dt.date.today()

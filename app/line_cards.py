@@ -374,6 +374,8 @@ def gallery() -> list[dict]:
         ("result_error", "T7", "ยืนยันผล: ไม่สำเร็จ", "รหัสหมดอายุ อ่านเว็บไม่ออก", result("รหัสนี้ใช้ไม่ได้แล้ว", "กลับไปที่หน้ารายงาน แล้วกดปุ่มคุยต่อใน LINE อีกครั้ง", "red")),
         ("welcome", "T8", "ต้อนรับเพื่อนใหม่ (ใช้อยู่)", "ส่งทันทีที่เพิ่มเพื่อน", scan[0]),
         ("connect", "T8", "เชิญเชื่อมเพจ (ใช้อยู่)", "ส่งลิงก์เชื่อมเพจให้ลูกค้า", connect_invite("คลินิกตัวอย่าง", u, "", 7)),
+        ("connect_again", "T8", "ชวนเชื่อมเพจใหม่ (ใช้อยู่)", "การเชื่อมเพจหมดอายุ ระบบโพสต์ให้ไม่ได้", connect_invite("คลินิกตัวอย่าง", u, "", 7, "Facebook")),
+        ("brand_line", "T7", "ผูก LINE กับแบรนด์แล้ว (ใช้อยู่)", "ลูกค้ากดลิงก์ผูก LINE สำเร็จ", result("ผูก LINE แล้ว", "จากนี้ลิงก์และแจ้งเตือนของ คลินิกตัวอย่าง จะส่งมาที่แชตนี้")),
         ("agent_login", "T8", "ชวนตัวแทนใช้ LINE Login", "ปุ่มชวนตัวแทนทุกคนในหน้าตัวแทนขาย", agent_login_invite(u)),
     ]
     return [{"key": k, "code": c, "name": n, "use": use, "message": m} for k, c, n, use, m in g]
@@ -409,11 +411,11 @@ def line_oa_sandbox(m: dict) -> dict:
     return sandboxed(m) if line_oa.send_only() else m
 
 
-def connect_invite(brand: str, link: str, video: str, days: int) -> dict:
+def connect_invite(brand: str, link: str, video: str, days: int, expired: str = "") -> dict:
     btns = [btn_url("เชื่อมเพจ", link, True)] + ([btn_url("ดูวิดีโอสอน", video)] if video else [])
-    return invite("เชื่อมเพจ", brand, ["กดปุ่ม \"เชื่อมเพจ\" ด้านล่าง", "ล็อกอิน Facebook ของคุณ แล้วกดอนุญาต", "เลือกเพจของแบรนด์ เสร็จแล้ว"], lead="ให้เจอ.AI โพสต์ Facebook / Instagram ให้อัตโนมัติ",
+    return invite("เชื่อมเพจ", brand, ["กดปุ่ม \"เชื่อมเพจ\" ด้านล่าง", "ล็อกอิน Facebook ของคุณ แล้วกดอนุญาต", "เลือกเพจของแบรนด์ เสร็จแล้ว"], lead=f"การเชื่อม {expired} หมดอายุ ระบบจึงยังโพสต์ให้ไม่ได้ เชื่อมใหม่ตามนี้ได้เลย" if expired else "ให้เจอ.AI โพสต์ Facebook / Instagram ให้อัตโนมัติ",
                   image="hero-connect.png", note=f"ใช้เวลาประมาณ 1 นาที · ลิงก์ใช้ได้ {days} วัน · ระบบโพสต์เฉพาะโพสต์ที่อนุมัติแล้ว และยกเลิกได้ทุกเมื่อ", buttons=btns,
-                  text=f"[เชื่อมเพจ] {brand} · ให้เจอ.AI โพสต์อัตโนมัติ")
+                  text=f"[เชื่อมเพจ] {brand} · " + (f"การเชื่อม {expired} หมดอายุ กดเชื่อมใหม่" if expired else "ให้เจอ.AI โพสต์อัตโนมัติ"))
 
 
 def agent_login_invite(url: str) -> dict:

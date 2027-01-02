@@ -1,0 +1,14 @@
+{# ปุ่มผูก LINE กับแบรนด์ (หน้าลูกค้า) · ใช้กับ: brand, token, line, friend_url, line_action #}
+{% from "_line_btn.html" import line_btn with context %}
+{% set action = "/connect/" ~ (at or "k") ~ "/" ~ token ~ "/line" %}
+{% if line in ('ok', 'add') %}
+<h2>{{ 'ผูก LINE แล้ว' if line == 'ok' else 'เหลืออีกขั้นเดียว' }}</h2>
+<p>{% if line == 'ok' %}ลิงก์และแจ้งเตือนของ {{ brand['name'] }} จะส่งเข้าแชตเจอ.AI ใน LINE ของคุณ ถ้าไม่เห็นข้อความยืนยัน ให้เพิ่มเพื่อนเจอ.AI{% else %}เพิ่มเพื่อนเจอ.AI ใน LINE แล้วระบบจะส่งข้อความของ {{ brand['name'] }} ให้ทันที{% endif %}</p>
+{% if friend_url %}<p style="margin-top:12px"><a class="btn{{ ' g' if line == 'ok' }}" style="display:block;text-align:center;text-decoration:none" href="{{ friend_url }}">{{ 'เปิดแชตเจอ.AI' if line == 'ok' else 'เพิ่มเพื่อนเจอ.AI' }}</a></p>{% endif %}
+{% else %}
+<h2>{{ 'รับแจ้งเตือนทาง LINE' if at != 'l' else 'ผูก LINE ของคุณ' }}</h2>
+{% if line == 'full' %}<div class="err" style="margin:0 0 12px">แบรนด์นี้ผูก LINE ครบจำนวนแล้ว ติดต่อทีมงานเพื่อเอาคนที่ไม่ใช้ออกก่อน</div>{% endif %}
+<p style="margin-bottom:12px">ผูกครั้งเดียว ระบบจะส่งลิงก์และแจ้งเตือนของ {{ brand['name'] }} เข้า LINE ให้ เช่น เวลาต้องเชื่อมเพจใหม่</p>
+{{ line_btn(request, action, {}, "ผูก LINE") }}
+<p class="muted" style="margin-top:10px">ใช้รับข้อความเท่านั้น ไม่ได้ให้สิทธิ์เข้าบัญชีในระบบ · เลิกรับได้โดยบล็อกแชต หรือแจ้งทีมงาน</p>
+{% endif %}

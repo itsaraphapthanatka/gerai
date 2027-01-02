@@ -162,6 +162,11 @@ def line_callback(request: Request, code: str = "", state: str = "", error: str 
             return _go("/login")
         db.link_tenant_line(t["id"], who["uid"], "account")
         return _go("/account/password?line=1")
+    if kind == "brand":
+        from . import brand_line as BL
+        src, tok = ctx.get("src") or "", ctx.get("tok") or ""
+        bid = BL.resolve(src, tok)                                             # ตรวจซ้ำ: ลิงก์อาจถูกยกเลิกระหว่างอยู่ที่หน้า LINE
+        return _go(f"/connect/{'k' if src == 'connect' else 'l'}/{tok}" + (f"?line={BL.link(bid, who, src)}" if bid else ""))
     if kind == "invite":
         p = LL.invite_partner(ctx.get("tok") or "")
         if not p:
@@ -268,6 +273,31 @@ def _enter_agent(request: Request, p, next: str = "") -> RedirectResponse:
     _sign_in(request, p)
     partners._record(p["id"], "เข้าสู่ระบบด้วย LINE")
     return _go(safe_next(next, f"/agent/{p['token']}") or f"/agent/{p['token']}")
+
+
+# ---------------------------------------------------------------- ลูกค้าผูก LINE กับแบรนด์ (app/brand_line.py)
+@router.get("/connect/l/{token}")
+def brand_line_page(request: Request, token: str):
+    from . import brand_line as BL
+    from .main import templates
+    row = BL.lookup(token) if BL.on() else None
+    brand = db.get_brand(row["brand_id"]) if row else None
+    if brand:
+        db.open_brand_line_link(brand["id"])
+    return templates.TemplateResponse(request, "brand_line.html", {"brand": brand, "token": token, "line": request.query_params.get("line") or "", "friend_url": BL.add_friend_url() if brand else ""},
+                                      status_code=200 if brand else 410, headers={**NOSTORE, "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"})
+
+
+@router.post("/connect/{at}/{token}/line", dependencies=CSRF)
+def brand_line_go(request: Request, at: str, token: str):
+    from . import brand_line as BL
+    src = {"l": "line", "k": "connect"}.get(at)
+    if not src:
+        raise HTTPException(status_code=404)
+    if not BL.on() or not BL.resolve(src, token):
+        return _go(f"/connect/{at}/{token}")
+    again = (request.session.get(LL.SESSION) or {}).get("kind") == "brand"     # รอบก่อนไปแล้วไม่ได้กลับมาที่เบราว์เซอร์นี้ → ปิดเข้าอัตโนมัติผ่านแอป
+    return _leave(request, "brand", safe=again, src=src, tok=token)
 
 
 # ---------------------------------------------------------------- ลิงก์ผูก LINE ของตัวแทน

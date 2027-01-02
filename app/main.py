@@ -3504,6 +3504,7 @@ def brand_channels_page(request: Request, brand_id: int):
         "choices": SC.public_choices(brand_id), "msg": request.query_params.get("msg"), "err": request.query_params.get("err"),
         "approved": db.list_offsite_posts(brand_id, status="approved"),
         "clink": _clink_view(brand), "lsent": request.query_params.get("lsent"),
+        "bline": __import__("app.brand_line", fromlist=["view"]).view(brand), "bl": request.query_params.get("bl"),
     })
 
 
@@ -3538,6 +3539,21 @@ def brand_channels_link_revoke(request: Request, brand_id: int):
     return _redirect(f"/brands/{brand_id}/channels?lsent=revoked#clink")
 
 
+@app.post("/brands/{brand_id}/channels/line/{act}", dependencies=[Depends(_csrf.require_csrf)])
+def brand_channels_line(request: Request, brand_id: int, act: str, row: int = Form(0)):
+    """ลิงก์ผูก LINE ของลูกค้ากับแบรนด์: new = สร้าง (ลิงก์เก่าใช้ไม่ได้) · revoke = ยกเลิกลิงก์ · remove = เอา LINE ที่ผูกไว้ออก"""
+    from . import brand_line as BL
+    if not _brand_for(request, brand_id) or act not in ("new", "revoke", "remove"):
+        return _redirect("/login")
+    if act == "new" and BL.on():
+        BL.create(brand_id, _who_owner(request))
+    elif act == "revoke":
+        db.drop_brand_line_link(brand_id)
+    elif act == "remove":
+        db.unlink_brand_line(brand_id, row)
+    return _redirect(f"/brands/{brand_id}/channels?bl={act}#bline")
+
+
 # ---------- ลิงก์เชื่อมเพจ: หน้าลูกค้า (ไม่ต้องล็อกอิน · app/connect_link.py) ----------
 def _clink_page(request: Request, token: str, row, **extra):
     from . import connect_link as CL, social_connect as SC
@@ -3546,7 +3562,9 @@ def _clink_page(request: Request, token: str, row, **extra):
     ctx = {"token": token, "state": st if brand else "missing", "brand": brand, "video": CL.video_url(), "poster": CL.poster_url(),
            "days": CL.DAYS, "err": request.query_params.get("err"), "done": request.query_params.get("done")}
     if brand and st in ("active", "used"):
+        from . import brand_line as BL
         conns = SC.connections(brand["id"])
+        ctx.update(line_on=BL.on(), line=request.query_params.get("line") or "", friend_url=BL.add_friend_url() if BL.on() else "")
         ctx.update(avail=SC.available(), labels=SC.CHANNELS, choices=SC.public_choices(brand["id"]),
                    conns={ch: {"name": r["account_name"] or r["account_id"], "active": r["status"] == "active"} for ch, r in conns.items()})
     ctx.update(extra)
