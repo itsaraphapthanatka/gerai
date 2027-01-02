@@ -5,6 +5,9 @@ r"""ทดสอบ db layer บน Postgres จริง — ตั้ง DATAB
   .\.venv\Scripts\python.exe pg_smoke.py
 """
 import json
+import os
+
+os.environ.setdefault("SESSION_SECRET", "pg-smoke-only-not-a-real-secret")  # ลิงก์ผูก LINE เก็บแบบเข้ารหัส จึงต้องมีคีย์
 import bcrypt
 import app.db as db
 
