@@ -111,6 +111,19 @@ assert 'name="src" value="home-en"' in r.text and 'id="jc-box"' not in r.text an
 en = TestClient(app); en.cookies.set("jr_lang", "en")
 assert en.get("/", follow_redirects=False).headers.get("location") == "/en"                      # คนที่เลือกอังกฤษไว้ยังถูกพาไป /en
 r = fresh.get("/?lang=th"); assert 'class="mk"' in r.text and r.cookies.get("jr_lang") == "th"
+# ---- วิดีโอรีวิว: โชว์เฉพาะหน้าไทย และเฉพาะตอนลูกค้ารายนั้นอนุญาตใช้ชื่อ ----
+import app.db as _db, app.marketing_web as MW
+assert 'id="review"' not in TestClient(app).get("/").text                                        # ไม่มีแบรนด์นี้ = ไม่โชว์
+_bid = _db.create_brand(_db.create_tenant("review@x.test", "x", "Review"), "JKP", "https://www." + MW.REVIEW_DOMAIN + "/", "โกดัง")
+assert 'id="review"' not in TestClient(app).get("/").text                                        # ยังไม่อนุญาต
+_db.set_brand_case_study(_bid, True)
+r = TestClient(app).get("/").text
+assert r.count('id="review"') == 1 and 'preload="none"' in r and "autoplay" not in r and "ไม่ใช่การรับประกันผล" in r
+for src in re.findall(r'(?:src|poster)="(/static/reviews/[^"]+)"', r):
+    assert TestClient(app).get(src, headers={"Range": "bytes=0-99"}).status_code == 206, src       # Safari ต้องขอไฟล์เป็นช่วงได้
+assert 'id="review"' not in TestClient(app).get("/en").text
+_db.set_brand_case_study(_bid, False)
+assert 'id="review"' not in TestClient(app).get("/").text                                        # ถอนอนุญาต = หายทันที
 F.set_enabled("marketing_v2", False)
 assert 'class="mk"' not in TestClient(app).get("/").text                                         # ปิด flag = กลับหน้าเดิมทันที
 
