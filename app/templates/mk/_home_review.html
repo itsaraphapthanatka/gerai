@@ -1,0 +1,25 @@
+{# วิดีโอรีวิวลูกค้าจริง (JKP Property) · เฉพาะหน้าไทย · โชว์เมื่อแบรนด์นี้ยังเปิด "ใช้ชื่อได้" ใน /admin/marketing เท่านั้น (ปิดสวิตช์ = หายทันที)
+   ไม่เล่นเอง ไม่โหลดไฟล์วิดีโอจนกว่าจะกดเล่น (preload=none) · ตัวเลขในคลิปเป็นคำบอกเล่าของลูกค้า จึงกำกับว่าไม่ใช่การรับประกันผล #}
+<section class="mk-section mk-dark jx-review" id="review" aria-labelledby="h-review">
+  <style>
+    .jx-review .mk-wrap{display:grid;gap:clamp(22px,3vw,36px)}
+    .jx-review video{display:block;width:100%;aspect-ratio:16/9;height:auto;background:#0a0a0a;border-radius:14px;box-shadow:0 0 0 1px rgba(244,241,236,.14)}
+    .jx-review-foot{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:center;justify-content:space-between}
+    .jx-review-foot p{margin:0;max-width:38em}
+  </style>
+  <div class="mk-wrap">
+    <div class="mk-head" data-reveal>
+      <span class="mk-eyebrow">รีวิวจากลูกค้าจริง</span>
+      <h2 class="jx-h" id="h-review">ลูกค้าถาม ChatGPT แล้วเจอเขา</h2>
+      <p class="mk-muted">คุณแจ็คกี้ Founder และ CEO ของ JKP Property เล่าตั้งแต่ตอนที่ AI ยังไม่รู้จัก จนปิดดีลกับลูกค้าต่างชาติ (2:16 นาที)</p>
+    </div>
+    <video controls playsinline preload="none" width="1920" height="1080" poster="/static/reviews/jkp-review-poster.webp" aria-label="วิดีโอรีวิวเจอ.AI โดยคุณแจ็คกี้ JKP Property">
+      <source src="/static/reviews/jkp-review.mp4" type="video/mp4">
+      <track kind="captions" src="/static/reviews/jkp-review.vtt" srclang="th" label="ไทย">
+    </video>
+    <div class="jx-review-foot">
+      <p class="mk-small mk-muted">ประสบการณ์ของลูกค้ารายหนึ่ง ผลลัพธ์ของแต่ละธุรกิจต่างกัน และไม่ใช่การรับประกันผล</p>
+      {{ ui.button("ตรวจเว็บไซต์ของฉันฟรี", href="#home-url") }}
+    </div>
+  </div>
+</section>

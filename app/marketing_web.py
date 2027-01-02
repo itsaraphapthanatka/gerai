@@ -51,7 +51,20 @@ def _home_ctx(request: Request, lang: str = "th") -> dict:
             "home_langs": [{"name": L.NAMES[c], "href": "/?lang=th" if c == "th" else L.PATHS[c],
                             "hreflang": L.HTML_LANG[c], "current": c == lang} for c in L.LANGS],
             "articles": _home_articles(),
+            "review_video": lang == "th" and _review_allowed(),
             "show_services": lang == "th" and _services_visible(request)}
+
+
+REVIEW_DOMAIN = "jkppropertyagency.com"      # ลูกค้าในวิดีโอรีวิวหน้าแรก (app/static/reviews/jkp-review.mp4)
+
+
+def _review_allowed() -> bool:
+    """วิดีโอรีวิวเห็นได้เฉพาะตอนลูกค้ารายนี้ยังอนุญาตให้ใช้ชื่อ (case_study_ok จาก /admin/marketing) · หาไม่เจอ/ผิดพลาด = ไม่โชว์"""
+    from . import results as RS
+    try:
+        return any(b["case_study_ok"] and RS._apex(b["domain"]) == REVIEW_DOMAIN for b in RS.brands())
+    except Exception:
+        return False
 
 
 def _services_visible(request: Request) -> bool:
